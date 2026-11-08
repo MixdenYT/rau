@@ -120,7 +120,7 @@ button { cursor: pointer; }
 .personaje.esperando .burbuja::after { border-top-color: var(--ambar); }
 
 .aviso-estado {
-  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 6;
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6;
   background: rgba(19,19,27,.9); border: 1px solid var(--borde); border-radius: 999px;
   padding: 6px 14px; font-size: 13px; color: var(--suave); white-space: nowrap;
 }
@@ -171,7 +171,7 @@ h3 { font-size: 14px; margin: 18px 0 8px; color: var(--suave); text-transform: u
 .opcion small { color: var(--suave); }
 .opcion .recomendada { color: var(--verde); font-size: 11px; font-weight: 700; margin-left: 6px; }
 
-textarea, input[type=text], input[type=password], select {
+textarea, input[type=text], input[type=password], input[type=number], select {
   width: 100%; background: var(--fondo); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; resize: vertical;
 }
 textarea:focus, input:focus, select:focus { outline: none; border-color: var(--morado); }
@@ -294,6 +294,7 @@ details.habilidad summary { cursor: pointer; }
 }
 .banda span { flex: 1; min-width: 200px; }
 .banda button { flex: none; padding: 6px 14px; }
+.banda:not(:has(button)) { background: rgba(167,139,250,.12); border-color: rgba(167,139,250,.45); color: #ddd6fe; }
 
 /* ─── Pizarra ─── */
 .mini-pizarra {
@@ -323,3 +324,14 @@ details.habilidad summary { cursor: pointer; }
   .mini-pizarra span { font-size: 16px; }
   .pagina-pizarra .principal { display: block; }
 }
+
+/* ─── Varios proyectos ─── */
+.marca[data-accion] { cursor: pointer; border-radius: 10px; }
+.marca[data-accion]:hover strong { text-decoration: underline; text-decoration-color: var(--borde); }
+#btn-proyectos { font-size: 15px; }
+#lista-proyectos { max-height: 55vh; overflow-y: auto; margin-bottom: 4px; }
+.proyecto-item { align-items: flex-start; }
+.proyecto-item.abierto { border-color: rgba(52,211,153,.55); }
+.proyecto-item .idea-corta { margin-top: 2px; opacity: .8; }
+@media (max-width: 860px) { #btn-proyectos { width: 32px; height: 32px; } }
+@media (max-width: 860px) { .marca img { display: none; } }

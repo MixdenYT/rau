@@ -14,7 +14,7 @@
 </head>
 <body>
   <header class="barra">
-    <div class="marca">
+    <div class="marca" data-accion="ver-proyectos" title="Mis proyectos">
       <img src="/icono.svg" alt="" width="28" height="28">
       <div>
         <strong id="nombre-proyecto">Estudio de agentes</strong>
@@ -22,6 +22,7 @@
       </div>
     </div>
     <div class="controles">
+      <button class="icono-btn" id="btn-proyectos" data-accion="ver-proyectos" title="Mis proyectos">📁</button>
       <button class="pildora" id="btn-preguntas" data-accion="ver-preguntas" hidden>❓ <span id="num-preguntas">0</span></button>
       <div class="interruptor" role="group" aria-label="Modo de trabajo">
         <button data-accion="modo" data-valor="manual" id="modo-manual">Manual</button>
@@ -59,7 +60,7 @@
     <form class="tarjeta-idea" id="form-idea" data-envio="idea">
       <h1 id="titulo-capa">Nuevo proyecto</h1>
       <div id="bloque-idea">
-        <p>Describe tu idea. El director la dividirá en tareas para el equipo que elijas abajo.</p>
+        <p>Describe tu idea. El director la dividirá en tareas para el equipo que elijas abajo.<span id="aviso-otro-proyecto"> El proyecto que tienes abierto se queda guardado en 📁 Mis proyectos.</span></p>
         <textarea id="texto-idea" rows="4" placeholder="Ej.: Un juego de granja post-apocalíptico para móvil con estilo cartoon…"></textarea>
       </div>
       <h3>Equipo</h3>
@@ -70,6 +71,18 @@
         <button type="submit" class="primario" id="btn-enviar-idea">Empezar</button>
       </div>
     </form>
+  </div>
+
+  <div class="capa" id="capa-proyectos" hidden>
+    <div class="tarjeta-idea">
+      <h1>Mis proyectos</h1>
+      <p>Cada proyecto tiene su equipo, sus tareas y su pizarra. Trabaja el que tengas abierto; los demás esperan guardados tal cual y, si un agente acaba algo de otro proyecto, se le guarda para cuando vuelvas.</p>
+      <div class="lista" id="lista-proyectos"></div>
+      <div class="fila pie-capa">
+        <button type="button" class="secundario" data-accion="cerrar-proyectos">Cerrar</button>
+        <button type="button" class="primario" data-accion="nueva-idea">+ Nuevo proyecto</button>
+      </div>
+    </div>
   </div>
 
   <div class="capa" id="capa-clave" hidden>

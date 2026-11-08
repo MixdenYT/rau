@@ -6,6 +6,8 @@ El servidor y el trabajador están escritos en **Ara**. La página del navegador
 
 ## Qué hace
 
+- **Varios proyectos**: cada uno con su equipo, sus tareas, su pizarra y su registro (📁 arriba). Trabaja el que tengas abierto; los demás esperan guardados tal cual, y si un agente termina algo de otro proyecto se le guarda en su «buzón» para cuando vuelvas.
+- **Quién hace el trabajo** (Proyecto → Ajustes de IA): **Cowork** (por defecto: Claude lo hace desde Cowork con tu plan, sin créditos de API), la **API** de Anthropic con una clave (solo y al momento) o **demo**.
 - **Antes de empezar eliges el equipo**: de 1 a 8 agentes (más el director), con nombre, tipo de trabajo, color y figura. Hay plantillas (Estándar, Juego indie, Web/App, Vídeo YouTube, Solo 1) y un tipo «Personalizado» donde escribes tú qué hace. El equipo se puede cambiar a mitad de proyecto; las tareas de un agente que quitas pasan a otro.
 - **El director** divide la idea en fases y tareas y las reparte según lo que sabe hacer cada uno.
 - **La pizarra**: el roadmap del proyecto. El director dibuja las fases al planificar y la repasa sola cada 3 tareas terminadas (o cuando se lo pides, con un comentario si quieres). El avance de cada fase se calcula en directo con sus tareas. Se ve en la pestaña «Pizarra», en grande en `/pizarra` (se actualiza sola) y se puede descargar como `.html`.
@@ -34,7 +36,8 @@ Dockerfile          para Railway o cualquier plataforma con contenedores
 - **Varios agentes a la vez sin hilos.** Una llamada a la IA tarda de segundos a minutos y Ara atiende las conexiones en un solo hilo. Por eso el servidor no llama él mismo: deja el pedido en un archivo (`cola-wN-pedido.txt`) y uno de los procesos `trabajador` lo hace y deja la respuesta (`cola-wN-respuesta.txt`). Con `TRABAJADORES=4`, cuatro agentes trabajan a la vez y la web sigue respondiendo al instante.
 - **Todo el texto se guarda escapado como en JSON** (`\n`, `\"`, `\uXXXX`). Así el archivo de guardado tiene una línea por dato, la API lo recibe tal cual y el navegador lo descodifica. Ara no necesita descodificar `á` y compañía.
 - **La IA responde con etiquetas** (`@@TIPO`, `@@PREGUNTA`, `@@OPCION`, `@@CONTENIDO`...) en vez de JSON, que es mucho más fácil de leer en Ara con `dividir`.
-- **El estado** se guarda en `DATA_DIR/estado.txt` (y una copia en `estado.respaldo.txt`, por si el programa se corta a mitad de escribir).
+- **El estado** se guarda en `DATA_DIR/estado.txt` (ajustes y lista de proyectos) y cada proyecto en `DATA_DIR/proyecto-<id>.txt`, siempre con una copia `.respaldo.txt` por si el programa se corta a mitad de escribir.
+- **Modo Cowork**: en vez de llamar a la API, el servidor deja cada pedido (las mismas instrucciones) en una cola: `GET /api/cowork` la lista y `POST /api/entregar` (campos `id` y `texto`) entrega la respuesta, que se trata igual que una de la API.
 
 ## Ejecutarlo en tu PC
 
@@ -53,6 +56,7 @@ O con los ejecutables compilados: `ara compilar servidor.ara -o servidor`, `ara 
 | Variable | Para qué |
 |---|---|
 | `ESTUDIO_CLAVE` o `STUDIO_PASSWORD` | Contraseña para entrar. **Ponla siempre** si el estudio está en internet |
+| `PROVEEDOR_IA` | Quién hace el trabajo por defecto: `cowork`, `api` o `demo` (`cowork`; se cambia desde la web) |
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude (también se puede poner desde la web, en Proyecto → Ajustes de IA) |
 | `MODELO_IA` | Modelo general (`claude-sonnet-5-5`; se cambia desde la web) |
 | `ESFUERZO_IA` | Esfuerzo general: `low`, `medium`, `high`, `xhigh` o `max` (`medium`; se cambia desde la web) |

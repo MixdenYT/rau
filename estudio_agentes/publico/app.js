@@ -269,9 +269,11 @@ function abrirCapa(modo) {
     habEditada: a.tipo !== "director" && datos.tipos[a.tipo] && a.habilidad !== datos.tipos[a.tipo].habilidad,
   }));
   $("#bloque-idea").hidden = modo === "equipo";
+  $("#aviso-otro-proyecto").hidden = !datos.proyecto;
+  $("#capa-proyectos").hidden = true;
   $("#titulo-capa").textContent = modo === "equipo" ? "Editar equipo" : "Nuevo proyecto";
   $("#btn-enviar-idea").textContent = modo === "equipo" ? "Guardar equipo" : "Empezar";
-  $("#btn-cerrar-idea").hidden = modo === "idea" && datos.proyecto === null;
+  $("#btn-cerrar-idea").hidden = modo === "idea" && datos.proyecto === null && !(datos.proyectos || []).length;
   $("#presets").innerHTML = PRESETS.map((p) => `<button type="button" class="chip-btn" data-accion="preset" data-valor="${p[0]}">${p[1]} · ${p[2].length}</button>`).join("");
   pintarEditor();
   $("#capa-idea").hidden = false;
@@ -479,21 +481,34 @@ function panelPreguntas() {
   return `<p class="muted">${intro}</p>` + lista.map(cajaPregunta).join("");
 }
 
+const PROVEEDORES = [
+  ["cowork", "Cowork (tu plan de Claude)"],
+  ["api", "API de Anthropic (clave con saldo)"],
+  ["demo", "Demo (simulado, sin IA)"],
+];
+
 function cajaAjustes() {
   const aj = datos.ajustes;
-  const estado = datos.demo
-    ? '<span class="chip error">Modo demo · falta la clave</span>'
-    : `<span class="chip hecha">Clave ${esc(aj.clave)}</span>` + (aj.clave_del_servidor ? ' <small class="muted">(variable del servidor)</small>' : "");
+  const prov = aj.proveedor;
+  let estado;
+  if (prov === "cowork") estado = `<span class="chip en_curso">🤝 Modo Cowork</span> <small class="muted">${aj.cowork_pendientes} trabajo${aj.cowork_pendientes === 1 ? "" : "s"} esperando</small>`;
+  else if (datos.demo) estado = prov === "demo" ? '<span class="chip pendiente">Modo demo</span>' : '<span class="chip error">Falta la clave de API</span>';
+  else estado = `<span class="chip hecha">Clave ${esc(aj.clave)}</span>` + (aj.clave_del_servidor ? ' <small class="muted">(variable del servidor)</small>' : "");
   const limite = aj.limite > 0 ? aj.limite : "";
   const prueba = aj.prueba ? `<p class="muted" style="margin:8px 0 0">${esc(aj.prueba)}</p>` : "";
-  const quitar = aj.clave && !aj.clave_del_servidor ? '<button class="volver" style="margin-top:10px" data-accion="quitar-clave">Quitar la clave guardada</button>' : "";
+  const quitar = prov === "api" && aj.clave && !aj.clave_del_servidor ? '<button class="volver" style="margin-top:10px" data-accion="quitar-clave">Quitar la clave guardada</button>' : "";
+  const ayuda = prov === "cowork"
+    ? '<p class="muted" style="font-size:13px;margin:8px 0 0">Los agentes dejan su trabajo en una cola y Claude lo hace desde Cowork con tu plan, sin gastar créditos de API. Abre Cowork y di <b>«trabaja en el estudio»</b> (o programa que lo haga cada hora). El modelo y el esfuerzo de cada agente se respetan en lo posible.</p>'
+    : "";
+  const clave = prov === "api" ? '<label>Clave de API de Anthropic<input type="password" id="aj-clave" autocomplete="off" placeholder="sk-ant-… (vacío = no cambiar)"></label>' : "";
   return `<h3>Ajustes de IA</h3><div class="caja ajustes">${estado}
-<label>Clave de API de Anthropic<input type="password" id="aj-clave" autocomplete="off" placeholder="sk-ant-… (vacío = no cambiar)"></label>
+<label>Quién hace el trabajo<select id="aj-proveedor">${PROVEEDORES.map((p) => `<option value="${p[0]}"${p[0] === prov ? " selected" : ""}>${p[1]}</option>`).join("")}</select></label>
+${ayuda}${clave}
 <label>Modelo general (el de todos los agentes que no tengan uno propio)<input type="text" id="aj-modelo" list="lista-modelos" value="${esc(aj.modelo)}"><datalist id="lista-modelos">${MODELOS.map((m) => `<option value="${m[0]}">${m[1]} · ${m[2]}</option>`).join("")}</datalist></label>
 <label>Esfuerzo general (cuánto piensan antes de responder)<select id="aj-esfuerzo">${ESFUERZOS.map((e) => `<option value="${e[0]}"${e[0] === aj.esfuerzo ? " selected" : ""}>${e[1]}</option>`).join("")}</select></label>
 <p class="muted" style="font-size:12px;margin:8px 0 0">Para que un agente sea más listo que otro, cámbiale el cerebro en «Editar equipo» o tocándolo en la sala.</p>
 <label>Máximo de llamadas por proyecto<input type="number" id="aj-limite" min="0" value="${limite}" placeholder="Sin límite"></label>
-<div class="fila"><button class="primario" data-accion="guardar-ajustes">Guardar</button><button class="secundario" data-accion="probar-ia">Probar conexión</button></div>
+<div class="fila"><button class="primario" data-accion="guardar-ajustes">Guardar</button><button class="secundario" data-accion="probar-ia">Probar</button></div>
 ${prueba}${quitar}</div>`;
 }
 
@@ -518,8 +533,9 @@ function panelProyecto() {
   html.push(`<h3>Equipo · ${datos.agentes.length}</h3><div class="lista">${equipo}</div><button class="secundario" data-accion="editar-equipo" style="width:100%;margin-top:8px">👥 Editar equipo</button>`);
   html.push(cajaAjustes());
   const seguro = armado === "reiniciar";
-  html.push(`<div class="fila" style="margin-top:16px"><button class="primario" data-accion="nueva-idea">Nuevo proyecto</button>
-<button class="peligro${seguro ? " armado" : ""}" data-accion="reiniciar">${seguro ? "¿Seguro? Se borra todo · Toca otra vez" : "Borrar proyecto"}</button></div>`);
+  const otros = (datos.proyectos || []).length;
+  html.push(`<div class="fila" style="margin-top:16px"><button class="secundario" data-accion="ver-proyectos">📁 Mis proyectos · ${otros}</button><button class="primario" data-accion="nueva-idea">+ Nuevo proyecto</button></div>`);
+  if (p) html.push(`<div class="fila"><button class="peligro${seguro ? " armado" : ""}" data-accion="reiniciar">${seguro ? "¿Seguro? Se borra este proyecto · Toca otra vez" : "Borrar este proyecto"}</button></div>`);
   html.push("<h3>Registro</h3>");
   const registro = datos.registro.slice().reverse();
   if (!registro.length) html.push('<p class="muted">Vacío.</p>');
@@ -529,6 +545,25 @@ function panelProyecto() {
   }
   html.push(`<p class="muted" style="font-size:12px;margin-top:12px">Hecho en Ara · ${datos.trabajadores} agentes pueden trabajar a la vez · ${datos.uso.entrada + datos.uso.salida} tokens en total</p>`);
   return html.join("");
+}
+
+// ───────────────────────── Proyectos ─────────────────────────
+
+function pintarProyectos() {
+  const lista = (datos.proyectos || []).slice().sort((a, b) => b.fecha - a.fecha);
+  if (!lista.length) { $("#lista-proyectos").innerHTML = '<p class="vacio">Aún no hay proyectos.</p>'; return; }
+  $("#lista-proyectos").innerHTML = lista.map((p) => {
+    const fase = FASES[p.fase] || (p.fase ? p.fase : "Sin empezar");
+    const estado = p.abierto ? '<span class="chip en_curso">Abierto</span>' : '<span class="chip pendiente">En espera</span>';
+    const avance = p.total ? ` · ${p.hechas}/${p.total} tareas` : "";
+    const fecha = p.fecha ? " · " + new Date(p.fecha * 1000).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "";
+    return `<button class="item proyecto-item${p.abierto ? " abierto" : ""}" data-accion="abrir-proyecto" data-valor="${esc(p.id)}">
+<span class="txt"><strong>${esc(p.nombre || "Proyecto")}</strong><small>${esc(fase)}${avance}${fecha}</small><small class="idea-corta">${esc(p.idea)}</small></span>${estado}</button>`;
+  }).join("");
+}
+function abrirProyectos() {
+  pintarProyectos();
+  $("#capa-proyectos").hidden = false;
 }
 
 function pintarPanel(forzar) {
@@ -558,6 +593,7 @@ function pintarBarra() {
   }
   if (datos.pausado) fase = (datos.motivo_pausa ? "⏸ Parado · " : "⏸ En pausa · ") + fase;
   if (datos.demo) fase += " · demo";
+  else if (datos.ajustes.proveedor === "cowork") fase += " · Cowork";
   $("#fase").textContent = fase;
   $("#modo-manual").classList.toggle("activo", datos.modo === "manual");
   $("#modo-auto").classList.toggle("activo", datos.modo === "auto");
@@ -576,7 +612,10 @@ function pintarBarra() {
   if (datos.pausado) aviso.textContent = "Estudio en pausa";
   else if (p && p.fase === "planificando") aviso.textContent = "📋 " + agentePorId("director").nombre + " está planificando tu idea…";
   else aviso.textContent = "";
-  if (!p && $("#capa-idea").hidden && $("#capa-clave").hidden) abrirCapa("idea");
+  if (!p && $("#capa-idea").hidden && $("#capa-clave").hidden && $("#capa-proyectos").hidden) {
+    if ((datos.proyectos || []).length) abrirProyectos(); else abrirCapa("idea");
+  }
+  if (!$("#capa-proyectos").hidden) pintarProyectos();
   pintarBanda();
   pintarMiniPizarra();
 }
@@ -590,6 +629,10 @@ function pintarBanda() {
   } else if (!datos.pausado && datos.espera_hasta > datos.ahora) {
     const segundos = Math.max(1, Math.round(datos.espera_hasta - datos.ahora));
     html = `<span>⏳ La API pidió un respiro: el equipo sigue solo en ${segundos} s, sin perder nada.</span><button class="secundario" data-accion="retomar">Reintentar ya</button>`;
+  }
+  if (!html && datos.ajustes.proveedor === "cowork" && datos.ajustes.cowork_pendientes > 0 && !datos.pausado) {
+    const n = datos.ajustes.cowork_pendientes;
+    html = `<span>🤝 ${n} trabajo${n === 1 ? "" : "s"} esperando a Cowork. Abre Cowork y di «trabaja en el estudio».</span>`;
   }
   banda.hidden = !html;
   if (banda.dataset.html !== html) { banda.dataset.html = html; banda.innerHTML = html; }
@@ -796,6 +839,22 @@ async function alClic(ev) {
     case "nueva-idea":
       abrirCapa("idea");
       break;
+    case "ver-proyectos":
+      abrirProyectos();
+      break;
+    case "cerrar-proyectos":
+      $("#capa-proyectos").hidden = true;
+      break;
+    case "abrir-proyecto":
+      if (valor === datos.proyecto_id) { $("#capa-proyectos").hidden = true; break; }
+      if (await enviar("abrir", { id: valor })) {
+        $("#capa-proyectos").hidden = true;
+        Object.assign(vista, { pestana: "pizarra", tarea: null, editando: false, nueva: false, agente: "director" });
+        preguntasAntes = -1;
+        pintarTodo(true);
+        avisar("📁 Proyecto abierto");
+      }
+      break;
     case "editar-equipo":
       abrirCapa("equipo");
       break;
@@ -839,7 +898,7 @@ async function alClic(ev) {
       Pizarra.descargar(datos);
       break;
     case "guardar-ajustes": {
-      const cambios = { modelo: valorDe("#aj-modelo"), esfuerzo: valorDe("#aj-esfuerzo"), limite: valorDe("#aj-limite") };
+      const cambios = { proveedor: valorDe("#aj-proveedor"), modelo: valorDe("#aj-modelo"), esfuerzo: valorDe("#aj-esfuerzo"), limite: valorDe("#aj-limite") };
       const nueva = valorDe("#aj-clave").trim();
       if (nueva) cambios.clave_api = nueva;
       if (await enviar("ajustes", cambios)) avisar("✓ Ajustes guardados");
@@ -882,7 +941,8 @@ async function alEnviar(ev) {
   if (await enviar("idea", Object.assign({ idea }, equipoParaEnviar()))) {
     $("#capa-idea").hidden = true;
     $("#texto-idea").value = "";
-    Object.assign(vista, { pestana: "tareas", tarea: null });
+    Object.assign(vista, { pestana: "tareas", tarea: null, agente: "director" });
+    preguntasAntes = -1;
     pintarTodo(true);
   }
 }

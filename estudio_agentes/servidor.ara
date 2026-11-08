@@ -6,7 +6,12 @@
 #
 #   ara servidor.ara          (con uno o varios `ara trabajador.ara` al lado, que hacen las llamadas a la IA)
 #
-# Variables de entorno: PORT, DATA_DIR, ESTUDIO_CLAVE (o STUDIO_PASSWORD), ANTHROPIC_API_KEY, MODELO_IA,
+# Quién hace el trabajo de los agentes (Proyecto → Ajustes de IA):
+#   cowork → Claude desde Cowork, con tu plan: las tareas esperan en GET /api/cowork y se entregan con POST /api/entregar
+#   api    → la API de Anthropic con una clave (lo hacen los procesos trabajador, solos y al momento)
+#   demo   → nadie: los agentes simulan el trabajo
+#
+# Variables de entorno: PORT, DATA_DIR, ESTUDIO_CLAVE (o STUDIO_PASSWORD), PROVEEDOR_IA, ANTHROPIC_API_KEY, MODELO_IA,
 # ESFUERZO_IA, MAX_CALLS_PER_PROJECT, TRABAJADORES (cuántos procesos trabajador hay, 4 por defecto).
 
 importar estudio.textos
@@ -17,6 +22,7 @@ const PUBLICO = "publico"
 const MAX_AGENTES = 8
 const MAX_FASES = 10
 const MAX_CONTINUACIONES = 3
+const MAX_COWORK = 8  # trabajos a la vez en la cola de Cowork
 const TAREAS_POR_PIZARRA = 3  # el director repasa la pizarra cada vez que se terminan tantas tareas
 
 # ───────────────────────── Configuración ─────────────────────────
@@ -26,6 +32,7 @@ global CLAVE_ESTUDIO = primera_no_vacia(entorno("ESTUDIO_CLAVE"), entorno("STUDI
 global CLAVE_ENTORNO = entorno("ANTHROPIC_API_KEY")
 global MODELO_ENTORNO = primera_no_vacia(entorno("MODELO_IA"), "claude-sonnet-5-5")
 global ESFUERZO_ENTORNO = esfuerzo_valido(entorno("ESFUERZO_IA"), "medium")
+global PROVEEDOR_ENTORNO = proveedor_valido(entorno("PROVEEDOR_IA"), "cowork")
 global LIMITE_ENTORNO = a_entero(entorno("MAX_CALLS_PER_PROJECT"), 0)
 global NUM_TRABAJADORES = maximo(1, minimo(9, a_entero(entorno("TRABAJADORES"), 4)))
 global URL_API = primera_no_vacia(entorno("ANTHROPIC_URL"), "https://api.anthropic.com/v1/messages")
@@ -59,6 +66,8 @@ global uso_proyecto = 0
 global clave_api = ""
 global modelo_ia = ""
 global esfuerzo_ia = ""
+global proveedor_ia = ""
+global cola_cowork: lista[Trabajador] = []
 global limite_llamadas = -1
 global motivo_pausa = ""  # por qué se pausó solo el estudio (sin saldo, límite...); "" si lo pausaste tú
 global espera_hasta = 0.0  # la API pidió calma: no se empieza nada nuevo hasta esta hora
@@ -71,6 +80,10 @@ global pizarra_fecha = 0.0
 global pizarra_pendiente = falso
 global pizarra_nota = ""
 global hechas_sin_pizarra = 0
+# Varios proyectos: el abierto vive en estas variables; los demás esperan guardados en DATA_DIR/proyecto-<id>.txt
+global proyecto_id = ""
+global contador_proyectos = 0
+global indice: lista[ResumenProyecto] = []
 global prueba_ia = ""
 global prueba_trabajo = -1
 global sucio = falso
@@ -94,6 +107,12 @@ func marcar():
 func esfuerzo_valido(valor: texto, defecto: texto) -> texto:
     v = minusculas(recortar(valor))
     si contiene(["low", "medium", "high", "xhigh", "max"], v):
+        devolver v
+    devolver defecto
+
+func proveedor_valido(valor: texto, defecto: texto) -> texto:
+    v = minusculas(recortar(valor))
+    si contiene(["cowork", "api", "demo"], v):
         devolver v
     devolver defecto
 
@@ -410,8 +429,14 @@ func limite_actual() -> entero:
         devolver limite_llamadas
     devolver LIMITE_ENTORNO
 
+func proveedor() -> texto:
+    devolver primera_no_vacia(proveedor_ia, PROVEEDOR_ENTORNO)
+
+func modo_cowork() -> booleano:
+    devolver proveedor() == "cowork"
+
 func modo_demo() -> booleano:
-    devolver clave_actual() == ""
+    devolver proveedor() == "demo" o (proveedor() == "api" y clave_actual() == "")
 
 # ───────────────────────── Instrucciones para la IA ─────────────────────────
 
@@ -633,6 +658,8 @@ func trabajador_libre() -> entero:
     devolver -1
 
 func hay_trabajador_libre() -> booleano:
+    si modo_cowork():
+        devolver largo(cola_cowork) < MAX_COWORK
     devolver modo_demo() o trabajador_libre() >= 0
 
 # Manda un pedido a un trabajador libre. En modo demo no hay trabajador: la respuesta «llega» en unos segundos.
@@ -648,12 +675,32 @@ func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensajes: 
         w.generacion = generacion
         w.desde = ahora()
         w.fin_demo = ahora() + decimal(aleatorio_entre(3, 8))
+        w.proyecto = proyecto_id
         agregar(trabajadores, w)
+        devolver verdadero
+    si modo_cowork():
+        # Nadie llama a la API: el pedido espera en la cola hasta que Claude lo haga desde Cowork
+        si largo(cola_cowork) >= MAX_COWORK:
+            devolver falso
+        w = Trabajador(-1)
+        w.ocupado = verdadero
+        w.trabajo = contador_trabajos
+        w.agente = agente_id
+        w.tarea = tarea_id
+        w.generacion = generacion
+        w.desde = ahora()
+        w.proyecto = proyecto_id
+        w.sistema = sistema
+        w.mensajes = mensajes
+        w.modelo = modelo
+        w.esfuerzo = esfuerzo
+        agregar(cola_cowork, w)
         devolver verdadero
     n = trabajador_libre()
     si n < 0:
         devolver falso
     w = trabajadores[n]
+    w.proyecto = proyecto_id
     cabeceras = "x-api-key: " + clave_actual() + "\tanthropic-version: 2023-06-01\tcontent-type: application/json"
     escribir_archivo(ruta_cola(n, "pedido"), URL_API + "\n" + cabeceras + "\n" + cuerpo_pedido(modelo, max_tokens, esfuerzo, sistema, mensajes))
     escribir_archivo(ruta_cola(n, "numero"), texto(contador_trabajos))
@@ -684,12 +731,36 @@ func revisar_trabajadores():
         si w.numero < 100 o w.ocupado:
             agregar(quedan, w)
     trabajadores = quedan
+    # Trabajos de Cowork que ya no sirven (tarea borrada, plan rehecho...): fuera de la cola
+    vigentes: lista[Trabajador] = []
+    para w en cola_cowork:
+        caducado = w.proyecto == proyecto_id y (w.generacion != generacion o (w.tarea != "__pizarra__" y no existe_tarea(w.tarea)))
+        si caducado:
+            soltar_agente(w.agente)
+        sino:
+            agregar(vigentes, w)
+    cola_cowork = vigentes
+
+# Vacía la cola de Cowork (al cambiar a la API o a demo): las tareas del proyecto abierto vuelven a la cola normal.
+func devolver_cola_cowork():
+    para w en cola_cowork:
+        si w.proyecto == proyecto_id:
+            si existe_tarea(w.tarea):
+                t = tarea(w.tarea)
+                si t.estado == "en_curso":
+                    t.estado = "pendiente"
+            si w.tarea == "__pizarra__":
+                pizarra_pendiente = verdadero
+            soltar_agente(w.agente)
+    cola_cowork = []
 
 func terminar_demo(w: Trabajador):
     si w.tarea == "__prueba__":
         prueba_ia = ej("✗ No hay clave de API: el estudio está en modo demo.")
         marcar()
         devolver
+    si w.proyecto != proyecto_id:
+        devolver  # era de otro proyecto (en demo no cuesta nada: se rehará al volver)
     si w.tarea == "__pizarra__":
         soltar_agente(w.agente)
         si w.generacion == generacion:
@@ -703,7 +774,47 @@ func terminar_demo(w: Trabajador):
     t.continuaciones = 0
     aplicar_respuesta(w.agente, w.tarea, respuesta_demo(t), "")
 
+# Llega la respuesta de un trabajador. Si es de un proyecto que ahora no está abierto, se le guarda en su buzón y se
+# aplica cuando lo vuelvas a abrir (así cambiar de proyecto no tira trabajo ya pagado).
 func recibir(w: Trabajador, json: texto):
+    si w.tarea != "__prueba__" y w.proyecto != proyecto_id:
+        si w.tarea != "__pizarra__" y w.proyecto != "":
+            al_buzon(w, json)
+        devolver
+    procesar(w, json)
+
+func ruta_buzon(id: texto) -> texto:
+    devolver "{DATOS}/buzon-{id}.txt"
+
+func al_buzon(w: Trabajador, json: texto):
+    linea = "{w.generacion}\t" + w.agente + "\t" + w.tarea + "\t" + reemplazar(reemplazar(json, "\r", ""), "\n", " ")
+    previo = ""
+    si existe_archivo(ruta_buzon(w.proyecto)):
+        previo = leer_archivo(ruta_buzon(w.proyecto))
+    escribir_archivo(ruta_buzon(w.proyecto), previo + linea + "\n")
+
+func procesar_buzon():
+    ruta = ruta_buzon(proyecto_id)
+    si no existe_archivo(ruta):
+        devolver
+    contenido = leer_archivo(ruta)
+    si recortar(contenido) == "":
+        devolver
+    escribir_archivo(ruta, "")
+    para linea en dividir(contenido, "\n"):
+        partes = dividir(linea, "\t")
+        si largo(partes) >= 4:
+            w = Trabajador(0)
+            w.generacion = a_entero(partes[0], -1)
+            w.agente = partes[1]
+            w.tarea = partes[2]
+            w.proyecto = proyecto_id
+            resto: lista[texto] = []
+            para i en rango(3, largo(partes)):
+                agregar(resto, partes[i])
+            procesar(w, unir(resto, "\t"))
+
+func procesar(w: Trabajador, json: texto):
     si no es_error_api(json):
         uso_entrada += numero_json(normalizar(json), "input_tokens")
         uso_salida += numero_json(normalizar(json), "output_tokens")
@@ -830,6 +941,8 @@ func empezar(a: Agente, t: Tarea) -> booleano:
     t.estado = "en_curso"
     t.error = ""
     t.actualizada = ahora()
+    si modo_cowork():
+        a.frase = "En la cola de Cowork…"
     si t.parcial != "":
         a.frase = "Sigo donde lo dejé…"
         anotar(a.id, ej("Sigue con «") + t.titulo + ej("» donde lo dejó"))
@@ -1133,13 +1246,19 @@ func accion_idea(datos: diccionario[texto, texto]) -> texto:
     texto_idea = limpiar(campo(datos, "idea"))
     si texto_idea == "":
         devolver "Escribe una idea"
+    # Un proyecto nuevo nunca pisa al anterior: ese se guarda y sigue en la lista de proyectos
+    anterior = proyecto_id
+    si hay_proyecto:
+        guardar()
+    vaciar_proyecto()
     si tiene(datos, "equipo"):
         error = leer_equipo(datos, falso)
         si error != "":
+            si anterior != "":
+                cargar_proyecto(anterior)
             devolver error
-    generacion += 1
-    tareas = []
-    registro = []
+    contador_proyectos += 1
+    proyecto_id = "p{contador_proyectos}"
     hay_proyecto = verdadero
     idea = texto_idea
     nombre_proyecto = "Proyecto nuevo"
@@ -1155,6 +1274,7 @@ func accion_idea(datos: diccionario[texto, texto]) -> texto:
         a.frase = "¡Vamos allá!"
     nueva_tarea(ej("Planificar el proyecto"), ej("Dividir la idea en tareas para el equipo."), "director", "plan")
     anotar("director", ej("Nueva idea recibida. Equipo de {largo(agentes) - 1} agentes. ¡Manos a la obra!"))
+    actualizar_indice()
     devolver ""
 
 func accion_equipo(datos: diccionario[texto, texto]) -> texto:
@@ -1338,21 +1458,37 @@ func accion_borrar(datos: diccionario[texto, texto]) -> texto:
     anotar("director", ej("Borraste «") + t.titulo + ej("»"))
     devolver ""
 
+# Borra el proyecto abierto (solo ese) y abre el más reciente de los que quedan.
 func accion_reiniciar(datos: diccionario[texto, texto]) -> texto:
-    generacion += 1
-    tareas = []
-    registro = []
-    hay_proyecto = falso
-    idea = ""
-    nombre_proyecto = ""
-    resumen_proyecto = ""
-    fase = ""
-    final_id = ""
-    uso_proyecto = 0
-    reiniciar_pizarra()
-    reanudar()
-    para a en agentes:
-        liberar(a, "Esperando una idea…")
+    si proyecto_id != "":
+        quitar_del_indice(proyecto_id)
+        escribir_archivo(ruta_proyecto(proyecto_id, falso), "")
+        escribir_archivo(ruta_proyecto(proyecto_id, verdadero), "")
+        escribir_archivo(ruta_buzon(proyecto_id), "")
+    vaciar_proyecto()
+    siguiente = mas_reciente()
+    si siguiente != "" y no cargar_proyecto(siguiente):
+        quitar_del_indice(siguiente)
+    guardar()
+    devolver ""
+
+# Cambia al proyecto `id`. El abierto se guarda tal cual; lo que sus agentes tengan a medias le llegará a su buzón.
+func accion_abrir(datos: diccionario[texto, texto]) -> texto:
+    id = campo(datos, "id")
+    si id == proyecto_id:
+        devolver ""
+    si no existe_en_indice(id):
+        devolver "Ese proyecto ya no existe"
+    anterior = proyecto_id
+    guardar()
+    vaciar_proyecto()
+    si no cargar_proyecto(id):
+        quitar_del_indice(id)
+        si anterior != "":
+            cargar_proyecto(anterior)
+        devolver "No se pudo abrir ese proyecto (su archivo falta o está dañado)"
+    anotar("director", ej("¡De vuelta a este proyecto!"))
+    guardar()
     devolver ""
 
 func accion_ajustes(datos: diccionario[texto, texto]) -> texto:
@@ -1368,6 +1504,13 @@ func accion_ajustes(datos: diccionario[texto, texto]) -> texto:
             devolver "Ese nombre de modelo no es válido"
     si tiene(datos, "esfuerzo"):
         esfuerzo_ia = esfuerzo_valido(campo(datos, "esfuerzo"), "")
+    si tiene(datos, "proveedor"):
+        antes = proveedor()
+        proveedor_ia = proveedor_valido(campo(datos, "proveedor"), "")
+        si antes == "cowork" y proveedor() != "cowork":
+            devolver_cola_cowork()
+        si proveedor() != antes:
+            prueba_ia = ""
     si tiene(datos, "limite"):
         valor = recortar(campo(datos, "limite"))
         si valor == "":
@@ -1378,6 +1521,9 @@ func accion_ajustes(datos: diccionario[texto, texto]) -> texto:
     devolver ""
 
 func accion_probar(datos: diccionario[texto, texto]) -> texto:
+    si modo_cowork():
+        prueba_ia = ej("✓ Modo Cowork: no hace falta clave. Abre Cowork y di «trabaja en el estudio».")
+        devolver ""
     si modo_demo():
         prueba_ia = ej("✗ No hay clave de API: el estudio está en modo demo.")
         devolver ""
@@ -1415,6 +1561,28 @@ func accion_pizarra(datos: diccionario[texto, texto]) -> texto:
     anotar("director", ej("Me pides repasar la pizarra: en cuanto tenga un hueco"))
     devolver ""
 
+# Cowork entrega lo que ha hecho para un trabajo de la cola: se trata igual que una respuesta de la API.
+func accion_entregar(datos: diccionario[texto, texto]) -> texto:
+    numero = a_entero(campo(datos, "id"), -1)
+    texto_ia = campo(datos, "texto")
+    si limpiar(texto_ia) == "":
+        devolver "La entrega está vacía"
+    encontrado = -1
+    para i en rango(largo(cola_cowork)):
+        si cola_cowork[i].trabajo == numero:
+            encontrado = i
+    si encontrado < 0:
+        devolver "Ese trabajo ya no está pendiente"
+    w = cola_cowork[encontrado]
+    quedan: lista[Trabajador] = []
+    para x en cola_cowork:
+        si x.trabajo != numero:
+            agregar(quedan, x)
+    cola_cowork = quedan
+    w.ocupado = falso
+    recibir(w, "{{\"type\":\"message\",\"content\":[{{\"type\":\"text\",\"text\":\"" + texto_ia + "\"}}],\"stop_reason\":\"end_turn\",\"usage\":{{\"input_tokens\":0,\"output_tokens\":0}}}}")
+    devolver ""
+
 # Vuelve a poner en cola todas las tareas que quedaron en error (sin perder lo que llevaban escrito).
 func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
     n = 0
@@ -1431,7 +1599,7 @@ func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
     devolver ""
 
 func es_accion(nombre: texto) -> booleano:
-    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar", "cerebro", "pizarra", "reintentar"], nombre)
+    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar", "cerebro", "pizarra", "reintentar", "abrir", "entregar"], nombre)
 
 func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
     segun nombre:
@@ -1465,6 +1633,10 @@ func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
             devolver accion_pizarra(datos)
         caso "reintentar":
             devolver accion_reintentar(datos)
+        caso "abrir":
+            devolver accion_abrir(datos)
+        caso "entregar":
+            devolver accion_entregar(datos)
         sino:
             devolver "?"
 
@@ -1505,6 +1677,39 @@ func tipos_json() -> texto:
         agregar(partes, cj(t) + ":{{\"titulo\":" + cj(titulo_tipo(t)) + ",\"habilidad\":" + cj(habilidad_tipo(t)) + ",\"figura\":" + cj(figura_tipo(t)) + ",\"color\":" + cj(color_tipo(t)) + "}}")
     devolver "{{" + unir(partes, ",") + "}}"
 
+func nombre_de_proyecto(id: texto) -> texto:
+    si id == proyecto_id:
+        devolver nombre_proyecto
+    para r en indice:
+        si r.id == id:
+            devolver r.nombre
+    devolver ""
+
+# La cola de Cowork: lo que Claude tiene que hacer, con las mismas instrucciones que se mandarían a la API.
+func cowork_json() -> texto:
+    partes: lista[texto] = []
+    para w en cola_cowork:
+        nombre = ""
+        titulo_tarea = ""
+        si w.proyecto == proyecto_id:
+            si existe_agente(w.agente):
+                nombre = agente(w.agente).nombre
+            si existe_tarea(w.tarea):
+                titulo_tarea = tarea(w.tarea).titulo
+        si w.tarea == "__pizarra__":
+            titulo_tarea = ej("Actualizar la pizarra")
+        agregar(partes, "{{\"id\":{w.trabajo},\"proyecto\":" + cj(w.proyecto) + ",\"proyecto_nombre\":" + cj(nombre_de_proyecto(w.proyecto)) + ",\"abierto\":" + jb(w.proyecto == proyecto_id) + ",\"agente\":" + cj(w.agente) + ",\"nombre\":" + cj(nombre) + ",\"tarea\":" + cj(w.tarea) + ",\"tarea_titulo\":" + cj(titulo_tarea) + ",\"modelo\":" + cj(w.modelo) + ",\"esfuerzo\":" + cj(w.esfuerzo) + ",\"desde\":{w.desde},\"sistema\":" + cj(w.sistema) + ",\"mensajes\":" + w.mensajes + "}}")
+    devolver "{{\"proveedor\":" + cj(proveedor()) + ",\"trabajos\":[" + unir(partes, ",") + "]}}"
+
+func proyectos_json() -> texto:
+    partes: lista[texto] = []
+    para r0 en indice:
+        r = r0
+        si r.id == proyecto_id y hay_proyecto:
+            r = resumen_actual()
+        agregar(partes, "{{\"id\":" + cj(r.id) + ",\"nombre\":" + cj(r.nombre) + ",\"idea\":" + cj(r.idea) + ",\"fase\":" + cj(r.fase) + ",\"hechas\":{r.hechas},\"total\":{r.total},\"fecha\":{r.fecha},\"abierto\":" + jb(r.id == proyecto_id) + "}}")
+    devolver "[" + unir(partes, ",") + "]"
+
 func pizarra_json() -> texto:
     columnas: lista[texto] = []
     para i en rango(largo(fases)):
@@ -1537,15 +1742,24 @@ func vista() -> texto:
         clave_visible = "…" + trozos[largo(trozos) - 1]
         si largo(trozos[largo(trozos) - 1]) > 6:
             clave_visible = "configurada"
-    ajustes = "{{\"clave\":" + cj(clave_visible) + ",\"clave_del_servidor\":" + jb(clave_api == "" y CLAVE_ENTORNO != "") + ",\"modelo\":" + cj(modelo_actual()) + ",\"esfuerzo\":" + cj(esfuerzo_actual()) + ",\"limite\":{limite_actual()},\"prueba\":" + cj(prueba_ia) + "}}"
-    devolver "{{\"proyecto\":" + proyecto + ",\"modo\":" + cj(modo) + ",\"pausado\":" + jb(pausado) + ",\"motivo_pausa\":" + cj(motivo_pausa) + ",\"espera_hasta\":{espera_hasta},\"pizarra\":" + pizarra_json() + ",\"agentes\":[" + unir(lista_agentes, ",") + "],\"tareas\":[" + unir(lista_tareas, ",") + "],\"registro\":[" + unir(entradas, ",") + "],\"uso\":{{\"entrada\":{uso_entrada},\"salida\":{uso_salida},\"llamadas\":{uso_llamadas}}},\"uso_proyecto\":{uso_proyecto},\"demo\":" + jb(modo_demo()) + ",\"ajustes\":" + ajustes + ",\"tipos\":" + tipos_json() + ",\"figuras\":" + lista_json(FIGURAS) + ",\"max_agentes\":{MAX_AGENTES},\"trabajadores\":{NUM_TRABAJADORES},\"ahora\":{ahora()}}}"
+    ajustes = "{{\"clave\":" + cj(clave_visible) + ",\"clave_del_servidor\":" + jb(clave_api == "" y CLAVE_ENTORNO != "") + ",\"modelo\":" + cj(modelo_actual()) + ",\"esfuerzo\":" + cj(esfuerzo_actual()) + ",\"proveedor\":" + cj(proveedor()) + ",\"cowork_pendientes\":{largo(cola_cowork)},\"limite\":{limite_actual()},\"prueba\":" + cj(prueba_ia) + "}}"
+    devolver "{{\"proyecto\":" + proyecto + ",\"modo\":" + cj(modo) + ",\"pausado\":" + jb(pausado) + ",\"motivo_pausa\":" + cj(motivo_pausa) + ",\"espera_hasta\":{espera_hasta},\"pizarra\":" + pizarra_json() + ",\"proyecto_id\":" + cj(proyecto_id) + ",\"proyectos\":" + proyectos_json() + ",\"agentes\":[" + unir(lista_agentes, ",") + "],\"tareas\":[" + unir(lista_tareas, ",") + "],\"registro\":[" + unir(entradas, ",") + "],\"uso\":{{\"entrada\":{uso_entrada},\"salida\":{uso_salida},\"llamadas\":{uso_llamadas}}},\"uso_proyecto\":{uso_proyecto},\"demo\":" + jb(modo_demo()) + ",\"ajustes\":" + ajustes + ",\"tipos\":" + tipos_json() + ",\"figuras\":" + lista_json(FIGURAS) + ",\"max_agentes\":{MAX_AGENTES},\"trabajadores\":{NUM_TRABAJADORES},\"ahora\":{ahora()}}}"
 
 # ───────────────────────── Guardar y cargar ─────────────────────────
 # Una línea por dato: `clave<TAB>valor`. Los valores ya están escapados, así que nunca tienen saltos de línea.
 
-func guardar():
+# Lo de cada proyecto (ideas, equipo, tareas, pizarra, registro) va en DATA_DIR/proyecto-<id>.txt; lo común (ajustes,
+# uso total y la lista de proyectos) en DATA_DIR/estado.txt. Cada archivo se escribe dos veces (con una copia
+# .respaldo) por si el programa se corta a mitad de escribir.
+
+func ruta_proyecto(id: texto, respaldo: booleano) -> texto:
+    si respaldo:
+        devolver "{DATOS}/proyecto-{id}.respaldo.txt"
+    devolver "{DATOS}/proyecto-{id}.txt"
+
+func lineas_proyecto() -> lista[texto]:
     l: lista[texto] = []
-    agregar(l, "version\t3")
+    agregar(l, "version\t4")
     agregar(l, "hay_proyecto\t" + jb(hay_proyecto))
     agregar(l, "idea\t" + idea)
     agregar(l, "nombre\t" + nombre_proyecto)
@@ -1557,14 +1771,7 @@ func guardar():
     agregar(l, "contador_tareas\t{contador_tareas}")
     agregar(l, "contador_agentes\t{contador_agentes}")
     agregar(l, "generacion\t{generacion}")
-    agregar(l, "uso_entrada\t{uso_entrada}")
-    agregar(l, "uso_salida\t{uso_salida}")
-    agregar(l, "uso_llamadas\t{uso_llamadas}")
     agregar(l, "uso_proyecto\t{uso_proyecto}")
-    agregar(l, "clave_api\t" + clave_api)
-    agregar(l, "modelo_ia\t" + modelo_ia)
-    agregar(l, "esfuerzo_ia\t" + esfuerzo_ia)
-    agregar(l, "limite\t{limite_llamadas}")
     agregar(l, "motivo_pausa\t" + motivo_pausa)
     agregar(l, "pizarra_actual\t" + pizarra_actual)
     agregar(l, "pizarra_siguiente\t" + pizarra_siguiente)
@@ -1637,23 +1844,143 @@ func guardar():
         agregar(l, p + "agente\t" + e.agente)
         agregar(l, p + "texto\t" + e.mensaje)
     agregar(l, "fin\t1")
-    contenido = unir(l, "\n")
-    # Se escribe dos veces: si el programa se corta a mitad de una, la otra sigue entera.
-    escribir_archivo("{DATOS}/estado.respaldo.txt", contenido)
-    escribir_archivo("{DATOS}/estado.txt", contenido)
+    devolver l
+
+func lineas_globales() -> lista[texto]:
+    l: lista[texto] = []
+    agregar(l, "version\t4")
+    agregar(l, "activo\t" + proyecto_id)
+    agregar(l, "contador_proyectos\t{contador_proyectos}")
+    agregar(l, "uso_entrada\t{uso_entrada}")
+    agregar(l, "uso_salida\t{uso_salida}")
+    agregar(l, "uso_llamadas\t{uso_llamadas}")
+    agregar(l, "clave_api\t" + clave_api)
+    agregar(l, "modelo_ia\t" + modelo_ia)
+    agregar(l, "esfuerzo_ia\t" + esfuerzo_ia)
+    agregar(l, "proveedor_ia\t" + proveedor_ia)
+    agregar(l, "limite\t{limite_llamadas}")
+    agregar(l, "proyectos\t{largo(indice)}")
+    para i en rango(largo(indice)):
+        r = indice[i]
+        p = "p.{i}."
+        agregar(l, p + "id\t" + r.id)
+        agregar(l, p + "nombre\t" + r.nombre)
+        agregar(l, p + "idea\t" + r.idea)
+        agregar(l, p + "fase\t" + r.fase)
+        agregar(l, p + "hechas\t{r.hechas}")
+        agregar(l, p + "total\t{r.total}")
+        agregar(l, p + "fecha\t{r.fecha}")
+    agregar(l, "fin\t1")
+    devolver l
+
+func guardar():
+    si proyecto_id != "" y hay_proyecto:
+        actualizar_indice()
+        contenido = unir(lineas_proyecto(), "\n")
+        escribir_archivo(ruta_proyecto(proyecto_id, verdadero), contenido)
+        escribir_archivo(ruta_proyecto(proyecto_id, falso), contenido)
+    globales = unir(lineas_globales(), "\n")
+    escribir_archivo("{DATOS}/estado.respaldo.txt", globales)
+    escribir_archivo("{DATOS}/estado.txt", globales)
     sucio = falso
     ultimo_guardado = ahora()
+
+# ── La lista de proyectos ──
+
+func resumen_actual() -> ResumenProyecto:
+    hechas = 0
+    total = 0
+    para t en tareas:
+        si t.tipo == "normal":
+            total += 1
+            si t.estado == "hecha":
+                hechas += 1
+    devolver ResumenProyecto(proyecto_id, nombre_proyecto, recortar_palabras(idea, 30), fase, hechas, total, ahora())
+
+func actualizar_indice():
+    r = resumen_actual()
+    para i en rango(largo(indice)):
+        si indice[i].id == proyecto_id:
+            indice[i] = r
+            devolver
+    agregar(indice, r)
+
+func quitar_del_indice(id: texto):
+    quedan: lista[ResumenProyecto] = []
+    para r en indice:
+        si r.id != id:
+            agregar(quedan, r)
+    indice = quedan
+
+func existe_en_indice(id: texto) -> booleano:
+    para r en indice:
+        si r.id == id:
+            devolver verdadero
+    devolver falso
+
+func mas_reciente() -> texto:
+    mejor = ""
+    fecha_mejor = -1.0
+    para r en indice:
+        si r.fecha > fecha_mejor:
+            mejor = r.id
+            fecha_mejor = r.fecha
+    devolver mejor
+
+# Deja el estudio sin proyecto abierto (el equipo se queda, libre). Lo que hubiera ya debe estar guardado.
+func vaciar_proyecto():
+    proyecto_id = ""
+    hay_proyecto = falso
+    idea = ""
+    nombre_proyecto = ""
+    resumen_proyecto = ""
+    fase = ""
+    final_id = ""
+    modo = "manual"
+    tareas = []
+    registro = []
+    contador_tareas = 0
+    generacion += 1
+    uso_proyecto = 0
+    reiniciar_pizarra()
+    reanudar()
+    para a en agentes:
+        a.estado = "libre"
+        a.tarea = ""
+        a.frase = "Esperando una idea…"
 
 func a_decimal(t: texto) -> decimal:
     entera = a_entero(antes_de(t, "."), 0)
     devolver decimal(entera)
 
-func cargar_archivo(ruta: texto) -> booleano:
+func leer_datos(ruta: texto) -> diccionario[texto, texto]:
+    vacio: diccionario[texto, texto] = {}
     si no existe_archivo(ruta):
-        devolver falso
+        devolver vacio
     d = leer_formulario(leer_archivo(ruta))
     si campo(d, "fin") != "1":
-        devolver falso
+        devolver vacio
+    devolver d
+
+func cargar_globales(d: diccionario[texto, texto]):
+    uso_entrada = a_entero(campo(d, "uso_entrada"), 0)
+    uso_salida = a_entero(campo(d, "uso_salida"), 0)
+    uso_llamadas = a_entero(campo(d, "uso_llamadas"), 0)
+    clave_api = campo(d, "clave_api")
+    modelo_ia = modelo_valido(campo(d, "modelo_ia"))
+    si modelo_ia == "claude-sonnet-4-5":
+        modelo_ia = ""  # el antiguo modelo por defecto: ahora manda el nuevo (Sonnet 5.5)
+    esfuerzo_ia = esfuerzo_valido(campo(d, "esfuerzo_ia"), "")
+    proveedor_ia = proveedor_valido(campo(d, "proveedor_ia"), "")
+    limite_llamadas = a_entero(campo(d, "limite"), -1)
+    contador_proyectos = a_entero(campo(d, "contador_proyectos"), 0)
+    cargados: lista[ResumenProyecto] = []
+    para i en rango(a_entero(campo(d, "proyectos"), 0)):
+        p = "p.{i}."
+        agregar(cargados, ResumenProyecto(campo(d, p + "id"), campo(d, p + "nombre"), campo(d, p + "idea"), campo(d, p + "fase"), a_entero(campo(d, p + "hechas"), 0), a_entero(campo(d, p + "total"), 0), a_decimal(campo(d, p + "fecha"))))
+    indice = cargados
+
+func cargar_proyecto_de(d: diccionario[texto, texto]):
     hay_proyecto = campo(d, "hay_proyecto") == "true"
     idea = campo(d, "idea")
     nombre_proyecto = campo(d, "nombre")
@@ -1665,16 +1992,7 @@ func cargar_archivo(ruta: texto) -> booleano:
     contador_tareas = a_entero(campo(d, "contador_tareas"), 0)
     contador_agentes = a_entero(campo(d, "contador_agentes"), 0)
     generacion = a_entero(campo(d, "generacion"), 0)
-    uso_entrada = a_entero(campo(d, "uso_entrada"), 0)
-    uso_salida = a_entero(campo(d, "uso_salida"), 0)
-    uso_llamadas = a_entero(campo(d, "uso_llamadas"), 0)
     uso_proyecto = a_entero(campo(d, "uso_proyecto"), 0)
-    clave_api = campo(d, "clave_api")
-    modelo_ia = modelo_valido(campo(d, "modelo_ia"))
-    si modelo_ia == "claude-sonnet-4-5":
-        modelo_ia = ""  # el antiguo modelo por defecto: ahora manda el nuevo (Sonnet 5.5)
-    esfuerzo_ia = esfuerzo_valido(campo(d, "esfuerzo_ia"), "")
-    limite_llamadas = a_entero(campo(d, "limite"), -1)
     motivo_pausa = campo(d, "motivo_pausa")
     pizarra_actual = campo(d, "pizarra_actual")
     pizarra_siguiente = campo(d, "pizarra_siguiente")
@@ -1744,13 +2062,64 @@ func cargar_archivo(ruta: texto) -> booleano:
         p = "r.{i}."
         agregar(entradas, Entrada(a_decimal(campo(d, p + "t")), campo(d, p + "agente"), campo(d, p + "texto")))
     registro = entradas
+
+# Abre un proyecto guardado (y aplica las respuestas que le llegaron mientras estaba cerrado).
+func cargar_proyecto(id: texto) -> booleano:
+    d = leer_datos(ruta_proyecto(id, falso))
+    si largo(d) == 0:
+        d = leer_datos(ruta_proyecto(id, verdadero))
+    si largo(d) == 0:
+        devolver falso
+    cargar_proyecto_de(d)
+    proyecto_id = id
+    procesar_buzon()
+    retomar_en_vuelo()
     devolver verdadero
 
+# Lo que este proyecto dejó pidiendo antes de cerrarlo y aún no ha vuelto (a la API o en la cola de Cowork) sigue
+# en marcha: sus tareas no se vuelven a empezar, para no hacer el mismo trabajo dos veces.
+func retomar_en_vuelo():
+    en_vuelo: lista[Trabajador] = []
+    para w en trabajadores:
+        si w.ocupado:
+            agregar(en_vuelo, w)
+    para w en cola_cowork:
+        agregar(en_vuelo, w)
+    para w en en_vuelo:
+        si w.proyecto == proyecto_id y w.generacion == generacion y existe_agente(w.agente):
+            a = agente(w.agente)
+            si w.tarea == "__pizarra__":
+                a.estado = "trabajando"
+                a.tarea = ""
+                a.frase = "Actualizando la pizarra…"
+            sino si existe_tarea(w.tarea) y tarea(w.tarea).estado == "pendiente":
+                tarea(w.tarea).estado = "en_curso"
+                a.estado = "trabajando"
+                a.tarea = w.tarea
+                a.frase = frase_trabajando(a.tipo)
+
 func cargar():
-    si cargar_archivo("{DATOS}/estado.txt"):
-        imprimir("Estado cargado: {largo(tareas)} tareas, {largo(agentes)} agentes")
-    sino si cargar_archivo("{DATOS}/estado.respaldo.txt"):
-        imprimir("Estado cargado desde el respaldo")
+    d = leer_datos("{DATOS}/estado.txt")
+    si largo(d) == 0:
+        d = leer_datos("{DATOS}/estado.respaldo.txt")
+    si largo(d) == 0:
+        devolver
+    cargar_globales(d)
+    si a_entero(campo(d, "version"), 0) < 4:
+        # Formato antiguo: un solo proyecto dentro de estado.txt. Pasa a ser el proyecto p1.
+        cargar_proyecto_de(d)
+        si hay_proyecto:
+            contador_proyectos = maximo(contador_proyectos, 1)
+            proyecto_id = "p1"
+            guardar()
+        imprimir("Estado antiguo convertido: {largo(tareas)} tareas, {largo(agentes)} agentes")
+        devolver
+    activo = campo(d, "activo")
+    si activo != "":
+        si cargar_proyecto(activo):
+            imprimir("Proyecto {activo} abierto: {largo(tareas)} tareas, {largo(agentes)} agentes · {largo(indice)} proyectos")
+        sino:
+            quitar_del_indice(activo)
 
 # ───────────────────────── HTTP ─────────────────────────
 
@@ -1828,6 +2197,9 @@ func atender(c: entero):
     si ruta == "/api/estado":
         responder_json(c, "200 OK", vista())
         devolver
+    si ruta == "/api/cowork":
+        responder_json(c, "200 OK", cowork_json())
+        devolver
     accion = despues_de(ruta, "/api/")
     si metodo != "POST" o no es_accion(accion):
         responder_json(c, "404 Not Found", "{{\"error\":\"Acción desconocida\"}}")
@@ -1850,7 +2222,9 @@ si entorno("PORT") != "":
     puerto = a_entero(entorno("PORT"), 8080)
 servidor = tcp_escuchar(puerto)
 imprimir("Estudio de agentes en el puerto {tcp_puerto(servidor)} · datos en {DATOS} · {NUM_TRABAJADORES} trabajadores")
-si modo_demo():
+si modo_cowork():
+    imprimir("Modo COWORK: el trabajo de los agentes lo hace Claude desde Cowork (GET /api/cowork, POST /api/entregar).")
+sino si modo_demo():
     imprimir("Modo DEMO: sin clave de API los agentes simulan el trabajo (ponla en la web: Proyecto → Ajustes de IA).")
 si CLAVE_ESTUDIO == "":
     imprimir("Aviso: sin ESTUDIO_CLAVE ni STUDIO_PASSWORD cualquiera con el enlace puede usar el estudio.")

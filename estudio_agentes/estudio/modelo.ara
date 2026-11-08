@@ -67,6 +67,16 @@ estructura Tarea:
         este.creada = ahora()
         este.actualizada = ahora()
 
+# Lo que se ve de cada proyecto en la lista de proyectos (el abierto y los que esperan guardados).
+estructura ResumenProyecto:
+    id: texto
+    nombre: texto
+    idea: texto
+    fase: texto
+    hechas: entero
+    total: entero
+    fecha: decimal
+
 # Una columna de la pizarra (el roadmap que lleva el director).
 estructura Fase:
     titulo: texto
@@ -89,6 +99,12 @@ estructura Trabajador:
     generacion: entero
     desde: decimal
     fin_demo: decimal  # en modo demo no hay trabajador real: la respuesta "llega" a esta hora
+    proyecto: texto  # de qué proyecto es el pedido (si cambias de proyecto, la respuesta se le guarda a ese)
+    # Solo en modo Cowork (el trabajo lo hace Claude desde Cowork en vez de la API): lo que hay que pedirle
+    sistema: texto
+    mensajes: texto
+    modelo: texto
+    esfuerzo: texto
 
     func crear(este, numero: entero):
         este.numero = numero
