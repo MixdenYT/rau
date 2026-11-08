@@ -335,3 +335,6 @@ details.habilidad summary { cursor: pointer; }
 .proyecto-item .idea-corta { margin-top: 2px; opacity: .8; }
 @media (max-width: 860px) { #btn-proyectos { width: 32px; height: 32px; } }
 @media (max-width: 860px) { .marca img { display: none; } }
+.nota.indicacion { display: flex; gap: 8px; align-items: flex-start; border-left-color: var(--verde); overflow-wrap: anywhere; }
+.nota.indicacion span { flex: 1; }
+.primario.armado { background: var(--ambar); color: #241a02; }

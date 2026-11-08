@@ -445,10 +445,13 @@ function detalleTarea(t) {
   if (t.notas.length) html.push("<h3>Tus comentarios</h3>" + t.notas.map((n) => `<div class="nota"><small>${n.aplicada ? "aplicado" : "pendiente"}</small>${esc(n.texto)}</div>`).join(""));
   if (!vista.editando) {
     const ocupado = t.estado === "en_curso";
-    html.push(`<h3>¿Algo se ve mal?</h3>
+    const esPlan = t.tipo === "plan";
+    const avisoPlan = esPlan ? '<p class="muted" style="font-size:13px">Rehacer el plan conserva las tareas hechas y en marcha; solo cambia las que no han empezado. Si solo quieres pasar un enlace o una regla al equipo, usa <b>Indicaciones</b> en la pestaña Proyecto.</p>' : "";
+    const seguroPlan = armado === "rehacer-" + t.id;
+    html.push(`<h3>¿Algo se ve mal?</h3>${avisoPlan}
 <textarea id="nota-${t.id}" rows="3" placeholder="Escribe qué cambiar. Ej.: usa colores más cálidos, cambia la librería por…"></textarea>
 <div class="fila"><button class="secundario" data-accion="nota" data-id="${t.id}">Guardar comentario</button>
-<button class="primario" data-accion="rehacer" data-id="${t.id}"${ocupado ? " disabled" : ""}>Rehacer con cambios</button></div>
+<button class="primario${seguroPlan ? " armado" : ""}" data-accion="rehacer" data-id="${t.id}"${ocupado ? " disabled" : ""}>${seguroPlan ? "¿Replanificar? Toca otra vez" : esPlan ? "Replanificar con cambios" : "Rehacer con cambios"}</button></div>
 <div class="fila"><button class="secundario" data-accion="editar" data-id="${t.id}">Editar tarea</button>`);
     if (t.tipo !== "plan") {
       const seguro = armado === "borrar-" + t.id;
@@ -512,6 +515,14 @@ ${ayuda}${clave}
 ${prueba}${quitar}</div>`;
 }
 
+// Lo que todo el equipo tiene que tener en cuenta (un enlace, una regla, un dato): sin rehacer nada.
+function cajaIndicaciones(p) {
+  const lista = (p.indicaciones || []).map((t, i) => `<div class="nota indicacion"><span>${esc(t)}</span><button class="mini-btn" data-accion="quitar-indicacion" data-valor="${i}" title="Quitar">✕</button></div>`).join("");
+  return `<h3>Indicaciones para todo el equipo</h3>${lista || '<p class="muted" style="font-size:13px">Lo que escribas aquí (un enlace, una regla, un dato) lo tendrán en cuenta todos los agentes en sus próximas tareas, sin rehacer nada.</p>'}
+<textarea id="nueva-indicacion" rows="2" placeholder="Ej.: el motor es https://github.com/… — usadlo en todo el código"></textarea>
+<div class="fila"><button class="secundario" data-accion="indicacion">+ Añadir indicación</button></div>`;
+}
+
 function panelProyecto() {
   const p = datos.proyecto;
   const html = [];
@@ -520,6 +531,7 @@ function panelProyecto() {
   } else {
     const hechas = datos.tareas.filter((t) => t.estado === "hecha").length;
     html.push(`<h2>${esc(p.nombre)}</h2><span class="muted">${esc(FASES[p.fase] || p.fase)}</span><h3>Idea</h3><p>${esc(p.idea)}</p>`);
+    html.push(cajaIndicaciones(p));
     if (p.resumen) html.push(`<h3>Plan</h3><p>${esc(p.resumen)}</p>`);
     const final = p.final ? buscarTarea(p.final) : null;
     if (final) html.push(`<h3>Entrega final</h3><div class="md">${md(final.resultado)}</div>`);
@@ -736,7 +748,7 @@ async function alClic(ev) {
   const accion = el.dataset.accion;
   const valor = el.dataset.valor;
   const id = el.dataset.id;
-  if (accion !== "borrar" && accion !== "reiniciar") armado = "";
+  if (accion !== "borrar" && accion !== "reiniciar" && accion !== "rehacer") armado = "";
 
   switch (accion) {
     case "agente":
@@ -782,8 +794,21 @@ async function alClic(ev) {
       else if (await enviar("nota", { id, texto })) avisar("✓ Comentario guardado (se aplicará al rehacer)");
       break;
     }
-    case "rehacer":
-      if (await enviar("nota", { id, texto: valorDe("#nota-" + id).trim(), rehacer: true })) avisar("🔁 El agente rehará la tarea");
+    case "rehacer": {
+      const t = buscarTarea(id);
+      if (t && t.tipo === "plan" && armado !== "rehacer-" + id) { armado = "rehacer-" + id; pintarTodo(true); break; }
+      armado = "";
+      if (await enviar("nota", { id, texto: valorDe("#nota-" + id).trim(), rehacer: true })) avisar(t && t.tipo === "plan" ? "🔁 El director replanifica lo que falta" : "🔁 El agente rehará la tarea");
+      break;
+    }
+    case "indicacion": {
+      const texto = valorDe("#nueva-indicacion").trim();
+      if (!texto) avisar("Escribe la indicación primero", true);
+      else if (await enviar("indicacion", { texto })) avisar("✓ Todo el equipo lo tendrá en cuenta");
+      break;
+    }
+    case "quitar-indicacion":
+      await enviar("indicacion", { borrar: valor });
       break;
     case "reintentar":
       await enviar("nota", { id, texto: "", rehacer: true });

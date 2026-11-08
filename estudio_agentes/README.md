@@ -15,6 +15,8 @@ El servidor y el trabajador están escritos en **Ara**. La página del navegador
 - **Si se acaban los tokens se retoma**: si la respuesta se corta por falta de espacio, se guarda lo escrito y el agente sigue justo donde lo dejó (hasta 3 veces, con más espacio cada vez). Si la cuenta se queda sin saldo, el estudio se pausa solo sin perder nada y aparece «▶ Retomar»; si la API pide calma (límite por minuto, saturada), reintenta sola al rato.
 - **Preguntas**: cuando una decisión te toca a ti, el agente te da opciones (y una recomendada); puedes elegir una o escribir tu respuesta.
 - **Manual / Auto**: en manual, el agente que pregunta espera; en auto, esa parte queda aparte con lo que ya adelantó y el agente sigue con otra cosa.
+- **Indicaciones para todo el equipo** (pestaña Proyecto): un enlace, una regla o un dato que todos los agentes tienen en cuenta en sus próximas tareas, sin rehacer nada.
+- **Nadie se queda colgado**: un vigilante devuelve a la cola cualquier tarea «en curso» que nadie esté haciendo y libera a los agentes atascados. Replanificar conserva las tareas hechas y en marcha.
 - **¿Algo se ve mal?**: comenta cualquier tarea y pulsa «Rehacer con cambios». También puedes editar, borrar y crear tareas.
 - **Ajustes de IA desde la web**: clave de API, modelo, límite de llamadas por proyecto y un botón para probar la conexión.
 - **Entrega final** del director cuando todo está hecho, y descarga de todos los resultados en `.md`.

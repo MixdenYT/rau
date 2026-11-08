@@ -80,6 +80,7 @@ global pizarra_fecha = 0.0
 global pizarra_pendiente = falso
 global pizarra_nota = ""
 global hechas_sin_pizarra = 0
+global indicaciones: lista[Nota] = []  # lo que el dueño quiere que todo el equipo tenga en cuenta (enlaces, reglas...)
 # Varios proyectos: el abierto vive en estas variables; los demás esperan guardados en DATA_DIR/proyecto-<id>.txt
 global proyecto_id = ""
 global contador_proyectos = 0
@@ -450,8 +451,16 @@ func lista_equipo() -> texto:
 func sistema_agente(a: Agente) -> texto:
     devolver ej("Eres ") + a.nombre + ej(", ") + a.titulo + ej(" en un pequeño estudio de agentes de IA que desarrolla la idea de su dueño.\n") + a.habilidad + ej("\nTrabajas en equipo: respeta lo que ya hicieron los demás y lo que el dueño haya decidido o comentado.\nEscribe siempre en español, con Markdown sencillo (títulos con #, listas con -, código en bloques con tres comillas invertidas).")
 
+func texto_indicaciones() -> texto:
+    lineas: lista[texto] = []
+    para n en indicaciones:
+        agregar(lineas, "- " + n.contenido)
+    devolver ej("INDICACIONES DEL DUEÑO PARA TODO EL EQUIPO (síguelas siempre):\n") + unir(lineas, "\\n")
+
 func contexto(t: Tarea) -> texto:
     partes = [ej("IDEA DEL PROYECTO:\n") + idea]
+    si largo(indicaciones) > 0:
+        agregar(partes, texto_indicaciones())
     si resumen_proyecto != "":
         agregar(partes, ej("PLAN GENERAL:\n") + resumen_proyecto)
     agregar(partes, ej("EQUIPO:\n") + lista_equipo())
@@ -506,6 +515,17 @@ func mensaje_plan(t: Tarea) -> texto:
         para nota en t.notas:
             agregar(notas, "- " + nota.contenido)
         extra = ej("\n\nCOMENTARIOS DEL DUEÑO SOBRE EL PLAN:\n") + unir(notas, "\\n")
+    si largo(indicaciones) > 0:
+        extra = extra + "\\n\\n" + texto_indicaciones()
+    ya: lista[texto] = []
+    para x en tareas:
+        si x.tipo == "normal":
+            linea = ej("- [{x.estado}] ") + x.titulo + ej(" (") + nombre_de(x.rol) + ej(")")
+            si x.resumen != "":
+                linea = linea + ej(": ") + x.resumen
+            agregar(ya, linea)
+    si largo(ya) > 0:
+        extra = extra + ej("\n\nTAREAS QUE YA EXISTEN Y SE CONSERVAN (hechas o en marcha; no las repitas, apóyate en ellas y planifica solo lo que falta):\n") + unir(ya, "\\n")
     devolver ej("IDEA DEL PROYECTO:\n") + idea + extra + ej("\n\nTU EQUIPO (asigna cada tarea al id de un agente):\n") + lista_equipo() + ej("\n\nDivide la idea en entre {minimo_t} y {maximo_t} tareas concretas y dale trabajo a cada agente según lo que sabe hacer.\n\n") + ej(FORMATO_PLAN)
 
 func mensaje_final() -> texto:
@@ -513,7 +533,10 @@ func mensaje_final() -> texto:
     para x en tareas:
         si x.tipo == "normal" y x.estado == "hecha":
             agregar(trozos, ej("## ") + x.titulo + ej(" (") + nombre_de(x.rol) + ej(")\n") + recortar_palabras(x.resultado, 500))
-    devolver ej("IDEA: ") + idea + ej("\n\nTRABAJO DEL EQUIPO:\n") + unir(trozos, "\\n\\n") + ej("\n\nEscribe la entrega final: un resumen claro de lo que se ha hecho, las decisiones tomadas, cómo encaja todo y los siguientes pasos recomendados.\n\n") + ej(FORMATO_TAREA)
+    extra = ""
+    si largo(indicaciones) > 0:
+        extra = "\\n\\n" + texto_indicaciones()
+    devolver ej("IDEA: ") + idea + extra + ej("\n\nTRABAJO DEL EQUIPO:\n") + unir(trozos, "\\n\\n") + ej("\n\nEscribe la entrega final: un resumen claro de lo que se ha hecho, las decisiones tomadas, cómo encaja todo y los siguientes pasos recomendados.\n\n") + ej(FORMATO_TAREA)
 
 # Cómo va de verdad cada fase según sus tareas: total, hechas y en marcha (las que trabajan, preguntan o fallaron).
 func conteo_fase(numero: entero) -> lista[entero]:
@@ -568,6 +591,8 @@ func mensaje_pizarra() -> texto:
     para i en rango(maximo(0, largo(registro) - 12), largo(registro)):
         agregar(recientes, "- " + registro[i].mensaje)
     partes = [ej("IDEA DEL PROYECTO:\n") + idea]
+    si largo(indicaciones) > 0:
+        agregar(partes, texto_indicaciones())
     si resumen_proyecto != "":
         agregar(partes, ej("PLAN GENERAL:\n") + resumen_proyecto)
     agregar(partes, ej("PIZARRA ACTUAL (fases):\n") + unir(lineas_fases, "\\n"))
@@ -1158,8 +1183,39 @@ func siguiente_tarea(id: texto) -> entero:
                 mejor = i
     devolver mejor
 
+# ¿Hay algún pedido en marcha (API, demo o cola de Cowork) de este proyecto para este agente / esta tarea?
+func en_vuelo(agente_id: texto, tarea_id: texto) -> booleano:
+    para w en trabajadores:
+        si w.ocupado y w.proyecto == proyecto_id y (agente_id == "" o w.agente == agente_id) y (tarea_id == "" o w.tarea == tarea_id):
+            devolver verdadero
+    para w en cola_cowork:
+        si w.proyecto == proyecto_id y (agente_id == "" o w.agente == agente_id) y (tarea_id == "" o w.tarea == tarea_id):
+            devolver verdadero
+    devolver falso
+
+# Vigilante: nadie se queda colgado. Un agente «trabajando» sin pedido en marcha, una tarea «en curso» que nadie hace
+# o un agente esperando una pregunta que ya no existe vuelven a estar libres / en cola.
+func vigilar():
+    para a en agentes:
+        si a.estado == "trabajando":
+            tid = a.tarea
+            si tid == "":
+                tid = "__pizarra__"
+            si no en_vuelo(a.id, tid):
+                si existe_tarea(a.tarea) y tarea(a.tarea).estado == "en_curso":
+                    tarea(a.tarea).estado = "pendiente"
+                liberar(a, "Se me había colgado; vuelvo a la cola")
+        sino si a.estado == "esperando":
+            si a.tarea == "" o no existe_tarea(a.tarea) o tarea(a.tarea).pregunta == "":
+                liberar(a, "Listo para lo siguiente")
+    para t en tareas:
+        si t.estado == "en_curso" y no en_vuelo("", t.id):
+            t.estado = "pendiente"
+            marcar()
+
 func ciclo():
     revisar_trabajadores()
+    vigilar()
     si no hay_proyecto o pausado:
         devolver
     limite = limite_actual()
@@ -1389,13 +1445,21 @@ func accion_nota(datos: diccionario[texto, texto]) -> texto:
         t.opciones = []
         soltar_agentes_de(t)
         si t.tipo == "plan":
-            # Rehacer el plan: se quitan las tareas que salieron de él
-            generacion += 1
-            tareas = [t]
-            reiniciar_pizarra()
+            # Rehacer el plan: lo hecho y lo que está en marcha se conserva; solo se sustituyen las tareas sin empezar
+            quedan = [t]
+            quitadas = 0
+            para x en tareas:
+                si x.id != t.id:
+                    si x.estado == "hecha" o x.estado == "en_curso" o x.estado == "esperando" o x.parcial != "" o x.avance != "":
+                        agregar(quedan, x)
+                    sino:
+                        quitadas += 1
+            tareas = quedan
             para a en agentes:
-                liberar(a, "Esperando el nuevo plan…")
+                si a.tarea != "" y no existe_tarea(a.tarea):
+                    liberar(a, "Esperando el nuevo plan…")
             fase = "planificando"
+            anotar("director", ej("Replanifico: conservo {largo(quedan) - 1} tareas hechas o en marcha y cambio {quitadas} sin empezar"))
         sino si fase != "trabajando" y fase != "planificando":
             fase = "trabajando"
         si motivo_pausa != "":
@@ -1583,6 +1647,27 @@ func accion_entregar(datos: diccionario[texto, texto]) -> texto:
     recibir(w, "{{\"type\":\"message\",\"content\":[{{\"type\":\"text\",\"text\":\"" + texto_ia + "\"}}],\"stop_reason\":\"end_turn\",\"usage\":{{\"input_tokens\":0,\"output_tokens\":0}}}}")
     devolver ""
 
+# Indicaciones para todo el equipo (un enlace, una regla, un dato): cada agente las recibe en todas sus tareas.
+func accion_indicacion(datos: diccionario[texto, texto]) -> texto:
+    si no hay_proyecto:
+        devolver "Primero crea un proyecto"
+    si tiene(datos, "borrar"):
+        n = a_entero(campo(datos, "borrar"), -1)
+        si n < 0 o n >= largo(indicaciones):
+            devolver "Esa indicación ya no existe"
+        quedan: lista[Nota] = []
+        para i en rango(largo(indicaciones)):
+            si i != n:
+                agregar(quedan, indicaciones[i])
+        indicaciones = quedan
+        devolver ""
+    texto_nuevo = limpiar(campo(datos, "texto"))
+    si texto_nuevo == "":
+        devolver "Escribe la indicación"
+    agregar(indicaciones, Nota(texto_nuevo, falso, ahora()))
+    anotar("director", ej("Nueva indicación para todo el equipo: ") + recortar_palabras(texto_nuevo, 20))
+    devolver ""
+
 # Vuelve a poner en cola todas las tareas que quedaron en error (sin perder lo que llevaban escrito).
 func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
     n = 0
@@ -1599,7 +1684,7 @@ func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
     devolver ""
 
 func es_accion(nombre: texto) -> booleano:
-    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar", "cerebro", "pizarra", "reintentar", "abrir", "entregar"], nombre)
+    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar", "cerebro", "pizarra", "reintentar", "abrir", "entregar", "indicacion"], nombre)
 
 func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
     segun nombre:
@@ -1637,6 +1722,8 @@ func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
             devolver accion_abrir(datos)
         caso "entregar":
             devolver accion_entregar(datos)
+        caso "indicacion":
+            devolver accion_indicacion(datos)
         sino:
             devolver "?"
 
@@ -1723,7 +1810,10 @@ func pizarra_json() -> texto:
 func vista() -> texto:
     proyecto = "null"
     si hay_proyecto:
-        proyecto = "{{\"idea\":" + cj(idea) + ",\"nombre\":" + cj(nombre_proyecto) + ",\"resumen\":" + cj(resumen_proyecto) + ",\"fase\":" + cj(fase) + ",\"final\":" + cj(final_id) + "}}"
+        lista_ind: lista[texto] = []
+        para n en indicaciones:
+            agregar(lista_ind, cj(n.contenido))
+        proyecto = "{{\"indicaciones\":[" + unir(lista_ind, ",") + "],\"idea\":" + cj(idea) + ",\"nombre\":" + cj(nombre_proyecto) + ",\"resumen\":" + cj(resumen_proyecto) + ",\"fase\":" + cj(fase) + ",\"final\":" + cj(final_id) + "}}"
     lista_agentes: lista[texto] = []
     para a en agentes:
         agregar(lista_agentes, agente_json(a))
@@ -1779,6 +1869,9 @@ func lineas_proyecto() -> lista[texto]:
     agregar(l, "pizarra_pendiente\t" + jb(pizarra_pendiente))
     agregar(l, "pizarra_nota\t" + pizarra_nota)
     agregar(l, "hechas_sin_pizarra\t{hechas_sin_pizarra}")
+    agregar(l, "indicaciones\t{largo(indicaciones)}")
+    para i en rango(largo(indicaciones)):
+        agregar(l, "i.{i}.texto\t" + indicaciones[i].contenido)
     agregar(l, "fases\t{largo(fases)}")
     para i en rango(largo(fases)):
         agregar(l, "f.{i}.titulo\t" + fases[i].titulo)
@@ -1937,6 +2030,7 @@ func vaciar_proyecto():
     fase = ""
     final_id = ""
     modo = "manual"
+    indicaciones = []
     tareas = []
     registro = []
     contador_tareas = 0
@@ -2000,6 +2094,10 @@ func cargar_proyecto_de(d: diccionario[texto, texto]):
     pizarra_pendiente = campo(d, "pizarra_pendiente") == "true"
     pizarra_nota = campo(d, "pizarra_nota")
     hechas_sin_pizarra = a_entero(campo(d, "hechas_sin_pizarra"), 0)
+    cargadas_ind: lista[Nota] = []
+    para i en rango(a_entero(campo(d, "indicaciones"), 0)):
+        agregar(cargadas_ind, Nota(campo(d, "i.{i}.texto"), falso, ahora()))
+    indicaciones = cargadas_ind
     cargadas_fases: lista[Fase] = []
     para i en rango(minimo(MAX_FASES, a_entero(campo(d, "fases"), 0))):
         agregar(cargadas_fases, Fase(campo(d, "f.{i}.titulo"), estado_fase(campo(d, "f.{i}.estado")), campo(d, "f.{i}.detalle")))
