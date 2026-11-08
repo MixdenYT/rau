@@ -1,0 +1,105 @@
+# Datos del estudio: agentes, tareas y su estado. Todos los textos van escapados como en JSON (ver textos.ara).
+
+estructura Agente:
+    id: texto
+    nombre: texto
+    tipo: texto
+    titulo: texto
+    habilidad: texto
+    color: texto
+    figura: texto
+    estado: texto  # libre, trabajando o esperando
+    tarea: texto  # la tarea en la que está ("" si ninguna)
+    frase: texto
+
+    func crear(este, id: texto):
+        este.id = id
+        este.estado = "libre"
+        este.frase = "Esperando una idea…"
+
+estructura Opcion:
+    titulo: texto
+    detalle: texto
+
+estructura Respuesta:
+    pregunta: texto
+    respuesta: texto
+
+estructura Nota:
+    contenido: texto
+    aplicada: booleano
+    momento: decimal
+
+estructura Tarea:
+    id: texto
+    titulo: texto
+    descripcion: texto
+    rol: texto  # id del agente que la hace
+    tipo: texto  # normal, plan o final
+    estado: texto  # pendiente, en_curso, esperando, hecha o error
+    depende: lista[texto]
+    resultado: texto
+    resumen: texto
+    avance: texto
+    error: texto
+    pregunta: texto  # "" si no hay pregunta abierta
+    opciones: lista[Opcion]
+    recomendada: entero
+    respuestas: lista[Respuesta]
+    notas: lista[Nota]
+    versiones: entero
+    ya_pregunto: booleano
+    creada: decimal
+    actualizada: decimal
+
+    func crear(este, id: texto, titulo: texto, descripcion: texto, rol: texto, tipo: texto):
+        este.id = id
+        este.titulo = titulo
+        este.descripcion = descripcion
+        este.rol = rol
+        este.tipo = tipo
+        este.estado = "pendiente"
+        este.creada = ahora()
+        este.actualizada = ahora()
+
+estructura Entrada:
+    momento: decimal
+    agente: texto
+    mensaje: texto
+
+# Un trabajador es un proceso aparte que hace las llamadas a la IA (cada llamada tarda segundos y Ara atiende las
+# conexiones en un solo hilo). El servidor le deja el pedido en un archivo y recoge la respuesta en otro.
+estructura Trabajador:
+    numero: entero
+    ocupado: booleano
+    trabajo: entero  # número del pedido en curso
+    agente: texto
+    tarea: texto
+    generacion: entero
+    desde: decimal
+    fin_demo: decimal  # en modo demo no hay trabajador real: la respuesta "llega" a esta hora
+
+    func crear(este, numero: entero):
+        este.numero = numero
+
+# Lo que entiende el estudio de la respuesta de la IA.
+estructura PlanTarea:
+    titulo: texto
+    asignado: texto
+    depende: texto
+    descripcion: texto
+
+estructura Salida:
+    tipo: texto
+    resumen: texto
+    contenido: texto
+    pregunta: texto
+    opciones: lista[Opcion]
+    recomendada: entero
+    avance: texto
+    nombre: texto
+    tareas: lista[PlanTarea]
+    error: texto
+
+    func crear(este):
+        este.recomendada = 1

@@ -1,0 +1,398 @@
+# Guía del lenguaje Ara (v0.1)
+
+## Estructura de un programa
+
+Un archivo `.ara` se ejecuta de arriba abajo, como un script de Python. Las funciones pueden definirse en cualquier parte del archivo y usarse antes de su definición.
+
+Los bloques se marcan con `:` al final de la línea y **sangría** en las líneas siguientes. Se recomiendan 4 espacios por nivel. Los comentarios empiezan por `#`.
+
+## Módulos
+
+Un programa puede repartirse en varios archivos. `importar carpeta.archivo` carga `carpeta/archivo.ara` (la ruta se cuenta desde la carpeta del programa principal) y deja disponibles sus funciones, estructuras y enumeraciones:
+
+```python
+# geometria.ara  (un módulo solo contiene definiciones)
+importar texto
+
+estructura Rectangulo:
+    ancho: entero
+    alto: entero
+
+# principal.ara
+importar geometria
+
+r = Rectangulo(3, 4)
+```
+
+Cada módulo se carga una sola vez aunque se importe desde varios sitios, y las importaciones circulares no dan problemas. Los errores, de compilación o de ejecución, señalan el archivo y la línea del módulo donde ocurren. `ara compilar` incrusta en el ejecutable el programa y todos sus módulos.
+
+Los nombres importados se pueden usar directamente o con el nombre del módulo por delante (`geometria.Rectangulo(3, 4)`, `texto.rotular(...)`, `config.MAXIMO`, `forma.Color.verde`, y también como tipo: `p: geometria.Punto`). El prefijo es el nombre del archivo; una variable propia con ese nombre lo tapa. Las variables `global` de un módulo se pueden cambiar con `modulo.nombre = valor`. Dos módulos no pueden definir el mismo nombre. Un módulo no puede tener código suelto, y `importar` solo va en el nivel superior.
+
+## Tipos
+
+| Tipo | Ejemplos | Notas |
+|---|---|---|
+| `entero` | `42`, `-7`, `1_000_000` | 64 bits; el desbordamiento produce un error |
+| `decimal` | `3.14`, `0.5`, `1e-3` | Coma flotante de 64 bits |
+| `texto` | `"hola"`, `'adiós'` | Escapes: `\n \t \r \\ \" \' \0`; admite `{expresiones}` (ver abajo) |
+| `booleano` | `verdadero`, `falso` | |
+| `lista[T]` | `[1, 2, 3]`, `["a", "b"]` | `T` es entero, decimal, texto, booleano o una estructura (ver abajo) |
+| `Nombre` | `Punto(1, 2)`, `Color.rojo` | Una estructura o una enumeración que defines tú (ver abajo) |
+
+## Interpolación de texto
+
+Dentro de un texto, lo que va entre llaves se calcula y se inserta. Sirve cualquier expresión, de cualquier tipo:
+
+```python
+nombre = "Lucía"
+edad = 25
+imprimir("Hola {nombre}, tienes {edad} años")      # Hola Lucía, tienes 25 años
+imprimir("El año que viene: {edad + 1}")           # El año que viene: 26
+```
+
+Todos los textos interpolan (con comillas dobles o simples). Para escribir una llave literal se duplica: `"{{1, 2}}"` da `{1, 2}`. Es equivalente a `"Hola " + texto(nombre) + …`, y los errores de tipo se señalan dentro de las llaves.
+
+## Listas
+
+Una lista guarda valores de un mismo tipo. Su tipo se infiere del contenido, y una lista vacía necesita que lo escribas:
+
+```python
+notas = [7, 9, 6]                 # lista[entero]
+precios = [1, 2.5]                # lista[decimal]: el 1 pasa a 1.0
+vacia: lista[entero] = []         # una lista vacía lleva su tipo
+
+imprimir(notas[0], notas[-1])     # 7 6  (los índices negativos cuentan desde el final)
+notas[1] = 10                     # también +=, -=, *=, /=
+agregar(notas, 5)                 # añade al final
+imprimir(largo(notas))            # 4
+
+para n en notas:                  # recorre sus elementos
+    imprimir(n)
+```
+
+Un índice fuera de rango es un error de ejecución que señala el sitio exacto. Las listas se **comparten**, como en Python: si haces `b = a`, ambas variables son la misma lista, y una función puede modificar la que recibe. Se pueden pasar y devolver desde funciones (`func f(xs: lista[entero]) -> lista[entero]`) e imprimir directamente (`[1, 2, 3]`).
+
+Las listas pueden contener otras listas (`lista[lista[entero]]`, sin límite de niveles): `m[1][2] = 5`, `agregar(m[0], 7)`, `para fila en m:`. Las listas interiores se comparten por referencia, igual que en Python: `m = [a, a]` guarda la misma lista dos veces. Dos listas del mismo tipo se comparan con `==` y `!=` por contenido (`[1, 2] == [1, 2]`, `datos != []`; una lista vacía toma el tipo de la otra); valen las de números, textos, booleanos y estructuras, y las listas de ellas. Por ahora no se pueden ordenar con `<`. Se suman con `+`, que crea una lista nueva (`[1, 2] + [3]` da `[1, 2, 3]`; las originales no cambian); en cambio `a += b` amplía `a` en el sitio, como `extend` en Python, y quien comparta esa lista ve el cambio. En la sección de funciones integradas hay utilidades para listas (`ordenar`, `invertir`, `contiene`, `sacar`).
+
+## Diccionarios
+
+Un `diccionario[clave, valor]` asocia valores a claves; la clave es `entero` o `texto` y el valor puede ser de cualquier tipo. Recuerda el orden de inserción, como en Python:
+
+```
+edades: diccionario[texto, entero] = {"ana": 30, "luis": 25}
+edades["marta"] = 41          # añade o reemplaza
+edades["ana"] += 1
+imprimir(edades["ana"], largo(edades))
+si tiene(edades, "luis"):
+    quitar(edades, "luis")
+para nombre en edades:        # recorre las claves
+    imprimir(nombre, edades[nombre])
+imprimir(claves(edades), valores(edades))
+```
+
+Leer o quitar una clave que no existe es un error de ejecución. Un `{}` vacío necesita el tipo al guardarlo (`d: diccionario[texto, entero] = {}`). Los diccionarios se comparten por referencia, igual que las listas. Por ahora no hay listas de diccionarios ni se pueden comparar con `==`.
+
+## Estructuras
+
+Una estructura agrupa campos con tipo y métodos. El primer parámetro de un método es el propio objeto (por costumbre, `este`) y no lleva tipo:
+
+```python
+estructura Punto:
+    x: entero
+    z: entero
+
+    func mover(este, dx: entero, dz: entero):
+        este.x += dx
+        este.z += dz
+
+    func distancia2(este) -> entero:
+        devolver este.x * este.x + este.z * este.z
+
+p = Punto(3, 4)                  # se crea con todos sus campos, en orden
+imprimir(p, p.distancia2())      # Punto(x=3, z=4) 25
+p.mover(1, 1)
+p.x = 10                         # también +=, -=, *=, /=
+q = p                            # las estructuras se comparten, como las listas
+```
+
+Los campos pueden ser de cualquier tipo, incluidas otras estructuras (`l.fin.x = 10`) y listas, y puedes hacer `lista[Punto]`. Una estructura no puede contenerse a sí misma. Una variable declarada en una rama que no se ejecutó no tiene objeto: usarla es un error de ejecución con su posición.
+
+Dos objetos del mismo tipo se comparan con `==` y `!=` campo a campo, como las `dataclass` de Python: `Punto(1, 2) == Punto(1, 2)` es `verdadero` aunque sean objetos distintos. La comparación entra en las listas y estructuras que contengan (también vale `[p, q] == [r, s]`). No se pueden comparar las estructuras que tengan diccionarios. Las referencias circulares a través de listas pueden dejar memoria sin liberar, y compararlas da un error.
+
+### Constructor propio: `crear`
+
+Si una estructura tiene un método `crear`, `Nombre(...)` deja de pedir todos los campos y recibe los argumentos de `crear` (sin `este`), como `__init__` en Python:
+
+```python
+estructura Cuenta:
+    titular: texto
+    saldo: decimal
+    movimientos: lista[decimal]
+
+    func crear(este, titular: texto):
+        este.titular = mayusculas(titular)
+
+c = Cuenta("ana")
+imprimir(c)        # Cuenta(titular='ANA', saldo=0.0, movimientos=[])
+```
+
+Antes de llamar a `crear`, cada campo tiene su valor inicial: `0`, `0.0`, `""`, `falso`, la primera variante de una enumeración, y una lista o un diccionario vacíos (nuevos en cada objeto). Un campo que es otra estructura empieza sin valor: si `crear` no le asigna un objeto, usarlo es un error de ejecución. `crear` no devuelve nada.
+
+## Enumeraciones y `segun`
+
+Una enumeración es un conjunto fijo de opciones. Cada variante se escribe `Nombre.variante`:
+
+```python
+enumeracion Color:
+    rojo
+    verde
+    azul
+
+c = Color.verde
+imprimir(c, c == Color.rojo)      # Color.verde falso   (solo se pueden comparar con == y !=)
+```
+
+`segun` compara un valor con varios casos (con `==`) y ejecuta el primero que coincida. Un `caso` admite varios valores separados por comas, y `sino:` recoge el resto:
+
+```python
+func siguiente(c: Color) -> Color:
+    segun c:
+        caso Color.rojo:
+            devolver Color.verde
+        caso Color.verde, Color.azul:
+            devolver Color.rojo
+
+segun n:
+    caso 0:
+        imprimir("cero")
+    caso 1, 2, 3:
+        imprimir("pocos")
+    sino:
+        imprimir("muchos")
+```
+
+Con una enumeración, el `segun` debe cubrir **todas** las variantes (o tener `sino`): si falta alguna, o repites una, es un error de compilación. Por eso una función cuyo `segun` cubre todas las variantes y devuelve en cada caso no necesita un `devolver` final. También funciona con enteros, textos y booleanos. Las enumeraciones se pueden usar como tipo de parámetro, de retorno y de campo de una estructura.
+
+También hay listas de variantes (`lista[Color]`), que se imprimen con sus nombres (`[Color.rojo, Color.azul]`) y funcionan con `==`, `+`, `contiene`, `para` y `segun`; no se pueden `ordenar`.
+
+### Variantes con datos
+
+Una variante puede llevar datos, con nombre y tipo, como los parámetros de una función. Se crea como una llamada y `segun` los saca a variables nuevas (`_` ignora uno; sin paréntesis, el caso no toma los datos):
+
+```python
+enumeracion Forma:
+    circulo(radio: decimal)
+    rect(ancho: decimal, alto: decimal)
+    vacia
+
+func area(f: Forma) -> decimal:
+    segun f:
+        caso Forma.circulo(r):
+            devolver 3.14 * r * r
+        caso Forma.rect(a, b):
+            devolver a * b
+        caso Forma.vacia:
+            devolver 0.0
+
+formas = [Forma.circulo(2), Forma.rect(2, 3), Forma.vacia]
+imprimir(formas)    # [Forma.circulo(radio=2.0), Forma.rect(ancho=2.0, alto=3.0), Forma.vacia]
+imprimir(area(formas[1]), formas[0] == Forma.circulo(2.0))   # 6.0 verdadero
+```
+
+Los datos solo se leen con `segun` (no con `.`), y un `caso` que toma datos tiene una sola variante. Dos valores son iguales si son la misma variante con los mismos datos. Estos valores se comparten por referencia, como las estructuras (aunque no se pueden modificar sus datos, sí lo de dentro de una lista que lleven), y pueden ir en listas, diccionarios y campos. Una enumeración no puede llevarse a sí misma dentro de una variante (sí dentro de una lista).
+
+## Juegos y WebAssembly
+
+Ara compila a WebAssembly con `ara wasm` ([WASM.md](WASM.md)) y puede hacer de lenguaje de scripts de un motor de juegos. El motor declara lo que da con `externa` (tipos, funciones, propiedades y eventos), y los scripts son clases que responden a eventos:
+
+```python
+clase Jugador extiende Personaje2D:
+    exportar velocidad = 220.0
+    monedas = 0
+
+    cuando se_actualiza(delta):
+        mover(eje("izquierda", "derecha") * velocidad)
+
+    cuando toca(otro):
+        si otro.es("Moneda"):
+            monedas += 1
+            otro.eliminar()
+            esperar(0.5)          # pausa este evento; el juego sigue
+            mostrar_monedas()
+```
+
+Dentro de la clase, los campos (`monedas`) y lo del nodo (`mover`, `x`, `yo`) se usan sin prefijo. Todos los detalles están en [JUEGOS.md](JUEGOS.md).
+
+## Constantes
+
+`const` define un valor fijo, visible en todo el programa y dentro de las funciones. Se escribe en el nivel superior de cualquier archivo (también en módulos):
+
+```python
+const ANCHO = 4
+const ALTO = 3
+const AREA = ANCHO * ALTO
+const PI: decimal = 3                 # con tipo explícito: 3.0
+const SALUDO = "Hola, {AREA}"
+const MODO = Modo.facil               # una variante de enumeración
+
+func perimetro() -> entero:
+    devolver 2 * (ANCHO + ALTO)
+```
+
+El valor solo puede usar literales, operaciones entre ellos, variantes de enumeraciones y constantes definidas **antes**; no llamadas a funciones ni variables. Las constantes no se pueden reasignar (`ANCHO = 5` es un error). 
+### Variables globales
+
+`global` crea una variable que **sí cambia** y que ven todas las funciones. Se escribe en el nivel superior de cualquier archivo y se inicializa al empezar el programa, módulos primero:
+
+```
+global visitas = 0
+global registro: lista[texto] = []
+
+func saludar(nombre: texto):
+    visitas += 1
+    agregar(registro, "Hola, {nombre}")
+```
+
+Su valor inicial puede ser cualquier expresión (también llamadas a funciones y constantes o globales anteriores). El tipo queda fijo. Un parámetro o una local con el mismo nombre tapa a la global; si no hay ninguna, `visitas = 1` cambia la global, así que dentro de una función no puedes crear una local con el nombre de una global. Úsalas con moderación: pasar parámetros suele ser más claro.
+
+## Variables
+
+```python
+x = 10              # declara x como entero
+x = 20              # reasigna: debe seguir siendo entero
+z: decimal = 10     # anotación explícita (10 se convierte a 10.0)
+x += 5              # también -=, *=, /=
+```
+
+Una variable **no puede cambiar de tipo**. La única conversión automática es de `entero` a `decimal`.
+
+## Operadores
+
+| Operación | Operadores | Notas |
+|---|---|---|
+| Aritmética | `+ - * / // %` | `/` siempre da `decimal`; `//` y `%` redondean hacia abajo, como en Python |
+| Texto | `+` | Concatena dos textos |
+| Comparación | `== != < <= > >=` | No se pueden encadenar: usa `a < b y b < c` |
+| Lógica | `y`, `o`, `no` | Cortocircuito; solo con booleanos |
+
+Por eso `y` y `o` son palabras reservadas y no pueden usarse como nombres de variable.
+
+## Control de flujo
+
+```python
+si condicion:
+    ...
+sino si otra:
+    ...
+sino:
+    ...
+
+mientras condicion:
+    ...
+
+para i en rango(10):        # 0..9
+    ...
+para i en rango(2, 10):     # 2..9
+    ...
+```
+
+Dentro de los bucles: `romper` sale del bucle y `continuar` salta a la siguiente vuelta. `pasar` es una sentencia vacía.
+
+Las condiciones deben ser `booleano`: `si x:` con un entero es un error. Escribe `si x != 0:`.
+
+## Funciones
+
+```python
+func saludar(nombre: texto):
+    imprimir("Hola,", nombre)
+
+func mayor(a: entero, b: entero) -> entero:
+    si a > b:
+        devolver a
+    devolver b
+```
+
+- Los parámetros siempre llevan tipo.
+- Sin `->`, la función no devuelve valor.
+- Con `->`, todas las rutas deben terminar en `devolver`.
+- Las funciones no ven las variables del nivel superior: pásalas como parámetro.
+
+## Funciones integradas
+
+| Función | Descripción |
+|---|---|
+| `imprimir(a, b, …)` | Muestra los valores separados por espacios |
+| `texto(x)` | Convierte cualquier valor a texto |
+| `agregar(lista, x)` | Añade `x` al final de la lista |
+| `entero(x)` | De `decimal` (trunca), `texto` (lo interpreta) o `booleano` |
+| `decimal(x)` | De `entero`, `texto` o `booleano` |
+| `rango(fin)`, `rango(inicio, fin)` | Solo en bucles `para` |
+| `leer()`, `leer(mensaje)` | Escribe el mensaje, lee una línea de la entrada y la devuelve como `texto` (vacío si no hay más) |
+| `abs(x)` | Valor absoluto (`entero` o `decimal`) |
+| `raiz(x)` | Raíz cuadrada, siempre `decimal`; error si `x` es negativo |
+| `potencia(a, b)` | `a` elevado a `b`: entero si ambos lo son (y `b` no es negativo), si no decimal |
+| `minimo(a, b)`, `maximo(a, b)` | El menor y el mayor de dos números |
+| `piso(x)`, `techo(x)`, `redondear(x)` | Redondean un decimal a `entero` (hacia abajo, hacia arriba, al más cercano; los empates van al par, como `round` de Python) |
+| `largo(x)` | Elementos de una lista o diccionario, o caracteres de un texto |
+| `mayusculas(t)`, `minusculas(t)`, `recortar(t)` | Cambia las mayúsculas/minúsculas; `recortar` quita los espacios de los extremos |
+| `contiene(t, sub)`, `contiene(lista, x)` | ¿Está el trozo en el texto? ¿Está el valor en la lista? (listas de números, textos o booleanos) |
+| `reemplazar(t, viejo, nuevo)` | Sustituye todas las apariciones |
+| `dividir(t, separador)`, `unir(lista, separador)` | De un texto a una `lista[texto]` y al revés |
+| `ordenar(lista)`, `invertir(lista)` | Modifican la lista (`ordenar` solo con números, textos o booleanos) |
+| `sacar(lista)` | Quita el último elemento y lo devuelve; error si la lista está vacía |
+| `claves(d)`, `valores(d)` | Una lista nueva con las claves o los valores del diccionario |
+| `tiene(d, clave)`, `quitar(d, clave)` | ¿Existe la clave? / la quita (error si no existe) |
+| `leer_archivo(ruta)` | Todo el contenido del archivo como `texto` |
+| `escribir_archivo(ruta, t)`, `agregar_archivo(ruta, t)` | Crea o reemplaza el archivo; o añade al final |
+| `existe_archivo(ruta)` | ¿Existe ese archivo? |
+| `aleatorio()`, `aleatorio_entre(a, b)` | Un decimal en [0, 1); un entero entre `a` y `b`, los dos incluidos (error si `a > b`) |
+| `semilla(n)` | Fija la semilla: con la misma, los aleatorios salen siempre iguales (útil para pruebas). No sirve para claves ni seguridad |
+| `ahora()`, `esperar(segundos)` | Segundos desde 1970 (UTC) como decimal; pausa el programa (un entero también vale) |
+| `tcp_escuchar(puerto)`, `tcp_puerto(s)` | Abre un servidor TCP (el puerto 0 elige uno libre) y dice en qué puerto escucha. Devuelve un `entero` que lo representa |
+| `tcp_aceptar(s)` | Espera a que llegue una conexión y devuelve su `entero` |
+| `tcp_esperar(s, milisegundos)` | Atiende varias conexiones a la vez: acepta y lee sin bloquearse y devuelve la primera conexión cuya petición ya llegó entera (su `tcp_leer` responde al momento), o `-1` si en ese tiempo no hay ninguna. Un cliente lento no frena a los demás, ni al leer ni al enviar: en estas conexiones lo que el cliente aún no ha recogido espera en una cola (hasta 4 MiB) que los siguientes `tcp_esperar` van vaciando, aunque ya hayas hecho `tcp_cerrar` |
+| `tcp_leer(c)`, `tcp_enviar(c, t)`, `tcp_cerrar(c)` | Lee la petición (las cabeceras hasta la línea en blanco, máx. 16 KiB, y, si traen `Content-Length`, también el cuerpo, máx. 1 MiB; 2 s sin avanzar), envía un texto y cierra la conexión |
+| `tcp_enviar_archivo_gzip(c, ruta)` | Como `tcp_enviar_archivo`, pero lo comprime en gzip al enviarlo (la respuesta HTTP no puede llevar `Content-Length`; hay que añadir `Content-Encoding: gzip`) |
+| `tcp_enviar_archivo(c, ruta)`, `tamano_archivo(ruta)` | Envía un archivo tal cual (también imágenes u otros binarios) y dice cuántos bytes tiene |
+| `crear_fecha(año, mes, día, hora, minuto, segundo)` | Los segundos desde 1970 (UTC) de esa fecha; error si no existe (años 1 a 9999, con años bisiestos) |
+| `formatear_fecha(segundos, formato)` | Texto con la fecha: `%Y` año, `%m` mes, `%d` día, `%H:%M:%S` hora, `%j` día del año, `%u` día de la semana (1 = lunes), `%A` y `%B` nombres en español, `%z` el desfase (`+0000`), `%%`. Para sacar un número: `entero(formatear_fecha(t, "%m"))` |
+| `formatear_fecha_en(segundos, formato, desfase)` | Igual, pero con la hora de una zona de desfase fijo: `desfase` son los minutos respecto a UTC (`60` = UTC+01:00, `-330` = UTC-05:30; de -1439 a 1439). No conoce horarios de verano ni zonas por nombre: tú eliges el desfase de cada fecha |
+| `http_pedir(método, url, cuerpo, cabeceras)` | Con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`. El cuerpo solo se envía con `POST`, `PUT` y `PATCH`; las cabeceras van una por línea (`"Content-Type: application/json\nAuthorization: Bearer ..."`). Pensada para APIs: espera hasta 5 minutos (10 s para conectar) y también devuelve el cuerpo de las respuestas de error (4xx y 5xx), que suele explicar qué falló. `""` si no hay conexión o se pasa del tiempo |
+| `http_obtener(url)` | Pide una dirección `http://` o `https://` (GET, TLS incluido) y devuelve el cuerpo; `""` si falla, tarda más de 5 s o no responde 2xx |
+| `modificado_archivo(ruta)` | Última modificación del archivo, en segundos desde 1970 |
+| `entorno(nombre)` | Valor de una variable de entorno, o `""` si no existe |
+| `PI`, `E` | Constantes matemáticas (un programa puede definir las suyas con esos nombres) |
+
+Ejemplo de entrada y matemáticas:
+
+```python
+nombre = leer("¿Cómo te llamas? ")
+si nombre == "":
+    nombre = "mundo"
+radio = decimal(leer("Radio: "))     # decimal("") da error: el usuario debe escribir un número
+imprimir("Hola, {nombre}. Área: {PI * potencia(radio, 2)}")
+```
+
+Los nombres de las funciones integradas están reservados: no se pueden usar para definir funciones propias.
+
+## Paquetes y dependencias
+
+Un proyecto puede usar código de otras carpetas o repositorios con un archivo `ara.toml` junto al programa principal (o en una carpeta superior):
+
+```toml
+[dependencias]
+mates  = { ruta = "../mates" }                                   # una carpeta del disco, relativa al ara.toml
+utiles = { git = "https://github.com/usuario/utiles", rev = "v1.0" }   # un repositorio git (rev: rama o etiqueta, opcional)
+```
+
+Con eso, `importar mates.vectores` carga `vectores.ara` de la carpeta de `mates`, y `importar utiles.cadenas`, el archivo `cadenas.ara` del repositorio. Una carpeta propia con el mismo nombre que la dependencia tiene prioridad. Las dependencias por git se descargan con `ara instalar` en `.ara/paquetes/<nombre>` (añade `.ara/` a tu `.gitignore`); las que ya están descargadas no se tocan, y para actualizar una basta con borrar su carpeta. Un ejecutable hecho con `ara compilar` lleva dentro los módulos de sus dependencias.
+
+No hay registro central ni versiones: cada dependencia es una carpeta con archivos `.ara`. Dentro de un paquete, importa a sus hermanos con el nombre completo de la dependencia (`importar mates.otro`). El editor (`ara lsp`) también encuentra las dependencias.
+
+## Formato del código
+
+`ara formato programa.ara` reescribe el archivo con el estilo habitual: sangría de 4 espacios (las tabulaciones se convierten), sin espacios al final de línea, comas como `a, b`, comentarios al final de línea separados por dos espacios, como mucho dos líneas en blanco seguidas y un único salto de línea al final. Conserva los comentarios y no cambia lo que hace el programa; darle formato dos veces da lo mismo que una. Con `--comprobar` no escribe nada y falla si el archivo necesita formato (útil en CI); con `--stdout` muestra el resultado. Por ahora no reescribe los espacios alrededor de los operadores ni parte líneas largas, y rechaza los programas que tienen errores.
+
+## Palabras reservadas
+
+`const global importar func estructura enumeracion segun caso devolver si sino mientras para en romper continuar pasar verdadero falso y o no externa clase extiende cuando exportar` (las cinco últimas, para los juegos y los programas de WebAssembly: ver [JUEGOS.md](JUEGOS.md))

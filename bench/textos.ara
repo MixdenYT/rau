@@ -1,0 +1,7 @@
+# Conversión y concatenación de textos (no es numérico: va por closures).
+s = ""
+total = 0
+para i en rango(300000):
+    s = "n" + texto(i)
+    total += entero(texto(i))
+imprimir(s, total)

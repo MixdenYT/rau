@@ -1,0 +1,2 @@
+func rotular(nombre: texto, valor: entero) -> texto:
+    devolver "{nombre}: {valor}"

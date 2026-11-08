@@ -1,0 +1,348 @@
+# Especificación del lenguaje Ara
+
+Versión de trabajo (borrador previo a la 1.0; implementación 0.3.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `crates/ara_interprete/tests` y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
+
+Notación: `A | B` alternativa, `[A]` opcional, `{A}` cero o más, `"x"` texto literal, `NL` salto de línea, `SANGRIA`/`DESANGRIA` inicio y fin de un bloque.
+
+## 1. Estructura léxica
+
+### 1.1 Archivos y codificación
+
+Un programa es uno o varios archivos de texto UTF-8 (ver §8, módulos). Las posiciones de los errores se miden en bytes y se muestran como línea y columna.
+
+### 1.2 Comentarios y espacios
+
+`#` comienza un comentario que llega hasta el final de la línea. Las líneas vacías o con solo un comentario no afectan a la sangría. Espacios, tabulaciones y `\r` separan tokens; una tabulación avanza hasta el siguiente múltiplo de 4 columnas.
+
+### 1.3 Sangría y saltos de línea
+
+Como en Python, la sangría delimita bloques. El lexer mantiene una pila de anchos de sangría que empieza en `[0]`:
+
+- Una línea con más ancho que el tope de la pila apila el ancho y produce `SANGRIA`.
+- Una línea con menos ancho desapila hasta igualar y produce un `DESANGRIA` por nivel cerrado. Si el ancho no coincide con ningún nivel, es el error «sangría inconsistente».
+- Al final del archivo se cierran todos los niveles abiertos.
+
+Un salto de línea produce `NL` salvo que haya algún `(`, `[` o `{` sin cerrar (contador de profundidad), en cuyo caso se ignora; así las expresiones pueden partirse en varias líneas dentro de paréntesis, corchetes y llaves. No se producen dos `NL` seguidos. No existe continuación de línea con `\`.
+
+### 1.4 Identificadores
+
+```
+ident  = (letra | "_") { letra | dígito | "_" }
+```
+
+`letra` es cualquier carácter alfabético Unicode (tildes y `ñ` incluidas). Distingue mayúsculas de minúsculas.
+
+### 1.5 Palabras reservadas
+
+```
+const global importar func estructura enumeracion segun caso devolver
+si sino mientras para en romper continuar pasar verdadero falso y o no
+externa clase extiende cuando exportar
+```
+
+No pueden usarse como identificadores. Además, los nombres de las funciones integradas (§7) no pueden usarse para definir funciones propias, y `PI` y `E` solo son constantes predefinidas: un programa puede definir las suyas con esos nombres.
+
+### 1.6 Literales numéricos
+
+```
+entero   = dígito { dígito | "_" }
+decimal  = entero "." dígito { dígito | "_" }
+         | (entero | decimal-sin-exponente) ("e"|"E") ["+"|"-"] dígito { dígito }
+```
+
+Los guiones bajos se ignoran (`1_000`). Un `.` solo forma parte del número si le sigue un dígito (`3.x` es `3` seguido de `.x`). Un exponente sin dígitos no forma parte del número. Un `entero` fuera de `i64` o un `decimal` no finito es el error «número demasiado grande». No hay signo en el literal: `-7` es la negación unaria de `7`.
+
+### 1.7 Literales de texto
+
+Se escriben entre `"…"` o `'…'` (equivalentes) y no pueden contener un salto de línea. Escapes: `\n \t \r \\ \" \' \0`; cualquier otro es un error. En un texto, `{expr}` inserta el valor de una expresión (§5.4) y `{{`/`}}` son llaves literales; una `}` suelta o una `{` sin cerrar es un error. Dentro de las llaves puede haber textos anidados con cualquier tipo de comilla.
+
+### 1.8 Símbolos
+
+```
+( ) [ ] { } , . : ->
++ - * / // %
+= += -= *= /=
+== != < <= > >=
+```
+
+Cualquier otro carácter es un error («carácter inesperado»). Los operadores compuestos no incluyen `//=` ni `%=`.
+
+## 2. Gramática sintáctica
+
+### 2.1 Programa
+
+```
+programa      = { NL | importar | declaracion | estructura | enumeracion | funcion | sentencia } FIN
+importar      = "importar" ident { "." ident } NL
+declaracion   = ("const" | "global") ident [ ":" tipo ] "=" expr NL
+enumeracion   = "enumeracion" ident ":" NL SANGRIA { variante NL } DESANGRIA     (al menos una variante)
+variante      = ident [ "(" param { "," param } ")" ]                              (los datos llevan tipo)
+estructura    = "estructura" ident ":" NL SANGRIA { campo | metodo } DESANGRIA
+campo         = ident ":" tipo NL
+metodo        = "func" ident "(" [ ident [ "," parametros ] ] ")" [ "->" tipo ] bloque
+funcion       = "func" ident "(" [ parametros ] ")" [ "->" tipo ] bloque
+parametros    = ident ":" tipo { "," ident ":" tipo } [ "," ]
+bloque        = ":" NL SANGRIA { NL | sentencia } DESANGRIA
+```
+
+Las sentencias del nivel superior forman el cuerpo principal del programa y se ejecutan en orden. `importar`, `const`, `global`, `estructura`, `enumeracion` y `func` solo pueden aparecer en el nivel superior; dentro de un bloque son errores («solo puede ir en el nivel superior», «no se pueden definir funciones dentro de bloques»). El primer parámetro de un método es el propio objeto y no lleva tipo: su tipo es el de la estructura (por costumbre se llama `este`).
+
+### 2.2 Tipos
+
+```
+tipo = ident [ "." ident ]
+     | "lista" "[" tipo "]"
+     | "diccionario" "[" tipo "," tipo "]"
+```
+
+`ident` es `entero`, `decimal`, `texto`, `booleano` o el nombre de una estructura o enumeración; `modulo.Tipo` nombra un tipo de un módulo importado.
+
+### 2.3 Sentencias
+
+```
+sentencia   = asignacion | asig_indice | asig_campo | si | mientras | para | segun
+            | "devolver" [ expr ] NL | "romper" NL | "continuar" NL | "pasar" NL | expr NL
+asignacion  = ident [ ":" tipo ] "=" expr NL
+            | ident ("+=" | "-=" | "*=" | "/=") expr NL
+asig_indice = expr "[" expr "]" ("=" | "+=" | "-=" | "*=" | "/=") expr NL
+asig_campo  = expr "." ident   ("=" | "+=" | "-=" | "*=" | "/=") expr NL
+si          = "si" expr bloque { "sino" "si" expr bloque } [ "sino" bloque ]
+mientras    = "mientras" expr bloque
+para        = "para" ident "en" expr bloque
+segun       = "segun" expr ":" NL SANGRIA { "caso" expr { "," expr } bloque } [ "sino" bloque ] DESANGRIA
+```
+
+Un `segun` necesita al menos un `caso`, y `sino` debe ser lo último. La anotación de tipo solo se admite con `=` simple. Una sentencia expresión (`expr NL`) normalmente es una llamada; su valor se descarta.
+
+### 2.4 Expresiones y precedencia
+
+De menor a mayor precedencia:
+
+| Nivel | Operadores | Asociatividad |
+|---|---|---|
+| 1 | `o` | izquierda |
+| 2 | `y` | izquierda |
+| 3 | `no` (prefijo) | derecha |
+| 4 | `== != < <= > >=` | no asociativa: encadenar es un error |
+| 5 | `+ -` | izquierda |
+| 6 | `* / // %` | izquierda |
+| 7 | `-` (prefijo) | derecha |
+| 8 | `a[i]`, `a.campo`, `a.metodo(…)` | izquierda |
+
+```
+primaria = entero | decimal | texto | "verdadero" | "falso"
+         | "(" expr ")"
+         | "[" [ expr { "," expr } [ "," ] ] "]"
+         | "{" [ expr ":" expr { "," expr ":" expr } [ "," ] ] "}"
+         | ident
+         | ident "(" [ expr { "," expr } [ "," ] ] ")"
+```
+
+Las comparaciones encadenadas (`a < b < c`) se rechazan con una nota que sugiere `a < b y b < c`. Un texto interpolado se reescribe a una concatenación con `texto(expr)` de cada trozo (§5.4).
+
+## 3. Tipos
+
+### 3.1 Tipos del lenguaje
+
+| Tipo | Valores | Representación |
+|---|---|---|
+| `entero` | enteros con signo de 64 bits | registro |
+| `decimal` | coma flotante IEEE-754 de 64 bits | registro |
+| `booleano` | `verdadero`, `falso` | registro |
+| `texto` | cadenas UTF-8 inmutables | puntero con conteo de referencias (el texto vacío es el puntero nulo) |
+| `lista[T]` | secuencia mutable de `T` | puntero con conteo de referencias |
+| `diccionario[K, V]` | asociación mutable que recuerda el orden de inserción | puntero con conteo de referencias |
+| estructura | registro mutable con campos con nombre | puntero con conteo de referencias |
+| enumeración | una variante de un conjunto fijo | entero |
+
+Restricciones actuales:
+
+- `T` de una lista puede ser `entero`, `decimal`, `texto`, `booleano`, una estructura, una enumeración u otra lista (sin límite de niveles). No hay listas de diccionarios.
+- `K` de un diccionario es `entero` o `texto`. `V` puede ser cualquier tipo.
+- Una estructura no puede contenerse a sí misma; sus campos pueden ser de cualquier tipo, incluidas enumeraciones.
+
+### 3.2 Inferencia y compatibilidad
+
+Los tipos de las variables se infieren de su primera asignación; los de parámetros, retornos, campos y globales/constantes con anotación se escriben. Una variable **no cambia de tipo**. La única conversión implícita es `entero` → `decimal`, que se aplica al asignar a una variable o campo `decimal`, al pasar argumentos, al devolver, en los elementos de un literal de lista y en operaciones aritméticas mixtas. No hay conversiones implícitas en ningún otro sitio: en particular, `si`, `mientras`, `y`, `o` y `no` exigen `booleano`.
+
+Una lista o diccionario vacío (`[]`, `{}`) no tiene tipo propio: necesita una anotación (`v: lista[entero] = []`) o un contexto que lo fije (argumento, retorno, campo, el otro lado de `==` o `+`, o los demás elementos de un literal: en `[[1], []]` la segunda es `lista[entero]`).
+
+### 3.3 Variables y ámbito
+
+- Las variables locales nacen en su primera asignación y viven hasta el final de la función (o del programa si están en el nivel superior), no del bloque. Una variable declarada en una rama no ejecutada no tiene objeto: usarla es un error de ejecución con su posición.
+- Las funciones no ven las variables locales del nivel superior. Ven `const`, `global`, funciones, estructuras y enumeraciones.
+- Un parámetro o variable local con el nombre de una `global` la tapa. Sin ninguna local de ese nombre, la asignación `g = …` modifica la `global`; por eso una función no puede crear una local que se llame como una `global`.
+- Las `const` no se pueden reasignar. Su valor solo puede construirse con literales, operaciones entre ellos, variantes de enumeraciones y constantes definidas antes (no llamadas ni variables).
+- Las funciones, estructuras y enumeraciones pueden usarse antes de su definición.
+
+## 4. Semántica de ejecución
+
+### 4.1 Orden
+
+1. Se cargan los módulos importados (§8) y se unen en un solo programa.
+2. Se evalúan las `global` (módulos primero, en orden de aparición).
+3. Se ejecutan las sentencias del nivel superior en orden.
+4. Al terminar, se liberan las globales.
+
+Una función con valor de retorno debe terminar en `devolver` en todas sus rutas; un `segun` sobre una enumeración que cubre todas las variantes y devuelve en cada caso cuenta como terminación. `romper` y `continuar` solo son válidos dentro de un bucle.
+
+### 4.2 Aritmética
+
+- `entero` con `+ - *` y `-` unario: error de **desbordamiento** si el resultado no cabe en 64 bits (no hay envolvimiento).
+- `/` siempre produce `decimal`. Con operandos enteros, ambos se convierten antes. Dividir entre cero (`/`, `//` o `%`, con enteros o decimales) es un error de división entre cero: no se producen `inf` ni `NaN` por división.
+- `//` y `%` redondean hacia abajo (como en Python): `-7 // 2 == -4`, `-7 % 2 == 1`. División o resto entre cero: error. `i64::MIN // -1` es desbordamiento.
+- `decimal` sigue IEEE-754 en el resto de operaciones (el desbordamiento da `inf`, sin error).
+- `texto + texto` concatena. No hay `texto * entero`.
+- `lista + lista` (del mismo tipo, de cualquier elemento) crea una lista **nueva** con los elementos de las dos; las originales no cambian y los elementos que son referencias (textos, listas, estructuras) se comparten. `[]` toma el tipo del otro lado. `a += b` con listas **no** crea una lista: añade los elementos de `b` al final de `a` en el sitio, como `extend` en Python, así que quien comparta `a` ve el cambio (`a += a` duplica sus elementos). Ampliar con `+=` una lista que aún no se ha creado es un error de ejecución, igual que `agregar`. No hay `lista * entero`.
+
+### 4.3 Comparación y lógica
+
+- `== !=` comparan valores del mismo tipo (con `entero`/`decimal` mezclados, el entero se convierte). Los textos se comparan por contenido. Las enumeraciones solo admiten `==` y `!=`.
+- `< <= > >=` valen para números y textos (orden lexicográfico por bytes UTF-8).
+- Dos listas del mismo tipo se comparan con `==` y `!=` por contenido (mismo largo y mismos elementos en el mismo orden; los decimales con la igualdad de IEEE-754 y las listas y estructuras que contengan, a fondo). `[]` toma el tipo del otro lado. Las listas no admiten `< <= > >=`.
+- Dos objetos de la misma estructura se comparan con `==` y `!=` campo a campo, a fondo (como una `dataclass` de Python, no por identidad). Una lista o un objeto siempre es igual a sí mismo. Comparar una variable de estructura sin valor es un error de ejecución. Si los datos se contienen a sí mismos (a través de listas) y la comparación pasa de 10 000 niveles, es un error de ejecución. Las estructuras no admiten `< <= > >=`.
+- Los diccionarios, y las listas y estructuras que contienen alguno, **no** se comparan con `==` por ahora.
+- `y` y `o` evalúan con cortocircuito y solo aceptan `booleano`. `no` también.
+
+### 4.4 Valores compartidos
+
+Textos, listas, diccionarios y estructuras son referencias con conteo. Asignar (`b = a`), pasar un argumento o guardar en una lista **comparte** el objeto, salvo los textos, que son inmutables. Un objeto se libera cuando se suelta su última referencia; las referencias circulares a través de listas pueden dejar memoria sin liberar. En un programa que termina bien no queda ningún objeto vivo.
+
+### 4.5 Listas
+
+`a[i]` con `0 <= i < largo(a)`; un índice negativo cuenta desde el final (`a[-1]` es el último). Fuera de rango es un error de ejecución. `a[i] op= v` lee y escribe el mismo elemento. `para x en a` recorre una vista de la lista; modificar su largo durante el bucle no está especificado.
+
+### 4.6 Diccionarios
+
+`d[k]` falla si la clave no existe; `d[k] = v` añade o reemplaza (conservando la posición original si ya estaba). `para k en d` recorre las claves en orden de inserción. `claves(d)` y `valores(d)` devuelven listas nuevas. Quitar una clave que no existe es un error.
+
+### 4.7 Estructuras
+
+`Nombre(a, b, …)` crea un objeto con **todos** los campos, en el orden de la declaración. Si la estructura define un método `crear` (que no puede devolver valor), `Nombre(args)` recibe en cambio los argumentos de `crear` sin `este`: crea el objeto con cada campo a su valor inicial (`0`, `0.0`, `""`, `falso`, la primera variante, una lista o diccionario vacíos nuevos; un campo de estructura queda sin valor), llama a `crear(objeto, args)` y devuelve el objeto. `crear` también se puede llamar como un método más. `o.campo` lee y `o.campo = v` escribe. `o.metodo(args)` equivale a `Nombre.metodo(o, args)`. Imprimir una estructura muestra `Nombre(campo=valor, …)`.
+
+### 4.8 Enumeraciones y `segun`
+
+Las variantes se escriben `Nombre.variante`. `segun x:` compara `x` con cada patrón del primer `caso` al último usando `==` y ejecuta el cuerpo del primero que coincide; si ninguno coincide, ejecuta `sino` si existe y, si no, no hace nada. Con una enumeración, el `segun` debe cubrir todas las variantes o tener `sino`, y repetir una variante es un error de compilación. Los patrones deben ser del mismo tipo que el sujeto.
+
+Si alguna variante lleva datos (`circulo(radio: decimal)`), los valores de la enumeración son objetos con conteo de referencias, como las estructuras: `Forma.circulo(2.0)` crea uno (los argumentos se ajustan a los tipos de los datos, como en una llamada) y `Forma.vacia` otro sin datos. Sus datos no se pueden leer con `.` ni modificar, y la enumeración no tiene métodos ni se crea con `Forma(...)`. `==` y `!=` comparan la variante y sus datos a fondo (§4.3). En un `segun` sobre ella, cada patrón es `Forma.variante` o `Forma.variante(x, y, …)`: el segundo nombra una variable por dato (o `_` para ignorarlo), que se asigna al entrar en el caso; si la variable ya existe debe tener el mismo tipo. Un caso con varios patrones no puede tomar datos. Una variante no puede contener, directa o indirectamente, un valor de su propia enumeración salvo a través de una lista.
+
+### 4.9 Bucles
+
+`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. `rango` solo es válido en la cabecera de un `para`. `para x en lista` recorre sus elementos; `para k en diccionario`, sus claves. Un `para` introduce la variable del bucle, que sigue viva al terminar.
+
+### 4.10 Llamadas
+
+Los argumentos se evalúan de izquierda a derecha y se pasan por valor (las referencias se comparten). Recursión permitida con un límite de **10 000** llamadas anidadas; superarlo es el error «demasiada recursión».
+
+## 5. Semántica de expresiones concretas
+
+### 5.1 Conversión con `entero`, `decimal`, `texto`
+
+`entero(decimal)` trunca hacia cero y falla si no cabe o es NaN/infinito («no se puede convertir el decimal a entero»); `entero(texto)` interpreta un entero decimal y falla si no lo es; `entero(booleano)` da 0 o 1. `decimal(x)` análogo. `texto(x)` convierte cualquier valor a su representación impresa.
+
+### 5.2 Impresión
+
+`imprimir(a, b, …)` escribe los valores separados por un espacio y un salto de línea. Los textos se escriben sin comillas; los textos dentro de listas, diccionarios y estructuras se escriben con comillas simples (`['x', 'y']`, como Python). Un decimal entero se escribe con `.0` (`3.0`) y los muy grandes o pequeños en notación científica (`1e+20`).
+
+### 5.3 Literales de lista y diccionario
+
+Todos los elementos deben tener el mismo tipo (con `entero` → `decimal` si hay mezcla). Las claves de un literal de diccionario han de ser `entero` o `texto` del mismo tipo.
+
+### 5.4 Interpolación
+
+`"a{e}b"` equivale a `"a" + texto(e) + "b"`. Los errores de tipo dentro de las llaves se señalan en la posición exacta de la expresión.
+
+## 6. Errores
+
+### 6.1 Errores de compilación
+
+Se detectan antes de ejecutar nada y se muestran todos los de la fase semántica a la vez (la fase léxica y la sintáctica paran en el primero). Cada diagnóstico incluye mensaje, posición con el código subrayado y, cuando ayuda, una nota. Categorías:
+
+- **Léxicos:** carácter inesperado, texto sin cerrar, escape desconocido, sangría inconsistente, número demasiado grande, llaves de interpolación mal cerradas.
+- **Sintácticos:** se esperaba X pero se encontró Y; sangría inesperada; construcciones fuera de lugar; comparaciones encadenadas.
+- **Semánticos:** nombre no definido, tipos incompatibles, argumentos de más o de menos, función sin `devolver` en alguna ruta, `romper`/`continuar` fuera de bucle, `segun` no exhaustivo, asignación a constante, nombres duplicados, módulos que no existen o con sentencias sueltas.
+
+### 6.2 Errores de ejecución
+
+Detienen el programa con código de salida distinto de cero y muestran línea, columna y el código subrayado. Son:
+
+| Error | Causa |
+|---|---|
+| desbordamiento | `+ - *`, `-` unario, `abs`, `potencia`, `//`, `%` fuera de 64 bits |
+| división entre cero | `/`, `//` o `%` con divisor 0 (entero o decimal) |
+| demasiada recursión | más de 10 000 llamadas anidadas |
+| índice fuera de rango | `a[i]` con `i` fuera de `-largo..largo-1` |
+| clave inexistente | `d[k]` o `quitar(d, k)` |
+| lista vacía | `sacar` sobre una lista vacía |
+| conversión | `entero(decimal)` no representable; `entero`/`decimal` de un texto inválido |
+| objeto sin valor | usar una variable declarada en una rama no ejecutada |
+| raíz de negativo | `raiz(x)` con `x < 0` |
+| entrada/salida | `leer_archivo`, `escribir_archivo`, `agregar_archivo` que fallan |
+
+Los errores de ejecución no se pueden capturar: Ara no tiene excepciones por ahora.
+
+## 7. Funciones integradas
+
+Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen por grupos:
+
+- **Entrada y salida:** `imprimir`, `leer`.
+- **Conversión:** `texto`, `entero`, `decimal`.
+- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`, y las constantes `PI` y `E`.
+- **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
+- **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`.
+- **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`.
+- **Aleatorios y tiempo:** `aleatorio()` (decimal en [0, 1)), `aleatorio_entre(a, b)` (entero entre `a` y `b`, ambos incluidos; error si `a > b`), `semilla(n)` (fija la secuencia: misma semilla, mismos números), `ahora()` (segundos desde 1970 UTC, decimal) y `esperar(segundos)` (error si es negativo). El generador no es criptográfico.
+- **Red y entorno:** `tcp_escuchar(puerto)` (servidor en todas las interfaces; el puerto 0 elige uno), `tcp_puerto(servidor)`, `tcp_aceptar(servidor)` (espera una conexión y vacía antes la salida pendiente), `tcp_esperar(servidor, milisegundos)` (de 0 a 3600000; acepta y lee sin bloquearse de todas las conexiones que van llegando y devuelve la primera cuya petición está completa, llega al límite, se cierra o pasa de 2 s, ya leída para el siguiente `tcp_leer`; -1 si no hay ninguna a tiempo; en las conexiones que devuelve, los envíos no se bloquean: lo que el cliente aún no acepta espera en una cola de hasta 4 MiB que vacían los siguientes `tcp_esperar`, también tras `tcp_cerrar`, y un cliente que no avanza en 2 s se abandona; al cerrar el servidor se termina de enviar lo pendiente y, si el programa acaba sin cerrarlo, lo pendiente se pierde), `tcp_leer(conexion)` (la petición hasta la línea en blanco, máximo 16 KiB; vacío si el otro lado se va o tarda más de 2 s), `tcp_enviar(conexion, texto)` (los fallos de envío se ignoran), `tcp_enviar_archivo(conexion, ruta)` (envía los bytes de un archivo, binario o de texto), `tcp_enviar_archivo_gzip(conexion, ruta)` (igual, pero comprimido en gzip sobre la marcha), `tamano_archivo(ruta)` (sus bytes), `modificado_archivo(ruta)` (su última modificación, en segundos desde 1970), `crear_fecha(año, mes, día, hora, minuto, segundo)` y `formatear_fecha(segundos, formato)` (calendario gregoriano en UTC, años 1 a 9999; códigos `%Y %m %d %H %M %S %j %u %A %B %z %%`, cualquier otro es un error), `formatear_fecha_en(segundos, formato, desfase)` (con la hora de una zona de desfase fijo, en minutos respecto a UTC, de -1439 a 1439; sin horarios de verano ni zonas por nombre; la fecha local también debe caer en los años 1 a 9999), `http_pedir(método, url, cuerpo, cabeceras)` (igual con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`; cuerpo solo con `POST`, `PUT` y `PATCH`; cabeceras una por línea; un método o una cabecera no válidos dan un texto vacío), `http_obtener(url)` (GET de una dirección `http://` o `https://` con TLS; devuelve el cuerpo, o un texto vacío si falla, tarda más de 5 s, no responde 2xx o pasa de 1 MiB), `tcp_cerrar(h)` y `entorno(nombre)` (variable de entorno, vacío si no existe). Un servidor o una conexión es un `entero`; usar uno cerrado o inexistente es un error. Todo corre en un solo hilo (el recuento de referencias no es atómico): `tcp_aceptar` atiende de uno en uno y `tcp_esperar` reparte entre varias conexiones. Los servidores no hablan TLS (el HTTPS lo pone quien los aloja); el cliente HTTP sí.
+- **Bucles:** `rango` (solo en `para`).
+
+## 8. Módulos
+
+`importar carpeta.archivo` carga `carpeta/archivo.ara`, relativo a la carpeta del archivo principal. Un módulo solo puede contener `importar`, `const`, `global`, `func`, `estructura` y `enumeracion`; las sentencias sueltas son un error. Todos los archivos se unen en un solo programa: sus miembros quedan en el mismo espacio de nombres y las `global` de los módulos se inicializan antes que las del importador. Cada miembro también puede nombrarse con el nombre del archivo como prefijo (`archivo.nombre`, `archivo.Tipo`). Un módulo se carga una sola vez aunque se importe varias veces, y los ciclos de importaciones se toleran por eso mismo. Dos miembros con el mismo nombre en archivos distintos son un error de nombre duplicado. Importar un módulo que no existe es un error. Si hay un `ara.toml` con `[dependencias]` (ver la [guía](GUIA.md#paquetes-y-dependencias)), el primer componente de una ruta que no existe junto al programa puede ser el nombre de una dependencia, y el resto se busca dentro de su carpeta.
+
+## 9. Garantías de implementación
+
+- **Seguridad de tipos:** un programa que compila no puede fallar por un error de tipos en ejecución.
+- **Sin comportamiento indefinido:** desbordamiento, índices y divisiones se comprueban; los errores terminan el programa con diagnóstico.
+- **Sin fugas** en programas que terminan sin error.
+- **Equivalencia de motores:** el JIT (Cranelift) y el motor de referencia (closures) producen la misma salida en todo programa que el segundo soporta (sin listas, diccionarios, estructuras, enumeraciones ni globales). Las optimizaciones de la HIR (plegado de constantes, código muerto, inlining de funciones pequeñas) no cambian el comportamiento observable salvo en un detalle: al sustituir una función sin llamadas por su cuerpo, la profundidad contada para el límite de recursión (§4.10) puede ser menor; lo demás se comprueba con pruebas diferenciales.
+
+## 10. Estabilidad y versiones
+
+Borrador de lo que la 1.0 se compromete a mantener. Hasta que salga la 1.0, todo puede cambiar; desde entonces rige esta sección.
+
+### 10.1 Estable (congelado para la 1.0)
+
+Un programa que solo usa esto y compila con una 1.x seguirá compilando y haciendo lo mismo en cualquier 1.y posterior:
+
+- La estructura léxica (§1): codificación, comentarios, sangría, identificadores, palabras reservadas, literales, escapes e interpolación. Se podrán **añadir** palabras reservadas solo en una versión mayor.
+- La gramática (§2), los tipos `entero`, `decimal`, `texto`, `booleano`, listas, diccionarios, estructuras y enumeraciones, con o sin datos (§3), y su inferencia y compatibilidad.
+- La semántica de ejecución (§4 y §5): orden de evaluación, aritmética con detección de desbordamiento, división, comparación, valores compartidos, bucles, llamadas y el límite de recursión.
+- Que los errores de §6 sean errores (no que se acepte lo que hoy se rechaza), y su posición en el código. El texto exacto de los mensajes **no** es estable.
+- Las funciones integradas de entrada y salida, conversión, números, colecciones, textos, archivos, aleatorios y tiempo (§7), con sus nombres, tipos y casos de error. La secuencia exacta de `aleatorio` con una `semilla` sí es estable; sin semilla, no.
+- Las fechas: `crear_fecha`, `formatear_fecha`, `formatear_fecha_en` y sus códigos (`%Y %m %d %H %M %S %j %u %A %B %z %%`).
+- Los módulos y `importar` (§8) dentro de un mismo proyecto, y `const`.
+- Las garantías de §9.
+
+### 10.2 Experimental (puede cambiar en una versión menor)
+
+Se puede usar, pero una 1.x podrá cambiarlo avisando en las notas de la versión:
+
+- **Red:** `tcp_*`, `http_obtener`, `http_pedir` y `entorno`. Son la base de los servidores escritos en Ara y aún les falta, por ejemplo, cabeceras de respuesta en el cliente o TLS en los servidores; puede que acaben en un módulo de la biblioteca en vez de como integradas.
+- **`global`:** las variables globales que cambian de valor solo funcionan con el JIT (el motor de referencia no las soporta).
+- **Paquetes:** `ara.toml`, `[dependencias]` y `ara instalar` (hoy solo descargan por git, sin versiones ni registro).
+- **La salida de `imprimir` para decimales** muy grandes o muy pequeños.
+- **Juegos** (`externa`, `clase … extiende`, `cuando`, `exportar` y `esperar` dentro de eventos): solo con WebAssembly; diseño y reglas en [`JUEGOS.md`](JUEGOS.md).
+- **WebAssembly** (`ara wasm`): mismo lenguaje y mismas comprobaciones que el JIT, pero sin archivos, red, `leer`, `esperar` ni variables de entorno; la recursión puede quedarse sin pila antes de las 10 000 llamadas. Ver [`WASM.md`](WASM.md).
+- **Las herramientas:** opciones de la línea de órdenes, el formateador (`ara formato`), el servidor de lenguaje y la extensión de VS Code. No forman parte del lenguaje.
+
+### 10.3 Política de versiones y compatibilidad
+
+- Las versiones siguen el esquema `mayor.menor.parche`. Una versión de **parche** solo arregla errores; una **menor** añade cosas (integradas, mensajes mejores, optimizaciones) y puede cambiar lo experimental; una **mayor** es la única que puede romper lo estable.
+- Arreglar un caso en que la implementación no cumple esta especificación no cuenta como ruptura: manda la especificación. Si un arreglo así puede romper programas reales, se anuncia en las notas de la versión.
+- Antes de quitar o cambiar algo estable, al menos una versión menor lo marca como obsoleto con un aviso de compilación.
+- Añadir una función integrada es compatible, aunque un programa ya tuviera una función propia con ese nombre: en ese caso el compilador avisará y seguirá usando la del programa. (Hoy definir una función con el nombre de una integrada es un error; la 1.0 lo cambiará a este aviso para que añadir integradas no rompa nada.)
+- Las optimizaciones no cuentan como cambio observable, salvo lo dicho en §9 sobre la profundidad de recursión.
+
+### 10.4 Pendiente para la 1.0
+
+Falta decidir o cerrar: comparación de diccionarios, orden entre listas, listas de diccionarios, valores por defecto en los campos y argumentos con nombre, excepciones, versiones y registro para los paquetes y la forma exacta de la salida de `imprimir` para decimales muy grandes o pequeños. Lo que no está en este documento puede cambiar.

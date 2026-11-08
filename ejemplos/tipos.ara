@@ -1,0 +1,21 @@
+# Los tipos se infieren solos; solo los parámetros llevan anotación.
+edad = 25  # entero
+altura = 1.75  # decimal
+nombre = "Lucía"  # texto
+activo = verdadero  # booleano
+
+# entero / entero da decimal (como en Python 3); // es división entera
+imprimir(7 / 2, 7 // 2, -7 // 2, -7 % 3)
+
+# entero se convierte a decimal automáticamente al mezclarlos
+imc = 70 / (altura * altura)
+imprimir("IMC:", imc)
+
+# Para unir texto con números, se insertan entre llaves (o se convierten con texto(...))
+imprimir("{nombre} tiene {edad} años")
+imprimir(nombre + " tiene " + texto(edad) + " años")
+
+# Anotación opcional cuando quieres otro tipo
+saldo: decimal = 100
+saldo -= 0.5
+imprimir("Saldo:", saldo, "| activo:", activo y no falso)

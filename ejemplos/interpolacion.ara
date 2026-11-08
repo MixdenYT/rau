@@ -1,0 +1,19 @@
+# Dentro de un texto, lo que va entre llaves se calcula y se inserta.
+nombre = "Lucía"
+edad = 25
+altura = 1.75
+
+imprimir("Hola {nombre}, tienes {edad} años")
+imprimir("El año que viene tendrás {edad + 1} y medirás {altura * 100} cm")
+imprimir("¿Mayor de edad? {edad >= 18}")
+
+func saludar(quien: texto, veces: entero) -> texto:
+    resultado = ""
+    para i en rango(veces):
+        resultado += "¡Hola {quien}! "
+    devolver resultado
+
+imprimir(saludar(nombre, 2))
+
+# Para escribir una llave literal, se duplica
+imprimir("Un conjunto: {{1, 2, 3}}")

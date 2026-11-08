@@ -1,0 +1,21 @@
+# `global` crea una variable que cambia de valor y que ven todas las funciones.
+# Se declara en el nivel superior (también en módulos) y se inicializa antes de que corra nada.
+global visitas = 0
+global ultimo = "nadie"
+global registro: lista[texto] = []
+
+func saludar(nombre: texto):
+    visitas += 1
+    ultimo = nombre
+    agregar(registro, "Hola, {nombre}")
+
+saludar("Ana")
+saludar("Luis")
+imprimir(visitas, ultimo)
+imprimir(registro)
+
+# Una variable local o un parámetro con el mismo nombre tapa a la global.
+func contar(visitas: entero) -> entero:
+    devolver visitas + 1
+
+imprimir(contar(10), visitas)

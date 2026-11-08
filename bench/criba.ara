@@ -1,0 +1,29 @@
+# Criba de Eratóstenes sobre una lista de booleanos, y suma de una lista de enteros.
+limite = 5000000
+es_primo: lista[booleano] = []
+para i en rango(limite + 1):
+    agregar(es_primo, verdadero)
+es_primo[0] = falso
+es_primo[1] = falso
+i = 2
+mientras i * i <= limite:
+    si es_primo[i]:
+        j = i * i
+        mientras j <= limite:
+            es_primo[j] = falso
+            j += i
+    i += 1
+
+cuenta = 0
+para esprimo en es_primo:
+    si esprimo:
+        cuenta += 1
+imprimir(cuenta)
+
+numeros: lista[entero] = []
+para k en rango(1000000):
+    agregar(numeros, k % 1000)
+suma = 0
+para v en numeros:
+    suma += v
+imprimir(suma)

@@ -1,0 +1,20 @@
+# Cuenta los números primos menores que un límite.
+func es_primo(n: entero) -> booleano:
+    si n < 2:
+        devolver falso
+    d = 2
+    mientras d * d <= n:
+        si n % d == 0:
+            devolver falso
+        d += 1
+    devolver verdadero
+
+func contar_primos(limite: entero) -> entero:
+    total = 0
+    para n en rango(limite):
+        si es_primo(n):
+            total += 1
+    devolver total
+
+imprimir("Primos menores que 100:", contar_primos(100))
+imprimir("Primos menores que 10000:", contar_primos(10000))

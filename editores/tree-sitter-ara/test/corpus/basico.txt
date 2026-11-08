@@ -1,0 +1,211 @@
+==================
+Asignación y llamada
+==================
+
+x = 1
+imprimir("hola {x}")
+
+---
+
+(programa
+  (asignacion
+    destino: (identificador)
+    (entero))
+  (expresion
+    (llamada
+      funcion: (identificador)
+      (texto
+        (contenido)
+        (interpolacion
+          (identificador))))))
+
+==================
+Bloques y dedentados
+==================
+
+func f(a: entero) -> entero:
+    si a > 0:
+        mientras verdadero:
+            romper
+
+    devolver a
+f(1)
+
+---
+
+(programa
+  (funcion
+    nombre: (identificador)
+    (parametro
+      nombre: (identificador)
+      (tipo
+        (identificador)))
+    retorno: (tipo
+      (identificador))
+    (bloque
+      (si
+        (binaria
+          (identificador)
+          (entero))
+        (bloque
+          (mientras
+            (booleano)
+            (bloque
+              (romper)))))
+      (devolver
+        (identificador))))
+  (expresion
+    (llamada
+      funcion: (identificador)
+      (entero))))
+
+==================
+Estructura, enumeración y segun
+==================
+
+enumeracion Color:
+    rojo
+    verde
+
+estructura Punto:
+    px: entero
+    func mover(este, dx: entero):
+        este.px += dx
+
+segun Color.rojo:
+    caso Color.rojo, Color.verde:
+        pasar
+    sino:
+        pasar
+
+---
+
+(programa
+  (enumeracion
+    nombre: (identificador)
+    (variante
+      (identificador))
+    (variante
+      (identificador)))
+  (estructura
+    nombre: (identificador)
+    (campo
+      nombre: (identificador)
+      (tipo
+        (identificador)))
+    (funcion
+      nombre: (identificador)
+      (parametro
+        nombre: (identificador))
+      (parametro
+        nombre: (identificador)
+        (tipo
+          (identificador)))
+      (bloque
+        (asignacion
+          destino: (acceso
+            (identificador)
+            campo: (identificador))
+          (identificador)))))
+  (segun
+    (acceso
+      (identificador)
+      campo: (identificador))
+    (caso
+      (acceso
+        (identificador)
+        campo: (identificador))
+      (acceso
+        (identificador)
+        campo: (identificador))
+      (bloque
+        (pasar)))
+    (sino
+      (bloque
+        (pasar)))))
+
+================================================================================
+Enumeración con datos y segun que los toma
+================================================================================
+
+enumeracion Forma:
+    circulo(radio: decimal)
+    punto
+
+segun f:
+    caso Forma.circulo(r):
+        pasar
+    caso Forma.punto:
+        pasar
+
+--------------------------------------------------------------------------------
+
+(programa
+  (enumeracion
+    nombre: (identificador)
+    (variante
+      (identificador)
+      (parametro
+        nombre: (identificador)
+        (tipo
+          (identificador))))
+    (variante
+      (identificador)))
+  (segun
+    (identificador)
+    (caso
+      (llamada
+        funcion: (acceso
+          (identificador)
+          campo: (identificador))
+        (identificador))
+      (bloque
+        (pasar)))
+    (caso
+      (acceso
+        (identificador)
+        campo: (identificador))
+      (bloque
+        (pasar)))))
+
+================================================================================
+Externas y clase de script
+================================================================================
+
+externa tipo Nodo
+externa func Nodo.mover(este, vx: decimal)
+clase Jugador extiende Nodo:
+    exportar velocidad = 2.0
+    cuando se_pulsa("saltar"):
+        mover(velocidad)
+
+--------------------------------------------------------------------------------
+
+(programa
+  (externa
+    nombre: (identificador))
+  (externa
+    nombre: (nombre_externo
+      (identificador)
+      (identificador))
+    (parametro
+      nombre: (identificador))
+    (parametro
+      nombre: (identificador)
+      (tipo
+        (identificador))))
+  (clase
+    nombre: (identificador)
+    base: (identificador)
+    (campo_de_clase
+      nombre: (identificador)
+      (decimal))
+    (cuando
+      evento: (identificador)
+      (texto
+        (contenido))
+      (bloque
+        (expresion
+          (llamada
+            funcion: (identificador)
+            (identificador)))))))

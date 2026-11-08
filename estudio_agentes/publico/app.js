@@ -1,0 +1,803 @@
+// Estudio de agentes — interfaz del navegador.
+// El servidor (servidor.ara) guarda todo y hace el trabajo; esta página solo lo muestra y manda tus decisiones.
+"use strict";
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+let clave = leerLocal("estudio_clave", "");
+let datos = null;
+const vista = { pestana: "agente", agente: "director", tarea: null, editando: false, nueva: false };
+let firmaPanel = "";
+let firmaSala = "";
+let armado = "";
+let personajes = {};
+let lugares = {};
+let preguntasAntes = -1;
+let borrador = [];
+let modoCapa = "idea";
+
+const PIELES = ["#f1c7a5", "#e0a47e", "#9a6644", "#f3d3b6", "#c68863", "#7a4a2e"];
+const PELOS = ["#3b2a20", "#7c2d5b", "#141414", "#b45309", "#52525b", "#1e3a8a", "#f5d0a9"];
+const NOMBRES = ["Lía", "Bit", "Nora", "Max", "Iris", "Gael", "Luna", "Kira", "Pau", "Vega", "Nico", "Zoe", "Mar", "Rocco", "Ada", "Leo"];
+const PRESETS = [
+  ["estandar", "Estándar", ["diseno", "codigo", "investigacion"]],
+  ["juego", "Juego indie", ["juego", "arte", "codigo", "musica", "qa"]],
+  ["web", "Web / App", ["diseno", "codigo", "codigo", "qa"]],
+  ["youtube", "Vídeo YouTube", ["guion", "marketing", "investigacion", "arte"]],
+  ["solo", "Solo 1", ["otro"]],
+];
+const NOMBRE_ESTADO = { pendiente: "En cola", en_curso: "Trabajando", esperando: "Te pregunta", hecha: "Hecha", error: "Error", bloqueada: "Esperando a otros" };
+const FASES = { planificando: "El director está planificando…", trabajando: "En marcha", cerrando: "Preparando la entrega final", terminado: "¡Proyecto terminado!" };
+const NOMBRE_FIGURA = { gorra: "Gorra", boina: "Boina", auriculares: "Auriculares", gafas: "Gafas", sombrero: "Sombrero", casco: "Casco", lazo: "Lazo", antena: "Antena" };
+const MODELOS = ["claude-sonnet-4-5", "claude-opus-4-5", "claude-haiku-4-5"];
+const ICONO_PAUSA = '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="2" y="1" width="3.5" height="12" rx="1.2" fill="currentColor"/><rect x="8.5" y="1" width="3.5" height="12" rx="1.2" fill="currentColor"/></svg>';
+const ICONO_SEGUIR = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5 L12.5 7 L3 12.5 Z" fill="currentColor"/></svg>';
+
+// ───────────────────────── Utilidades ─────────────────────────
+
+function leerLocal(k, def) {
+  try { const v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; }
+}
+function guardarLocal(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ }
+}
+function esc(v) {
+  return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+let temporizadorAviso = null;
+function avisar(mensaje, esError) {
+  const caja = $("#toast");
+  caja.textContent = mensaje;
+  caja.className = esError ? "toast error" : "toast";
+  caja.hidden = false;
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(() => { caja.hidden = true; }, 3500);
+}
+const agentePorId = (id) => datos.agentes.find((a) => a.id === id) || null;
+const buscarTarea = (id) => datos.tareas.find((t) => t.id === id) || null;
+const conPregunta = () => datos.tareas.filter((t) => t.pregunta);
+function estadoVisible(t) {
+  if (t.estado === "pendiente" && t.depende.some((d) => { const x = buscarTarea(d); return x && x.estado !== "hecha"; })) return "bloqueada";
+  return t.estado;
+}
+function numeroDe(id) {
+  let n = 0;
+  for (const c of String(id)) n += c.charCodeAt(0);
+  return n;
+}
+function horaTexto(segundos) {
+  const d = new Date(segundos * 1000);
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+// Markdown mínimo → HTML
+function mdLinea(s) {
+  return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+}
+function md(fuente) {
+  if (!fuente) return "";
+  const html = [];
+  let codigo = null;
+  let lista = false;
+  for (const linea of String(fuente).split(/\r?\n/)) {
+    const limpia = linea.trim();
+    if (limpia.startsWith("```")) {
+      if (codigo === null) {
+        if (lista) { html.push("</ul>"); lista = false; }
+        codigo = [];
+      } else {
+        html.push("<pre><code>" + esc(codigo.join("\n")) + "</code></pre>");
+        codigo = null;
+      }
+      continue;
+    }
+    if (codigo !== null) { codigo.push(linea); continue; }
+    const esItem = /^([-*]|\d+[.)])\s/.test(limpia);
+    if (lista && !esItem) { html.push("</ul>"); lista = false; }
+    if (!limpia) continue;
+    if (limpia.startsWith("|") && limpia.endsWith("|")) {
+      if (/^\|[\s:|-]+\|$/.test(limpia)) continue;
+      const celdas = limpia.slice(1, -1).split("|").map((c) => "<td>" + mdLinea(c.trim()) + "</td>");
+      html.push('<div class="fila-tabla"><table><tr>' + celdas.join("") + "</tr></table></div>");
+    } else if (limpia.startsWith("#")) {
+      const nivel = limpia.match(/^#+/)[0].length;
+      const h = Math.min(nivel, 4);
+      html.push(`<h${h}>${mdLinea(limpia.slice(nivel).trim())}</h${h}>`);
+    } else if (esItem) {
+      if (!lista) { html.push("<ul>"); lista = true; }
+      html.push("<li>" + mdLinea(limpia.replace(/^([-*]|\d+[.)])\s+/, "")) + "</li>");
+    } else {
+      html.push("<p>" + mdLinea(limpia) + "</p>");
+    }
+  }
+  if (codigo !== null) html.push("<pre><code>" + esc(codigo.join("\n")) + "</code></pre>");
+  if (lista) html.push("</ul>");
+  return html.join("");
+}
+
+// ───────────────────────── Personajes ─────────────────────────
+
+function accesorio(figura, color) {
+  switch (figura) {
+    case "gorra": return `<path d="M20 22 Q35 4 50 22 Z" fill="${color}"/><rect x="34" y="18" width="22" height="5" rx="2.5" fill="${color}"/><circle cx="35" cy="9" r="2.2" fill="#fff" opacity=".8"/>`;
+    case "boina": return `<ellipse cx="33" cy="13" rx="17" ry="7" fill="${color}" transform="rotate(-12 33 13)"/><circle cx="24" cy="8" r="2.5" fill="${color}"/><rect x="48" y="14" width="3" height="16" rx="1.5" fill="#fbbf24" transform="rotate(20 49 22)"/>`;
+    case "auriculares": return `<path d="M19 26 Q19 6 35 6 Q51 6 51 26" stroke="${color}" stroke-width="4" fill="none"/><rect x="15" y="22" width="8" height="12" rx="4" fill="${color}"/><rect x="47" y="22" width="8" height="12" rx="4" fill="${color}"/>`;
+    case "gafas": return `<circle cx="29" cy="27" r="5.5" stroke="${color}" stroke-width="2.5" fill="rgba(255,255,255,.15)"/><circle cx="41" cy="27" r="5.5" stroke="${color}" stroke-width="2.5" fill="rgba(255,255,255,.15)"/><path d="M34.5 27 h1" stroke="${color}" stroke-width="2.5"/>`;
+    case "sombrero": return `<ellipse cx="35" cy="15" rx="22" ry="4.5" fill="${color}"/><rect x="24" y="1" width="22" height="15" rx="5" fill="${color}"/><rect x="24" y="11" width="22" height="3" fill="#1a1a24" opacity=".35"/>`;
+    case "casco": return `<path d="M18 22 Q18 5 35 5 Q52 5 52 22 Z" fill="${color}"/><rect x="16" y="20" width="38" height="4" rx="2" fill="${color}"/><rect x="33" y="5" width="4" height="16" fill="#fff" opacity=".35"/>`;
+    case "lazo": return `<path d="M35 9 L24 3 L24 15 Z" fill="${color}"/><path d="M35 9 L46 3 L46 15 Z" fill="${color}"/><circle cx="35" cy="9" r="3.2" fill="${color}"/>`;
+    default: return `<path d="M35 10 L35 -2" stroke="#1a1a24" stroke-width="2"/><circle cx="35" cy="-3" r="4" fill="${color}"/><rect x="23" y="9" width="24" height="5" rx="2.5" fill="${color}"/>`;
+  }
+}
+
+function personajeSvg(a) {
+  const n = numeroDe(a.id + a.nombre);
+  const piel = PIELES[n % PIELES.length];
+  const pelo = PELOS[Math.floor(n / 3) % PELOS.length];
+  const c = a.color;
+  return `<svg viewBox="0 -8 70 92" aria-hidden="true"><g class="cuerpo-anim">
+<rect x="25" y="64" width="8" height="16" rx="3" fill="#2a2a3a"/><rect x="37" y="64" width="8" height="16" rx="3" fill="#2a2a3a"/>
+<rect x="13" y="43" width="9" height="20" rx="4.5" fill="${c}" opacity=".8"/><rect x="48" y="43" width="9" height="20" rx="4.5" fill="${c}" opacity=".8"/>
+<rect x="19" y="39" width="32" height="30" rx="11" fill="${c}"/>
+<rect x="31" y="45" width="8" height="8" rx="2" fill="#fff" opacity=".35"/>
+<circle cx="35" cy="25" r="15" fill="${piel}"/>
+<path d="M20 23 Q22 9 35 9 Q48 9 50 23 Q44 15 35 16 Q26 15 20 23 Z" fill="${pelo}"/>
+<g fill="#1a1a24"><circle cx="29" cy="27" r="2"/><circle cx="41" cy="27" r="2"/></g>
+<path d="M30 33 Q35 37 40 33" stroke="#1a1a24" stroke-width="2" fill="none" stroke-linecap="round"/>
+<circle cx="25" cy="31" r="2.3" fill="#fb7185" opacity=".35"/><circle cx="45" cy="31" r="2.3" fill="#fb7185" opacity=".35"/>
+${accesorio(a.figura, c)}
+</g></svg>`;
+}
+
+function posicion(i, total) {
+  if (total === 1) return [50, 30];
+  const ang = ((-90 + (i * 360) / total) * Math.PI) / 180;
+  return [50 + 36 * Math.cos(ang), 50 + 34 * Math.sin(ang)];
+}
+function posicionCafe(i, total) {
+  const ang = ((-90 + (i * 360) / total) * Math.PI) / 180;
+  return [50 + 11 * Math.cos(ang), 56 + 9 * Math.sin(ang)];
+}
+
+function crearSala() {
+  const mesas = $("#mesas");
+  const capa = $("#personajes");
+  mesas.innerHTML = "";
+  capa.innerHTML = "";
+  personajes = {};
+  lugares = {};
+  const total = datos.agentes.length;
+  $("#sala").classList.toggle("muchos", total > 5);
+  datos.agentes.forEach((a, i) => {
+    const pos = posicion(i, total);
+    const mesa = document.createElement("div");
+    mesa.className = "mesa";
+    mesa.id = "mesa-" + a.id;
+    mesa.style.left = pos[0] + "%";
+    mesa.style.top = pos[1] + "%";
+    mesa.style.setProperty("--c", a.color);
+    mesa.innerHTML = `<div class="pantalla"></div><span class="etiqueta"><b>${esc(a.nombre)}</b><span class="et-titulo"> · ${esc(a.titulo)}</span></span>`;
+    mesas.appendChild(mesa);
+    const p = document.createElement("div");
+    p.className = "personaje libre";
+    p.dataset.accion = "agente";
+    p.dataset.valor = a.id;
+    p.style.setProperty("--c", a.color);
+    p.innerHTML = '<div class="burbuja"></div>' + personajeSvg(a) + `<div class="sombra"></div><div class="nombre">${esc(a.nombre)}</div>`;
+    capa.appendChild(p);
+    personajes[a.id] = p;
+  });
+}
+
+function actualizarSala() {
+  const firma = JSON.stringify(datos.agentes.map((a) => [a.id, a.nombre, a.color, a.figura, a.titulo]));
+  if (firma !== firmaSala) { firmaSala = firma; crearSala(); }
+  const total = datos.agentes.length;
+  datos.agentes.forEach((a, i) => {
+    const p = personajes[a.id];
+    const enMesa = datos.proyecto !== null && (a.estado !== "libre" || a.tarea !== "");
+    const pos = enMesa ? posicion(i, total) : posicionCafe(i, total);
+    const lugar = enMesa ? "mesa" : "cafe";
+    if (lugares[a.id] && lugares[a.id] !== lugar) {
+      p.classList.add("caminando");
+      setTimeout(() => p.classList.remove("caminando"), 1400);
+    }
+    lugares[a.id] = lugar;
+    p.style.left = pos[0] + "%";
+    p.style.top = (enMesa ? pos[1] - 4 : pos[1]) + "%";
+    p.classList.toggle("libre", a.estado === "libre");
+    p.classList.toggle("trabajando", a.estado === "trabajando");
+    p.classList.toggle("esperando", a.estado === "esperando");
+    p.classList.toggle("seleccionado", vista.pestana === "agente" && vista.agente === a.id);
+    const burbuja = p.querySelector(".burbuja");
+    if (a.estado === "esperando") burbuja.textContent = "❓ ¡Elige!";
+    else if (a.estado === "trabajando") burbuja.textContent = "⌨️ " + (a.frase || "Trabajando…");
+    else burbuja.textContent = a.frase || "…";
+    const mesa = $("#mesa-" + a.id);
+    if (mesa) mesa.classList.toggle("activa", a.estado === "trabajando");
+  });
+}
+
+// ───────────────────────── Editor de equipo ─────────────────────────
+
+function miembroDeTipo(t, nombre) {
+  const base = datos.tipos[t];
+  return { id: "nuevo", nombre, tipo: t, titulo: "", habilidad: base.habilidad, color: base.color, figura: base.figura, abierto: false, habEditada: false };
+}
+function nombreLibre() {
+  const usados = borrador.map((m) => m.nombre);
+  return NOMBRES.find((n) => !usados.includes(n)) || "Agente " + borrador.length;
+}
+function abrirCapa(modo) {
+  modoCapa = modo;
+  borrador = datos.agentes.map((a) => ({
+    id: a.id, nombre: a.nombre, tipo: a.tipo, titulo: a.tipo === "otro" ? a.titulo : "", habilidad: a.habilidad,
+    color: a.color, figura: a.figura, abierto: false,
+    habEditada: a.tipo !== "director" && datos.tipos[a.tipo] && a.habilidad !== datos.tipos[a.tipo].habilidad,
+  }));
+  $("#bloque-idea").hidden = modo === "equipo";
+  $("#titulo-capa").textContent = modo === "equipo" ? "Editar equipo" : "Nuevo proyecto";
+  $("#btn-enviar-idea").textContent = modo === "equipo" ? "Guardar equipo" : "Empezar";
+  $("#btn-cerrar-idea").hidden = modo === "idea" && datos.proyecto === null;
+  $("#presets").innerHTML = PRESETS.map((p) => `<button type="button" class="chip-btn" data-accion="preset" data-valor="${p[0]}">${p[1]} · ${p[2].length}</button>`).join("");
+  pintarEditor();
+  $("#capa-idea").hidden = false;
+  if (modo === "idea") $("#texto-idea").focus();
+}
+function filaMiembro(i, m) {
+  const a = { id: m.id + i, nombre: m.nombre, color: m.color, figura: m.figura };
+  if (m.tipo === "director") {
+    return `<div class="miembro director" style="--c:${m.color}"><div class="mini">${personajeSvg(a)}</div>
+<div class="campos"><input type="text" value="${esc(m.nombre)}" data-campo="nombre" data-i="${i}" maxlength="24" aria-label="Nombre del director">
+<small class="muted">Director · planifica, reparte y hace la entrega final</small></div></div>`;
+  }
+  const tipos = Object.keys(datos.tipos).map((t) => `<option value="${t}"${t === m.tipo ? " selected" : ""}>${esc(datos.tipos[t].titulo)}</option>`).join("");
+  const figuras = datos.figuras.map((f) => `<option value="${f}"${f === m.figura ? " selected" : ""}>${NOMBRE_FIGURA[f] || f}</option>`).join("");
+  let extra = "";
+  if (m.abierto || m.tipo === "otro") {
+    const titulo = m.tipo === "otro" ? `<input type="text" value="${esc(m.titulo)}" data-campo="titulo" data-i="${i}" maxlength="30" placeholder="Nombre del puesto (ej.: Animador 3D)">` : "";
+    extra = `<div class="detalle-miembro">${titulo}
+<textarea rows="3" data-campo="habilidad" data-i="${i}" maxlength="600" placeholder="¿Qué hace este agente?">${esc(m.habilidad)}</textarea>
+<div class="fila-mini"><label>Figura <select data-campo="figura" data-i="${i}">${figuras}</select></label>
+<label>Color <input type="color" value="${m.color}" data-campo="color" data-i="${i}"></label></div></div>`;
+  }
+  return `<div class="miembro" style="--c:${m.color}"><div class="mini">${personajeSvg(a)}</div>
+<div class="campos"><div class="fila-mini"><input type="text" value="${esc(m.nombre)}" data-campo="nombre" data-i="${i}" maxlength="24" aria-label="Nombre">
+<select data-campo="tipo" data-i="${i}" aria-label="Tipo de trabajo">${tipos}</select></div>${extra}</div>
+<div class="acciones-miembro"><button type="button" class="mini-btn" data-accion="detalle-miembro" data-valor="${i}" title="Personalizar">${m.abierto ? "▴" : "✎"}</button>
+<button type="button" class="mini-btn" data-accion="quitar-miembro" data-valor="${i}" title="Quitar">✕</button></div></div>`;
+}
+function pintarEditor() {
+  const n = borrador.length - 1;
+  const lleno = n >= datos.max_agentes;
+  $("#editor-equipo").innerHTML = borrador.map((m, i) => filaMiembro(i, m)).join("") +
+    `<div class="pie-editor"><span class="muted">${n} agente${n !== 1 ? "s" : ""} + director</span>
+<button type="button" class="secundario" data-accion="agregar-miembro"${lleno ? " disabled" : ""}>+ Añadir agente</button></div>`;
+}
+function cambiarCampo(el) {
+  const i = Number(el.dataset.i);
+  const m = borrador[i];
+  if (!m) return;
+  const campo = el.dataset.campo;
+  m[campo] = el.value;
+  if (campo === "habilidad") m.habEditada = true;
+  if (campo === "tipo") {
+    const base = datos.tipos[el.value];
+    if (!m.habEditada) m.habilidad = base.habilidad;
+    m.color = base.color;
+    m.figura = base.figura;
+    pintarEditor();
+  } else if (campo === "figura" || campo === "color") {
+    pintarEditor();
+  }
+}
+function aplicarPreset(id) {
+  const p = PRESETS.find((x) => x[0] === id);
+  if (!p) return;
+  borrador = [borrador[0]];
+  for (const t of p[2]) borrador.push(miembroDeTipo(t, nombreLibre()));
+  pintarEditor();
+}
+function equipoParaEnviar() {
+  const campos = { equipo: borrador.length };
+  borrador.forEach((m, i) => {
+    for (const k of ["id", "nombre", "tipo", "titulo", "habilidad", "color", "figura"]) campos[`equipo.${i}.${k}`] = m[k];
+  });
+  return campos;
+}
+
+// ───────────────────────── Panel ─────────────────────────
+
+const chip = (e) => `<span class="chip ${e}">${NOMBRE_ESTADO[e] || e}</span>`;
+
+function itemTarea(t) {
+  const a = agentePorId(t.rol);
+  const color = a ? a.color : "#888";
+  const quien = a ? a.nombre : "Sin asignar";
+  const sub = t.estado === "hecha" && t.resumen ? t.resumen : t.pregunta ? t.pregunta.texto : quien;
+  return `<button class="item" style="--c:${color}" data-accion="abrir-tarea" data-valor="${t.id}">
+<span class="bolita"></span><span class="txt"><strong>${esc(t.titulo)}</strong><small>${esc(sub)}</small></span>${chip(estadoVisible(t))}</button>`;
+}
+
+function cajaPregunta(t) {
+  const p = t.pregunta;
+  const botones = p.opciones.map((op, i) => {
+    const marca = i === p.recomendada ? '<span class="recomendada">recomendada</span>' : "";
+    return `<button class="opcion" data-accion="opcion" data-id="${t.id}" data-valor="${esc(op.titulo)}"><b>${esc(op.titulo)}${marca}</b><small>${esc(op.detalle)}</small></button>`;
+  }).join("");
+  return `<div class="caja pregunta"><small class="muted">«${esc(t.titulo)}»</small><strong>${esc(p.texto)}</strong>
+${botones}
+<textarea id="resp-${t.id}" rows="2" placeholder="…u otra cosa: escribe tu respuesta" style="margin-top:10px"></textarea>
+<div class="fila"><button class="secundario" data-accion="responder-libre" data-id="${t.id}">Responder con mi texto</button></div></div>`;
+}
+
+function panelAgente() {
+  const a = agentePorId(vista.agente);
+  if (!a) return '<p class="vacio">Toca un agente para ver qué hace.</p>';
+  const estadoTxt = { libre: "Libre", trabajando: "Trabajando", esperando: "Esperando tu respuesta" }[a.estado] || a.estado;
+  const html = [`<div class="cabeza-agente"><div class="avatar">${personajeSvg(a)}</div>
+<div><h2>${esc(a.nombre)}</h2><span class="muted">${esc(a.titulo)} · ${estadoTxt}</span></div></div>
+<p>💬 ${esc(a.frase)}</p><details class="habilidad"><summary>Qué hace</summary><p>${esc(a.habilidad)}</p></details>`];
+  const actual = a.tarea ? buscarTarea(a.tarea) : null;
+  if (actual) html.push("<h3>Ahora mismo</h3>" + itemTarea(actual));
+  for (const t of datos.tareas.filter((t) => t.pregunta && t.rol === a.id)) html.push(cajaPregunta(t));
+  const suyas = datos.tareas.filter((t) => t.rol === a.id);
+  if (suyas.length) html.push('<h3>Sus tareas</h3><div class="lista">' + suyas.map(itemTarea).join("") + "</div>");
+  if (!datos.proyecto) html.push('<p class="vacio">Aún no hay proyecto. Cuéntale tu idea al equipo.</p><button class="primario" data-accion="nueva-idea" style="width:100%">Nuevo proyecto</button>');
+  html.push('<button class="secundario" data-accion="editar-equipo" style="width:100%;margin-top:14px">👥 Editar equipo</button>');
+  return html.join("");
+}
+
+function opcionesAgentes(seleccionado) {
+  return datos.agentes.filter((a) => a.id !== "director").map((a) => `<option value="${a.id}"${a.id === seleccionado ? " selected" : ""}>${esc(a.nombre)} · ${esc(a.titulo)}</option>`).join("");
+}
+
+function panelTareas() {
+  if (vista.tarea) {
+    const t = buscarTarea(vista.tarea);
+    if (t) return detalleTarea(t);
+    vista.tarea = null;
+  }
+  if (!datos.proyecto) return '<p class="vacio">Sin proyecto todavía.</p><button class="primario" data-accion="nueva-idea" style="width:100%">Nuevo proyecto</button>';
+  const html = [];
+  if (vista.nueva) {
+    html.push(`<div class="caja"><strong>Nueva tarea</strong>
+<input type="text" id="nueva-titulo" placeholder="Título" style="margin-top:10px">
+<textarea id="nueva-desc" rows="3" placeholder="¿Qué hay que hacer?" style="margin-top:8px"></textarea>
+<select id="nueva-rol" style="margin-top:8px">${opcionesAgentes("")}</select>
+<div class="fila"><button class="secundario" data-accion="cancelar-nueva">Cancelar</button><button class="primario" data-accion="crear-tarea">Crear</button></div></div>`);
+  } else {
+    html.push('<button class="secundario" data-accion="mostrar-nueva" style="width:100%">+ Añadir tarea</button>');
+  }
+  for (const [titulo, estado] of [["Te preguntan", "esperando"], ["En marcha", "en_curso"], ["Con error", "error"], ["En cola", "pendiente"], ["Hechas", "hecha"]]) {
+    const grupo = datos.tareas.filter((t) => t.estado === estado);
+    if (grupo.length) html.push(`<h3>${titulo} · ${grupo.length}</h3><div class="lista">` + grupo.map(itemTarea).join("") + "</div>");
+  }
+  return html.join("");
+}
+
+function detalleTarea(t) {
+  const a = agentePorId(t.rol);
+  const quien = a ? `${a.nombre} · ${a.titulo}` : "Sin asignar";
+  const html = ['<button class="volver" data-accion="volver">← Todas las tareas</button>'];
+  if (vista.editando) {
+    const selector = t.tipo === "normal" ? `<label class="muted" style="display:block;margin-top:8px">Asignada a<select id="editar-rol" style="margin-top:4px">${opcionesAgentes(t.rol)}</select></label>` : "";
+    html.push(`<div class="caja"><strong>Editar tarea</strong>
+<input type="text" id="editar-titulo" value="${esc(t.titulo)}" style="margin-top:10px">
+<textarea id="editar-desc" rows="4" style="margin-top:8px">${esc(t.descripcion)}</textarea>${selector}
+<div class="fila"><button class="secundario" data-accion="cancelar-edicion">Cancelar</button><button class="primario" data-accion="guardar-edicion" data-id="${t.id}">Guardar</button></div></div>`);
+  } else {
+    html.push(`<h2>${esc(t.titulo)}</h2><div class="muted">${esc(quien)} · ${chip(estadoVisible(t))}</div><p>${esc(t.descripcion)}</p>`);
+  }
+  if (t.pregunta) html.push(cajaPregunta(t));
+  if (t.error) html.push(`<div class="caja"><strong style="color:var(--rojo)">Algo falló</strong><p class="muted">${esc(t.error)}</p><button class="primario" data-accion="reintentar" data-id="${t.id}">Reintentar</button></div>`);
+  if (t.avance && t.estado !== "hecha") html.push(`<h3>Avance mientras decides</h3><div class="md">${md(t.avance)}</div>`);
+  if (t.resultado) {
+    const version = t.versiones > 0 ? ` · versión ${t.versiones + 1}` : "";
+    html.push(`<h3>Resultado${version} <button class="mini-btn" data-accion="copiar" data-id="${t.id}" title="Copiar">⧉</button></h3><div class="md">${md(t.resultado)}</div>`);
+  } else if (t.estado === "en_curso") {
+    html.push('<p class="vacio">⌨️ Trabajando en ello…</p>');
+  }
+  if (t.respuestas.length) html.push("<h3>Tus decisiones</h3>" + t.respuestas.map((r) => `<div class="nota"><small>${esc(r.pregunta)}</small>${esc(r.respuesta)}</div>`).join(""));
+  if (t.notas.length) html.push("<h3>Tus comentarios</h3>" + t.notas.map((n) => `<div class="nota"><small>${n.aplicada ? "aplicado" : "pendiente"}</small>${esc(n.texto)}</div>`).join(""));
+  if (!vista.editando) {
+    const ocupado = t.estado === "en_curso";
+    html.push(`<h3>¿Algo se ve mal?</h3>
+<textarea id="nota-${t.id}" rows="3" placeholder="Escribe qué cambiar. Ej.: usa colores más cálidos, cambia la librería por…"></textarea>
+<div class="fila"><button class="secundario" data-accion="nota" data-id="${t.id}">Guardar comentario</button>
+<button class="primario" data-accion="rehacer" data-id="${t.id}"${ocupado ? " disabled" : ""}>Rehacer con cambios</button></div>
+<div class="fila"><button class="secundario" data-accion="editar" data-id="${t.id}">Editar tarea</button>`);
+    if (t.tipo !== "plan") {
+      const seguro = armado === "borrar-" + t.id;
+      html.push(`<button class="peligro${seguro ? " armado" : ""}" data-accion="borrar" data-id="${t.id}">${seguro ? "¿Seguro? Toca otra vez" : "Borrar"}</button>`);
+    }
+    html.push("</div>");
+  }
+  return html.join("");
+}
+
+function panelPreguntas() {
+  const lista = conPregunta();
+  if (!lista.length) return '<p class="vacio">No hay preguntas pendientes. 🎉<br>Cuando un agente necesite que elijas algo aparecerá aquí.</p>';
+  const intro = datos.modo === "auto" ? "En modo automático estas partes quedan aparte y el equipo sigue con lo demás." : "En modo manual el agente espera tu respuesta.";
+  return `<p class="muted">${intro}</p>` + lista.map(cajaPregunta).join("");
+}
+
+function cajaAjustes() {
+  const aj = datos.ajustes;
+  const estado = datos.demo
+    ? '<span class="chip error">Modo demo · falta la clave</span>'
+    : `<span class="chip hecha">Clave ${esc(aj.clave)}</span>` + (aj.clave_del_servidor ? ' <small class="muted">(variable del servidor)</small>' : "");
+  const limite = aj.limite > 0 ? aj.limite : "";
+  const prueba = aj.prueba ? `<p class="muted" style="margin:8px 0 0">${esc(aj.prueba)}</p>` : "";
+  const quitar = aj.clave && !aj.clave_del_servidor ? '<button class="volver" style="margin-top:10px" data-accion="quitar-clave">Quitar la clave guardada</button>' : "";
+  return `<h3>Ajustes de IA</h3><div class="caja ajustes">${estado}
+<label>Clave de API de Anthropic<input type="password" id="aj-clave" autocomplete="off" placeholder="sk-ant-… (vacío = no cambiar)"></label>
+<label>Modelo<input type="text" id="aj-modelo" list="lista-modelos" value="${esc(aj.modelo)}"><datalist id="lista-modelos">${MODELOS.map((m) => `<option value="${m}">`).join("")}</datalist></label>
+<label>Máximo de llamadas por proyecto<input type="number" id="aj-limite" min="0" value="${limite}" placeholder="Sin límite"></label>
+<div class="fila"><button class="primario" data-accion="guardar-ajustes">Guardar</button><button class="secundario" data-accion="probar-ia">Probar conexión</button></div>
+${prueba}${quitar}</div>`;
+}
+
+function panelProyecto() {
+  const p = datos.proyecto;
+  const html = [];
+  if (!p) {
+    html.push('<p class="vacio">Todavía no hay proyecto.</p>');
+  } else {
+    const hechas = datos.tareas.filter((t) => t.estado === "hecha").length;
+    html.push(`<h2>${esc(p.nombre)}</h2><span class="muted">${esc(FASES[p.fase] || p.fase)}</span><h3>Idea</h3><p>${esc(p.idea)}</p>`);
+    if (p.resumen) html.push(`<h3>Plan</h3><p>${esc(p.resumen)}</p>`);
+    const final = p.final ? buscarTarea(p.final) : null;
+    if (final) html.push(`<h3>Entrega final</h3><div class="md">${md(final.resultado)}</div>`);
+    const limite = datos.ajustes.limite;
+    const llamadas = limite > 0 ? `${datos.uso_proyecto}/${limite}` : datos.uso_proyecto;
+    html.push(`<div class="metricas"><div><b>${hechas}/${datos.tareas.length}</b><small>tareas hechas</small></div>
+<div><b>${conPregunta().length}</b><small>preguntas</small></div><div><b>${llamadas}</b><small>llamadas IA</small></div></div>
+<button class="secundario" data-accion="exportar" style="width:100%;margin-top:10px">⬇ Descargar resultados (.md)</button>`);
+  }
+  const equipo = datos.agentes.map((a) => `<button class="item" style="--c:${a.color}" data-accion="agente" data-valor="${a.id}"><span class="bolita"></span><span class="txt"><strong>${esc(a.nombre)}</strong><small>${esc(a.titulo)}</small></span></button>`).join("");
+  html.push(`<h3>Equipo · ${datos.agentes.length}</h3><div class="lista">${equipo}</div><button class="secundario" data-accion="editar-equipo" style="width:100%;margin-top:8px">👥 Editar equipo</button>`);
+  html.push(cajaAjustes());
+  const seguro = armado === "reiniciar";
+  html.push(`<div class="fila" style="margin-top:16px"><button class="primario" data-accion="nueva-idea">Nuevo proyecto</button>
+<button class="peligro${seguro ? " armado" : ""}" data-accion="reiniciar">${seguro ? "¿Seguro? Se borra todo · Toca otra vez" : "Borrar proyecto"}</button></div>`);
+  html.push("<h3>Registro</h3>");
+  const registro = datos.registro.slice().reverse();
+  if (!registro.length) html.push('<p class="muted">Vacío.</p>');
+  for (const r of registro.slice(0, 60)) {
+    const a = agentePorId(r.agente);
+    html.push(`<div class="registro-linea" style="--c:${a ? a.color : "#999"}"><time>${horaTexto(r.t)}</time><b>${esc(a ? a.nombre : "Estudio")}</b> ${esc(r.texto)}</div>`);
+  }
+  html.push(`<p class="muted" style="font-size:12px;margin-top:12px">Hecho en Ara · ${datos.trabajadores} agentes pueden trabajar a la vez · ${datos.uso.entrada + datos.uso.salida} tokens en total</p>`);
+  return html.join("");
+}
+
+function pintarPanel(forzar) {
+  const contenido = $("#contenido");
+  const activo = document.activeElement;
+  const escribiendo = activo && ["TEXTAREA", "INPUT", "SELECT"].includes(activo.tagName) && contenido.contains(activo);
+  const firma = JSON.stringify([vista, armado, datos.proyecto, datos.agentes, datos.tareas, datos.modo, datos.registro.length, datos.uso, datos.ajustes, datos.demo]);
+  if (firma === firmaPanel && !forzar) return;
+  if (escribiendo && !forzar) return;
+  firmaPanel = firma;
+  const p = vista.pestana;
+  contenido.innerHTML = p === "agente" ? panelAgente() : p === "tareas" ? panelTareas() : p === "preguntas" ? panelPreguntas() : panelProyecto();
+  for (const b of $$("#pestanas button")) {
+    b.classList.toggle("activo", b.dataset.valor === p);
+    if (b.dataset.valor === "preguntas") b.innerHTML = "Preguntas" + (conPregunta().length ? '<span class="punto"></span>' : "");
+  }
+}
+
+function pintarBarra() {
+  const p = datos.proyecto;
+  $("#nombre-proyecto").textContent = p ? p.nombre : "Estudio de agentes";
+  let fase = "Sin proyecto";
+  if (p) {
+    fase = FASES[p.fase] || p.fase;
+    if (p.fase === "trabajando") fase = `En marcha · ${datos.tareas.filter((t) => t.estado === "hecha").length}/${datos.tareas.length} tareas`;
+  }
+  if (datos.pausado) fase = "⏸ En pausa · " + fase;
+  if (datos.demo) fase += " · demo";
+  $("#fase").textContent = fase;
+  $("#modo-manual").classList.toggle("activo", datos.modo === "manual");
+  $("#modo-auto").classList.toggle("activo", datos.modo === "auto");
+  const pausa = $("#btn-pausa");
+  pausa.innerHTML = datos.pausado ? ICONO_SEGUIR : ICONO_PAUSA;
+  pausa.title = datos.pausado ? "Continuar" : "Pausar";
+  pausa.classList.toggle("activo", datos.pausado);
+  const n = conPregunta().length;
+  $("#btn-preguntas").hidden = n === 0;
+  $("#num-preguntas").textContent = n;
+  document.title = (n ? `(${n}) ` : "") + "Estudio de agentes";
+  if (preguntasAntes >= 0 && n > preguntasAntes) avisar("❓ Un agente necesita que elijas algo");
+  preguntasAntes = n;
+  const aviso = $("#aviso");
+  aviso.classList.remove("error");
+  if (datos.pausado) aviso.textContent = "Estudio en pausa";
+  else if (p && p.fase === "planificando") aviso.textContent = "📋 " + agentePorId("director").nombre + " está planificando tu idea…";
+  else aviso.textContent = "";
+  if (!p && $("#capa-idea").hidden && $("#capa-clave").hidden) abrirCapa("idea");
+}
+
+function pintarTodo(forzar) {
+  if (!datos) return;
+  actualizarSala();
+  pintarBarra();
+  pintarPanel(forzar);
+}
+
+// ───────────────────────── Comunicación ─────────────────────────
+
+function pedirClave() {
+  $("#capa-clave").hidden = false;
+  $("#capa-idea").hidden = true;
+  $("#texto-clave").focus();
+}
+
+// El servidor (en Ara) recibe una línea por campo: `clave<TAB>valor`, con el valor escapado como en JSON.
+function formulario(campos) {
+  return Object.entries(campos).map(([k, v]) => {
+    const valor = typeof v === "boolean" ? (v ? "1" : "0") : String(v == null ? "" : v);
+    return k + "\t" + JSON.stringify(valor).slice(1, -1);
+  }).join("\n");
+}
+
+async function actualizar() {
+  let r;
+  try {
+    r = await fetch("/api/estado", { headers: { "x-clave": clave }, cache: "no-store" });
+  } catch (e) {
+    const aviso = $("#aviso");
+    aviso.textContent = "Sin conexión con el estudio… reintentando";
+    aviso.classList.add("error");
+    return;
+  }
+  if (r.status === 401) return pedirClave();
+  if (!r.ok) return;
+  datos = await r.json();
+  pintarTodo(false);
+}
+
+async function enviar(accion, campos) {
+  let r;
+  try {
+    r = await fetch("/api/" + accion, { method: "POST", headers: { "x-clave": clave, "content-type": "text/plain;charset=utf-8" }, body: formulario(campos || {}) });
+  } catch (e) {
+    avisar("No hay conexión con el estudio", true);
+    return null;
+  }
+  if (r.status === 401) { pedirClave(); return null; }
+  let res = null;
+  try { res = await r.json(); } catch (e) { /* respuesta vacía */ }
+  if (!r.ok || !res) { avisar((res && res.error) || "Algo salió mal", true); return null; }
+  datos = res.estado;
+  pintarTodo(true);
+  return res;
+}
+
+const valorDe = (sel) => { const el = $(sel); return el ? el.value : ""; };
+
+function exportar() {
+  const p = datos.proyecto;
+  if (!p) return;
+  const partes = [`# ${p.nombre}`, `**Idea:** ${p.idea}`];
+  if (p.resumen) partes.push(`**Plan:** ${p.resumen}`);
+  for (const t of datos.tareas) {
+    if (!t.resultado || t.tipo === "plan") continue;
+    const a = agentePorId(t.rol);
+    partes.push(`---\n\n## ${t.titulo}\n_${a ? a.nombre + " · " + a.titulo : ""}_\n\n${t.resultado}`);
+  }
+  const base = p.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const nombre = (base || "proyecto") + ".md";
+  const url = URL.createObjectURL(new Blob([partes.join("\n\n")], { type: "text/markdown;charset=utf-8" }));
+  const enlace = document.createElement("a");
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// ───────────────────────── Eventos ─────────────────────────
+
+async function alClic(ev) {
+  const el = ev.target.closest("[data-accion]");
+  if (!el || !datos) return;
+  const accion = el.dataset.accion;
+  const valor = el.dataset.valor;
+  const id = el.dataset.id;
+  if (accion !== "borrar" && accion !== "reiniciar") armado = "";
+
+  switch (accion) {
+    case "agente":
+      Object.assign(vista, { pestana: "agente", agente: valor, editando: false });
+      pintarTodo(true);
+      if (window.innerWidth <= 860 && el.classList.contains("personaje")) $("#panel").scrollIntoView({ behavior: "smooth" });
+      break;
+    case "pestana":
+      Object.assign(vista, { pestana: valor, tarea: null, editando: false });
+      pintarTodo(true);
+      break;
+    case "ver-preguntas":
+      vista.pestana = "preguntas";
+      pintarTodo(true);
+      break;
+    case "abrir-tarea":
+      Object.assign(vista, { pestana: "tareas", tarea: valor, editando: false });
+      pintarTodo(true);
+      $("#contenido").scrollTop = 0;
+      break;
+    case "volver":
+      Object.assign(vista, { tarea: null, editando: false });
+      pintarTodo(true);
+      break;
+    case "modo":
+      await enviar("modo", { modo: valor });
+      break;
+    case "pausa":
+      await enviar("pausa", { pausado: !datos.pausado });
+      break;
+    case "opcion":
+      if (await enviar("responder", { id, respuesta: valor })) avisar("✓ Respuesta enviada");
+      break;
+    case "responder-libre": {
+      const respuesta = valorDe("#resp-" + id).trim();
+      if (!respuesta) avisar("Escribe tu respuesta primero", true);
+      else if (await enviar("responder", { id, respuesta })) avisar("✓ Respuesta enviada");
+      break;
+    }
+    case "nota": {
+      const texto = valorDe("#nota-" + id).trim();
+      if (!texto) avisar("Escribe el comentario primero", true);
+      else if (await enviar("nota", { id, texto })) avisar("✓ Comentario guardado (se aplicará al rehacer)");
+      break;
+    }
+    case "rehacer":
+      if (await enviar("nota", { id, texto: valorDe("#nota-" + id).trim(), rehacer: true })) avisar("🔁 El agente rehará la tarea");
+      break;
+    case "reintentar":
+      await enviar("nota", { id, texto: "", rehacer: true });
+      break;
+    case "copiar": {
+      const t = buscarTarea(id);
+      try { await navigator.clipboard.writeText(t.resultado); avisar("✓ Copiado"); } catch (e) { avisar("No se pudo copiar", true); }
+      break;
+    }
+    case "editar":
+      vista.editando = true;
+      pintarTodo(true);
+      break;
+    case "cancelar-edicion":
+      vista.editando = false;
+      pintarTodo(true);
+      break;
+    case "guardar-edicion": {
+      const cambios = { id, titulo: valorDe("#editar-titulo"), descripcion: valorDe("#editar-desc") };
+      if ($("#editar-rol")) cambios.rol = valorDe("#editar-rol");
+      vista.editando = false;
+      await enviar("editar", cambios);
+      break;
+    }
+    case "borrar":
+      if (armado === "borrar-" + id) {
+        armado = "";
+        vista.tarea = null;
+        await enviar("borrar", { id });
+      } else {
+        armado = "borrar-" + id;
+        pintarTodo(true);
+      }
+      break;
+    case "mostrar-nueva":
+      vista.nueva = true;
+      pintarTodo(true);
+      $("#nueva-titulo").focus();
+      break;
+    case "cancelar-nueva":
+      vista.nueva = false;
+      pintarTodo(true);
+      break;
+    case "crear-tarea": {
+      const titulo = valorDe("#nueva-titulo").trim();
+      if (!titulo) { avisar("Ponle un título", true); break; }
+      if (await enviar("nueva", { titulo, descripcion: valorDe("#nueva-desc"), rol: valorDe("#nueva-rol") })) {
+        vista.nueva = false;
+        pintarTodo(true);
+      }
+      break;
+    }
+    case "nueva-idea":
+      abrirCapa("idea");
+      break;
+    case "editar-equipo":
+      abrirCapa("equipo");
+      break;
+    case "cerrar-idea":
+      $("#capa-idea").hidden = true;
+      break;
+    case "preset":
+      aplicarPreset(valor);
+      break;
+    case "agregar-miembro":
+      if (borrador.length - 1 < datos.max_agentes) {
+        const m = miembroDeTipo("otro", nombreLibre());
+        m.abierto = true;
+        borrador.push(m);
+        pintarEditor();
+      }
+      break;
+    case "quitar-miembro":
+      if (borrador.length <= 2) avisar("Hace falta al menos un agente además del director", true);
+      else { borrador.splice(Number(valor), 1); pintarEditor(); }
+      break;
+    case "detalle-miembro": {
+      const m = borrador[Number(valor)];
+      m.abierto = !m.abierto;
+      pintarEditor();
+      break;
+    }
+    case "guardar-ajustes": {
+      const cambios = { modelo: valorDe("#aj-modelo"), limite: valorDe("#aj-limite") };
+      const nueva = valorDe("#aj-clave").trim();
+      if (nueva) cambios.clave_api = nueva;
+      if (await enviar("ajustes", cambios)) avisar("✓ Ajustes guardados");
+      break;
+    }
+    case "quitar-clave":
+      if (await enviar("ajustes", { clave_api: "" })) avisar("Clave quitada: modo demo");
+      break;
+    case "probar-ia":
+      if (await enviar("probar", {})) avisar("Probando la conexión…");
+      break;
+    case "exportar":
+      exportar();
+      break;
+    case "reiniciar":
+      if (armado === "reiniciar") { armado = ""; await enviar("reiniciar", {}); }
+      else { armado = "reiniciar"; pintarTodo(true); }
+      break;
+  }
+}
+
+async function alEnviar(ev) {
+  const form = ev.target.closest("[data-envio]");
+  if (!form) return;
+  ev.preventDefault();
+  if (form.dataset.envio === "clave") {
+    clave = valorDe("#texto-clave");
+    guardarLocal("estudio_clave", clave);
+    $("#capa-clave").hidden = true;
+    await actualizar();
+    return;
+  }
+  if (borrador.some((m) => !m.nombre.trim())) { avisar("Ponle nombre a todos los agentes", true); return; }
+  if (modoCapa === "equipo") {
+    if (await enviar("equipo", equipoParaEnviar())) { $("#capa-idea").hidden = true; avisar("✓ Equipo actualizado"); }
+    return;
+  }
+  const idea = valorDe("#texto-idea").trim();
+  if (!idea) { avisar("Escribe tu idea primero", true); return; }
+  if (await enviar("idea", Object.assign({ idea }, equipoParaEnviar()))) {
+    $("#capa-idea").hidden = true;
+    $("#texto-idea").value = "";
+    Object.assign(vista, { pestana: "tareas", tarea: null });
+    pintarTodo(true);
+  }
+}
+
+function alCambiar(ev) {
+  const el = ev.target;
+  if (el.dataset && el.dataset.campo && el.dataset.i != null) cambiarCampo(el);
+}
+
+document.addEventListener("click", alClic);
+document.addEventListener("submit", alEnviar);
+document.addEventListener("change", alCambiar);
+document.addEventListener("input", (ev) => { if (["nombre", "habilidad", "titulo"].includes(ev.target.dataset && ev.target.dataset.campo)) alCambiar(ev); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) actualizar(); });
+
+actualizar();
+setInterval(actualizar, 2500);

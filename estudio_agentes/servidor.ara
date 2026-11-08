@@ -1,0 +1,1416 @@
+# Estudio de agentes — servidor escrito en Ara.
+#
+# Un equipo de agentes de IA (que eliges tú antes de empezar) desarrolla una idea: el director la divide en tareas,
+# cada agente hace las suyas y, cuando una decisión te toca a ti, te pregunta. La web (carpeta publico/) muestra a
+# los agentes como muñequitos y te deja responder, comentar y rehacer.
+#
+#   ara servidor.ara          (con uno o varios `ara trabajador.ara` al lado, que hacen las llamadas a la IA)
+#
+# Variables de entorno: PORT, DATA_DIR, ESTUDIO_CLAVE (o STUDIO_PASSWORD), ANTHROPIC_API_KEY, MODELO_IA,
+# MAX_CALLS_PER_PROJECT, TRABAJADORES (cuántos procesos trabajador hay, 4 por defecto).
+
+importar estudio.textos
+importar estudio.modelo
+importar estudio.ia
+
+const PUBLICO = "publico"
+const MAX_AGENTES = 8
+const MAX_TOKENS = 4000
+
+# ───────────────────────── Configuración ─────────────────────────
+
+global DATOS = carpeta_datos()
+global CLAVE_ESTUDIO = primera_no_vacia(entorno("ESTUDIO_CLAVE"), entorno("STUDIO_PASSWORD"))
+global CLAVE_ENTORNO = entorno("ANTHROPIC_API_KEY")
+global MODELO_ENTORNO = primera_no_vacia(entorno("MODELO_IA"), "claude-sonnet-4-5")
+global LIMITE_ENTORNO = a_entero(entorno("MAX_CALLS_PER_PROJECT"), 0)
+global NUM_TRABAJADORES = maximo(1, minimo(9, a_entero(entorno("TRABAJADORES"), 4)))
+global URL_API = primera_no_vacia(entorno("ANTHROPIC_URL"), "https://api.anthropic.com/v1/messages")
+
+global TIPOS = ["diseno", "codigo", "investigacion", "juego", "arte", "guion", "marketing", "musica", "qa", "otro"]
+global FIGURAS = ["gorra", "boina", "auriculares", "gafas", "sombrero", "casco", "lazo", "antena"]
+
+# ───────────────────────── Estado ─────────────────────────
+
+global agentes: lista[Agente] = []
+global tareas: lista[Tarea] = []
+global registro: lista[Entrada] = []
+global trabajadores: lista[Trabajador] = []
+global hay_proyecto = falso
+global idea = ""
+global nombre_proyecto = ""
+global resumen_proyecto = ""
+global fase = ""
+global final_id = ""
+global modo = "manual"
+global pausado = falso
+global contador_tareas = 0
+global contador_agentes = 0
+global contador_trabajos = 0
+global generacion = 0
+global uso_entrada = 0
+global uso_salida = 0
+global uso_llamadas = 0
+global uso_proyecto = 0
+global clave_api = ""
+global modelo_ia = ""
+global limite_llamadas = -1
+global prueba_ia = ""
+global prueba_trabajo = -1
+global sucio = falso
+global ultimo_guardado = 0.0
+
+func carpeta_datos() -> texto:
+    d = entorno("DATA_DIR")
+    si d == "":
+        devolver "datos"
+    devolver d
+
+func primera_no_vacia(a: texto, b: texto) -> texto:
+    si a != "":
+        devolver a
+    devolver b
+
+func marcar():
+    sucio = verdadero
+
+# ───────────────────────── Tipos de trabajo ─────────────────────────
+
+func titulo_tipo(t: texto) -> texto:
+    segun t:
+        caso "diseno":
+            devolver "Diseño"
+        caso "codigo":
+            devolver "Programación"
+        caso "investigacion":
+            devolver "Investigación"
+        caso "juego":
+            devolver "Diseño de juego"
+        caso "arte":
+            devolver "Arte y sprites"
+        caso "guion":
+            devolver "Guion y textos"
+        caso "marketing":
+            devolver "Marketing y redes"
+        caso "musica":
+            devolver "Música y sonido"
+        caso "qa":
+            devolver "Pruebas y revisión"
+        caso "director":
+            devolver "Director"
+        sino:
+            devolver "Personalizado"
+
+func habilidad_tipo(t: texto) -> texto:
+    segun t:
+        caso "diseno":
+            devolver "Diseñas la experiencia: estilo visual, pantallas, flujos, paletas, tipografías y bocetos descritos con detalle."
+        caso "codigo":
+            devolver "Defines la arquitectura y escribes código real y funcional, con explicaciones breves."
+        caso "investigacion":
+            devolver "Comparas herramientas, librerías y referencias, y das recomendaciones justificadas con pros y contras."
+        caso "juego":
+            devolver "Diseñas mecánicas, bucle de juego, progresión, niveles y balance, con tablas y ejemplos concretos."
+        caso "arte":
+            devolver "Defines el arte: personajes, sprites, animaciones, paletas y prompts detallados para generar imágenes con IA."
+        caso "guion":
+            devolver "Escribes guiones, diálogos, textos y descripciones con buen ritmo y en el tono del proyecto."
+        caso "marketing":
+            devolver "Propones títulos, miniaturas, SEO, publicaciones y estrategia para YouTube, Twitch, Kick y redes."
+        caso "musica":
+            devolver "Propones música, efectos de sonido y prompts para generar música con IA, indicando estilo, BPM y uso."
+        caso "qa":
+            devolver "Revisas el trabajo de los demás, buscas fallos, riesgos y huecos, y propones correcciones concretas."
+        caso "director":
+            devolver "Planificas, repartes el trabajo y unes los resultados en una entrega clara."
+        sino:
+            devolver "Haces el trabajo que el dueño describa."
+
+func figura_tipo(t: texto) -> texto:
+    segun t:
+        caso "diseno", "arte":
+            devolver "boina"
+        caso "codigo", "musica":
+            devolver "auriculares"
+        caso "investigacion":
+            devolver "gafas"
+        caso "guion":
+            devolver "sombrero"
+        caso "marketing":
+            devolver "antena"
+        caso "qa":
+            devolver "casco"
+        sino:
+            devolver "gorra"
+
+func color_tipo(t: texto) -> texto:
+    segun t:
+        caso "diseno":
+            devolver "#f472b6"
+        caso "codigo":
+            devolver "#34d399"
+        caso "investigacion":
+            devolver "#fbbf24"
+        caso "juego":
+            devolver "#60a5fa"
+        caso "arte":
+            devolver "#fb923c"
+        caso "guion":
+            devolver "#c084fc"
+        caso "marketing":
+            devolver "#f87171"
+        caso "musica":
+            devolver "#22d3ee"
+        caso "qa":
+            devolver "#a3e635"
+        caso "director":
+            devolver "#a78bfa"
+        sino:
+            devolver "#94a3b8"
+
+func frase_trabajando(t: texto) -> texto:
+    frases: lista[texto] = []
+    segun t:
+        caso "director":
+            frases = ["Ordenando el plan…", "Revisando prioridades…", "Uniendo piezas…"]
+        caso "diseno":
+            frases = ["Probando colores…", "Bocetando pantallas…", "Ajustando márgenes…"]
+        caso "codigo":
+            frases = ["Escribiendo código…", "Pensando la arquitectura…", "Depurando…"]
+        caso "investigacion":
+            frases = ["Comparando herramientas…", "Leyendo documentación…", "Tomando notas…"]
+        caso "juego":
+            frases = ["Equilibrando mecánicas…", "Diseñando niveles…", "Probando el bucle…"]
+        caso "arte":
+            frases = ["Dibujando sprites…", "Eligiendo paleta…", "Animando…"]
+        caso "guion":
+            frases = ["Escribiendo escenas…", "Puliendo diálogos…", "Buscando el gancho…"]
+        caso "marketing":
+            frases = ["Pensando títulos…", "Mirando tendencias…", "Diseñando miniatura…"]
+        caso "musica":
+            frases = ["Buscando el ritmo…", "Probando sonidos…", "Mezclando…"]
+        caso "qa":
+            frases = ["Buscando fallos…", "Revisando detalles…", "Probando casos raros…"]
+        sino:
+            frases = ["Trabajando…", "Pensando…", "Avanzando…"]
+    devolver frases[aleatorio_entre(0, largo(frases) - 1)]
+
+func es_color(c: texto) -> booleano:
+    si no empieza(c, "#") o largo(c) != 7:
+        devolver falso
+    r = minusculas(despues_de(c, "#"))
+    para letra en ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]:
+        r = reemplazar(r, letra, "")
+    devolver r == ""
+
+# ───────────────────────── Agentes y tareas ─────────────────────────
+
+func crear_director(nombre: texto) -> Agente:
+    a = Agente("director")
+    a.nombre = nombre
+    a.tipo = "director"
+    a.titulo = titulo_tipo("director")
+    a.habilidad = habilidad_tipo("director")
+    a.color = color_tipo("director")
+    a.figura = "gorra"
+    devolver a
+
+# Un agente con los datos que manda el navegador (textos ya escapados), corrigiendo lo que no sea válido.
+func crear_agente(id: texto, nombre: texto, tipo: texto, titulo: texto, habilidad: texto, color: texto, figura: texto) -> Agente:
+    t = tipo
+    si no contiene(TIPOS, t):
+        t = "otro"
+    a = Agente(id)
+    a.nombre = limpiar(nombre)
+    si a.nombre == "":
+        a.nombre = "Agente"
+    a.tipo = t
+    a.titulo = titulo_tipo(t)
+    si t == "otro" y limpiar(titulo) != "":
+        a.titulo = limpiar(titulo)
+    a.habilidad = limpiar(habilidad)
+    si a.habilidad == "":
+        a.habilidad = habilidad_tipo(t)
+    a.color = color
+    si no es_color(color):
+        a.color = color_tipo(t)
+    a.figura = figura
+    si no contiene(FIGURAS, figura):
+        a.figura = figura_tipo(t)
+    devolver a
+
+func equipo_inicial():
+    agentes = [crear_director("Dani")]
+    nombres = ["Lía", "Bit", "Nora"]
+    tipos_iniciales = ["diseno", "codigo", "investigacion"]
+    para i en rango(3):
+        contador_agentes += 1
+        agregar(agentes, crear_agente("a{contador_agentes}", nombres[i], tipos_iniciales[i], "", "", "", ""))
+
+func agente(id: texto) -> Agente:
+    para a en agentes:
+        si a.id == id:
+            devolver a
+    devolver agentes[0]
+
+func existe_agente(id: texto) -> booleano:
+    para a en agentes:
+        si a.id == id:
+            devolver verdadero
+    devolver falso
+
+func nombre_de(id: texto) -> texto:
+    si no existe_agente(id):
+        devolver "alguien"
+    a = agente(id)
+    devolver "{a.nombre}, {a.titulo}"
+
+func existe_tarea(id: texto) -> booleano:
+    para t en tareas:
+        si t.id == id:
+            devolver verdadero
+    devolver falso
+
+func tarea(id: texto) -> Tarea:
+    para t en tareas:
+        si t.id == id:
+            devolver t
+    devolver tareas[0]
+
+func nueva_tarea(titulo: texto, descripcion: texto, rol: texto, tipo: texto) -> Tarea:
+    contador_tareas += 1
+    t = Tarea("t{contador_tareas}", titulo, descripcion, rol, tipo)
+    agregar(tareas, t)
+    marcar()
+    devolver t
+
+func anotar(quien: texto, mensaje: texto):
+    agregar(registro, Entrada(ahora(), quien, mensaje))
+    si largo(registro) > 300:
+        quedan: lista[Entrada] = []
+        para i en rango(largo(registro) - 200, largo(registro)):
+            agregar(quedan, registro[i])
+        registro = quedan
+    marcar()
+
+func liberar(a: Agente, frase: texto):
+    a.estado = "libre"
+    a.tarea = ""
+    a.frase = frase
+    marcar()
+
+func lista_para_empezar(t: Tarea) -> booleano:
+    si t.estado != "pendiente":
+        devolver falso
+    para d en t.depende:
+        si existe_tarea(d) y tarea(d).estado != "hecha":
+            devolver falso
+    devolver verdadero
+
+func carga_de(id: texto) -> entero:
+    n = 0
+    para t en tareas:
+        si t.rol == id y t.estado != "hecha":
+            n += 1
+    devolver n
+
+# A quién va una tarea cuando la IA da un id, un nombre o un tipo de trabajo.
+func resolver_asignado(valor: texto) -> texto:
+    v = minusculas(limpiar(valor))
+    mejor = ""
+    para a en agentes:
+        si a.id != "director":
+            si a.id == v o minusculas(a.nombre) == v:
+                devolver a.id
+    para a en agentes:
+        si a.id != "director" y a.tipo == v:
+            si mejor == "" o carga_de(a.id) < carga_de(mejor):
+                mejor = a.id
+    si mejor != "":
+        devolver mejor
+    para a en agentes:
+        si a.id != "director":
+            si mejor == "" o carga_de(a.id) < carga_de(mejor):
+                mejor = a.id
+    si mejor == "":
+        devolver "director"
+    devolver mejor
+
+# ───────────────────────── Ajustes ─────────────────────────
+
+func clave_actual() -> texto:
+    devolver primera_no_vacia(clave_api, CLAVE_ENTORNO)
+
+func modelo_actual() -> texto:
+    devolver primera_no_vacia(modelo_ia, MODELO_ENTORNO)
+
+func limite_actual() -> entero:
+    si limite_llamadas >= 0:
+        devolver limite_llamadas
+    devolver LIMITE_ENTORNO
+
+func modo_demo() -> booleano:
+    devolver clave_actual() == ""
+
+# ───────────────────────── Instrucciones para la IA ─────────────────────────
+
+func lista_equipo() -> texto:
+    lineas: lista[texto] = []
+    para a en agentes:
+        si a.id != "director":
+            agregar(lineas, ej("- id ") + a.id + ej(": ") + a.nombre + ej(", ") + a.titulo + ej(". ") + a.habilidad)
+    devolver unir(lineas, "\\n")
+
+func sistema_agente(a: Agente) -> texto:
+    devolver ej("Eres ") + a.nombre + ej(", ") + a.titulo + ej(" en un pequeño estudio de agentes de IA que desarrolla la idea de su dueño.\n") + a.habilidad + ej("\nTrabajas en equipo: respeta lo que ya hicieron los demás y lo que el dueño haya decidido o comentado.\nEscribe siempre en español, con Markdown sencillo (títulos con #, listas con -, código en bloques con tres comillas invertidas).")
+
+func contexto(t: Tarea) -> texto:
+    partes = [ej("IDEA DEL PROYECTO:\n") + idea]
+    si resumen_proyecto != "":
+        agregar(partes, ej("PLAN GENERAL:\n") + resumen_proyecto)
+    agregar(partes, ej("EQUIPO:\n") + lista_equipo())
+    lineas: lista[texto] = []
+    para x en tareas:
+        si x.id != t.id y x.tipo == "normal":
+            linea = ej("- [{x.estado}] ") + x.titulo + ej(" (") + nombre_de(x.rol) + ej(")")
+            si x.resumen != "":
+                linea = linea + ej(": ") + x.resumen
+            agregar(lineas, linea)
+    si largo(lineas) > 0:
+        agregar(partes, ej("ESTADO DEL EQUIPO:\n") + unir(lineas, "\\n"))
+    para d en t.depende:
+        si existe_tarea(d) y tarea(d).resultado != "":
+            dep = tarea(d)
+            agregar(partes, ej("RESULTADO DE «") + dep.titulo + ej("» (dependes de esto):\n") + recortar_palabras(dep.resultado, 700))
+    devolver unir(partes, "\\n\\n")
+
+func mensaje_tarea(t: Tarea) -> texto:
+    partes = [contexto(t), ej("TU TAREA: ") + t.titulo + "\\n" + t.descripcion]
+    si t.avance != "":
+        agregar(partes, ej("LO QUE YA ADELANTASTE:\n") + recortar_palabras(t.avance, 800))
+    si t.resultado != "":
+        agregar(partes, ej("TU VERSIÓN ANTERIOR (el dueño pidió cambios):\n") + recortar_palabras(t.resultado, 1200))
+    si largo(t.respuestas) > 0:
+        rs: lista[texto] = []
+        para r en t.respuestas:
+            agregar(rs, ej("- Preguntaste: ") + r.pregunta + ej("\n  El dueño eligió: ") + r.respuesta)
+        agregar(partes, ej("DECISIONES DEL DUEÑO (síguelas):\n") + unir(rs, "\\n"))
+    pendientes: lista[texto] = []
+    para n en t.notas:
+        si no n.aplicada:
+            agregar(pendientes, "- " + n.contenido)
+    si largo(pendientes) > 0:
+        agregar(partes, ej("COMENTARIOS DEL DUEÑO QUE DEBES APLICAR:\n") + unir(pendientes, "\\n"))
+    regla = ej(FORMATO_TAREA)
+    si largo(t.respuestas) >= 2 o (largo(t.respuestas) >= 1 y t.ya_pregunto):
+        regla = regla + ej("\n\nYa preguntaste suficiente: ahora entrega el resultado (@@TIPO resultado).")
+    agregar(partes, regla)
+    devolver unir(partes, "\\n\\n")
+
+func mensaje_plan(t: Tarea) -> texto:
+    n = 0
+    para a en agentes:
+        si a.id != "director":
+            n += 1
+    minimo_t = maximo(3, n)
+    maximo_t = minimo(16, maximo(6, n * 3))
+    extra = ""
+    si largo(t.notas) > 0:
+        notas: lista[texto] = []
+        para nota en t.notas:
+            agregar(notas, "- " + nota.contenido)
+        extra = ej("\n\nCOMENTARIOS DEL DUEÑO SOBRE EL PLAN:\n") + unir(notas, "\\n")
+    devolver ej("IDEA DEL PROYECTO:\n") + idea + extra + ej("\n\nTU EQUIPO (asigna cada tarea al id de un agente):\n") + lista_equipo() + ej("\n\nDivide la idea en entre {minimo_t} y {maximo_t} tareas concretas y dale trabajo a cada agente según lo que sabe hacer.\n\n") + ej(FORMATO_PLAN)
+
+func mensaje_final() -> texto:
+    trozos: lista[texto] = []
+    para x en tareas:
+        si x.tipo == "normal" y x.estado == "hecha":
+            agregar(trozos, ej("## ") + x.titulo + ej(" (") + nombre_de(x.rol) + ej(")\n") + recortar_palabras(x.resultado, 500))
+    devolver ej("IDEA: ") + idea + ej("\n\nTRABAJO DEL EQUIPO:\n") + unir(trozos, "\\n\\n") + ej("\n\nEscribe la entrega final: un resumen claro de lo que se ha hecho, las decisiones tomadas, cómo encaja todo y los siguientes pasos recomendados.\n\n") + ej(FORMATO_TAREA)
+
+# ───────────────────────── Modo demo (sin clave de API) ─────────────────────────
+
+func respuesta_demo(t: Tarea) -> texto:
+    si t.tipo == "plan":
+        lineas = [ej("@@NOMBRE ") + nombre_corto(idea), ej("@@RESUMEN Plan de ejemplo (modo demo) para: ") + idea]
+        i = 0
+        para a en agentes:
+            si a.id != "director":
+                i += 1
+                agregar(lineas, ej("@@TAREA ") + a.titulo + ej(": propuesta || ") + a.id + ej(" || || Primera propuesta para la idea."))
+                si i <= 2:
+                    agregar(lineas, ej("@@TAREA ") + a.titulo + ej(": versión final || ") + a.id + ej(" || ") + texto(largo(lineas) - 2) + ej(" || Pulir la propuesta elegida."))
+        devolver unir(lineas, "\\n")
+    si t.tipo == "final":
+        lineas = [ej("@@TIPO resultado"), ej("@@RESUMEN Entrega final (demo)"), ej("@@CONTENIDO"), ej("# Entrega final")]
+        para x en tareas:
+            si x.tipo == "normal" y x.estado == "hecha":
+                agregar(lineas, ej("- **") + x.titulo + ej("**: ") + x.resumen)
+        devolver unir(lineas, "\\n")
+    si termina(t.titulo, ": propuesta") y largo(t.respuestas) == 0 y aleatorio() < 0.5:
+        devolver ej("@@TIPO pregunta\n@@PREGUNTA ¿Qué dirección prefieres para «") + t.titulo + ej("»?\n@@OPCION Opción A: minimalista || Simple, oscuro, con acentos verde y morado.\n@@OPCION Opción B: cartoon || Colores vivos y formas amigables.\n@@OPCION Opción C: retro || Estética pixel de 16 bits.\n@@RECOMENDADA 1\n@@AVANCE\n## Avance general\n- Estructura base preparada.\n- Falta tu decisión para el detalle.")
+    extra = ""
+    si largo(t.respuestas) > 0:
+        extra = ej("\n\nSiguiendo tu elección: **") + t.respuestas[largo(t.respuestas) - 1].respuesta + ej("**.")
+    para n en t.notas:
+        si no n.aplicada:
+            extra = extra + ej("\n- Cambio aplicado: ") + n.contenido
+    devolver ej("@@TIPO resultado\n@@RESUMEN ") + t.titulo + ej(" lista (demo)\n@@CONTENIDO\n# ") + t.titulo + ej("\n\nResultado de **ejemplo**: el estudio está en modo demo porque falta la clave de API (ponla en Proyecto → Ajustes de IA).\n\n- Punto 1\n- Punto 2\n- Punto 3") + extra
+
+func nombre_corto(t: texto) -> texto:
+    palabras = dividir(t, " ")
+    si largo(palabras) <= 6:
+        devolver t
+    trozo: lista[texto] = []
+    para i en rango(6):
+        agregar(trozo, palabras[i])
+    devolver unir(trozo, " ") + "…"
+
+# ───────────────────────── Trabajadores (llamadas a la IA) ─────────────────────────
+
+func ruta_cola(n: entero, que: texto) -> texto:
+    devolver "{DATOS}/cola-w{n}-{que}.txt"
+
+func preparar_trabajadores():
+    trabajadores = []
+    para i en rango(NUM_TRABAJADORES):
+        agregar(trabajadores, Trabajador(i))
+    # Pedidos que quedaron a medias de antes: se ignoran
+    contador_trabajos = maximo(contador_trabajos, entero(ahora()) % 1000000 * 10)
+
+func trabajador_libre() -> entero:
+    para w en trabajadores:
+        si no w.ocupado:
+            devolver w.numero
+    devolver -1
+
+func hay_trabajador_libre() -> booleano:
+    devolver modo_demo() o trabajador_libre() >= 0
+
+# Manda un pedido a un trabajador libre. En modo demo no hay trabajador: la respuesta «llega» en unos segundos.
+func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensaje: texto, max_tokens: entero) -> booleano:
+    contador_trabajos += 1
+    si modo_demo():
+        w = Trabajador(100 + contador_trabajos)
+        w.ocupado = verdadero
+        w.trabajo = contador_trabajos
+        w.agente = agente_id
+        w.tarea = tarea_id
+        w.generacion = generacion
+        w.desde = ahora()
+        w.fin_demo = ahora() + decimal(aleatorio_entre(3, 8))
+        agregar(trabajadores, w)
+        devolver verdadero
+    n = trabajador_libre()
+    si n < 0:
+        devolver falso
+    w = trabajadores[n]
+    cabeceras = "x-api-key: " + clave_actual() + "\tanthropic-version: 2023-06-01\tcontent-type: application/json"
+    escribir_archivo(ruta_cola(n, "pedido"), URL_API + "\n" + cabeceras + "\n" + cuerpo_pedido(modelo_actual(), max_tokens, sistema, mensaje))
+    escribir_archivo(ruta_cola(n, "numero"), texto(contador_trabajos))
+    w.ocupado = verdadero
+    w.trabajo = contador_trabajos
+    w.agente = agente_id
+    w.tarea = tarea_id
+    w.generacion = generacion
+    w.desde = ahora()
+    devolver verdadero
+
+func revisar_trabajadores():
+    quedan: lista[Trabajador] = []
+    para w en trabajadores:
+        si w.ocupado:
+            si w.numero >= 100:
+                si ahora() >= w.fin_demo:
+                    w.ocupado = falso
+                    terminar_demo(w)
+            sino:
+                hecho = ruta_cola(w.numero, "hecho")
+                si existe_archivo(hecho) y recortar(leer_archivo(hecho)) == texto(w.trabajo):
+                    w.ocupado = falso
+                    recibir(w, leer_archivo(ruta_cola(w.numero, "respuesta")))
+                sino si ahora() - w.desde > 420.0:
+                    w.ocupado = falso
+                    recibir(w, "")
+        si w.numero < 100 o w.ocupado:
+            agregar(quedan, w)
+    trabajadores = quedan
+
+func terminar_demo(w: Trabajador):
+    si w.tarea == "__prueba__":
+        prueba_ia = ej("✗ No hay clave de API: el estudio está en modo demo.")
+        marcar()
+        devolver
+    si w.generacion != generacion o no existe_tarea(w.tarea):
+        soltar_agente(w.agente)
+        devolver
+    aplicar_respuesta(w.agente, w.tarea, respuesta_demo(tarea(w.tarea)), "")
+
+func recibir(w: Trabajador, json: texto):
+    si no es_error_api(json):
+        uso_entrada += numero_json(normalizar(json), "input_tokens")
+        uso_salida += numero_json(normalizar(json), "output_tokens")
+        uso_llamadas += 1
+        uso_proyecto += 1
+    texto_ia = texto_de_api(json)
+    si w.tarea == "__prueba__":
+        si texto_ia != "":
+            prueba_ia = ej("✓ Conectado con ") + modelo_actual() + ej(": «") + recortar_palabras(texto_ia, 8) + ej("»")
+            uso_proyecto = maximo(0, uso_proyecto - 1)
+        sino:
+            prueba_ia = ej("✗ ") + error_de_api(json)
+        marcar()
+        devolver
+    si w.generacion != generacion o no existe_tarea(w.tarea):
+        soltar_agente(w.agente)
+        devolver
+    si texto_ia == "":
+        aplicar_respuesta(w.agente, w.tarea, "", error_de_api(json))
+    sino:
+        aplicar_respuesta(w.agente, w.tarea, texto_ia, "")
+
+func soltar_agente(id: texto):
+    si existe_agente(id):
+        a = agente(id)
+        si a.estado == "trabajando":
+            liberar(a, "Listo para lo siguiente")
+
+# ───────────────────────── El trabajo de los agentes ─────────────────────────
+
+func empezar(a: Agente, t: Tarea) -> booleano:
+    sistema = sistema_agente(a)
+    mensaje = ""
+    max_tokens = MAX_TOKENS
+    si t.tipo == "plan":
+        mensaje = mensaje_plan(t)
+    sino si t.tipo == "final":
+        mensaje = mensaje_final()
+        max_tokens = 6000
+    sino:
+        mensaje = mensaje_tarea(t)
+    si no enviar_pedido(a.id, t.id, sistema, mensaje, max_tokens):
+        a.frase = "Esperando un hueco para trabajar…"
+        devolver falso
+    a.estado = "trabajando"
+    a.tarea = t.id
+    a.frase = frase_trabajando(a.tipo)
+    t.estado = "en_curso"
+    t.error = ""
+    t.actualizada = ahora()
+    anotar(a.id, ej("Empieza «") + t.titulo + ej("»"))
+    devolver verdadero
+
+func aplicar_respuesta(agente_id: texto, tarea_id: texto, respuesta: texto, error: texto):
+    t = tarea(tarea_id)
+    a = agente(agente_id)
+    si no existe_agente(agente_id):
+        a = agentes[0]
+    t.actualizada = ahora()
+    si error != "":
+        t.estado = "error"
+        t.error = error
+        anotar(agente_id, ej("Problema en «") + t.titulo + ej("»: ") + error)
+        liberar(a, "Algo falló, lo apunté en el registro")
+        devolver
+    para nota en t.notas:
+        nota.aplicada = verdadero
+    s = interpretar(respuesta)
+
+    si t.tipo == "plan":
+        aplicar_plan(s)
+        t.estado = "hecha"
+        n = largo(s.tareas)
+        t.resumen = ej("Plan con {n} tareas")
+        lineas = [ej("# ") + nombre_proyecto, resumen_proyecto, ""]
+        para x en tareas:
+            si x.tipo == "normal":
+                agregar(lineas, ej("- **") + x.titulo + ej("** (") + nombre_de(x.rol) + ej("): ") + x.descripcion)
+        t.resultado = unir(lineas, "\\n")
+        anotar(agente_id, ej("Plan listo: {n} tareas repartidas"))
+        liberar(a, "Plan repartido. ¡A trabajar!")
+        devolver
+
+    si s.tipo == "pregunta":
+        si t.ya_pregunto y largo(t.respuestas) > 0:
+            # Ya preguntó una vez: no vuelve a bloquear, toma la opción recomendada
+            elegida = s.opciones[s.recomendada - 1].titulo
+            agregar(t.respuestas, Respuesta(s.pregunta, elegida + ej(" (elegida por el agente)")))
+            t.estado = "pendiente"
+            liberar(a, "Decidí lo más sensato y sigo")
+            devolver
+        t.pregunta = s.pregunta
+        t.opciones = s.opciones
+        t.recomendada = s.recomendada
+        si s.avance != "":
+            t.avance = s.avance
+        t.estado = "esperando"
+        anotar(agente_id, ej("Pregunta sobre «") + t.titulo + ej("»: ") + s.pregunta)
+        si modo == "auto":
+            liberar(a, "Te dejé una pregunta; sigo con otra cosa")
+        sino:
+            a.estado = "esperando"
+            a.frase = "Necesito que elijas algo"
+            marcar()
+        devolver
+
+    si t.resultado != "":
+        t.versiones += 1
+    t.resultado = s.contenido
+    t.resumen = s.resumen
+    si t.resumen == "":
+        t.resumen = "Hecho"
+    t.estado = "hecha"
+    anotar(agente_id, ej("Terminó «") + t.titulo + ej("»"))
+    si t.tipo == "final":
+        fase = "terminado"
+        final_id = t.id
+        liberar(a, "¡Proyecto entregado!")
+    sino:
+        liberar(a, "¡Hecho! Busco lo siguiente")
+
+func aplicar_plan(s: Salida):
+    si s.nombre != "":
+        nombre_proyecto = s.nombre
+    resumen_proyecto = s.resumen
+    fase = "trabajando"
+    ids: lista[texto] = []
+    para p en s.tareas:
+        depende: lista[texto] = []
+        para numero en dividir(p.depende, ","):
+            k = a_entero(numero, 0)
+            si k >= 1 y k <= largo(ids):
+                agregar(depende, ids[k - 1])
+        titulo = p.titulo
+        si titulo == "":
+            titulo = "Tarea"
+        t = nueva_tarea(titulo, p.descripcion, resolver_asignado(p.asignado), "normal")
+        t.depende = depende
+        agregar(ids, t.id)
+
+func revisar_final():
+    si no hay_proyecto o fase == "planificando":
+        devolver
+    normales = 0
+    hechas = 0
+    ultima = 0.0
+    para x en tareas:
+        si x.tipo == "normal":
+            normales += 1
+            si x.estado == "hecha":
+                hechas += 1
+            si x.actualizada > ultima:
+                ultima = x.actualizada
+    si normales == 0:
+        devolver
+    si hechas < normales:
+        si fase == "terminado" o fase == "cerrando":
+            fase = "trabajando"
+            marcar()
+        devolver
+    final_al_dia = falso
+    final_abierto = falso
+    para x en tareas:
+        si x.tipo == "final":
+            si x.estado == "hecha" y x.actualizada >= ultima:
+                final_al_dia = verdadero
+            si x.estado != "hecha":
+                final_abierto = verdadero
+    si final_al_dia:
+        si fase != "terminado":
+            fase = "terminado"
+            marcar()
+        devolver
+    si no final_abierto:
+        nueva_tarea(ej("Entrega final"), ej("Unir todo el trabajo del equipo en una entrega clara."), "director", "final")
+        fase = "cerrando"
+        anotar("director", ej("Todo listo: preparo la entrega final"))
+
+func siguiente_tarea(id: texto) -> entero:
+    mejor = -1
+    para i en rango(largo(tareas)):
+        t = tareas[i]
+        si t.rol == id y lista_para_empezar(t):
+            si largo(t.respuestas) > 0 o largo(t.notas) > 0:
+                devolver i
+            si mejor < 0:
+                mejor = i
+    devolver mejor
+
+func ciclo():
+    revisar_trabajadores()
+    si no hay_proyecto o pausado:
+        devolver
+    limite = limite_actual()
+    si no modo_demo() y limite > 0 y uso_proyecto >= limite:
+        pausado = verdadero
+        anotar("director", ej("Límite de {limite} llamadas a la IA alcanzado. Súbelo en Ajustes o pulsa ▶ para otra tanda."))
+        devolver
+    revisar_final()
+    para a en agentes:
+        si a.estado == "libre":
+            i = siguiente_tarea(a.id)
+            si i >= 0:
+                si no hay_trabajador_libre():
+                    a.frase = "Esperando un hueco para trabajar…"
+                sino:
+                    empezar(a, tareas[i])
+            sino si a.tarea == "" y a.id != "director":
+                pendientes = falso
+                pregunta = falso
+                para x en tareas:
+                    si x.rol == a.id y x.estado != "hecha":
+                        pendientes = verdadero
+                    si x.rol == a.id y x.pregunta != "":
+                        pregunta = verdadero
+                si pregunta:
+                    a.frase = "Te dejé una pregunta ❓"
+                sino si pendientes:
+                    a.frase = "Esperando a que otros terminen…"
+                sino:
+                    a.frase = "Tomando un café ☕"
+
+# ───────────────────────── Acciones del dueño ─────────────────────────
+# Cada acción devuelve "" si salió bien o el motivo del error (escapado).
+
+func leer_equipo(datos: diccionario[texto, texto], conservar: booleano) -> texto:
+    n = a_entero(campo(datos, "equipo"), 0)
+    si n < 2:
+        devolver "El equipo necesita al menos un agente además del director"
+    nuevos: lista[Agente] = []
+    nombre_director = "Dani"
+    para i en rango(n):
+        p = "equipo.{i}."
+        id = campo(datos, p + "id")
+        si id == "director":
+            si limpiar(campo(datos, p + "nombre")) != "":
+                nombre_director = limpiar(campo(datos, p + "nombre"))
+            continuar
+        si largo(nuevos) >= MAX_AGENTES:
+            romper
+        previo = conservar y existe_agente(id) y id != "director"
+        si no previo:
+            contador_agentes += 1
+            id = "a{contador_agentes}"
+        a = crear_agente(id, campo(datos, p + "nombre"), campo(datos, p + "tipo"), campo(datos, p + "titulo"), campo(datos, p + "habilidad"), campo(datos, p + "color"), campo(datos, p + "figura"))
+        si previo:
+            viejo = agente(id)
+            a.estado = viejo.estado
+            a.tarea = viejo.tarea
+            a.frase = viejo.frase
+        agregar(nuevos, a)
+    si largo(nuevos) == 0:
+        devolver "El equipo necesita al menos un agente además del director"
+    director = crear_director(nombre_director)
+    si conservar:
+        viejo = agentes[0]
+        director.estado = viejo.estado
+        director.tarea = viejo.tarea
+        director.frase = viejo.frase
+    agentes = [director] + nuevos
+    devolver ""
+
+func accion_idea(datos: diccionario[texto, texto]) -> texto:
+    texto_idea = limpiar(campo(datos, "idea"))
+    si texto_idea == "":
+        devolver "Escribe una idea"
+    si tiene(datos, "equipo"):
+        error = leer_equipo(datos, falso)
+        si error != "":
+            devolver error
+    generacion += 1
+    tareas = []
+    registro = []
+    hay_proyecto = verdadero
+    idea = texto_idea
+    nombre_proyecto = "Proyecto nuevo"
+    resumen_proyecto = ""
+    fase = "planificando"
+    final_id = ""
+    uso_proyecto = 0
+    pausado = falso
+    para a en agentes:
+        a.estado = "libre"
+        a.tarea = ""
+        a.frase = "¡Vamos allá!"
+    nueva_tarea(ej("Planificar el proyecto"), ej("Dividir la idea en tareas para el equipo."), "director", "plan")
+    anotar("director", ej("Nueva idea recibida. Equipo de {largo(agentes) - 1} agentes. ¡Manos a la obra!"))
+    devolver ""
+
+func accion_equipo(datos: diccionario[texto, texto]) -> texto:
+    antes: lista[Agente] = []
+    para a en agentes:
+        agregar(antes, a)
+    error = leer_equipo(datos, verdadero)
+    si error != "":
+        devolver error
+    # Las tareas de los agentes que ya no están pasan a otros del mismo tipo (o al que menos tenga)
+    para t en tareas:
+        si no existe_agente(t.rol):
+            tipo_viejo = ""
+            para v en antes:
+                si v.id == t.rol:
+                    tipo_viejo = v.tipo
+            t.rol = resolver_asignado(tipo_viejo)
+            si t.estado == "en_curso":
+                t.estado = "pendiente"
+    anotar("director", ej("Equipo actualizado: {largo(agentes) - 1} agentes"))
+    devolver ""
+
+func accion_modo(datos: diccionario[texto, texto]) -> texto:
+    nuevo = campo(datos, "modo")
+    si nuevo != "manual" y nuevo != "auto":
+        devolver "Modo desconocido"
+    modo = nuevo
+    si modo == "auto":
+        para a en agentes:
+            si a.estado == "esperando":
+                liberar(a, "Dejo la pregunta aparte y sigo")
+        anotar("director", ej("Modo automático activado"))
+    sino:
+        anotar("director", ej("Modo manual activado"))
+    devolver ""
+
+func accion_pausa(datos: diccionario[texto, texto]) -> texto:
+    pausado = campo(datos, "pausado") == "1"
+    si pausado:
+        anotar("director", ej("Estudio en pausa"))
+    sino:
+        limite = limite_actual()
+        si limite > 0 y uso_proyecto >= limite:
+            uso_proyecto = 0
+        anotar("director", ej("Seguimos trabajando"))
+    devolver ""
+
+func soltar_agentes_de(t: Tarea):
+    para a en agentes:
+        si a.tarea == t.id y a.estado != "trabajando":
+            liberar(a, "¡Gracias! Sigo")
+
+func accion_responder(datos: diccionario[texto, texto]) -> texto:
+    id = campo(datos, "id")
+    si no existe_tarea(id):
+        devolver "Esa tarea ya no existe"
+    t = tarea(id)
+    si t.pregunta == "":
+        devolver "Esa pregunta ya se respondió"
+    respuesta = limpiar(campo(datos, "respuesta"))
+    si respuesta == "":
+        devolver "Elige una opción o escribe tu respuesta"
+    agregar(t.respuestas, Respuesta(t.pregunta, respuesta))
+    t.ya_pregunto = verdadero
+    t.pregunta = ""
+    t.opciones = []
+    t.estado = "pendiente"
+    t.actualizada = ahora()
+    soltar_agentes_de(t)
+    anotar(t.rol, ej("El dueño eligió «") + respuesta + ej("» en «") + t.titulo + ej("»"))
+    devolver ""
+
+func accion_nota(datos: diccionario[texto, texto]) -> texto:
+    id = campo(datos, "id")
+    si no existe_tarea(id):
+        devolver "Esa tarea ya no existe"
+    t = tarea(id)
+    nota = limpiar(campo(datos, "texto"))
+    rehacer = campo(datos, "rehacer") == "1"
+    si nota == "" y no rehacer:
+        devolver "Escribe el comentario"
+    si rehacer y t.estado == "en_curso":
+        devolver "Espera a que termine esta versión"
+    si nota != "":
+        agregar(t.notas, Nota(nota, falso, ahora()))
+    si rehacer:
+        t.estado = "pendiente"
+        t.error = ""
+        t.pregunta = ""
+        t.opciones = []
+        soltar_agentes_de(t)
+        si t.tipo == "plan":
+            # Rehacer el plan: se quitan las tareas que salieron de él
+            generacion += 1
+            tareas = [t]
+            para a en agentes:
+                liberar(a, "Esperando el nuevo plan…")
+            fase = "planificando"
+        sino si fase != "trabajando" y fase != "planificando":
+            fase = "trabajando"
+        anotar(t.rol, ej("Rehaciendo «") + t.titulo + ej("» con tus comentarios"))
+    t.actualizada = ahora()
+    devolver ""
+
+func accion_editar(datos: diccionario[texto, texto]) -> texto:
+    id = campo(datos, "id")
+    si no existe_tarea(id):
+        devolver "Esa tarea ya no existe"
+    t = tarea(id)
+    si limpiar(campo(datos, "titulo")) != "":
+        t.titulo = limpiar(campo(datos, "titulo"))
+    si tiene(datos, "descripcion"):
+        t.descripcion = campo(datos, "descripcion")
+    rol = campo(datos, "rol")
+    si rol != "" y t.tipo == "normal" y t.estado != "en_curso" y existe_agente(rol) y rol != "director":
+        t.rol = rol
+    t.actualizada = ahora()
+    anotar("director", ej("Editaste «") + t.titulo + ej("»"))
+    devolver ""
+
+func accion_nueva(datos: diccionario[texto, texto]) -> texto:
+    si no hay_proyecto:
+        devolver "Primero crea un proyecto"
+    titulo = limpiar(campo(datos, "titulo"))
+    si titulo == "":
+        devolver "La tarea necesita un título"
+    asignado = resolver_asignado(campo(datos, "rol"))
+    nueva_tarea(titulo, campo(datos, "descripcion"), asignado, "normal")
+    si fase != "planificando":
+        fase = "trabajando"
+    anotar("director", ej("Nueva tarea para ") + nombre_de(asignado) + ej(": «") + titulo + ej("»"))
+    devolver ""
+
+func accion_borrar(datos: diccionario[texto, texto]) -> texto:
+    id = campo(datos, "id")
+    si no existe_tarea(id):
+        devolver "Esa tarea ya no existe"
+    t = tarea(id)
+    si t.tipo == "plan":
+        devolver "El plan no se puede borrar; usa «Nuevo proyecto»"
+    quedan: lista[Tarea] = []
+    para x en tareas:
+        si x.id != id:
+            agregar(quedan, x)
+            depende: lista[texto] = []
+            para d en x.depende:
+                si d != id:
+                    agregar(depende, d)
+            x.depende = depende
+    tareas = quedan
+    para a en agentes:
+        si a.tarea == id:
+            liberar(a, "Tarea cancelada")
+    anotar("director", ej("Borraste «") + t.titulo + ej("»"))
+    devolver ""
+
+func accion_reiniciar(datos: diccionario[texto, texto]) -> texto:
+    generacion += 1
+    tareas = []
+    registro = []
+    hay_proyecto = falso
+    idea = ""
+    nombre_proyecto = ""
+    resumen_proyecto = ""
+    fase = ""
+    final_id = ""
+    uso_proyecto = 0
+    pausado = falso
+    para a en agentes:
+        liberar(a, "Esperando una idea…")
+    devolver ""
+
+func accion_ajustes(datos: diccionario[texto, texto]) -> texto:
+    si tiene(datos, "clave_api"):
+        clave = recortar(campo(datos, "clave_api"))
+        si clave != "" y no empieza(clave, "sk-"):
+            devolver "Esa no parece una clave de API de Anthropic (empieza por sk-)"
+        clave_api = clave
+    si tiene(datos, "modelo"):
+        modelo_ia = limpiar(campo(datos, "modelo"))
+    si tiene(datos, "limite"):
+        valor = recortar(campo(datos, "limite"))
+        si valor == "":
+            limite_llamadas = -1
+        sino:
+            limite_llamadas = maximo(0, a_entero(valor, 0))
+    anotar("director", ej("Ajustes de IA actualizados"))
+    devolver ""
+
+func accion_probar(datos: diccionario[texto, texto]) -> texto:
+    si modo_demo():
+        prueba_ia = ej("✗ No hay clave de API: el estudio está en modo demo.")
+        devolver ""
+    si trabajador_libre() < 0:
+        devolver "Todos los trabajadores están ocupados; prueba en un momento"
+    prueba_ia = ej("Probando…")
+    enviar_pedido("", "__prueba__", ej("Responde solo con la palabra: listo"), ej("¿Funcionas?"), 20)
+    devolver ""
+
+func es_accion(nombre: texto) -> booleano:
+    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar"], nombre)
+
+func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
+    segun nombre:
+        caso "idea":
+            devolver accion_idea(datos)
+        caso "equipo":
+            devolver accion_equipo(datos)
+        caso "modo":
+            devolver accion_modo(datos)
+        caso "pausa":
+            devolver accion_pausa(datos)
+        caso "responder":
+            devolver accion_responder(datos)
+        caso "nota":
+            devolver accion_nota(datos)
+        caso "editar":
+            devolver accion_editar(datos)
+        caso "nueva":
+            devolver accion_nueva(datos)
+        caso "borrar":
+            devolver accion_borrar(datos)
+        caso "reiniciar":
+            devolver accion_reiniciar(datos)
+        caso "ajustes":
+            devolver accion_ajustes(datos)
+        caso "probar":
+            devolver accion_probar(datos)
+        sino:
+            devolver "?"
+
+# ───────────────────────── Vista JSON para la web ─────────────────────────
+
+func jb(b: booleano) -> texto:
+    si b:
+        devolver "true"
+    devolver "false"
+
+func lista_json(xs: lista[texto]) -> texto:
+    partes: lista[texto] = []
+    para x en xs:
+        agregar(partes, cj(x))
+    devolver "[" + unir(partes, ",") + "]"
+
+func agente_json(a: Agente) -> texto:
+    devolver "{{\"id\":" + cj(a.id) + ",\"nombre\":" + cj(a.nombre) + ",\"tipo\":" + cj(a.tipo) + ",\"titulo\":" + cj(a.titulo) + ",\"habilidad\":" + cj(a.habilidad) + ",\"color\":" + cj(a.color) + ",\"figura\":" + cj(a.figura) + ",\"estado\":" + cj(a.estado) + ",\"tarea\":" + cj(a.tarea) + ",\"frase\":" + cj(a.frase) + "}}"
+
+func tarea_json(t: Tarea) -> texto:
+    opciones: lista[texto] = []
+    para op en t.opciones:
+        agregar(opciones, "{{\"titulo\":" + cj(op.titulo) + ",\"detalle\":" + cj(op.detalle) + "}}")
+    respuestas: lista[texto] = []
+    para r en t.respuestas:
+        agregar(respuestas, "{{\"pregunta\":" + cj(r.pregunta) + ",\"respuesta\":" + cj(r.respuesta) + "}}")
+    notas: lista[texto] = []
+    para n en t.notas:
+        agregar(notas, "{{\"texto\":" + cj(n.contenido) + ",\"aplicada\":" + jb(n.aplicada) + "}}")
+    pregunta = "null"
+    si t.pregunta != "":
+        pregunta = "{{\"texto\":" + cj(t.pregunta) + ",\"opciones\":[" + unir(opciones, ",") + "],\"recomendada\":{t.recomendada - 1}}}"
+    devolver "{{\"id\":" + cj(t.id) + ",\"titulo\":" + cj(t.titulo) + ",\"descripcion\":" + cj(t.descripcion) + ",\"rol\":" + cj(t.rol) + ",\"tipo\":" + cj(t.tipo) + ",\"estado\":" + cj(t.estado) + ",\"depende\":" + lista_json(t.depende) + ",\"resultado\":" + cj(t.resultado) + ",\"resumen\":" + cj(t.resumen) + ",\"avance\":" + cj(t.avance) + ",\"error\":" + cj(t.error) + ",\"pregunta\":" + pregunta + ",\"respuestas\":[" + unir(respuestas, ",") + "],\"notas\":[" + unir(notas, ",") + "],\"versiones\":{t.versiones},\"actualizada\":{t.actualizada}}}"
+
+func tipos_json() -> texto:
+    partes: lista[texto] = []
+    para t en TIPOS:
+        agregar(partes, cj(t) + ":{{\"titulo\":" + cj(titulo_tipo(t)) + ",\"habilidad\":" + cj(habilidad_tipo(t)) + ",\"figura\":" + cj(figura_tipo(t)) + ",\"color\":" + cj(color_tipo(t)) + "}}")
+    devolver "{{" + unir(partes, ",") + "}}"
+
+func vista() -> texto:
+    proyecto = "null"
+    si hay_proyecto:
+        proyecto = "{{\"idea\":" + cj(idea) + ",\"nombre\":" + cj(nombre_proyecto) + ",\"resumen\":" + cj(resumen_proyecto) + ",\"fase\":" + cj(fase) + ",\"final\":" + cj(final_id) + "}}"
+    lista_agentes: lista[texto] = []
+    para a en agentes:
+        agregar(lista_agentes, agente_json(a))
+    lista_tareas: lista[texto] = []
+    para t en tareas:
+        agregar(lista_tareas, tarea_json(t))
+    entradas: lista[texto] = []
+    desde = maximo(0, largo(registro) - 80)
+    para i en rango(desde, largo(registro)):
+        e = registro[i]
+        agregar(entradas, "{{\"t\":{e.momento},\"agente\":" + cj(e.agente) + ",\"texto\":" + cj(e.mensaje) + "}}")
+    clave = clave_actual()
+    clave_visible = ""
+    si clave != "":
+        trozos = dividir(clave, "-")
+        clave_visible = "…" + trozos[largo(trozos) - 1]
+        si largo(trozos[largo(trozos) - 1]) > 6:
+            clave_visible = "configurada"
+    ajustes = "{{\"clave\":" + cj(clave_visible) + ",\"clave_del_servidor\":" + jb(clave_api == "" y CLAVE_ENTORNO != "") + ",\"modelo\":" + cj(modelo_actual()) + ",\"limite\":{limite_actual()},\"prueba\":" + cj(prueba_ia) + "}}"
+    devolver "{{\"proyecto\":" + proyecto + ",\"modo\":" + cj(modo) + ",\"pausado\":" + jb(pausado) + ",\"agentes\":[" + unir(lista_agentes, ",") + "],\"tareas\":[" + unir(lista_tareas, ",") + "],\"registro\":[" + unir(entradas, ",") + "],\"uso\":{{\"entrada\":{uso_entrada},\"salida\":{uso_salida},\"llamadas\":{uso_llamadas}}},\"uso_proyecto\":{uso_proyecto},\"demo\":" + jb(modo_demo()) + ",\"ajustes\":" + ajustes + ",\"tipos\":" + tipos_json() + ",\"figuras\":" + lista_json(FIGURAS) + ",\"max_agentes\":{MAX_AGENTES},\"trabajadores\":{NUM_TRABAJADORES},\"ahora\":{ahora()}}}"
+
+# ───────────────────────── Guardar y cargar ─────────────────────────
+# Una línea por dato: `clave<TAB>valor`. Los valores ya están escapados, así que nunca tienen saltos de línea.
+
+func guardar():
+    l: lista[texto] = []
+    agregar(l, "version\t2")
+    agregar(l, "hay_proyecto\t" + jb(hay_proyecto))
+    agregar(l, "idea\t" + idea)
+    agregar(l, "nombre\t" + nombre_proyecto)
+    agregar(l, "resumen\t" + resumen_proyecto)
+    agregar(l, "fase\t" + fase)
+    agregar(l, "final\t" + final_id)
+    agregar(l, "modo\t" + modo)
+    agregar(l, "pausado\t" + jb(pausado))
+    agregar(l, "contador_tareas\t{contador_tareas}")
+    agregar(l, "contador_agentes\t{contador_agentes}")
+    agregar(l, "generacion\t{generacion}")
+    agregar(l, "uso_entrada\t{uso_entrada}")
+    agregar(l, "uso_salida\t{uso_salida}")
+    agregar(l, "uso_llamadas\t{uso_llamadas}")
+    agregar(l, "uso_proyecto\t{uso_proyecto}")
+    agregar(l, "clave_api\t" + clave_api)
+    agregar(l, "modelo_ia\t" + modelo_ia)
+    agregar(l, "limite\t{limite_llamadas}")
+    agregar(l, "agentes\t{largo(agentes)}")
+    para i en rango(largo(agentes)):
+        a = agentes[i]
+        p = "a.{i}."
+        agregar(l, p + "id\t" + a.id)
+        agregar(l, p + "nombre\t" + a.nombre)
+        agregar(l, p + "tipo\t" + a.tipo)
+        agregar(l, p + "titulo\t" + a.titulo)
+        agregar(l, p + "habilidad\t" + a.habilidad)
+        agregar(l, p + "color\t" + a.color)
+        agregar(l, p + "figura\t" + a.figura)
+        agregar(l, p + "estado\t" + a.estado)
+        agregar(l, p + "tarea\t" + a.tarea)
+    agregar(l, "tareas\t{largo(tareas)}")
+    para i en rango(largo(tareas)):
+        t = tareas[i]
+        p = "t.{i}."
+        agregar(l, p + "id\t" + t.id)
+        agregar(l, p + "titulo\t" + t.titulo)
+        agregar(l, p + "descripcion\t" + t.descripcion)
+        agregar(l, p + "rol\t" + t.rol)
+        agregar(l, p + "tipo\t" + t.tipo)
+        agregar(l, p + "estado\t" + t.estado)
+        agregar(l, p + "depende\t" + unir(t.depende, ","))
+        agregar(l, p + "resultado\t" + t.resultado)
+        agregar(l, p + "resumen\t" + t.resumen)
+        agregar(l, p + "avance\t" + t.avance)
+        agregar(l, p + "error\t" + t.error)
+        agregar(l, p + "pregunta\t" + t.pregunta)
+        agregar(l, p + "recomendada\t{t.recomendada}")
+        agregar(l, p + "versiones\t{t.versiones}")
+        agregar(l, p + "ya_pregunto\t" + jb(t.ya_pregunto))
+        agregar(l, p + "creada\t{t.creada}")
+        agregar(l, p + "actualizada\t{t.actualizada}")
+        agregar(l, p + "opciones\t{largo(t.opciones)}")
+        para j en rango(largo(t.opciones)):
+            agregar(l, p + "o.{j}.titulo\t" + t.opciones[j].titulo)
+            agregar(l, p + "o.{j}.detalle\t" + t.opciones[j].detalle)
+        agregar(l, p + "respuestas\t{largo(t.respuestas)}")
+        para j en rango(largo(t.respuestas)):
+            agregar(l, p + "r.{j}.pregunta\t" + t.respuestas[j].pregunta)
+            agregar(l, p + "r.{j}.respuesta\t" + t.respuestas[j].respuesta)
+        agregar(l, p + "notas\t{largo(t.notas)}")
+        para j en rango(largo(t.notas)):
+            agregar(l, p + "n.{j}.texto\t" + t.notas[j].contenido)
+            agregar(l, p + "n.{j}.aplicada\t" + jb(t.notas[j].aplicada))
+    desde = maximo(0, largo(registro) - 100)
+    agregar(l, "registro\t{largo(registro) - desde}")
+    para i en rango(desde, largo(registro)):
+        e = registro[i]
+        p = "r.{i - desde}."
+        agregar(l, p + "t\t{e.momento}")
+        agregar(l, p + "agente\t" + e.agente)
+        agregar(l, p + "texto\t" + e.mensaje)
+    agregar(l, "fin\t1")
+    contenido = unir(l, "\n")
+    # Se escribe dos veces: si el programa se corta a mitad de una, la otra sigue entera.
+    escribir_archivo("{DATOS}/estado.respaldo.txt", contenido)
+    escribir_archivo("{DATOS}/estado.txt", contenido)
+    sucio = falso
+    ultimo_guardado = ahora()
+
+func a_decimal(t: texto) -> decimal:
+    entera = a_entero(antes_de(t, "."), 0)
+    devolver decimal(entera)
+
+func cargar_archivo(ruta: texto) -> booleano:
+    si no existe_archivo(ruta):
+        devolver falso
+    d = leer_formulario(leer_archivo(ruta))
+    si campo(d, "fin") != "1":
+        devolver falso
+    hay_proyecto = campo(d, "hay_proyecto") == "true"
+    idea = campo(d, "idea")
+    nombre_proyecto = campo(d, "nombre")
+    resumen_proyecto = campo(d, "resumen")
+    fase = campo(d, "fase")
+    final_id = campo(d, "final")
+    modo = primera_no_vacia(campo(d, "modo"), "manual")
+    pausado = campo(d, "pausado") == "true"
+    contador_tareas = a_entero(campo(d, "contador_tareas"), 0)
+    contador_agentes = a_entero(campo(d, "contador_agentes"), 0)
+    generacion = a_entero(campo(d, "generacion"), 0)
+    uso_entrada = a_entero(campo(d, "uso_entrada"), 0)
+    uso_salida = a_entero(campo(d, "uso_salida"), 0)
+    uso_llamadas = a_entero(campo(d, "uso_llamadas"), 0)
+    uso_proyecto = a_entero(campo(d, "uso_proyecto"), 0)
+    clave_api = campo(d, "clave_api")
+    modelo_ia = campo(d, "modelo_ia")
+    limite_llamadas = a_entero(campo(d, "limite"), -1)
+    cargados: lista[Agente] = []
+    para i en rango(a_entero(campo(d, "agentes"), 0)):
+        p = "a.{i}."
+        id = campo(d, p + "id")
+        a = Agente(id)
+        a.nombre = campo(d, p + "nombre")
+        a.tipo = campo(d, p + "tipo")
+        a.titulo = campo(d, p + "titulo")
+        a.habilidad = campo(d, p + "habilidad")
+        a.color = campo(d, p + "color")
+        a.figura = campo(d, p + "figura")
+        a.estado = campo(d, p + "estado")
+        a.tarea = campo(d, p + "tarea")
+        # Lo que estaba a medias cuando se apagó el servidor se retoma
+        si a.estado == "trabajando":
+            a.estado = "libre"
+            a.tarea = ""
+        a.frase = "De vuelta al trabajo"
+        agregar(cargados, a)
+    si largo(cargados) >= 2 y cargados[0].id == "director":
+        agentes = cargados
+    cargadas: lista[Tarea] = []
+    para i en rango(a_entero(campo(d, "tareas"), 0)):
+        p = "t.{i}."
+        t = Tarea(campo(d, p + "id"), campo(d, p + "titulo"), campo(d, p + "descripcion"), campo(d, p + "rol"), campo(d, p + "tipo"))
+        t.estado = campo(d, p + "estado")
+        si t.estado == "en_curso":
+            t.estado = "pendiente"
+        si campo(d, p + "depende") != "":
+            t.depende = dividir(campo(d, p + "depende"), ",")
+        t.resultado = campo(d, p + "resultado")
+        t.resumen = campo(d, p + "resumen")
+        t.avance = campo(d, p + "avance")
+        t.error = campo(d, p + "error")
+        t.pregunta = campo(d, p + "pregunta")
+        t.recomendada = a_entero(campo(d, p + "recomendada"), 1)
+        t.versiones = a_entero(campo(d, p + "versiones"), 0)
+        t.ya_pregunto = campo(d, p + "ya_pregunto") == "true"
+        t.creada = a_decimal(campo(d, p + "creada"))
+        t.actualizada = a_decimal(campo(d, p + "actualizada"))
+        para j en rango(a_entero(campo(d, p + "opciones"), 0)):
+            agregar(t.opciones, Opcion(campo(d, p + "o.{j}.titulo"), campo(d, p + "o.{j}.detalle")))
+        para j en rango(a_entero(campo(d, p + "respuestas"), 0)):
+            agregar(t.respuestas, Respuesta(campo(d, p + "r.{j}.pregunta"), campo(d, p + "r.{j}.respuesta")))
+        para j en rango(a_entero(campo(d, p + "notas"), 0)):
+            agregar(t.notas, Nota(campo(d, p + "n.{j}.texto"), campo(d, p + "n.{j}.aplicada") == "true", ahora()))
+        agregar(cargadas, t)
+    tareas = cargadas
+    entradas: lista[Entrada] = []
+    para i en rango(a_entero(campo(d, "registro"), 0)):
+        p = "r.{i}."
+        agregar(entradas, Entrada(a_decimal(campo(d, p + "t")), campo(d, p + "agente"), campo(d, p + "texto")))
+    registro = entradas
+    devolver verdadero
+
+func cargar():
+    si cargar_archivo("{DATOS}/estado.txt"):
+        imprimir("Estado cargado: {largo(tareas)} tareas, {largo(agentes)} agentes")
+    sino si cargar_archivo("{DATOS}/estado.respaldo.txt"):
+        imprimir("Estado cargado desde el respaldo")
+
+# ───────────────────────── HTTP ─────────────────────────
+
+func tipo_de(archivo: texto) -> texto:
+    si termina(archivo, ".html"):
+        devolver "text/html; charset=utf-8"
+    si termina(archivo, ".css"):
+        devolver "text/css; charset=utf-8"
+    si termina(archivo, ".js"):
+        devolver "text/javascript; charset=utf-8"
+    si termina(archivo, ".json"):
+        devolver "application/manifest+json"
+    si termina(archivo, ".svg"):
+        devolver "image/svg+xml"
+    si termina(archivo, ".png"):
+        devolver "image/png"
+    devolver "application/octet-stream"
+
+# Sin Content-Length en las respuestas de texto (cuenta bytes y `largo` cuenta letras): la conexión se cierra al acabar.
+func responder(c: entero, estado: texto, tipo: texto, cuerpo: texto):
+    tcp_enviar(c, "HTTP/1.1 {estado}\r\nContent-Type: {tipo}\r\nCache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n" + cuerpo)
+
+func responder_json(c: entero, estado: texto, cuerpo: texto):
+    responder(c, estado, "application/json; charset=utf-8", cuerpo)
+
+func enviar_archivo(c: entero, archivo: texto):
+    cache = "no-cache"
+    si termina(archivo, ".png") o termina(archivo, ".svg"):
+        cache = "public, max-age=86400"
+    tcp_enviar(c, "HTTP/1.1 200 OK\r\nContent-Type: {tipo_de(archivo)}\r\nContent-Length: {tamano_archivo(archivo)}\r\nCache-Control: {cache}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n")
+    tcp_enviar_archivo(c, archivo)
+
+func publico(ruta: texto) -> texto:
+    segun ruta:
+        caso "/", "/index.html":
+            devolver "index.html"
+        caso "/app.js", "/estilos.css", "/manifest.json", "/icono.svg", "/icono-192.png", "/icono-512.png", "/sw.js":
+            devolver despues_de(ruta, "/")
+        sino:
+            devolver ""
+
+func atender(c: entero):
+    peticion = tcp_leer(c)
+    cabeza = antes_de(peticion, "\r\n\r\n")
+    cuerpo = despues_de(peticion, "\r\n\r\n")
+    lineas = dividir(cabeza, "\r\n")
+    partes = dividir(lineas[0], " ")
+    si largo(partes) < 3:
+        responder(c, "400 Bad Request", "text/plain; charset=utf-8", "Peticion no valida")
+        devolver
+    metodo = partes[0]
+    ruta = antes_de(partes[1], "?")
+    archivo = publico(ruta)
+    si archivo != "" y metodo == "GET":
+        si existe_archivo(PUBLICO + "/" + archivo):
+            enviar_archivo(c, PUBLICO + "/" + archivo)
+        sino:
+            responder(c, "404 Not Found", "text/plain; charset=utf-8", "No encontrado")
+        devolver
+    si ruta == "/salud":
+        responder_json(c, "200 OK", "{{\"ok\":true}}")
+        devolver
+    si no empieza(ruta, "/api/"):
+        responder(c, "404 Not Found", "text/plain; charset=utf-8", "No encontrado")
+        devolver
+    clave_recibida = ""
+    para linea en lineas:
+        si empieza(minusculas(linea), "x-clave:"):
+            clave_recibida = recortar(despues_de(linea, ":"))
+    si CLAVE_ESTUDIO != "" y clave_recibida != CLAVE_ESTUDIO:
+        responder_json(c, "401 Unauthorized", "{{\"error\":\"clave\"}}")
+        devolver
+    si ruta == "/api/estado":
+        responder_json(c, "200 OK", vista())
+        devolver
+    accion = despues_de(ruta, "/api/")
+    si metodo != "POST" o no es_accion(accion):
+        responder_json(c, "404 Not Found", "{{\"error\":\"Acción desconocida\"}}")
+        devolver
+    error = ejecutar_accion(accion, leer_formulario(cuerpo))
+    si error != "":
+        responder_json(c, "400 Bad Request", "{{\"error\":" + cj(ej(error)) + "}}")
+        devolver
+    marcar()
+    ciclo()
+    responder_json(c, "200 OK", "{{\"ok\":true,\"estado\":" + vista() + "}}")
+
+# ───────────────────────── Arranque ─────────────────────────
+
+equipo_inicial()
+cargar()
+preparar_trabajadores()
+puerto = 8080
+si entorno("PORT") != "":
+    puerto = a_entero(entorno("PORT"), 8080)
+servidor = tcp_escuchar(puerto)
+imprimir("Estudio de agentes en el puerto {tcp_puerto(servidor)} · datos en {DATOS} · {NUM_TRABAJADORES} trabajadores")
+si modo_demo():
+    imprimir("Modo DEMO: sin clave de API los agentes simulan el trabajo (ponla en la web: Proyecto → Ajustes de IA).")
+si CLAVE_ESTUDIO == "":
+    imprimir("Aviso: sin ESTUDIO_CLAVE ni STUDIO_PASSWORD cualquiera con el enlace puede usar el estudio.")
+ultimo_ciclo = 0.0
+mientras verdadero:
+    conexion = tcp_esperar(servidor, 250)
+    si conexion >= 0:
+        atender(conexion)
+        tcp_cerrar(conexion)
+    si ahora() - ultimo_ciclo >= 1.0:
+        ultimo_ciclo = ahora()
+        ciclo()
+        si sucio y ahora() - ultimo_guardado >= 2.0:
+            guardar()

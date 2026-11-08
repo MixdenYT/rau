@@ -1,0 +1,12 @@
+# Un módulo solo contiene definiciones: funciones, estructuras y enumeraciones.
+importar modulos.texto
+
+estructura Rectangulo:
+    ancho: entero
+    alto: entero
+
+    func area(este) -> entero:
+        devolver este.ancho * este.alto
+
+    func describir(este) -> texto:
+        devolver rotular("rectángulo", este.area())

@@ -1,0 +1,45 @@
+# Una estructura agrupa campos con tipo y métodos. El primer parámetro de un método es `este`.
+estructura Punto:
+    col: entero
+    fila: entero
+
+    func mover(este, dc: entero, df: entero):
+        este.col += dc
+        este.fila += df
+
+    func distancia2(este) -> entero:
+        devolver este.col * este.col + este.fila * este.fila
+
+# Con `crear`, `Cuadrado(4)` usa un constructor propio (como `__init__`)
+estructura Cuadrado:
+    lado: entero
+    area: entero
+
+    func crear(este, lado: entero):
+        este.lado = lado
+        este.area = lado * lado
+
+estructura Linea:
+    inicio: Punto
+    fin: Punto
+
+p = Punto(3, 4)
+imprimir(p, p.distancia2())  # Punto(col: 3, fila: 4) 25
+
+q = p  # las estructuras se comparten, como las listas
+q.mover(1, 1)
+imprimir(p.col, p.fila)  # 4 5
+
+l = Linea(Punto(0, 0), p)
+l.fin.col = 10
+imprimir("fin: {l.fin.col},{l.fin.fila}")
+
+puntos = [Punto(1, 1), Punto(2, 2)]
+agregar(puntos, Punto(3, 3))
+para pt en puntos:
+    pt.mover(1, 0)
+imprimir(puntos)
+
+# `==` compara campo a campo, como las dataclass de Python
+imprimir(Punto(2, 1) == puntos[0], puntos[0] != puntos[1])  # verdadero verdadero
+imprimir(Cuadrado(4))  # Cuadrado(lado=4, area=16)

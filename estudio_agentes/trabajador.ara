@@ -1,0 +1,49 @@
+# Trabajador del estudio de agentes: hace las llamadas a la IA para el servidor.
+#
+# Una llamada a la IA tarda de segundos a minutos y Ara atiende las conexiones en un solo hilo, así que el servidor
+# no llama él mismo: deja el pedido en un archivo y un trabajador lo hace. Con varios trabajadores, varios agentes
+# trabajan a la vez.
+#
+#   NUMERO=0 ara trabajador.ara     (uno por número, de 0 a TRABAJADORES - 1)
+#
+# Archivos (en DATA_DIR): cola-wN-pedido.txt y cola-wN-numero.txt los escribe el servidor (primero el pedido, luego
+# el número); cola-wN-respuesta.txt y cola-wN-hecho.txt los escribe el trabajador (primero la respuesta, luego el
+# número del pedido que ha terminado).
+
+func carpeta() -> texto:
+    d = entorno("DATA_DIR")
+    si d == "":
+        devolver "datos"
+    devolver d
+
+func ruta(n: texto, que: texto) -> texto:
+    devolver "{carpeta()}/cola-w{n}-{que}.txt"
+
+func leer_si_existe(r: texto) -> texto:
+    si existe_archivo(r):
+        devolver recortar(leer_archivo(r))
+    devolver ""
+
+numero = entorno("NUMERO")
+si numero == "":
+    numero = "0"
+hecho = leer_si_existe(ruta(numero, "hecho"))
+imprimir("Trabajador {numero} listo (datos en {carpeta()})")
+mientras verdadero:
+    pedido = leer_si_existe(ruta(numero, "numero"))
+    si pedido != "" y pedido != hecho:
+        contenido = leer_archivo(ruta(numero, "pedido"))
+        partes = dividir(contenido, "\n")
+        si largo(partes) >= 3:
+            url = partes[0]
+            cabeceras = reemplazar(partes[1], "\t", "\n")
+            cuerpo = partes[2]
+            inicio = ahora()
+            respuesta = http_pedir("POST", url, cuerpo, cabeceras)
+            imprimir("Trabajador {numero}: pedido {pedido} en {redondear(ahora() - inicio)} s")
+            escribir_archivo(ruta(numero, "respuesta"), respuesta)
+        sino:
+            escribir_archivo(ruta(numero, "respuesta"), "")
+        escribir_archivo(ruta(numero, "hecho"), pedido)
+        hecho = pedido
+    esperar(0.3)

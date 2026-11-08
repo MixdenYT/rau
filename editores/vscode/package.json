@@ -1,0 +1,53 @@
+{
+  "name": "ara-lang",
+  "displayName": "Ara",
+  "description": "Resaltado de sintaxis, errores en vivo, autocompletado y formato para el lenguaje de programación Ara",
+  "version": "0.2.0",
+  "publisher": "mixdenyt",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "ara",
+        "aliases": [
+          "Ara",
+          "ara"
+        ],
+        "extensions": [
+          ".ara"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ara",
+        "scopeName": "source.ara",
+        "path": "./syntaxes/ara.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Ara",
+      "properties": {
+        "ara.servidor.ruta": {
+          "type": "string",
+          "default": "ara",
+          "description": "Ruta del ejecutable `ara` que se lanza como `ara lsp` (errores en vivo, autocompletado y formato)."
+        }
+      }
+    }
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:ara"
+  ],
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

@@ -1,0 +1,59 @@
+# Una enumeración es un conjunto fijo de opciones. Se usan como `Color.rojo`.
+enumeracion Color:
+    rojo
+    verde
+    azul
+
+estructura Semaforo:
+    luz: Color
+    segundos: entero
+
+func siguiente(c: Color) -> Color:
+    # `segun` compara un valor con varios casos; con una enumeración deben estar todas las variantes
+    segun c:
+        caso Color.rojo:
+            devolver Color.verde
+        caso Color.verde:
+            devolver Color.azul
+        caso Color.azul:
+            devolver Color.rojo
+
+func describir(n: entero) -> texto:
+    segun n:
+        caso 0:
+            devolver "cero"
+        caso 1, 2, 3:
+            devolver "pocos"
+        sino:
+            devolver "muchos"
+
+c = Color.rojo
+imprimir(c, c == Color.rojo, siguiente(c))  # Color.rojo verdadero Color.verde
+
+s = Semaforo(Color.verde, 30)
+s.luz = siguiente(s.luz)
+imprimir(s)  # Semaforo(luz=Color.azul, segundos=30)
+imprimir("la luz es {s.luz}")
+
+para i en rango(5):
+    imprimir(i, describir(i))
+
+# Listas de variantes
+colores = [Color.rojo, Color.verde]
+agregar(colores, Color.azul)
+imprimir(colores, contiene(colores, Color.verde))  # [Color.rojo, Color.verde, Color.azul] verdadero
+
+# Variantes con datos: `segun` los saca a variables
+enumeracion Forma:
+    circulo(radio: decimal)
+    rect(ancho: decimal, alto: decimal)
+
+func area(f: Forma) -> decimal:
+    segun f:
+        caso Forma.circulo(r):
+            devolver 3.0 * r * r
+        caso Forma.rect(a, b):
+            devolver a * b
+
+para f en [Forma.circulo(1), Forma.rect(2, 3)]:
+    imprimir(f, area(f))

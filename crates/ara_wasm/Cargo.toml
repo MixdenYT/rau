@@ -1,0 +1,18 @@
+[package]
+name = "ara_wasm"
+description = "Compila programas de Ara a WebAssembly (para el navegador, Node y Falcon Engine)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+ara_semantica.workspace = true
+ara_runtime.workspace = true
+wasm-encoder = "0.263"
+wasmparser = "0.263"
+
+[dev-dependencies]
+ara_sintaxis.workspace = true
+ara_interprete.workspace = true

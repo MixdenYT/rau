@@ -1,0 +1,40 @@
+# Las listas llevan el tipo de sus elementos: lista[entero], lista[decimal], lista[texto], lista[booleano]
+notas = [7, 9, 6, 10]
+nombres = ["Ana", "Luis"]
+vacia: lista[entero] = []  # una lista vacía necesita su tipo
+
+imprimir(notas, largo(notas))  # [7, 9, 6, 10] 4
+imprimir(notas[0], notas[-1])  # 7 10  (los índices negativos cuentan desde el final)
+
+notas[2] = 8
+notas[0] += 1
+agregar(notas, 5)
+agregar(nombres, "Eva")
+
+suma = 0
+para nota en notas:
+    suma += nota
+imprimir("media: {suma / largo(notas)}")
+
+para i en rango(largo(nombres)):
+    imprimir("{i + 1}. {nombres[i]}")
+
+func cuadrados(n: entero) -> lista[entero]:
+    resultado: lista[entero] = []
+    para i en rango(n):
+        agregar(resultado, i * i)
+    devolver resultado
+
+imprimir(cuadrados(6))
+
+# Las listas se comparten, como en Python: b y a son la misma lista
+a = [1, 2]
+b = a
+agregar(b, 3)
+imprimir(a)  # [1, 2, 3]
+
+# `+` crea una lista nueva; `+=` amplía la misma lista (como `extend`)
+c = a + [4, 5]
+imprimir(c, a)  # [1, 2, 3, 4, 5] [1, 2, 3]
+b += [6]
+imprimir(a)  # [1, 2, 3, 6]
