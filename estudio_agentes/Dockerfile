@@ -5,6 +5,7 @@ FROM rust:slim-bookworm AS construir
 WORKDIR /ara
 COPY . .
 RUN cargo build --release -p ara_cli \
+    && mkdir -p /estudio \
     && cd estudio_agentes \
     && ../target/release/ara compilar servidor.ara -o /estudio/servidor \
     && ../target/release/ara compilar trabajador.ara -o /estudio/trabajador
