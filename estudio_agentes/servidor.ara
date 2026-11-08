@@ -7,7 +7,7 @@
 #   ara servidor.ara          (con uno o varios `ara trabajador.ara` al lado, que hacen las llamadas a la IA)
 #
 # Variables de entorno: PORT, DATA_DIR, ESTUDIO_CLAVE (o STUDIO_PASSWORD), ANTHROPIC_API_KEY, MODELO_IA,
-# MAX_CALLS_PER_PROJECT, TRABAJADORES (cuántos procesos trabajador hay, 4 por defecto).
+# ESFUERZO_IA, MAX_CALLS_PER_PROJECT, TRABAJADORES (cuántos procesos trabajador hay, 4 por defecto).
 
 importar estudio.textos
 importar estudio.modelo
@@ -15,20 +15,24 @@ importar estudio.ia
 
 const PUBLICO = "publico"
 const MAX_AGENTES = 8
-const MAX_TOKENS = 4000
+const MAX_FASES = 10
+const MAX_CONTINUACIONES = 3
+const TAREAS_POR_PIZARRA = 3  # el director repasa la pizarra cada vez que se terminan tantas tareas
 
 # ───────────────────────── Configuración ─────────────────────────
 
 global DATOS = carpeta_datos()
 global CLAVE_ESTUDIO = primera_no_vacia(entorno("ESTUDIO_CLAVE"), entorno("STUDIO_PASSWORD"))
 global CLAVE_ENTORNO = entorno("ANTHROPIC_API_KEY")
-global MODELO_ENTORNO = primera_no_vacia(entorno("MODELO_IA"), "claude-sonnet-4-5")
+global MODELO_ENTORNO = primera_no_vacia(entorno("MODELO_IA"), "claude-sonnet-5-5")
+global ESFUERZO_ENTORNO = esfuerzo_valido(entorno("ESFUERZO_IA"), "medium")
 global LIMITE_ENTORNO = a_entero(entorno("MAX_CALLS_PER_PROJECT"), 0)
 global NUM_TRABAJADORES = maximo(1, minimo(9, a_entero(entorno("TRABAJADORES"), 4)))
 global URL_API = primera_no_vacia(entorno("ANTHROPIC_URL"), "https://api.anthropic.com/v1/messages")
 
 global TIPOS = ["diseno", "codigo", "investigacion", "juego", "arte", "guion", "marketing", "musica", "qa", "otro"]
 global FIGURAS = ["gorra", "boina", "auriculares", "gafas", "sombrero", "casco", "lazo", "antena"]
+global ESFUERZOS = ["low", "medium", "high", "xhigh", "max"]
 
 # ───────────────────────── Estado ─────────────────────────
 
@@ -54,7 +58,19 @@ global uso_llamadas = 0
 global uso_proyecto = 0
 global clave_api = ""
 global modelo_ia = ""
+global esfuerzo_ia = ""
 global limite_llamadas = -1
+global motivo_pausa = ""  # por qué se pausó solo el estudio (sin saldo, límite...); "" si lo pausaste tú
+global espera_hasta = 0.0  # la API pidió calma: no se empieza nada nuevo hasta esta hora
+global fallos_seguidos = 0
+# La pizarra: el roadmap del proyecto que mantiene el director
+global fases: lista[Fase] = []
+global pizarra_actual = ""
+global pizarra_siguiente = ""
+global pizarra_fecha = 0.0
+global pizarra_pendiente = falso
+global pizarra_nota = ""
+global hechas_sin_pizarra = 0
 global prueba_ia = ""
 global prueba_trabajo = -1
 global sucio = falso
@@ -73,6 +89,25 @@ func primera_no_vacia(a: texto, b: texto) -> texto:
 
 func marcar():
     sucio = verdadero
+
+# Un esfuerzo de los que entiende la API (low, medium, high, xhigh, max), o `defecto`.
+func esfuerzo_valido(valor: texto, defecto: texto) -> texto:
+    v = minusculas(recortar(valor))
+    si contiene(["low", "medium", "high", "xhigh", "max"], v):
+        devolver v
+    devolver defecto
+
+# Un id de modelo razonable (letras, cifras, guiones, puntos...), o "" si no lo parece.
+func modelo_valido(valor: texto) -> texto:
+    v = recortar(valor)
+    si largo(v) > 80:
+        devolver ""
+    r = minusculas(v)
+    para letra en ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "-", ".", "_", ":", "@"]:
+        r = reemplazar(r, letra, "")
+    si r != "":
+        devolver ""
+    devolver v
 
 # ───────────────────────── Tipos de trabajo ─────────────────────────
 
@@ -344,6 +379,32 @@ func clave_actual() -> texto:
 func modelo_actual() -> texto:
     devolver primera_no_vacia(modelo_ia, MODELO_ENTORNO)
 
+func esfuerzo_actual() -> texto:
+    devolver primera_no_vacia(esfuerzo_ia, ESFUERZO_ENTORNO)
+
+# Cada agente puede tener su propio modelo y esfuerzo (para que unos sean «más listos» que otros); si no, el general.
+func modelo_de(a: Agente) -> texto:
+    devolver primera_no_vacia(a.modelo, modelo_actual())
+
+func esfuerzo_de(a: Agente) -> texto:
+    devolver primera_no_vacia(a.esfuerzo, esfuerzo_actual())
+
+# Espacio de respuesta según el esfuerzo (pensar más gasta más). Si la respuesta se cortó, cada intento tiene más.
+func tokens_para(esfuerzo: texto, tipo: texto, intento: entero) -> entero:
+    base = 16000
+    segun esfuerzo:
+        caso "low":
+            base = 8000
+        caso "high":
+            base = 24000
+        caso "xhigh", "max":
+            base = 32000
+        sino:
+            base = 16000
+    si tipo == "final":
+        base = base + 8000
+    devolver minimo(64000, base * (1 + intento))
+
 func limite_actual() -> entero:
     si limite_llamadas >= 0:
         devolver limite_llamadas
@@ -429,18 +490,90 @@ func mensaje_final() -> texto:
             agregar(trozos, ej("## ") + x.titulo + ej(" (") + nombre_de(x.rol) + ej(")\n") + recortar_palabras(x.resultado, 500))
     devolver ej("IDEA: ") + idea + ej("\n\nTRABAJO DEL EQUIPO:\n") + unir(trozos, "\\n\\n") + ej("\n\nEscribe la entrega final: un resumen claro de lo que se ha hecho, las decisiones tomadas, cómo encaja todo y los siguientes pasos recomendados.\n\n") + ej(FORMATO_TAREA)
 
+# Cómo va de verdad cada fase según sus tareas: total, hechas y en marcha (las que trabajan, preguntan o fallaron).
+func conteo_fase(numero: entero) -> lista[entero]:
+    total = 0
+    hechas = 0
+    activas = 0
+    para x en tareas:
+        si x.tipo == "normal" y x.fase == numero:
+            total += 1
+            si x.estado == "hecha":
+                hechas += 1
+            sino si x.estado != "pendiente" o x.parcial != "":
+                activas += 1
+    devolver [total, hechas, activas]
+
+# El estado que se ve en la pizarra: si la fase tiene tareas, manda lo que dicen sus tareas; si no, lo que diga el director.
+func estado_real(numero: entero) -> texto:
+    c = conteo_fase(numero)
+    si c[0] == 0:
+        devolver fases[numero - 1].estado
+    si c[1] == c[0]:
+        devolver "hecha"
+    si c[1] > 0 o c[2] > 0:
+        devolver "en_curso"
+    devolver "pendiente"
+
+# La primera fase que no está hecha (donde van las tareas nuevas), o la última.
+func fase_actual() -> entero:
+    si largo(fases) == 0:
+        devolver 0
+    para i en rango(largo(fases)):
+        si estado_real(i + 1) != "hecha":
+            devolver i + 1
+    devolver largo(fases)
+
+func mensaje_pizarra() -> texto:
+    lineas_fases: lista[texto] = []
+    para i en rango(largo(fases)):
+        f = fases[i]
+        c = conteo_fase(i + 1)
+        agregar(lineas_fases, ej("{i + 1}. ") + f.titulo + ej(" [") + estado_real(i + 1) + ej(", {c[1]}/{c[0]} tareas hechas]: ") + f.detalle)
+    lineas_tareas: lista[texto] = []
+    para x en tareas:
+        si x.tipo == "normal":
+            linea = ej("- [{x.estado}] (fase {x.fase}) ") + x.titulo + ej(" · ") + nombre_de(x.rol)
+            si x.pregunta != "":
+                linea = linea + ej(" · pregunta al dueño: ") + x.pregunta
+            sino si x.resumen != "":
+                linea = linea + ej(": ") + x.resumen
+            agregar(lineas_tareas, linea)
+    recientes: lista[texto] = []
+    para i en rango(maximo(0, largo(registro) - 12), largo(registro)):
+        agregar(recientes, "- " + registro[i].mensaje)
+    partes = [ej("IDEA DEL PROYECTO:\n") + idea]
+    si resumen_proyecto != "":
+        agregar(partes, ej("PLAN GENERAL:\n") + resumen_proyecto)
+    agregar(partes, ej("PIZARRA ACTUAL (fases):\n") + unir(lineas_fases, "\\n"))
+    si pizarra_actual != "":
+        agregar(partes, ej("LO QUE PONÍA LA PIZARRA: ") + pizarra_actual)
+    agregar(partes, ej("TAREAS:\n") + unir(lineas_tareas, "\\n"))
+    si largo(recientes) > 0:
+        agregar(partes, ej("ÚLTIMO EN EL REGISTRO:\n") + unir(recientes, "\\n"))
+    si pizarra_nota != "":
+        agregar(partes, ej("COMENTARIO DEL DUEÑO PARA LA PIZARRA (tenlo en cuenta):\n") + pizarra_nota)
+    agregar(partes, ej(FORMATO_PIZARRA))
+    devolver unir(partes, "\\n\\n")
+
 # ───────────────────────── Modo demo (sin clave de API) ─────────────────────────
 
 func respuesta_demo(t: Tarea) -> texto:
     si t.tipo == "plan":
         lineas = [ej("@@NOMBRE ") + nombre_corto(idea), ej("@@RESUMEN Plan de ejemplo (modo demo) para: ") + idea]
+        agregar(lineas, ej("@@FASE Propuestas || Cada agente prepara una primera propuesta"))
+        agregar(lineas, ej("@@FASE Versión final || Se pulen las propuestas elegidas"))
+        agregar(lineas, ej("@@FASE Lanzamiento || Preparar la salida del proyecto"))
         i = 0
+        num = 0
         para a en agentes:
             si a.id != "director":
                 i += 1
-                agregar(lineas, ej("@@TAREA ") + a.titulo + ej(": propuesta || ") + a.id + ej(" || || Primera propuesta para la idea."))
+                num += 1
+                agregar(lineas, ej("@@TAREA ") + a.titulo + ej(": propuesta || ") + a.id + ej(" || || Primera propuesta para la idea. || 1"))
                 si i <= 2:
-                    agregar(lineas, ej("@@TAREA ") + a.titulo + ej(": versión final || ") + a.id + ej(" || ") + texto(largo(lineas) - 2) + ej(" || Pulir la propuesta elegida."))
+                    num += 1
+                    agregar(lineas, ej("@@TAREA ") + a.titulo + ej(": versión final || ") + a.id + ej(" || {num - 1} || Pulir la propuesta elegida. || 2"))
         devolver unir(lineas, "\\n")
     si t.tipo == "final":
         lineas = [ej("@@TIPO resultado"), ej("@@RESUMEN Entrega final (demo)"), ej("@@CONTENIDO"), ej("# Entrega final")]
@@ -457,6 +590,20 @@ func respuesta_demo(t: Tarea) -> texto:
         si no n.aplicada:
             extra = extra + ej("\n- Cambio aplicado: ") + n.contenido
     devolver ej("@@TIPO resultado\n@@RESUMEN ") + t.titulo + ej(" lista (demo)\n@@CONTENIDO\n# ") + t.titulo + ej("\n\nResultado de **ejemplo**: el estudio está en modo demo porque falta la clave de API (ponla en Proyecto → Ajustes de IA).\n\n- Punto 1\n- Punto 2\n- Punto 3") + extra
+
+func respuesta_demo_pizarra() -> texto:
+    hechas = 0
+    total = 0
+    para x en tareas:
+        si x.tipo == "normal":
+            total += 1
+            si x.estado == "hecha":
+                hechas += 1
+    lineas = [ej("@@AHORA Llevamos {hechas} de {total} tareas hechas (pizarra de ejemplo, modo demo).")]
+    para i en rango(largo(fases)):
+        agregar(lineas, ej("@@FASE ") + fases[i].titulo + " || " + estado_real(i + 1) + " || " + fases[i].detalle)
+    agregar(lineas, ej("@@SIGUIENTE Terminar las tareas de la fase ") + texto(fase_actual()) + ej("."))
+    devolver unir(lineas, "\\n")
 
 func nombre_corto(t: texto) -> texto:
     palabras = dividir(t, " ")
@@ -489,7 +636,8 @@ func hay_trabajador_libre() -> booleano:
     devolver modo_demo() o trabajador_libre() >= 0
 
 # Manda un pedido a un trabajador libre. En modo demo no hay trabajador: la respuesta «llega» en unos segundos.
-func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensaje: texto, max_tokens: entero) -> booleano:
+# `mensajes` es la conversación en JSON (ver `mensajes_json`).
+func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensajes: texto, max_tokens: entero, modelo: texto, esfuerzo: texto) -> booleano:
     contador_trabajos += 1
     si modo_demo():
         w = Trabajador(100 + contador_trabajos)
@@ -507,7 +655,7 @@ func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensaje: t
         devolver falso
     w = trabajadores[n]
     cabeceras = "x-api-key: " + clave_actual() + "\tanthropic-version: 2023-06-01\tcontent-type: application/json"
-    escribir_archivo(ruta_cola(n, "pedido"), URL_API + "\n" + cabeceras + "\n" + cuerpo_pedido(modelo_actual(), max_tokens, sistema, mensaje))
+    escribir_archivo(ruta_cola(n, "pedido"), URL_API + "\n" + cabeceras + "\n" + cuerpo_pedido(modelo, max_tokens, esfuerzo, sistema, mensajes))
     escribir_archivo(ruta_cola(n, "numero"), texto(contador_trabajos))
     w.ocupado = verdadero
     w.trabajo = contador_trabajos
@@ -530,7 +678,7 @@ func revisar_trabajadores():
                 si existe_archivo(hecho) y recortar(leer_archivo(hecho)) == texto(w.trabajo):
                     w.ocupado = falso
                     recibir(w, leer_archivo(ruta_cola(w.numero, "respuesta")))
-                sino si ahora() - w.desde > 420.0:
+                sino si ahora() - w.desde > 660.0:
                     w.ocupado = falso
                     recibir(w, "")
         si w.numero < 100 o w.ocupado:
@@ -542,10 +690,18 @@ func terminar_demo(w: Trabajador):
         prueba_ia = ej("✗ No hay clave de API: el estudio está en modo demo.")
         marcar()
         devolver
+    si w.tarea == "__pizarra__":
+        soltar_agente(w.agente)
+        si w.generacion == generacion:
+            aplicar_pizarra(interpretar(respuesta_demo_pizarra()))
+        devolver
     si w.generacion != generacion o no existe_tarea(w.tarea):
         soltar_agente(w.agente)
         devolver
-    aplicar_respuesta(w.agente, w.tarea, respuesta_demo(tarea(w.tarea)), "")
+    t = tarea(w.tarea)
+    t.parcial = ""
+    t.continuaciones = 0
+    aplicar_respuesta(w.agente, w.tarea, respuesta_demo(t), "")
 
 func recibir(w: Trabajador, json: texto):
     si no es_error_api(json):
@@ -553,22 +709,98 @@ func recibir(w: Trabajador, json: texto):
         uso_salida += numero_json(normalizar(json), "output_tokens")
         uso_llamadas += 1
         uso_proyecto += 1
+        fallos_seguidos = 0
     texto_ia = texto_de_api(json)
     si w.tarea == "__prueba__":
         si texto_ia != "":
-            prueba_ia = ej("✓ Conectado con ") + modelo_actual() + ej(": «") + recortar_palabras(texto_ia, 8) + ej("»")
+            prueba_ia = ej("✓ Conectado con ") + modelo_actual() + ej(" (esfuerzo ") + esfuerzo_actual() + ej("): «") + recortar_palabras(texto_ia, 8) + ej("»")
             uso_proyecto = maximo(0, uso_proyecto - 1)
         sino:
             prueba_ia = ej("✗ ") + error_de_api(json)
         marcar()
         devolver
+    si w.tarea == "__pizarra__":
+        recibir_pizarra(w, json, texto_ia)
+        devolver
     si w.generacion != generacion o no existe_tarea(w.tarea):
         soltar_agente(w.agente)
         devolver
-    si texto_ia == "":
+    t = tarea(w.tarea)
+    si es_error_api(json):
+        tipo_fallo = clase_error(json)
+        si tipo_fallo == "fallo":
+            aplicar_respuesta(w.agente, w.tarea, "", error_de_api(json))
+        sino:
+            devolver_a_la_cola(w, t, tipo_fallo, error_de_api(json))
+        devolver
+    completo = t.parcial + texto_ia
+    si se_corto(json) y t.continuaciones < MAX_CONTINUACIONES:
+        # Se quedó sin espacio a mitad: se guarda lo escrito y la próxima vez sigue desde ahí (con más espacio).
+        t.parcial = completo
+        t.continuaciones += 1
+        t.estado = "pendiente"
+        t.actualizada = ahora()
+        anotar(w.agente, ej("Se quedó sin espacio en «") + t.titulo + ej("»: lo guardo y sigue donde lo dejó ({t.continuaciones}/{MAX_CONTINUACIONES})"))
+        soltar_agente(w.agente)
+        devolver
+    t.parcial = ""
+    t.continuaciones = 0
+    si completo == "":
         aplicar_respuesta(w.agente, w.tarea, "", error_de_api(json))
     sino:
-        aplicar_respuesta(w.agente, w.tarea, texto_ia, "")
+        aplicar_respuesta(w.agente, w.tarea, completo, "")
+
+# Un fallo pasajero o de saldo: la tarea vuelve a la cola sin perder nada (ni lo que ya llevaba escrito).
+func devolver_a_la_cola(w: Trabajador, t: Tarea, tipo_fallo: texto, motivo: texto):
+    t.estado = "pendiente"
+    t.actualizada = ahora()
+    soltar_agente(w.agente)
+    fallos_seguidos += 1
+    si tipo_fallo == "saldo":
+        si no pausado:
+            pausar_por(ej("Sin saldo o tokens en la API (") + motivo + ej("). Todo el trabajo queda guardado: recarga y pulsa ▶ Retomar."))
+        devolver
+    si fallos_seguidos >= 6:
+        si no pausado:
+            pausar_por(ej("La API ha fallado {fallos_seguidos} veces seguidas (") + motivo + ej("). Lo hecho queda guardado: pulsa ▶ Retomar cuando quieras."))
+        devolver
+    segundos = minimo(600, 30 * potencia_de_dos(fallos_seguidos - 1))
+    espera_hasta = ahora() + decimal(segundos)
+    anotar(w.agente, ej("La API pide calma (") + motivo + ej("). Reintento en {segundos} s sin perder nada."))
+
+func potencia_de_dos(n: entero) -> entero:
+    r = 1
+    para i en rango(minimo(n, 10)):
+        r = r * 2
+    devolver r
+
+func pausar_por(motivo: texto):
+    pausado = verdadero
+    motivo_pausa = motivo
+    anotar("director", motivo)
+
+func recibir_pizarra(w: Trabajador, json: texto, texto_ia: texto):
+    soltar_agente(w.agente)
+    si w.generacion != generacion:
+        devolver
+    si texto_ia == "":
+        tipo_fallo = clase_error(json)
+        si tipo_fallo == "saldo":
+            pizarra_pendiente = verdadero
+            si no pausado:
+                pausar_por(ej("Sin saldo o tokens en la API (") + error_de_api(json) + ej("). Todo queda guardado: recarga y pulsa ▶ Retomar."))
+        sino si tipo_fallo == "espera":
+            pizarra_pendiente = verdadero
+            espera_hasta = maximo_decimal(espera_hasta, ahora() + 60.0)
+        sino:
+            anotar("director", ej("No pude actualizar la pizarra: ") + error_de_api(json))
+        devolver
+    aplicar_pizarra(interpretar(texto_ia))
+
+func maximo_decimal(a: decimal, b: decimal) -> decimal:
+    si a > b:
+        devolver a
+    devolver b
 
 func soltar_agente(id: texto):
     si existe_agente(id):
@@ -581,15 +813,15 @@ func soltar_agente(id: texto):
 func empezar(a: Agente, t: Tarea) -> booleano:
     sistema = sistema_agente(a)
     mensaje = ""
-    max_tokens = MAX_TOKENS
     si t.tipo == "plan":
         mensaje = mensaje_plan(t)
     sino si t.tipo == "final":
         mensaje = mensaje_final()
-        max_tokens = 6000
     sino:
         mensaje = mensaje_tarea(t)
-    si no enviar_pedido(a.id, t.id, sistema, mensaje, max_tokens):
+    esfuerzo = esfuerzo_de(a)
+    max_tokens = tokens_para(esfuerzo, t.tipo, t.continuaciones)
+    si no enviar_pedido(a.id, t.id, sistema, mensajes_json(mensaje, t.parcial), max_tokens, modelo_de(a), esfuerzo):
         a.frase = "Esperando un hueco para trabajar…"
         devolver falso
     a.estado = "trabajando"
@@ -598,7 +830,11 @@ func empezar(a: Agente, t: Tarea) -> booleano:
     t.estado = "en_curso"
     t.error = ""
     t.actualizada = ahora()
-    anotar(a.id, ej("Empieza «") + t.titulo + ej("»"))
+    si t.parcial != "":
+        a.frase = "Sigo donde lo dejé…"
+        anotar(a.id, ej("Sigue con «") + t.titulo + ej("» donde lo dejó"))
+    sino:
+        anotar(a.id, ej("Empieza «") + t.titulo + ej("»"))
     devolver verdadero
 
 func aplicar_respuesta(agente_id: texto, tarea_id: texto, respuesta: texto, error: texto):
@@ -665,8 +901,18 @@ func aplicar_respuesta(agente_id: texto, tarea_id: texto, respuesta: texto, erro
     si t.tipo == "final":
         fase = "terminado"
         final_id = t.id
+        para f en fases:
+            f.estado = "hecha"
+        pizarra_actual = ej("¡Proyecto entregado! La entrega final está en la pestaña Proyecto.")
+        pizarra_siguiente = ej("Revisa la entrega y, si quieres cambios, coméntalos en cualquier tarea.")
+        pizarra_fecha = ahora()
+        pizarra_pendiente = falso
         liberar(a, "¡Proyecto entregado!")
     sino:
+        hechas_sin_pizarra += 1
+        si hechas_sin_pizarra >= TAREAS_POR_PIZARRA:
+            hechas_sin_pizarra = 0
+            pizarra_pendiente = verdadero
         liberar(a, "¡Hecho! Busco lo siguiente")
 
 func aplicar_plan(s: Salida):
@@ -674,6 +920,14 @@ func aplicar_plan(s: Salida):
         nombre_proyecto = s.nombre
     resumen_proyecto = s.resumen
     fase = "trabajando"
+    fases = []
+    para f en s.fases:
+        si largo(fases) < MAX_FASES:
+            agregar(fases, Fase(f.titulo, "pendiente", f.detalle))
+    sin_fases = largo(fases) == 0
+    si sin_fases:
+        # El director no dibujó fases: una pizarra sencilla para que se vea igual por dónde va el proyecto
+        fases = [Fase(ej("Desarrollo"), "pendiente", ej("Las tareas del plan")), Fase(ej("Revisión"), "pendiente", ej("Repasar y pulir lo hecho"))]
     ids: lista[texto] = []
     para p en s.tareas:
         depende: lista[texto] = []
@@ -686,7 +940,61 @@ func aplicar_plan(s: Salida):
             titulo = "Tarea"
         t = nueva_tarea(titulo, p.descripcion, resolver_asignado(p.asignado), "normal")
         t.depende = depende
+        t.fase = 1
+        si no sin_fases y p.fase >= 1 y p.fase <= largo(fases):
+            t.fase = p.fase
         agregar(ids, t.id)
+    pizarra_actual = ej("Plan listo: {largo(ids)} tareas en {largo(fases)} fases. El equipo se pone a trabajar.")
+    pizarra_siguiente = ej("Terminar la fase 1: ") + fases[0].titulo
+    pizarra_fecha = ahora()
+    pizarra_pendiente = falso
+    pizarra_nota = ""
+    hechas_sin_pizarra = 0
+
+# Lo que el director escribe al repasar la pizarra.
+func aplicar_pizarra(s: Salida):
+    si largo(s.fases) > 0:
+        nuevas: lista[Fase] = []
+        para f en s.fases:
+            si largo(nuevas) < MAX_FASES:
+                agregar(nuevas, f)
+        # Nunca se quitan columnas que ya tienen tareas
+        mientras largo(nuevas) < largo(fases) y fase_con_tareas(largo(nuevas) + 1):
+            agregar(nuevas, fases[largo(nuevas)])
+        fases = nuevas
+        para t en tareas:
+            si t.fase > largo(fases):
+                t.fase = largo(fases)
+    si s.actual != "":
+        pizarra_actual = s.actual
+    si s.siguiente != "":
+        pizarra_siguiente = s.siguiente
+    pizarra_fecha = ahora()
+    pizarra_nota = ""
+    anotar("director", ej("Pizarra actualizada"))
+
+func fase_con_tareas(numero: entero) -> booleano:
+    para t en tareas:
+        si t.fase >= numero:
+            devolver verdadero
+    devolver falso
+
+# El director repasa la pizarra cuando toca (cada pocas tareas o si se lo pides), si no tiene nada más urgente.
+func revisar_pizarra():
+    si pizarra_en_reposo():
+        devolver
+    d = agentes[0]
+    si d.estado != "libre" o siguiente_tarea("director") >= 0 o no hay_trabajador_libre():
+        devolver
+    si enviar_pedido("director", "__pizarra__", sistema_agente(d), mensajes_json(mensaje_pizarra(), ""), tokens_para("low", "pizarra", 0), modelo_de(d), esfuerzo_de(d)):
+        pizarra_pendiente = falso
+        d.estado = "trabajando"
+        d.tarea = ""
+        d.frase = "Actualizando la pizarra…"
+        marcar()
+
+func pizarra_en_reposo() -> booleano:
+    devolver no pizarra_pendiente o largo(fases) == 0 o (fase != "trabajando" y fase != "cerrando")
 
 func revisar_final():
     si no hay_proyecto o fase == "planificando":
@@ -743,8 +1051,9 @@ func ciclo():
         devolver
     limite = limite_actual()
     si no modo_demo() y limite > 0 y uso_proyecto >= limite:
-        pausado = verdadero
-        anotar("director", ej("Límite de {limite} llamadas a la IA alcanzado. Súbelo en Ajustes o pulsa ▶ para otra tanda."))
+        pausar_por(ej("Límite de {limite} llamadas a la IA alcanzado. Súbelo en Ajustes o pulsa ▶ Retomar para otra tanda."))
+        devolver
+    si ahora() < espera_hasta:
         devolver
     revisar_final()
     para a en agentes:
@@ -769,6 +1078,7 @@ func ciclo():
                     a.frase = "Esperando a que otros terminen…"
                 sino:
                     a.frase = "Tomando un café ☕"
+    revisar_pizarra()
 
 # ───────────────────────── Acciones del dueño ─────────────────────────
 # Cada acción devuelve "" si salió bien o el motivo del error (escapado).
@@ -779,12 +1089,17 @@ func leer_equipo(datos: diccionario[texto, texto], conservar: booleano) -> texto
         devolver "El equipo necesita al menos un agente además del director"
     nuevos: lista[Agente] = []
     nombre_director = "Dani"
+    modelo_director = agentes[0].modelo
+    esfuerzo_director = agentes[0].esfuerzo
     para i en rango(n):
         p = "equipo.{i}."
         id = campo(datos, p + "id")
         si id == "director":
             si limpiar(campo(datos, p + "nombre")) != "":
                 nombre_director = limpiar(campo(datos, p + "nombre"))
+            si tiene(datos, p + "modelo"):
+                modelo_director = modelo_valido(campo(datos, p + "modelo"))
+                esfuerzo_director = esfuerzo_valido(campo(datos, p + "esfuerzo"), "")
             continuar
         si largo(nuevos) >= MAX_AGENTES:
             romper
@@ -793,6 +1108,8 @@ func leer_equipo(datos: diccionario[texto, texto], conservar: booleano) -> texto
             contador_agentes += 1
             id = "a{contador_agentes}"
         a = crear_agente(id, campo(datos, p + "nombre"), campo(datos, p + "tipo"), campo(datos, p + "titulo"), campo(datos, p + "habilidad"), campo(datos, p + "color"), campo(datos, p + "figura"))
+        a.modelo = modelo_valido(campo(datos, p + "modelo"))
+        a.esfuerzo = esfuerzo_valido(campo(datos, p + "esfuerzo"), "")
         si previo:
             viejo = agente(id)
             a.estado = viejo.estado
@@ -802,6 +1119,8 @@ func leer_equipo(datos: diccionario[texto, texto], conservar: booleano) -> texto
     si largo(nuevos) == 0:
         devolver "El equipo necesita al menos un agente además del director"
     director = crear_director(nombre_director)
+    director.modelo = modelo_director
+    director.esfuerzo = esfuerzo_director
     si conservar:
         viejo = agentes[0]
         director.estado = viejo.estado
@@ -828,7 +1147,8 @@ func accion_idea(datos: diccionario[texto, texto]) -> texto:
     fase = "planificando"
     final_id = ""
     uso_proyecto = 0
-    pausado = falso
+    reiniciar_pizarra()
+    reanudar()
     para a en agentes:
         a.estado = "libre"
         a.tarea = ""
@@ -871,15 +1191,33 @@ func accion_modo(datos: diccionario[texto, texto]) -> texto:
         anotar("director", ej("Modo manual activado"))
     devolver ""
 
+func reiniciar_pizarra():
+    fases = []
+    pizarra_actual = ""
+    pizarra_siguiente = ""
+    pizarra_fecha = 0.0
+    pizarra_pendiente = falso
+    pizarra_nota = ""
+    hechas_sin_pizarra = 0
+
+# Quita la pausa y todo lo que frenaba al estudio (esperas por la API, fallos seguidos).
+func reanudar():
+    pausado = falso
+    motivo_pausa = ""
+    espera_hasta = 0.0
+    fallos_seguidos = 0
+
 func accion_pausa(datos: diccionario[texto, texto]) -> texto:
-    pausado = campo(datos, "pausado") == "1"
-    si pausado:
+    si campo(datos, "pausado") == "1":
+        pausado = verdadero
+        motivo_pausa = ""
         anotar("director", ej("Estudio en pausa"))
     sino:
         limite = limite_actual()
         si limite > 0 y uso_proyecto >= limite:
             uso_proyecto = 0
-        anotar("director", ej("Seguimos trabajando"))
+        reanudar()
+        anotar("director", ej("Seguimos trabajando: cada uno retoma donde lo dejó"))
     devolver ""
 
 func soltar_agentes_de(t: Tarea):
@@ -921,6 +1259,10 @@ func accion_nota(datos: diccionario[texto, texto]) -> texto:
     si nota != "":
         agregar(t.notas, Nota(nota, falso, ahora()))
     si rehacer:
+        si t.estado == "hecha" o nota != "":
+            # Una versión nueva empieza de cero; un reintento tras un error sigue con lo que ya llevaba escrito
+            t.parcial = ""
+            t.continuaciones = 0
         t.estado = "pendiente"
         t.error = ""
         t.pregunta = ""
@@ -930,11 +1272,15 @@ func accion_nota(datos: diccionario[texto, texto]) -> texto:
             # Rehacer el plan: se quitan las tareas que salieron de él
             generacion += 1
             tareas = [t]
+            reiniciar_pizarra()
             para a en agentes:
                 liberar(a, "Esperando el nuevo plan…")
             fase = "planificando"
         sino si fase != "trabajando" y fase != "planificando":
             fase = "trabajando"
+        si motivo_pausa != "":
+            # Si se había parado solo (sin saldo, fallos...), reintentar es señal de que ya se puede seguir
+            reanudar()
         anotar(t.rol, ej("Rehaciendo «") + t.titulo + ej("» con tus comentarios"))
     t.actualizada = ahora()
     devolver ""
@@ -962,7 +1308,8 @@ func accion_nueva(datos: diccionario[texto, texto]) -> texto:
     si titulo == "":
         devolver "La tarea necesita un título"
     asignado = resolver_asignado(campo(datos, "rol"))
-    nueva_tarea(titulo, campo(datos, "descripcion"), asignado, "normal")
+    t = nueva_tarea(titulo, campo(datos, "descripcion"), asignado, "normal")
+    t.fase = fase_actual()
     si fase != "planificando":
         fase = "trabajando"
     anotar("director", ej("Nueva tarea para ") + nombre_de(asignado) + ej(": «") + titulo + ej("»"))
@@ -1002,7 +1349,8 @@ func accion_reiniciar(datos: diccionario[texto, texto]) -> texto:
     fase = ""
     final_id = ""
     uso_proyecto = 0
-    pausado = falso
+    reiniciar_pizarra()
+    reanudar()
     para a en agentes:
         liberar(a, "Esperando una idea…")
     devolver ""
@@ -1014,7 +1362,12 @@ func accion_ajustes(datos: diccionario[texto, texto]) -> texto:
             devolver "Esa no parece una clave de API de Anthropic (empieza por sk-)"
         clave_api = clave
     si tiene(datos, "modelo"):
-        modelo_ia = limpiar(campo(datos, "modelo"))
+        valor = recortar(campo(datos, "modelo"))
+        modelo_ia = modelo_valido(valor)
+        si valor != "" y modelo_ia == "":
+            devolver "Ese nombre de modelo no es válido"
+    si tiene(datos, "esfuerzo"):
+        esfuerzo_ia = esfuerzo_valido(campo(datos, "esfuerzo"), "")
     si tiene(datos, "limite"):
         valor = recortar(campo(datos, "limite"))
         si valor == "":
@@ -1031,11 +1384,54 @@ func accion_probar(datos: diccionario[texto, texto]) -> texto:
     si trabajador_libre() < 0:
         devolver "Todos los trabajadores están ocupados; prueba en un momento"
     prueba_ia = ej("Probando…")
-    enviar_pedido("", "__prueba__", ej("Responde solo con la palabra: listo"), ej("¿Funcionas?"), 20)
+    enviar_pedido("", "__prueba__", ej("Responde solo con la palabra: listo"), mensajes_json(ej("¿Funcionas?"), ""), 2000, modelo_actual(), "low")
+    devolver ""
+
+# Cambia el «cerebro» (modelo y esfuerzo) de un agente. Vacío = usar el general del estudio.
+func accion_cerebro(datos: diccionario[texto, texto]) -> texto:
+    id = campo(datos, "id")
+    si no existe_agente(id):
+        devolver "Ese agente ya no existe"
+    a = agente(id)
+    valor = recortar(campo(datos, "modelo"))
+    modelo = modelo_valido(valor)
+    si valor != "" y modelo == "":
+        devolver "Ese nombre de modelo no es válido"
+    a.modelo = modelo
+    a.esfuerzo = esfuerzo_valido(campo(datos, "esfuerzo"), "")
+    anotar(id, ej("Ahora piensa con ") + modelo_de(a) + ej(" · esfuerzo ") + esfuerzo_de(a))
+    devolver ""
+
+# Pide al director que repase la pizarra (con un comentario tuyo, si quieres).
+func accion_pizarra(datos: diccionario[texto, texto]) -> texto:
+    si no hay_proyecto o largo(fases) == 0:
+        devolver "La pizarra aparece cuando el director tiene el plan"
+    si fase == "terminado":
+        devolver "El proyecto ya está entregado"
+    nota = limpiar(campo(datos, "texto"))
+    si nota != "":
+        pizarra_nota = nota
+    pizarra_pendiente = verdadero
+    anotar("director", ej("Me pides repasar la pizarra: en cuanto tenga un hueco"))
+    devolver ""
+
+# Vuelve a poner en cola todas las tareas que quedaron en error (sin perder lo que llevaban escrito).
+func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
+    n = 0
+    para t en tareas:
+        si t.estado == "error":
+            t.estado = "pendiente"
+            t.error = ""
+            t.actualizada = ahora()
+            n += 1
+    si n == 0:
+        devolver "No hay tareas con error"
+    reanudar()
+    anotar("director", ej("Reintentando {n} tareas"))
     devolver ""
 
 func es_accion(nombre: texto) -> booleano:
-    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar"], nombre)
+    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar", "cerebro", "pizarra", "reintentar"], nombre)
 
 func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
     segun nombre:
@@ -1063,6 +1459,12 @@ func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
             devolver accion_ajustes(datos)
         caso "probar":
             devolver accion_probar(datos)
+        caso "cerebro":
+            devolver accion_cerebro(datos)
+        caso "pizarra":
+            devolver accion_pizarra(datos)
+        caso "reintentar":
+            devolver accion_reintentar(datos)
         sino:
             devolver "?"
 
@@ -1080,7 +1482,7 @@ func lista_json(xs: lista[texto]) -> texto:
     devolver "[" + unir(partes, ",") + "]"
 
 func agente_json(a: Agente) -> texto:
-    devolver "{{\"id\":" + cj(a.id) + ",\"nombre\":" + cj(a.nombre) + ",\"tipo\":" + cj(a.tipo) + ",\"titulo\":" + cj(a.titulo) + ",\"habilidad\":" + cj(a.habilidad) + ",\"color\":" + cj(a.color) + ",\"figura\":" + cj(a.figura) + ",\"estado\":" + cj(a.estado) + ",\"tarea\":" + cj(a.tarea) + ",\"frase\":" + cj(a.frase) + "}}"
+    devolver "{{\"id\":" + cj(a.id) + ",\"nombre\":" + cj(a.nombre) + ",\"tipo\":" + cj(a.tipo) + ",\"titulo\":" + cj(a.titulo) + ",\"habilidad\":" + cj(a.habilidad) + ",\"color\":" + cj(a.color) + ",\"figura\":" + cj(a.figura) + ",\"estado\":" + cj(a.estado) + ",\"tarea\":" + cj(a.tarea) + ",\"frase\":" + cj(a.frase) + ",\"modelo\":" + cj(a.modelo) + ",\"esfuerzo\":" + cj(a.esfuerzo) + ",\"modelo_usado\":" + cj(modelo_de(a)) + ",\"esfuerzo_usado\":" + cj(esfuerzo_de(a)) + "}}"
 
 func tarea_json(t: Tarea) -> texto:
     opciones: lista[texto] = []
@@ -1095,13 +1497,23 @@ func tarea_json(t: Tarea) -> texto:
     pregunta = "null"
     si t.pregunta != "":
         pregunta = "{{\"texto\":" + cj(t.pregunta) + ",\"opciones\":[" + unir(opciones, ",") + "],\"recomendada\":{t.recomendada - 1}}}"
-    devolver "{{\"id\":" + cj(t.id) + ",\"titulo\":" + cj(t.titulo) + ",\"descripcion\":" + cj(t.descripcion) + ",\"rol\":" + cj(t.rol) + ",\"tipo\":" + cj(t.tipo) + ",\"estado\":" + cj(t.estado) + ",\"depende\":" + lista_json(t.depende) + ",\"resultado\":" + cj(t.resultado) + ",\"resumen\":" + cj(t.resumen) + ",\"avance\":" + cj(t.avance) + ",\"error\":" + cj(t.error) + ",\"pregunta\":" + pregunta + ",\"respuestas\":[" + unir(respuestas, ",") + "],\"notas\":[" + unir(notas, ",") + "],\"versiones\":{t.versiones},\"actualizada\":{t.actualizada}}}"
+    devolver "{{\"id\":" + cj(t.id) + ",\"titulo\":" + cj(t.titulo) + ",\"descripcion\":" + cj(t.descripcion) + ",\"rol\":" + cj(t.rol) + ",\"tipo\":" + cj(t.tipo) + ",\"estado\":" + cj(t.estado) + ",\"depende\":" + lista_json(t.depende) + ",\"resultado\":" + cj(t.resultado) + ",\"resumen\":" + cj(t.resumen) + ",\"avance\":" + cj(t.avance) + ",\"error\":" + cj(t.error) + ",\"pregunta\":" + pregunta + ",\"respuestas\":[" + unir(respuestas, ",") + "],\"notas\":[" + unir(notas, ",") + "],\"versiones\":{t.versiones},\"fase\":{t.fase},\"continuaciones\":{t.continuaciones},\"parcial\":" + jb(t.parcial != "") + ",\"actualizada\":{t.actualizada}}}"
 
 func tipos_json() -> texto:
     partes: lista[texto] = []
     para t en TIPOS:
         agregar(partes, cj(t) + ":{{\"titulo\":" + cj(titulo_tipo(t)) + ",\"habilidad\":" + cj(habilidad_tipo(t)) + ",\"figura\":" + cj(figura_tipo(t)) + ",\"color\":" + cj(color_tipo(t)) + "}}")
     devolver "{{" + unir(partes, ",") + "}}"
+
+func pizarra_json() -> texto:
+    columnas: lista[texto] = []
+    para i en rango(largo(fases)):
+        f = fases[i]
+        c = conteo_fase(i + 1)
+        agregar(columnas, "{{\"titulo\":" + cj(f.titulo) + ",\"detalle\":" + cj(f.detalle) + ",\"estado\":" + cj(estado_real(i + 1)) + ",\"total\":{c[0]},\"hechas\":{c[1]},\"activas\":{c[2]}}}")
+    d = agentes[0]
+    actualizando = d.estado == "trabajando" y d.tarea == ""
+    devolver "{{\"actual\":" + cj(pizarra_actual) + ",\"siguiente\":" + cj(pizarra_siguiente) + ",\"fecha\":{pizarra_fecha},\"pendiente\":" + jb(pizarra_pendiente) + ",\"actualizando\":" + jb(actualizando) + ",\"nota\":" + cj(pizarra_nota) + ",\"fase_actual\":{fase_actual()},\"fases\":[" + unir(columnas, ",") + "]}}"
 
 func vista() -> texto:
     proyecto = "null"
@@ -1125,15 +1537,15 @@ func vista() -> texto:
         clave_visible = "…" + trozos[largo(trozos) - 1]
         si largo(trozos[largo(trozos) - 1]) > 6:
             clave_visible = "configurada"
-    ajustes = "{{\"clave\":" + cj(clave_visible) + ",\"clave_del_servidor\":" + jb(clave_api == "" y CLAVE_ENTORNO != "") + ",\"modelo\":" + cj(modelo_actual()) + ",\"limite\":{limite_actual()},\"prueba\":" + cj(prueba_ia) + "}}"
-    devolver "{{\"proyecto\":" + proyecto + ",\"modo\":" + cj(modo) + ",\"pausado\":" + jb(pausado) + ",\"agentes\":[" + unir(lista_agentes, ",") + "],\"tareas\":[" + unir(lista_tareas, ",") + "],\"registro\":[" + unir(entradas, ",") + "],\"uso\":{{\"entrada\":{uso_entrada},\"salida\":{uso_salida},\"llamadas\":{uso_llamadas}}},\"uso_proyecto\":{uso_proyecto},\"demo\":" + jb(modo_demo()) + ",\"ajustes\":" + ajustes + ",\"tipos\":" + tipos_json() + ",\"figuras\":" + lista_json(FIGURAS) + ",\"max_agentes\":{MAX_AGENTES},\"trabajadores\":{NUM_TRABAJADORES},\"ahora\":{ahora()}}}"
+    ajustes = "{{\"clave\":" + cj(clave_visible) + ",\"clave_del_servidor\":" + jb(clave_api == "" y CLAVE_ENTORNO != "") + ",\"modelo\":" + cj(modelo_actual()) + ",\"esfuerzo\":" + cj(esfuerzo_actual()) + ",\"limite\":{limite_actual()},\"prueba\":" + cj(prueba_ia) + "}}"
+    devolver "{{\"proyecto\":" + proyecto + ",\"modo\":" + cj(modo) + ",\"pausado\":" + jb(pausado) + ",\"motivo_pausa\":" + cj(motivo_pausa) + ",\"espera_hasta\":{espera_hasta},\"pizarra\":" + pizarra_json() + ",\"agentes\":[" + unir(lista_agentes, ",") + "],\"tareas\":[" + unir(lista_tareas, ",") + "],\"registro\":[" + unir(entradas, ",") + "],\"uso\":{{\"entrada\":{uso_entrada},\"salida\":{uso_salida},\"llamadas\":{uso_llamadas}}},\"uso_proyecto\":{uso_proyecto},\"demo\":" + jb(modo_demo()) + ",\"ajustes\":" + ajustes + ",\"tipos\":" + tipos_json() + ",\"figuras\":" + lista_json(FIGURAS) + ",\"max_agentes\":{MAX_AGENTES},\"trabajadores\":{NUM_TRABAJADORES},\"ahora\":{ahora()}}}"
 
 # ───────────────────────── Guardar y cargar ─────────────────────────
 # Una línea por dato: `clave<TAB>valor`. Los valores ya están escapados, así que nunca tienen saltos de línea.
 
 func guardar():
     l: lista[texto] = []
-    agregar(l, "version\t2")
+    agregar(l, "version\t3")
     agregar(l, "hay_proyecto\t" + jb(hay_proyecto))
     agregar(l, "idea\t" + idea)
     agregar(l, "nombre\t" + nombre_proyecto)
@@ -1151,7 +1563,20 @@ func guardar():
     agregar(l, "uso_proyecto\t{uso_proyecto}")
     agregar(l, "clave_api\t" + clave_api)
     agregar(l, "modelo_ia\t" + modelo_ia)
+    agregar(l, "esfuerzo_ia\t" + esfuerzo_ia)
     agregar(l, "limite\t{limite_llamadas}")
+    agregar(l, "motivo_pausa\t" + motivo_pausa)
+    agregar(l, "pizarra_actual\t" + pizarra_actual)
+    agregar(l, "pizarra_siguiente\t" + pizarra_siguiente)
+    agregar(l, "pizarra_fecha\t{pizarra_fecha}")
+    agregar(l, "pizarra_pendiente\t" + jb(pizarra_pendiente))
+    agregar(l, "pizarra_nota\t" + pizarra_nota)
+    agregar(l, "hechas_sin_pizarra\t{hechas_sin_pizarra}")
+    agregar(l, "fases\t{largo(fases)}")
+    para i en rango(largo(fases)):
+        agregar(l, "f.{i}.titulo\t" + fases[i].titulo)
+        agregar(l, "f.{i}.estado\t" + fases[i].estado)
+        agregar(l, "f.{i}.detalle\t" + fases[i].detalle)
     agregar(l, "agentes\t{largo(agentes)}")
     para i en rango(largo(agentes)):
         a = agentes[i]
@@ -1165,6 +1590,8 @@ func guardar():
         agregar(l, p + "figura\t" + a.figura)
         agregar(l, p + "estado\t" + a.estado)
         agregar(l, p + "tarea\t" + a.tarea)
+        agregar(l, p + "modelo\t" + a.modelo)
+        agregar(l, p + "esfuerzo\t" + a.esfuerzo)
     agregar(l, "tareas\t{largo(tareas)}")
     para i en rango(largo(tareas)):
         t = tareas[i]
@@ -1184,6 +1611,9 @@ func guardar():
         agregar(l, p + "recomendada\t{t.recomendada}")
         agregar(l, p + "versiones\t{t.versiones}")
         agregar(l, p + "ya_pregunto\t" + jb(t.ya_pregunto))
+        agregar(l, p + "fase\t{t.fase}")
+        agregar(l, p + "parcial\t" + t.parcial)
+        agregar(l, p + "continuaciones\t{t.continuaciones}")
         agregar(l, p + "creada\t{t.creada}")
         agregar(l, p + "actualizada\t{t.actualizada}")
         agregar(l, p + "opciones\t{largo(t.opciones)}")
@@ -1240,8 +1670,22 @@ func cargar_archivo(ruta: texto) -> booleano:
     uso_llamadas = a_entero(campo(d, "uso_llamadas"), 0)
     uso_proyecto = a_entero(campo(d, "uso_proyecto"), 0)
     clave_api = campo(d, "clave_api")
-    modelo_ia = campo(d, "modelo_ia")
+    modelo_ia = modelo_valido(campo(d, "modelo_ia"))
+    si modelo_ia == "claude-sonnet-4-5":
+        modelo_ia = ""  # el antiguo modelo por defecto: ahora manda el nuevo (Sonnet 5.5)
+    esfuerzo_ia = esfuerzo_valido(campo(d, "esfuerzo_ia"), "")
     limite_llamadas = a_entero(campo(d, "limite"), -1)
+    motivo_pausa = campo(d, "motivo_pausa")
+    pizarra_actual = campo(d, "pizarra_actual")
+    pizarra_siguiente = campo(d, "pizarra_siguiente")
+    pizarra_fecha = a_decimal(campo(d, "pizarra_fecha"))
+    pizarra_pendiente = campo(d, "pizarra_pendiente") == "true"
+    pizarra_nota = campo(d, "pizarra_nota")
+    hechas_sin_pizarra = a_entero(campo(d, "hechas_sin_pizarra"), 0)
+    cargadas_fases: lista[Fase] = []
+    para i en rango(minimo(MAX_FASES, a_entero(campo(d, "fases"), 0))):
+        agregar(cargadas_fases, Fase(campo(d, "f.{i}.titulo"), estado_fase(campo(d, "f.{i}.estado")), campo(d, "f.{i}.detalle")))
+    fases = cargadas_fases
     cargados: lista[Agente] = []
     para i en rango(a_entero(campo(d, "agentes"), 0)):
         p = "a.{i}."
@@ -1255,6 +1699,8 @@ func cargar_archivo(ruta: texto) -> booleano:
         a.figura = campo(d, p + "figura")
         a.estado = campo(d, p + "estado")
         a.tarea = campo(d, p + "tarea")
+        a.modelo = modelo_valido(campo(d, p + "modelo"))
+        a.esfuerzo = esfuerzo_valido(campo(d, p + "esfuerzo"), "")
         # Lo que estaba a medias cuando se apagó el servidor se retoma
         si a.estado == "trabajando":
             a.estado = "libre"
@@ -1280,6 +1726,9 @@ func cargar_archivo(ruta: texto) -> booleano:
         t.recomendada = a_entero(campo(d, p + "recomendada"), 1)
         t.versiones = a_entero(campo(d, p + "versiones"), 0)
         t.ya_pregunto = campo(d, p + "ya_pregunto") == "true"
+        t.fase = maximo(0, minimo(largo(fases), a_entero(campo(d, p + "fase"), 0)))
+        t.parcial = campo(d, p + "parcial")
+        t.continuaciones = a_entero(campo(d, p + "continuaciones"), 0)
         t.creada = a_decimal(campo(d, p + "creada"))
         t.actualizada = a_decimal(campo(d, p + "actualizada"))
         para j en rango(a_entero(campo(d, p + "opciones"), 0)):
@@ -1338,7 +1787,9 @@ func publico(ruta: texto) -> texto:
     segun ruta:
         caso "/", "/index.html":
             devolver "index.html"
-        caso "/app.js", "/estilos.css", "/manifest.json", "/icono.svg", "/icono-192.png", "/icono-512.png", "/sw.js":
+        caso "/pizarra", "/pizarra.html":
+            devolver "pizarra.html"
+        caso "/app.js", "/pizarra.js", "/estilos.css", "/manifest.json", "/icono.svg", "/icono-192.png", "/icono-512.png", "/sw.js":
             devolver despues_de(ruta, "/")
         sino:
             devolver ""

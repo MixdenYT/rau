@@ -794,7 +794,7 @@ pub fn http_pedir(_metodo: &str, _url: &str, _cuerpo: &str, _cabeceras: &str) ->
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn http_pedir(metodo: &str, url: &str, cuerpo: &str, cabeceras: &str) -> String {
-    http_hacer(metodo, url, cuerpo, cabeceras, Duration::from_secs(300), true)
+    http_hacer(metodo, url, cuerpo, cabeceras, Duration::from_secs(600), true)
 }
 
 #[cfg(not(target_arch = "wasm32"))]

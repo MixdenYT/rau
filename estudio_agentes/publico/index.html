@@ -8,6 +8,8 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icono-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/estilos.css">
 </head>
 <body>
@@ -29,10 +31,13 @@
     </div>
   </header>
 
+  <div class="banda" id="banda" hidden></div>
+
   <main class="principal">
     <section class="sala" id="sala" aria-label="Sala del estudio">
       <div class="suelo"></div>
       <div class="zona-cafe"><span>☕</span><small>Descanso</small></div>
+      <button class="mini-pizarra" id="mini-pizarra" data-accion="pestana" data-valor="pizarra" hidden></button>
       <div id="mesas"></div>
       <div id="personajes"></div>
       <div class="aviso-estado" id="aviso"></div>
@@ -42,6 +47,7 @@
       <nav class="pestanas" id="pestanas">
         <button data-accion="pestana" data-valor="agente">Agente</button>
         <button data-accion="pestana" data-valor="tareas">Tareas</button>
+        <button data-accion="pestana" data-valor="pizarra">Pizarra</button>
         <button data-accion="pestana" data-valor="preguntas">Preguntas</button>
         <button data-accion="pestana" data-valor="proyecto">Proyecto</button>
       </nav>
@@ -77,6 +83,7 @@
 
   <div class="toast" id="toast" hidden></div>
 
+  <script src="/pizarra.js"></script>
   <script src="/app.js"></script>
   <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});</script>
 </body>

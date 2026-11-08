@@ -30,7 +30,14 @@ const PRESETS = [
 const NOMBRE_ESTADO = { pendiente: "En cola", en_curso: "Trabajando", esperando: "Te pregunta", hecha: "Hecha", error: "Error", bloqueada: "Esperando a otros" };
 const FASES = { planificando: "El director está planificando…", trabajando: "En marcha", cerrando: "Preparando la entrega final", terminado: "¡Proyecto terminado!" };
 const NOMBRE_FIGURA = { gorra: "Gorra", boina: "Boina", auriculares: "Auriculares", gafas: "Gafas", sombrero: "Sombrero", casco: "Casco", lazo: "Lazo", antena: "Antena" };
-const MODELOS = ["claude-sonnet-4-5", "claude-opus-4-5", "claude-haiku-4-5"];
+// Modelos de la API de Claude, de más rápido a más listo. Se puede escribir cualquier otro en Ajustes.
+const MODELOS = [
+  ["claude-haiku-5-5", "Haiku 5.5", "rápido y barato"],
+  ["claude-sonnet-5-5", "Sonnet 5.5", "equilibrado"],
+  ["claude-opus-5-5", "Opus 5.5", "muy listo"],
+  ["claude-fable-5-1", "Fable 5.1", "el más listo"],
+];
+const ESFUERZOS = [["low", "bajo"], ["medium", "medio"], ["high", "alto"], ["xhigh", "muy alto"], ["max", "máximo"]];
 const ICONO_PAUSA = '<svg width="14" height="14" viewBox="0 0 14 14"><rect x="2" y="1" width="3.5" height="12" rx="1.2" fill="currentColor"/><rect x="8.5" y="1" width="3.5" height="12" rx="1.2" fill="currentColor"/></svg>';
 const ICONO_SEGUIR = '<svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5 L12.5 7 L3 12.5 Z" fill="currentColor"/></svg>';
 
@@ -69,6 +76,31 @@ function numeroDe(id) {
 function horaTexto(segundos) {
   const d = new Date(segundos * 1000);
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+function nombreModelo(id) {
+  const m = MODELOS.find((x) => x[0] === id);
+  return m ? m[1] : id;
+}
+function nombreEsfuerzo(e) {
+  const x = ESFUERZOS.find((y) => y[0] === e);
+  return x ? x[1] : e;
+}
+// «Sonnet 5.5 · medio», y si es el general del estudio lo dice
+function cerebroTexto(a) {
+  const propio = a.modelo || a.esfuerzo;
+  return `${nombreModelo(a.modelo_usado)} · ${nombreEsfuerzo(a.esfuerzo_usado)}${propio ? "" : " (general)"}`;
+}
+// Los dos desplegables del «cerebro» de un agente: modelo y esfuerzo ("" = el general del estudio)
+function selectoresCerebro(modelo, esfuerzo, atributos) {
+  const aj = datos.ajustes;
+  const general = `General (${nombreModelo(aj.modelo)})`;
+  const conocidos = MODELOS.map((m) => m[0]);
+  const extra = modelo && !conocidos.includes(modelo) ? `<option value="${esc(modelo)}" selected>${esc(modelo)}</option>` : "";
+  const modelos = `<option value="">${esc(general)}</option>` + MODELOS.map((m) => `<option value="${m[0]}"${m[0] === modelo ? " selected" : ""}>${m[1]} · ${m[2]}</option>`).join("") + extra;
+  const esfuerzos = `<option value="">General (${esc(nombreEsfuerzo(aj.esfuerzo))})</option>` + ESFUERZOS.map((e) => `<option value="${e[0]}"${e[0] === esfuerzo ? " selected" : ""}>Esfuerzo ${e[1]}</option>`).join("");
+  return `<div class="fila-mini cerebro"><label title="Modelo de IA">🧠<select ${atributos("modelo")} aria-label="Modelo de IA">${modelos}</select></label>
+<label title="Cuánto piensa antes de responder"><select ${atributos("esfuerzo")} aria-label="Esfuerzo">${esfuerzos}</select></label></div>`;
 }
 
 // Markdown mínimo → HTML
@@ -151,9 +183,9 @@ ${accesorio(a.figura, c)}
 }
 
 function posicion(i, total) {
-  if (total === 1) return [50, 30];
+  if (total === 1) return [50, 32];
   const ang = ((-90 + (i * 360) / total) * Math.PI) / 180;
-  return [50 + 36 * Math.cos(ang), 50 + 34 * Math.sin(ang)];
+  return [50 + 36 * Math.cos(ang), 53 + 31 * Math.sin(ang)];
 }
 function posicionCafe(i, total) {
   const ang = ((-90 + (i * 360) / total) * Math.PI) / 180;
@@ -223,7 +255,7 @@ function actualizarSala() {
 
 function miembroDeTipo(t, nombre) {
   const base = datos.tipos[t];
-  return { id: "nuevo", nombre, tipo: t, titulo: "", habilidad: base.habilidad, color: base.color, figura: base.figura, abierto: false, habEditada: false };
+  return { id: "nuevo", nombre, tipo: t, titulo: "", habilidad: base.habilidad, color: base.color, figura: base.figura, modelo: "", esfuerzo: "", abierto: false, habEditada: false };
 }
 function nombreLibre() {
   const usados = borrador.map((m) => m.nombre);
@@ -233,7 +265,7 @@ function abrirCapa(modo) {
   modoCapa = modo;
   borrador = datos.agentes.map((a) => ({
     id: a.id, nombre: a.nombre, tipo: a.tipo, titulo: a.tipo === "otro" ? a.titulo : "", habilidad: a.habilidad,
-    color: a.color, figura: a.figura, abierto: false,
+    color: a.color, figura: a.figura, modelo: a.modelo || "", esfuerzo: a.esfuerzo || "", abierto: false,
     habEditada: a.tipo !== "director" && datos.tipos[a.tipo] && a.habilidad !== datos.tipos[a.tipo].habilidad,
   }));
   $("#bloque-idea").hidden = modo === "equipo";
@@ -247,10 +279,11 @@ function abrirCapa(modo) {
 }
 function filaMiembro(i, m) {
   const a = { id: m.id + i, nombre: m.nombre, color: m.color, figura: m.figura };
+  const cerebro = selectoresCerebro(m.modelo, m.esfuerzo, (campo) => `data-campo="${campo}" data-i="${i}"`);
   if (m.tipo === "director") {
     return `<div class="miembro director" style="--c:${m.color}"><div class="mini">${personajeSvg(a)}</div>
 <div class="campos"><input type="text" value="${esc(m.nombre)}" data-campo="nombre" data-i="${i}" maxlength="24" aria-label="Nombre del director">
-<small class="muted">Director · planifica, reparte y hace la entrega final</small></div></div>`;
+<small class="muted">Director · planifica, reparte, lleva la pizarra y hace la entrega final</small>${cerebro}</div></div>`;
   }
   const tipos = Object.keys(datos.tipos).map((t) => `<option value="${t}"${t === m.tipo ? " selected" : ""}>${esc(datos.tipos[t].titulo)}</option>`).join("");
   const figuras = datos.figuras.map((f) => `<option value="${f}"${f === m.figura ? " selected" : ""}>${NOMBRE_FIGURA[f] || f}</option>`).join("");
@@ -264,7 +297,7 @@ function filaMiembro(i, m) {
   }
   return `<div class="miembro" style="--c:${m.color}"><div class="mini">${personajeSvg(a)}</div>
 <div class="campos"><div class="fila-mini"><input type="text" value="${esc(m.nombre)}" data-campo="nombre" data-i="${i}" maxlength="24" aria-label="Nombre">
-<select data-campo="tipo" data-i="${i}" aria-label="Tipo de trabajo">${tipos}</select></div>${extra}</div>
+<select data-campo="tipo" data-i="${i}" aria-label="Tipo de trabajo">${tipos}</select></div>${cerebro}${extra}</div>
 <div class="acciones-miembro"><button type="button" class="mini-btn" data-accion="detalle-miembro" data-valor="${i}" title="Personalizar">${m.abierto ? "▴" : "✎"}</button>
 <button type="button" class="mini-btn" data-accion="quitar-miembro" data-valor="${i}" title="Quitar">✕</button></div></div>`;
 }
@@ -302,7 +335,7 @@ function aplicarPreset(id) {
 function equipoParaEnviar() {
   const campos = { equipo: borrador.length };
   borrador.forEach((m, i) => {
-    for (const k of ["id", "nombre", "tipo", "titulo", "habilidad", "color", "figura"]) campos[`equipo.${i}.${k}`] = m[k];
+    for (const k of ["id", "nombre", "tipo", "titulo", "habilidad", "color", "figura", "modelo", "esfuerzo"]) campos[`equipo.${i}.${k}`] = m[k];
   });
   return campos;
 }
@@ -315,7 +348,8 @@ function itemTarea(t) {
   const a = agentePorId(t.rol);
   const color = a ? a.color : "#888";
   const quien = a ? a.nombre : "Sin asignar";
-  const sub = t.estado === "hecha" && t.resumen ? t.resumen : t.pregunta ? t.pregunta.texto : quien;
+  let sub = t.estado === "hecha" && t.resumen ? t.resumen : t.pregunta ? t.pregunta.texto : quien;
+  if (t.parcial && t.estado !== "hecha") sub = "↻ Seguirá donde lo dejó · " + quien;
   return `<button class="item" style="--c:${color}" data-accion="abrir-tarea" data-valor="${t.id}">
 <span class="bolita"></span><span class="txt"><strong>${esc(t.titulo)}</strong><small>${esc(sub)}</small></span>${chip(estadoVisible(t))}</button>`;
 }
@@ -338,7 +372,10 @@ function panelAgente() {
   const estadoTxt = { libre: "Libre", trabajando: "Trabajando", esperando: "Esperando tu respuesta" }[a.estado] || a.estado;
   const html = [`<div class="cabeza-agente"><div class="avatar">${personajeSvg(a)}</div>
 <div><h2>${esc(a.nombre)}</h2><span class="muted">${esc(a.titulo)} · ${estadoTxt}</span></div></div>
-<p>💬 ${esc(a.frase)}</p><details class="habilidad"><summary>Qué hace</summary><p>${esc(a.habilidad)}</p></details>`];
+<p>💬 ${esc(a.frase)}</p><details class="habilidad"><summary>Qué hace</summary><p>${esc(a.habilidad)}</p></details>
+<details class="habilidad cerebro-agente"><summary>🧠 Piensa con ${esc(cerebroTexto(a))}</summary>
+${selectoresCerebro(a.modelo, a.esfuerzo, (campo) => `id="cerebro-${campo}"`)}
+<button class="secundario" data-accion="guardar-cerebro" data-id="${esc(a.id)}" style="width:100%;margin-top:8px">Guardar para ${esc(a.nombre)}</button></details>`];
   const actual = a.tarea ? buscarTarea(a.tarea) : null;
   if (actual) html.push("<h3>Ahora mismo</h3>" + itemTarea(actual));
   for (const t of datos.tareas.filter((t) => t.pregunta && t.rol === a.id)) html.push(cajaPregunta(t));
@@ -372,7 +409,9 @@ function panelTareas() {
   }
   for (const [titulo, estado] of [["Te preguntan", "esperando"], ["En marcha", "en_curso"], ["Con error", "error"], ["En cola", "pendiente"], ["Hechas", "hecha"]]) {
     const grupo = datos.tareas.filter((t) => t.estado === estado);
-    if (grupo.length) html.push(`<h3>${titulo} · ${grupo.length}</h3><div class="lista">` + grupo.map(itemTarea).join("") + "</div>");
+    if (!grupo.length) continue;
+    const boton = estado === "error" && grupo.length > 1 ? '<button class="mini-btn ancho" data-accion="reintentar-todas" title="Reintentar todas">↻ todas</button>' : "";
+    html.push(`<h3>${titulo} · ${grupo.length}${boton}</h3><div class="lista">` + grupo.map(itemTarea).join("") + "</div>");
   }
   return html.join("");
 }
@@ -392,6 +431,7 @@ function detalleTarea(t) {
   }
   if (t.pregunta) html.push(cajaPregunta(t));
   if (t.error) html.push(`<div class="caja"><strong style="color:var(--rojo)">Algo falló</strong><p class="muted">${esc(t.error)}</p><button class="primario" data-accion="reintentar" data-id="${t.id}">Reintentar</button></div>`);
+  if (t.parcial && t.estado !== "hecha") html.push(`<div class="caja"><strong>↻ Se quedó sin espacio a mitad</strong><p class="muted">Lo que llevaba escrito está guardado y el agente seguirá justo donde lo dejó (continuación ${t.continuaciones} de 3).</p></div>`);
   if (t.avance && t.estado !== "hecha") html.push(`<h3>Avance mientras decides</h3><div class="md">${md(t.avance)}</div>`);
   if (t.resultado) {
     const version = t.versiones > 0 ? ` · versión ${t.versiones + 1}` : "";
@@ -417,6 +457,21 @@ function detalleTarea(t) {
   return html.join("");
 }
 
+function panelPizarra() {
+  const pz = datos.pizarra;
+  const html = [Pizarra.html(datos, true, true)];
+  if (datos.proyecto && pz && pz.fases.length && datos.proyecto.fase !== "terminado") {
+    const director = agentePorId("director");
+    html.push(`<h3>Hablar con ${esc(director ? director.nombre : "el director")}</h3>
+<textarea id="nota-pizarra" rows="2" placeholder="Opcional: qué quieres que cambie o tenga en cuenta (ej.: añade una fase de pruebas con jugadores)"></textarea>
+<div class="fila"><button class="primario" data-accion="pedir-pizarra"${pz.actualizando ? " disabled" : ""}>${pz.actualizando ? "Escribiendo…" : pz.pendiente ? "Repaso pedido ✓" : "Pedir que la repase"}</button></div>`);
+  }
+  html.push(`<div class="fila"><a class="secundario enlace-btn" href="/pizarra" target="_blank" rel="noopener">⛶ Abrir en grande</a>
+<button class="secundario" data-accion="descargar-pizarra"${datos.proyecto ? "" : " disabled"}>⬇ Descargar .html</button></div>
+<p class="muted" style="font-size:12px">El director la repasa solo cada 3 tareas terminadas. El avance de cada fase se calcula en directo con sus tareas.</p>`);
+  return html.join("");
+}
+
 function panelPreguntas() {
   const lista = conPregunta();
   if (!lista.length) return '<p class="vacio">No hay preguntas pendientes. 🎉<br>Cuando un agente necesite que elijas algo aparecerá aquí.</p>';
@@ -434,7 +489,9 @@ function cajaAjustes() {
   const quitar = aj.clave && !aj.clave_del_servidor ? '<button class="volver" style="margin-top:10px" data-accion="quitar-clave">Quitar la clave guardada</button>' : "";
   return `<h3>Ajustes de IA</h3><div class="caja ajustes">${estado}
 <label>Clave de API de Anthropic<input type="password" id="aj-clave" autocomplete="off" placeholder="sk-ant-… (vacío = no cambiar)"></label>
-<label>Modelo<input type="text" id="aj-modelo" list="lista-modelos" value="${esc(aj.modelo)}"><datalist id="lista-modelos">${MODELOS.map((m) => `<option value="${m}">`).join("")}</datalist></label>
+<label>Modelo general (el de todos los agentes que no tengan uno propio)<input type="text" id="aj-modelo" list="lista-modelos" value="${esc(aj.modelo)}"><datalist id="lista-modelos">${MODELOS.map((m) => `<option value="${m[0]}">${m[1]} · ${m[2]}</option>`).join("")}</datalist></label>
+<label>Esfuerzo general (cuánto piensan antes de responder)<select id="aj-esfuerzo">${ESFUERZOS.map((e) => `<option value="${e[0]}"${e[0] === aj.esfuerzo ? " selected" : ""}>${e[1]}</option>`).join("")}</select></label>
+<p class="muted" style="font-size:12px;margin:8px 0 0">Para que un agente sea más listo que otro, cámbiale el cerebro en «Editar equipo» o tocándolo en la sala.</p>
 <label>Máximo de llamadas por proyecto<input type="number" id="aj-limite" min="0" value="${limite}" placeholder="Sin límite"></label>
 <div class="fila"><button class="primario" data-accion="guardar-ajustes">Guardar</button><button class="secundario" data-accion="probar-ia">Probar conexión</button></div>
 ${prueba}${quitar}</div>`;
@@ -457,7 +514,7 @@ function panelProyecto() {
 <div><b>${conPregunta().length}</b><small>preguntas</small></div><div><b>${llamadas}</b><small>llamadas IA</small></div></div>
 <button class="secundario" data-accion="exportar" style="width:100%;margin-top:10px">⬇ Descargar resultados (.md)</button>`);
   }
-  const equipo = datos.agentes.map((a) => `<button class="item" style="--c:${a.color}" data-accion="agente" data-valor="${a.id}"><span class="bolita"></span><span class="txt"><strong>${esc(a.nombre)}</strong><small>${esc(a.titulo)}</small></span></button>`).join("");
+  const equipo = datos.agentes.map((a) => `<button class="item" style="--c:${a.color}" data-accion="agente" data-valor="${a.id}"><span class="bolita"></span><span class="txt"><strong>${esc(a.nombre)}</strong><small>${esc(a.titulo)} · 🧠 ${esc(cerebroTexto(a))}</small></span></button>`).join("");
   html.push(`<h3>Equipo · ${datos.agentes.length}</h3><div class="lista">${equipo}</div><button class="secundario" data-accion="editar-equipo" style="width:100%;margin-top:8px">👥 Editar equipo</button>`);
   html.push(cajaAjustes());
   const seguro = armado === "reiniciar";
@@ -478,12 +535,13 @@ function pintarPanel(forzar) {
   const contenido = $("#contenido");
   const activo = document.activeElement;
   const escribiendo = activo && ["TEXTAREA", "INPUT", "SELECT"].includes(activo.tagName) && contenido.contains(activo);
-  const firma = JSON.stringify([vista, armado, datos.proyecto, datos.agentes, datos.tareas, datos.modo, datos.registro.length, datos.uso, datos.ajustes, datos.demo]);
+  const firma = JSON.stringify([vista, armado, datos.proyecto, datos.agentes, datos.tareas, datos.modo, datos.registro.length, datos.uso, datos.ajustes, datos.demo, datos.pizarra, datos.pausado]);
   if (firma === firmaPanel && !forzar) return;
   if (escribiendo && !forzar) return;
   firmaPanel = firma;
   const p = vista.pestana;
-  contenido.innerHTML = p === "agente" ? panelAgente() : p === "tareas" ? panelTareas() : p === "preguntas" ? panelPreguntas() : panelProyecto();
+  const paneles = { agente: panelAgente, tareas: panelTareas, pizarra: panelPizarra, preguntas: panelPreguntas, proyecto: panelProyecto };
+  contenido.innerHTML = (paneles[p] || panelProyecto)();
   for (const b of $$("#pestanas button")) {
     b.classList.toggle("activo", b.dataset.valor === p);
     if (b.dataset.valor === "preguntas") b.innerHTML = "Preguntas" + (conPregunta().length ? '<span class="punto"></span>' : "");
@@ -498,7 +556,7 @@ function pintarBarra() {
     fase = FASES[p.fase] || p.fase;
     if (p.fase === "trabajando") fase = `En marcha · ${datos.tareas.filter((t) => t.estado === "hecha").length}/${datos.tareas.length} tareas`;
   }
-  if (datos.pausado) fase = "⏸ En pausa · " + fase;
+  if (datos.pausado) fase = (datos.motivo_pausa ? "⏸ Parado · " : "⏸ En pausa · ") + fase;
   if (datos.demo) fase += " · demo";
   $("#fase").textContent = fase;
   $("#modo-manual").classList.toggle("activo", datos.modo === "manual");
@@ -519,6 +577,32 @@ function pintarBarra() {
   else if (p && p.fase === "planificando") aviso.textContent = "📋 " + agentePorId("director").nombre + " está planificando tu idea…";
   else aviso.textContent = "";
   if (!p && $("#capa-idea").hidden && $("#capa-clave").hidden) abrirCapa("idea");
+  pintarBanda();
+  pintarMiniPizarra();
+}
+
+// Aviso de arriba cuando el estudio se paró solo (sin saldo, límite de llamadas, la API falla) o está esperando a la API.
+function pintarBanda() {
+  const banda = $("#banda");
+  let html = "";
+  if (datos.pausado && datos.motivo_pausa) {
+    html = `<span>⏸ ${esc(datos.motivo_pausa)}</span><button class="primario" data-accion="retomar">▶ Retomar</button>`;
+  } else if (!datos.pausado && datos.espera_hasta > datos.ahora) {
+    const segundos = Math.max(1, Math.round(datos.espera_hasta - datos.ahora));
+    html = `<span>⏳ La API pidió un respiro: el equipo sigue solo en ${segundos} s, sin perder nada.</span><button class="secundario" data-accion="retomar">Reintentar ya</button>`;
+  }
+  banda.hidden = !html;
+  if (banda.dataset.html !== html) { banda.dataset.html = html; banda.innerHTML = html; }
+}
+
+function pintarMiniPizarra() {
+  const mini = $("#mini-pizarra");
+  const r = Pizarra.resumen(datos);
+  mini.hidden = !r;
+  if (!r) return;
+  const texto = `<b>📋 ${r.fase === "🏁" ? "🏁" : "Fase " + r.fase + "/" + r.total}</b><span>${esc(r.titulo)}</span>${r.escribiendo ? "<small>✎ escribiendo…</small>" : ""}`;
+  if (mini.dataset.html !== texto) { mini.dataset.html = texto; mini.innerHTML = texto; }
+  mini.classList.toggle("escribiendo", !!r.escribiendo);
 }
 
 function pintarTodo(forzar) {
@@ -739,8 +823,23 @@ async function alClic(ev) {
       pintarEditor();
       break;
     }
+    case "retomar":
+      if (await enviar("pausa", { pausado: false })) avisar("▶ Retomando: cada agente sigue donde lo dejó");
+      break;
+    case "reintentar-todas":
+      if (await enviar("reintentar", {})) avisar("↻ Tareas con error de nuevo en la cola");
+      break;
+    case "guardar-cerebro":
+      if (await enviar("cerebro", { id, modelo: valorDe("#cerebro-modelo"), esfuerzo: valorDe("#cerebro-esfuerzo") })) avisar("🧠 Cerebro actualizado");
+      break;
+    case "pedir-pizarra":
+      if (await enviar("pizarra", { texto: valorDe("#nota-pizarra").trim() })) avisar("📋 El director repasará la pizarra en cuanto pueda");
+      break;
+    case "descargar-pizarra":
+      Pizarra.descargar(datos);
+      break;
     case "guardar-ajustes": {
-      const cambios = { modelo: valorDe("#aj-modelo"), limite: valorDe("#aj-limite") };
+      const cambios = { modelo: valorDe("#aj-modelo"), esfuerzo: valorDe("#aj-esfuerzo"), limite: valorDe("#aj-limite") };
       const nueva = valorDe("#aj-clave").trim();
       if (nueva) cambios.clave_api = nueva;
       if (await enviar("ajustes", cambios)) avisar("✓ Ajustes guardados");
@@ -799,5 +898,6 @@ document.addEventListener("change", alCambiar);
 document.addEventListener("input", (ev) => { if (["nombre", "habilidad", "titulo"].includes(ev.target.dataset && ev.target.dataset.campo)) alCambiar(ev); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) actualizar(); });
 
+Pizarra.ponerEstilos();
 actualizar();
 setInterval(actualizar, 2500);

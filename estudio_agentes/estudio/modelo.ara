@@ -11,6 +11,8 @@ estructura Agente:
     estado: texto  # libre, trabajando o esperando
     tarea: texto  # la tarea en la que está ("" si ninguna)
     frase: texto
+    modelo: texto  # modelo de IA propio ("" = el general del estudio)
+    esfuerzo: texto  # esfuerzo propio: low, medium, high, xhigh o max ("" = el general)
 
     func crear(este, id: texto):
         este.id = id
@@ -49,6 +51,9 @@ estructura Tarea:
     notas: lista[Nota]
     versiones: entero
     ya_pregunto: booleano
+    fase: entero  # número de la fase de la pizarra a la que pertenece (0 = ninguna)
+    parcial: texto  # lo que la IA escribió antes de quedarse sin espacio; se continúa desde aquí
+    continuaciones: entero
     creada: decimal
     actualizada: decimal
 
@@ -61,6 +66,12 @@ estructura Tarea:
         este.estado = "pendiente"
         este.creada = ahora()
         este.actualizada = ahora()
+
+# Una columna de la pizarra (el roadmap que lleva el director).
+estructura Fase:
+    titulo: texto
+    estado: texto  # pendiente, en_curso o hecha
+    detalle: texto
 
 estructura Entrada:
     momento: decimal
@@ -88,6 +99,7 @@ estructura PlanTarea:
     asignado: texto
     depende: texto
     descripcion: texto
+    fase: entero
 
 estructura Salida:
     tipo: texto
@@ -99,6 +111,9 @@ estructura Salida:
     avance: texto
     nombre: texto
     tareas: lista[PlanTarea]
+    fases: lista[Fase]
+    actual: texto
+    siguiente: texto
     error: texto
 
     func crear(este):

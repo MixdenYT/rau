@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b10">
+  <title>Pizarra · Estudio de agentes</title>
+  <link rel="icon" href="/icono.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/estilos.css">
+</head>
+<body data-pagina="pizarra" class="pagina-pizarra">
+  <header class="barra">
+    <div class="marca">
+      <img src="/icono.svg" alt="" width="28" height="28">
+      <div>
+        <strong>Pizarra del director</strong>
+        <small id="estado-pizarra">Cargando…</small>
+      </div>
+    </div>
+    <div class="controles">
+      <button class="secundario" id="btn-descargar" type="button">⬇ .html</button>
+      <a class="secundario enlace-btn" href="/">← Estudio</a>
+    </div>
+  </header>
+  <main class="pizarra-completa" id="tablero"></main>
+
+  <div class="capa" id="capa-clave" hidden>
+    <form class="tarjeta-idea">
+      <h1>Estudio protegido</h1>
+      <p>Escribe la contraseña del estudio.</p>
+      <input id="texto-clave" type="password" autocomplete="current-password" placeholder="Contraseña" required>
+      <div class="fila"><button type="submit" class="primario">Entrar</button></div>
+    </form>
+  </div>
+
+  <script src="/pizarra.js"></script>
+</body>
+</html>

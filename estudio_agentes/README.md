@@ -7,7 +7,10 @@ El servidor y el trabajador están escritos en **Ara**. La página del navegador
 ## Qué hace
 
 - **Antes de empezar eliges el equipo**: de 1 a 8 agentes (más el director), con nombre, tipo de trabajo, color y figura. Hay plantillas (Estándar, Juego indie, Web/App, Vídeo YouTube, Solo 1) y un tipo «Personalizado» donde escribes tú qué hace. El equipo se puede cambiar a mitad de proyecto; las tareas de un agente que quitas pasan a otro.
-- **El director** divide la idea en tareas y las reparte según lo que sabe hacer cada uno.
+- **El director** divide la idea en fases y tareas y las reparte según lo que sabe hacer cada uno.
+- **La pizarra**: el roadmap del proyecto. El director dibuja las fases al planificar y la repasa sola cada 3 tareas terminadas (o cuando se lo pides, con un comentario si quieres). El avance de cada fase se calcula en directo con sus tareas. Se ve en la pestaña «Pizarra», en grande en `/pizarra` (se actualiza sola) y se puede descargar como `.html`.
+- **Qué IA usa cada uno**: un modelo y un esfuerzo generales (por defecto **Sonnet 5.5 · esfuerzo medio**) y, si quieres que un agente sea más listo que otro, uno propio para cada agente (Haiku 5.5, Sonnet 5.5, Opus 5.5, Fable 5.1 o el que escribas; esfuerzo bajo, medio, alto, muy alto o máximo).
+- **Si se acaban los tokens se retoma**: si la respuesta se corta por falta de espacio, se guarda lo escrito y el agente sigue justo donde lo dejó (hasta 3 veces, con más espacio cada vez). Si la cuenta se queda sin saldo, el estudio se pausa solo sin perder nada y aparece «▶ Retomar»; si la API pide calma (límite por minuto, saturada), reintenta sola al rato.
 - **Preguntas**: cuando una decisión te toca a ti, el agente te da opciones (y una recomendada); puedes elegir una o escribir tu respuesta.
 - **Manual / Auto**: en manual, el agente que pregunta espera; en auto, esa parte queda aparte con lo que ya adelantó y el agente sigue con otra cosa.
 - **¿Algo se ve mal?**: comenta cualquier tarea y pulsa «Rehacer con cambios». También puedes editar, borrar y crear tareas.
@@ -23,7 +26,7 @@ trabajador.ara      hace las llamadas a la API de Claude (http_pedir)
 estudio/textos.ara  utilidades de texto (escapar JSON, leer formularios...)
 estudio/modelo.ara  estructuras: Agente, Tarea, Trabajador...
 estudio/ia.ara      instrucciones para la IA y cómo se entienden sus respuestas
-publico/            la web (index.html, app.js, estilos.css, iconos y manifiesto)
+publico/            la web (index.html, app.js, pizarra.html, pizarra.js, estilos.css, iconos y manifiesto)
 arrancar.sh         lanza los trabajadores y el servidor
 Dockerfile          para Railway o cualquier plataforma con contenedores
 ```
@@ -51,7 +54,8 @@ O con los ejecutables compilados: `ara compilar servidor.ara -o servidor`, `ara 
 |---|---|
 | `ESTUDIO_CLAVE` o `STUDIO_PASSWORD` | Contraseña para entrar. **Ponla siempre** si el estudio está en internet |
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude (también se puede poner desde la web, en Proyecto → Ajustes de IA) |
-| `MODELO_IA` | Modelo por defecto (`claude-sonnet-4-5`; se cambia desde la web) |
+| `MODELO_IA` | Modelo general (`claude-sonnet-5-5`; se cambia desde la web) |
+| `ESFUERZO_IA` | Esfuerzo general: `low`, `medium`, `high`, `xhigh` o `max` (`medium`; se cambia desde la web) |
 | `MAX_CALLS_PER_PROJECT` | Máximo de llamadas a la IA por proyecto (0 = sin límite; se cambia desde la web) |
 | `TRABAJADORES` | Cuántos agentes pueden trabajar a la vez (4 por defecto, de 1 a 9) |
 | `DATA_DIR` | Carpeta donde se guarda todo (`/data` en el contenedor) |
@@ -66,6 +70,7 @@ O con los ejecutables compilados: `ara compilar servidor.ara -o servidor`, `ara 
 
 ## Límites
 
-- Una llamada a la IA puede tardar hasta 5 minutos; si no responde, la tarea queda en error y se puede reintentar.
+- Una llamada a la IA puede tardar hasta 10 minutos; si no responde, la tarea vuelve a la cola y se reintenta sola.
+- Los modelos 4.5 y anteriores no tienen el parámetro de esfuerzo: con ellos no se manda.
 - El TLS de `http_pedir` (rustls) no se ha podido probar contra la API real en el entorno donde se escribió: usa «Probar conexión» en los ajustes después de desplegar.
 - Los textos muy largos se recortan por palabras antes de mandarlos a la IA (Ara no tiene aún una función para cortar textos por posición).
