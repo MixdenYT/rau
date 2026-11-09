@@ -28,7 +28,7 @@ const PRESETS = [
   ["solo", "Solo 1", ["otro"]],
 ];
 const NOMBRE_ESTADO = { pendiente: "En cola", en_curso: "Trabajando", esperando: "Te pregunta", revisando: "En GitHub", hecha: "Hecha", error: "Error", bloqueada: "Esperando a otros" };
-const NOMBRE_GIT = { publicando: "Subiendo a GitHub…", ci: "GitHub Actions compila y captura…", qa: "El QA lo revisa…", fusionando: "Fusionando en main…", fusionada: "Fusionada en main", cambios: "Corrigiendo lo que pidió el QA", fallo: "Falló en GitHub" };
+const NOMBRE_GIT = { publicando: "Subiendo a GitHub…", ci: "GitHub Actions compila y captura…", qa: "El QA lo revisa…", fusionando: "Fusionando en main…", fusionada: "Fusionada en main", cambios: "Corrigiendo lo que pidió el QA", fallo: "Falló en GitHub", no_compila: "No compila: espera al dueño" };
 const FASES = { planificando: "El director está planificando…", trabajando: "En marcha", cerrando: "Preparando la entrega final", terminado: "¡Proyecto terminado!" };
 const NOMBRE_FIGURA = { gorra: "Gorra", boina: "Boina", auriculares: "Auriculares", gafas: "Gafas", sombrero: "Sombrero", casco: "Casco", lazo: "Lazo", antena: "Antena" };
 // Modelos de la API de Claude, de más rápido a más listo (y la IA propia del servidor). Se puede escribir cualquier otro en Ajustes.

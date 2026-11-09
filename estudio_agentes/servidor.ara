@@ -489,10 +489,7 @@ func tiene_codigo(archivos: lista[Archivo]) -> booleano:
 
 func pide_codigo(a: Agente, t: Tarea) -> booleano:
     si t.tipo == "revision":
-        si no existe_tarea(t.revisa):
-            devolver falso
-        r = tarea(t.revisa)
-        devolver tiene_codigo(r.archivos) o (r.ci_texto != "" y no r.ci_ok)
+        devolver verdadero  # el QA es el filtro antes de fusionar: siempre con Claude
     si t.tipo != "normal":
         devolver falso
     devolver a.tipo == "codigo" o a.tipo == "qa" o tiene_codigo(t.archivos) o (t.ci_texto != "" y no t.ci_ok)
@@ -1458,7 +1455,45 @@ func ci_listo(t: Tarea, texto_ci: texto):
         anotar(t.rol, ej("GitHub Actions: «") + t.titulo + ej("» compila y se ejecuta ({largo(t.capturas)} capturas)"))
     sino:
         anotar(t.rol, ej("GitHub Actions: «") + t.titulo + ej("» falló al compilar o ejecutar"))
+        devolver_por_ci(t)
+        devolver
     crear_revision(t)
+
+# Si no compila, el fallo ya se sabe: no hace falta que el QA lo revise. Vuelve directa al autor con el registro de
+# GitHub Actions (sus últimas líneas, donde está el resumen de errores). Tras 4 intentos que no compilan, se para
+# y te avisa en vez de fusionar algo roto.
+const MAX_INTENTOS_CI = 4
+
+func devolver_por_ci(t: Tarea):
+    # Una revisión que esperaba turno ya no hace falta
+    para x en tareas:
+        si x.tipo == "revision" y x.revisa == t.id y x.estado == "pendiente":
+            x.estado = "hecha"
+            x.resumen = ej("Sin revisar: no compilaba y volvió al autor")
+    t.rondas += 1
+    si t.rondas > MAX_INTENTOS_CI:
+        t.estado = "error"
+        t.git_estado = "no_compila"
+        t.error = ej("No compila tras {MAX_INTENTOS_CI} intentos. Mira el registro de GitHub Actions en la PR #{t.pr} y pulsa Reintentar o cambia la tarea.")
+        anotar(t.rol, ej("«") + t.titulo + ej("» sigue sin compilar tras {MAX_INTENTOS_CI} intentos: se para y espera al dueño"))
+        devolver
+    nota = ej("GitHub Actions: tu PR #{t.pr} NO COMPILA o falla al ejecutarse (intento {t.rondas} de {MAX_INTENTOS_CI}). Arregla exactamente estos errores; lo demás déjalo como está.\n\nFinal del registro:\n") + ultimas_palabras(t.ci_texto, 700)
+    agregar(t.notas, Nota(nota, falso, ahora()))
+    t.estado = "pendiente"
+    t.git_estado = "cambios"
+    t.parcial = ""
+    t.continuaciones = 0
+    anotar(t.rol, ej("Vuelve a «") + t.titulo + ej("» para arreglar la compilación (intento {t.rondas})"))
+
+# Las últimas `n` palabras de un texto (los errores suelen estar al final del registro).
+func ultimas_palabras(t: texto, n: entero) -> texto:
+    trozos = dividir(t, " ")
+    si largo(trozos) <= n:
+        devolver t
+    r: lista[texto] = []
+    para i en rango(largo(trozos) - n, largo(trozos)):
+        agregar(r, trozos[i])
+    devolver ej("…") + unir(r, " ")
 
 func agente_qa() -> texto:
     para a en agentes:
@@ -1469,6 +1504,12 @@ func agente_qa() -> texto:
 func revision_abierta(t: Tarea) -> booleano:
     para x en tareas:
         si x.tipo == "revision" y x.revisa == t.id y x.estado != "hecha":
+            devolver verdadero
+    devolver falso
+
+func revision_en_curso(t: Tarea) -> booleano:
+    para x en tareas:
+        si x.tipo == "revision" y x.revisa == t.id y x.estado == "en_curso":
             devolver verdadero
     devolver falso
 
@@ -1570,6 +1611,8 @@ func vigilar_git():
                     ci_listo(t, ej("resultado success\ncapturas \n---\nGitHub Actions no dejó resultado en 25 minutos (¿están activadas las Actions del repo?)."))
                 sino si tocar_ci y no git_pendiente("ci", t.id):
                     encolar_git("ci", t.id)
+            sino si t.git_estado == "qa" y t.ci_texto != "" y no t.ci_ok y no revision_en_curso(t):
+                devolver_por_ci(t)
             sino si t.git_estado == "qa" y no revision_abierta(t):
                 crear_revision(t)
     si tocar_ci:
@@ -2412,6 +2455,9 @@ func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
             t.estado = "pendiente"
             t.error = ""
             t.actualizada = ahora()
+            si t.git_estado == "no_compila":
+                t.rondas = 0  # otra tanda de intentos de compilar
+                t.git_estado = "cambios"
             n += 1
     si n == 0:
         devolver "No hay tareas con error"
