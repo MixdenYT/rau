@@ -27,7 +27,8 @@ const PRESETS = [
   ["youtube", "Vídeo YouTube", ["guion", "marketing", "investigacion", "arte"]],
   ["solo", "Solo 1", ["otro"]],
 ];
-const NOMBRE_ESTADO = { pendiente: "En cola", en_curso: "Trabajando", esperando: "Te pregunta", hecha: "Hecha", error: "Error", bloqueada: "Esperando a otros" };
+const NOMBRE_ESTADO = { pendiente: "En cola", en_curso: "Trabajando", esperando: "Te pregunta", revisando: "En GitHub", hecha: "Hecha", error: "Error", bloqueada: "Esperando a otros" };
+const NOMBRE_GIT = { publicando: "Subiendo a GitHub…", ci: "GitHub Actions compila y captura…", qa: "El QA lo revisa…", fusionando: "Fusionando en main…", fusionada: "Fusionada en main", cambios: "Corrigiendo lo que pidió el QA", fallo: "Falló en GitHub" };
 const FASES = { planificando: "El director está planificando…", trabajando: "En marcha", cerrando: "Preparando la entrega final", terminado: "¡Proyecto terminado!" };
 const NOMBRE_FIGURA = { gorra: "Gorra", boina: "Boina", auriculares: "Auriculares", gafas: "Gafas", sombrero: "Sombrero", casco: "Casco", lazo: "Lazo", antena: "Antena" };
 // Modelos de la API de Claude, de más rápido a más listo. Se puede escribir cualquier otro en Ajustes.
@@ -352,6 +353,8 @@ function itemTarea(t) {
   const quien = a ? a.nombre : "Sin asignar";
   let sub = t.estado === "hecha" && t.resumen ? t.resumen : t.pregunta ? t.pregunta.texto : quien;
   if (t.parcial && t.estado !== "hecha") sub = "↻ Seguirá donde lo dejó · " + quien;
+  if (t.git && t.git.pr && t.estado !== "hecha" && NOMBRE_GIT[t.git.estado]) sub = `PR #${t.git.pr} · ${NOMBRE_GIT[t.git.estado]}`;
+  if (t.tipo === "revision") sub = "🔍 Revisión del QA · " + quien;
   return `<button class="item" style="--c:${color}" data-accion="abrir-tarea" data-valor="${t.id}">
 <span class="bolita"></span><span class="txt"><strong>${esc(t.titulo)}</strong><small>${esc(sub)}</small></span>${chip(estadoVisible(t))}</button>`;
 }
@@ -409,7 +412,7 @@ function panelTareas() {
   } else {
     html.push('<button class="secundario" data-accion="mostrar-nueva" style="width:100%">+ Añadir tarea</button>');
   }
-  for (const [titulo, estado] of [["Te preguntan", "esperando"], ["En marcha", "en_curso"], ["Con error", "error"], ["En cola", "pendiente"], ["Hechas", "hecha"]]) {
+  for (const [titulo, estado] of [["Te preguntan", "esperando"], ["En marcha", "en_curso"], ["En GitHub", "revisando"], ["Con error", "error"], ["En cola", "pendiente"], ["Hechas", "hecha"]]) {
     const grupo = datos.tareas.filter((t) => t.estado === estado);
     if (!grupo.length) continue;
     const boton = estado === "error" && grupo.length > 1 ? '<button class="mini-btn ancho" data-accion="reintentar-todas" title="Reintentar todas">↻ todas</button>' : "";
@@ -435,6 +438,7 @@ function detalleTarea(t) {
   if (t.error) html.push(`<div class="caja"><strong style="color:var(--rojo)">Algo falló</strong><p class="muted">${esc(t.error)}</p><button class="primario" data-accion="reintentar" data-id="${t.id}">Reintentar</button></div>`);
   if (t.parcial && t.estado !== "hecha") html.push(`<div class="caja"><strong>↻ Se quedó sin espacio a mitad</strong><p class="muted">Lo que llevaba escrito está guardado y el agente seguirá justo donde lo dejó (continuación ${t.continuaciones} de 3).</p></div>`);
   if (t.avance && t.estado !== "hecha") html.push(`<h3>Avance mientras decides</h3><div class="md">${md(t.avance)}</div>`);
+  if (t.git && (t.git.pr || t.git.archivos.length)) html.push(cajaGitTarea(t));
   if (t.resultado) {
     const version = t.versiones > 0 ? ` · versión ${t.versiones + 1}` : "";
     html.push(`<h3>Resultado${version} <button class="mini-btn" data-accion="copiar" data-id="${t.id}" title="Copiar">⧉</button></h3><div class="md">${md(t.resultado)}</div>`);
@@ -477,6 +481,39 @@ function panelPizarra() {
   return html.join("");
 }
 
+// Lo que la tarea tiene en GitHub: la Pull Request, su estado, las capturas y los archivos.
+function cajaGitTarea(t) {
+  const g = t.git;
+  const enlace = g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">PR #${g.pr} ↗</a>` : "Sin PR todavía";
+  const estado = NOMBRE_GIT[g.estado] || "";
+  const ci = g.estado === "qa" || g.estado === "fusionando" || g.estado === "fusionada" || g.capturas.length
+    ? (g.ci_ok ? '<span class="chip hecha">Compila y se ejecuta</span>' : '<span class="chip error">Falló al compilar o ejecutar</span>') : "";
+  const rondas = g.rondas ? ` · ${g.rondas} ronda${g.rondas > 1 ? "s" : ""} de cambios` : "";
+  const capturas = g.capturas.length && g.pr && g.sha
+    ? `<div class="capturas">${g.capturas.map((c) => `<img alt="${esc(c)}" data-captura="${esc(g.pr + "/" + g.sha + "/" + c)}">`).join("")}</div><a class="volver" href="/capturas.html?tarea=${esc(t.id)}" target="_blank" rel="noopener">⛶ Ver capturas en grande</a>`
+    : "";
+  return `<div class="caja github"><strong>🔀 GitHub · ${enlace}</strong>
+<p class="muted" style="margin:6px 0">${esc(estado)}${rondas}${g.rama ? " · rama " + esc(g.rama) : ""}</p>${ci}${capturas}
+<button class="secundario" data-accion="ver-archivos" data-id="${esc(t.id)}" style="width:100%;margin-top:10px">📄 Ver ${g.archivos.length} archivo${g.archivos.length === 1 ? "" : "s"}</button>
+<div id="archivos-${esc(t.id)}"></div></div>`;
+}
+
+// Las capturas vienen de la rama «capturas» del repo privado, a través del servidor (en base64).
+const capturasCargadas = {};
+async function cargarCapturas() {
+  for (const img of $$("img[data-captura]")) {
+    const ruta = img.dataset.captura;
+    if (capturasCargadas[ruta]) { img.src = capturasCargadas[ruta]; continue; }
+    if (img.dataset.pedida) continue;
+    img.dataset.pedida = "1";
+    try {
+      const r = await fetch("/api/captura?ruta=" + ruta.split("/").map(encodeURIComponent).join("/"), { headers: { "x-clave": clave } });
+      const d = await r.json();
+      if (d.content) { capturasCargadas[ruta] = "data:image/png;base64," + d.content.replace(/\s/g, ""); img.src = capturasCargadas[ruta]; }
+    } catch (e) { /* sin captura */ }
+  }
+}
+
 function panelPreguntas() {
   const lista = conPregunta();
   if (!lista.length) return '<p class="vacio">No hay preguntas pendientes. 🎉<br>Cuando un agente necesite que elijas algo aparecerá aquí.</p>';
@@ -485,7 +522,8 @@ function panelPreguntas() {
 }
 
 const PROVEEDORES = [
-  ["cowork", "Cowork (tu plan de Claude)"],
+  ["claude", "Claude Code en el servidor (tu suscripción, trabaja solo)"],
+  ["cowork", "Cowork (tu plan de Claude, desde la app)"],
   ["api", "API de Anthropic (clave con saldo)"],
   ["demo", "Demo (simulado, sin IA)"],
 ];
@@ -494,13 +532,18 @@ function cajaAjustes() {
   const aj = datos.ajustes;
   const prov = aj.proveedor;
   let estado;
-  if (prov === "cowork") estado = `<span class="chip en_curso">🤝 Modo Cowork</span> <small class="muted">${aj.cowork_pendientes} trabajo${aj.cowork_pendientes === 1 ? "" : "s"} esperando</small>`;
+  if (prov === "claude") estado = aj.claude_token
+    ? '<span class="chip hecha">⚡ Claude Code en el servidor</span>' + (aj.claude_del_servidor ? ' <small class="muted">(token del servidor)</small>' : "")
+    : '<span class="chip error">Falta el token de Claude Code</span>';
+  else if (prov === "cowork") estado = `<span class="chip en_curso">🤝 Modo Cowork</span> <small class="muted">${aj.cowork_pendientes} trabajo${aj.cowork_pendientes === 1 ? "" : "s"} esperando</small>`;
   else if (datos.demo) estado = prov === "demo" ? '<span class="chip pendiente">Modo demo</span>' : '<span class="chip error">Falta la clave de API</span>';
   else estado = `<span class="chip hecha">Clave ${esc(aj.clave)}</span>` + (aj.clave_del_servidor ? ' <small class="muted">(variable del servidor)</small>' : "");
   const limite = aj.limite > 0 ? aj.limite : "";
   const prueba = aj.prueba ? `<p class="muted" style="margin:8px 0 0">${esc(aj.prueba)}</p>` : "";
   const quitar = prov === "api" && aj.clave && !aj.clave_del_servidor ? '<button class="volver" style="margin-top:10px" data-accion="quitar-clave">Quitar la clave guardada</button>' : "";
-  const ayuda = prov === "cowork"
+  const ayuda = prov === "claude"
+    ? '<p class="muted" style="font-size:13px;margin:8px 0 0">El estudio ejecuta Claude Code en su propio servidor, con tu suscripción (Pro o Max): los agentes trabajan solos, día y noche, sin la app de Claude ni créditos de API. Cuenta para los límites de tu plan; si llegas al límite, el estudio espera y sigue solo. Crea el token en tu PC con <code>claude setup-token</code> y pégalo aquí.</p><label>Token de Claude Code<input type="password" id="aj-token-claude" autocomplete="off" placeholder="sk-ant-oat01-… (vacío = no cambiar)"></label>'
+    : prov === "cowork"
     ? '<p class="muted" style="font-size:13px;margin:8px 0 0">Los agentes dejan su trabajo en una cola y Claude lo hace desde Cowork con tu plan, sin gastar créditos de API. Abre Cowork y di <b>«trabaja en el estudio»</b> (o programa que lo haga cada hora). El modelo y el esfuerzo de cada agente se respetan en lo posible.</p>'
     : "";
   const clave = prov === "api" ? '<label>Clave de API de Anthropic<input type="password" id="aj-clave" autocomplete="off" placeholder="sk-ant-… (vacío = no cambiar)"></label>' : "";
@@ -512,7 +555,19 @@ ${ayuda}${clave}
 <p class="muted" style="font-size:12px;margin:8px 0 0">Para que un agente sea más listo que otro, cámbiale el cerebro en «Editar equipo» o tocándolo en la sala.</p>
 <label>Máximo de llamadas por proyecto<input type="number" id="aj-limite" min="0" value="${limite}" placeholder="Sin límite"></label>
 <div class="fila"><button class="primario" data-accion="guardar-ajustes">Guardar</button><button class="secundario" data-accion="probar-ia">Probar</button></div>
-${prueba}${quitar}</div>`;
+${prueba}${quitar}</div>${cajaGitHub()}`;
+}
+
+function cajaGitHub() {
+  const aj = datos.ajustes;
+  const estado = aj.github
+    ? `<span class="chip hecha">GitHub conectado${aj.github_login ? " · " + esc(aj.github_login) : ""}</span>` + (aj.github_del_servidor ? ' <small class="muted">(token del servidor)</small>' : "")
+    : '<span class="chip pendiente">Sin GitHub</span>';
+  const prueba = aj.prueba_github ? `<p class="muted" style="margin:8px 0 0">${esc(aj.prueba_github)}</p>` : "";
+  return `<h3>GitHub</h3><div class="caja ajustes">${estado}
+<p class="muted" style="font-size:13px;margin:8px 0 0">Con GitHub, cada proyecto tiene su repositorio privado y cada tarea es una Pull Request con archivos reales. GitHub Actions la compila, la ejecuta y saca capturas; el QA la revisa y, si está bien, se fusiona sola.</p>
+<label>Token de GitHub<input type="password" id="aj-token-github" autocomplete="off" placeholder="github_pat_… o ghp_… (vacío = no cambiar)"></label>
+<div class="fila"><button class="primario" data-accion="guardar-github">Guardar</button><button class="secundario" data-accion="probar-github"${aj.github ? "" : " disabled"}>Probar</button></div>${prueba}</div>`;
 }
 
 // Lo que todo el equipo tiene que tener en cuenta (un enlace, una regla, un dato): sin rehacer nada.
@@ -531,6 +586,12 @@ function panelProyecto() {
   } else {
     const hechas = datos.tareas.filter((t) => t.estado === "hecha").length;
     html.push(`<h2>${esc(p.nombre)}</h2><span class="muted">${esc(FASES[p.fase] || p.fase)}</span><h3>Idea</h3><p>${esc(p.idea)}</p>`);
+    if (p.repo_estado) {
+      const repoTxt = p.repo_estado === "listo" ? `<a href="${esc(p.repo_url)}" target="_blank" rel="noopener">github.com/${esc(p.repo)} ↗</a>`
+        : p.repo_estado === "creando" ? "Creando el repositorio privado…"
+        : `<span style="color:var(--rojo)">${esc(p.github_error || "No se pudo crear el repositorio")}</span> <button class="mini-btn ancho" data-accion="reintentar-repo">↻ reintentar</button>`;
+      html.push(`<h3>Repositorio</h3><p>🔀 ${repoTxt}</p>`);
+    }
     html.push(cajaIndicaciones(p));
     if (p.resumen) html.push(`<h3>Plan</h3><p>${esc(p.resumen)}</p>`);
     const final = p.final ? buscarTarea(p.final) : null;
@@ -589,6 +650,7 @@ function pintarPanel(forzar) {
   const p = vista.pestana;
   const paneles = { agente: panelAgente, tareas: panelTareas, pizarra: panelPizarra, preguntas: panelPreguntas, proyecto: panelProyecto };
   contenido.innerHTML = (paneles[p] || panelProyecto)();
+  cargarCapturas();
   for (const b of $$("#pestanas button")) {
     b.classList.toggle("activo", b.dataset.valor === p);
     if (b.dataset.valor === "preguntas") b.innerHTML = "Preguntas" + (conPregunta().length ? '<span class="punto"></span>' : "");
@@ -926,7 +988,33 @@ async function alClic(ev) {
       const cambios = { proveedor: valorDe("#aj-proveedor"), modelo: valorDe("#aj-modelo"), esfuerzo: valorDe("#aj-esfuerzo"), limite: valorDe("#aj-limite") };
       const nueva = valorDe("#aj-clave").trim();
       if (nueva) cambios.clave_api = nueva;
+      const tokenClaude = valorDe("#aj-token-claude").trim();
+      if (tokenClaude) cambios.token_claude = tokenClaude;
       if (await enviar("ajustes", cambios)) avisar("✓ Ajustes guardados");
+      break;
+    }
+    case "guardar-github": {
+      const token = valorDe("#aj-token-github").trim();
+      if (!token) { avisar("Pega el token de GitHub", true); break; }
+      if (await enviar("ajustes", { token_github: token })) avisar("✓ Token de GitHub guardado; comprobando…");
+      break;
+    }
+    case "probar-github":
+      if (await enviar("github", {})) avisar("Comprobando GitHub…");
+      break;
+    case "reintentar-repo":
+      if (await enviar("github", { que: "repo" })) avisar("Vuelvo a crear el repositorio");
+      break;
+    case "ver-archivos": {
+      const caja = document.getElementById("archivos-" + id);
+      if (!caja) break;
+      caja.innerHTML = '<p class="muted">Cargando…</p>';
+      try {
+        const r = await fetch("/api/detalle?id=" + encodeURIComponent(id), { headers: { "x-clave": clave }, cache: "no-store" });
+        const d = await r.json();
+        caja.innerHTML = d.archivos.map((a) => `<details class="archivo"><summary>📄 ${esc(a.ruta)}</summary><pre><code>${esc(a.contenido)}</code></pre></details>`).join("") +
+          (d.ci ? `<details class="archivo"><summary>🧪 Registro de GitHub Actions</summary><pre><code>${esc(d.ci)}</code></pre></details>` : "");
+      } catch (e) { caja.innerHTML = '<p class="muted">No se pudo cargar.</p>'; }
       break;
     }
     case "quitar-clave":

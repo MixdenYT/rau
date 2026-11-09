@@ -46,6 +46,7 @@ const Pizarra = (() => {
 .pz-nota.esperando { background: #ffe6c7; }
 .pz-nota.error { background: #ffe1e6; }
 .pz-nota.en_curso { background: #fff1a8; }
+.pz-nota.revisando { background: #ece4ff; }
 .pz-nota em { margin-left: auto; font-style: normal; flex-shrink: 0; }
 button.pz-nota { cursor: pointer; }
 .pz-vacio { text-align: center; padding: 30px 10px; color: #77748c; font-size: 24px; }
@@ -84,7 +85,7 @@ button.pz-nota { cursor: pointer; }
     d.head.appendChild(s);
   }
 
-  const ICONO = { hecha: "✔", en_curso: "✎", esperando: "❓", error: "⚠", pendiente: "" };
+  const ICONO = { hecha: "✔", en_curso: "✎", esperando: "❓", revisando: "🔀", error: "⚠", pendiente: "" };
 
   // La pizarra en HTML. `clicable`: las notas de tareas son botones que abren la tarea en el estudio.
   function html(datos, clicable, vertical) {

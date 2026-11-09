@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b10">
+  <title>Capturas · Estudio de agentes</title>
+  <link rel="icon" href="/icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilos.css">
+  <style>
+    body { overflow: auto; }
+    .hoja { padding: 16px; max-width: 1400px; margin: 0 auto; width: 100%; }
+    .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 14px; margin-top: 14px; }
+    .rejilla figure { margin: 0; background: var(--fondo-2); border: 1px solid var(--borde); border-radius: 14px; overflow: hidden; }
+    .rejilla img { display: block; width: 100%; height: auto; background: #000; min-height: 120px; }
+    .rejilla figcaption { padding: 8px 12px; font-size: 13px; color: var(--suave); }
+    pre { white-space: pre-wrap; background: var(--fondo-2); border: 1px solid var(--borde); border-radius: 12px; padding: 12px; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <header class="barra">
+    <div class="marca"><img src="/icono.svg" alt="" width="28" height="28"><div><strong id="titulo">Capturas</strong><small id="sub">Cargando…</small></div></div>
+    <div class="controles"><a class="secundario enlace-btn" href="/">← Estudio</a></div>
+  </header>
+  <main class="hoja">
+    <div id="estado"></div>
+    <div class="rejilla" id="rejilla"></div>
+    <h3>Registro de GitHub Actions</h3>
+    <pre id="registro">…</pre>
+  </main>
+  <script>
+    "use strict";
+    // Capturas de una tarea (las saca GitHub Actions y las guarda en la rama «capturas» del repo privado).
+    // La usa el QA del estudio para mirarlas antes de aprobar, y tú para verlas en grande.
+    (async () => {
+      const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      let clave = "";
+      try { clave = JSON.parse(localStorage.getItem("estudio_clave") || '""'); } catch (e) { clave = ""; }
+      const id = new URLSearchParams(location.search).get("tarea") || "";
+      const pedir = (url) => fetch(url, { headers: { "x-clave": clave }, cache: "no-store" });
+      const r = await pedir("/api/estado");
+      if (r.status === 401) { document.getElementById("sub").textContent = "Entra primero en el estudio (contraseña)"; return; }
+      const datos = await r.json();
+      const t = datos.tareas.find((x) => x.id === id);
+      if (!t || !t.git) { document.getElementById("sub").textContent = "No encuentro esa tarea"; return; }
+      document.getElementById("titulo").textContent = t.titulo;
+      document.getElementById("sub").textContent = `PR #${t.git.pr} · ${t.git.capturas.length} capturas · ${t.git.ci_ok ? "compila y se ejecuta" : "falló al compilar o ejecutar"}`;
+      document.getElementById("estado").innerHTML = t.git.ci_ok ? '<span class="chip hecha">Compila y se ejecuta</span>' : '<span class="chip error">Falló al compilar o ejecutar</span>';
+      const rejilla = document.getElementById("rejilla");
+      if (!t.git.capturas.length) rejilla.innerHTML = '<p class="vacio">Esta tarea no tiene capturas.</p>';
+      for (const nombre of t.git.capturas) {
+        const fig = document.createElement("figure");
+        fig.innerHTML = `<img alt="${esc(nombre)}"><figcaption>${esc(nombre)}</figcaption>`;
+        rejilla.appendChild(fig);
+        const ruta = [t.git.pr, t.git.sha, nombre].map(encodeURIComponent).join("/");
+        pedir("/api/captura?ruta=" + ruta).then((x) => x.json()).then((d) => {
+          if (d.content) fig.querySelector("img").src = "data:image/png;base64," + d.content.replace(/\s/g, "");
+        }).catch(() => {});
+      }
+      const det = await (await pedir("/api/detalle?id=" + encodeURIComponent(id))).json();
+      document.getElementById("registro").textContent = det.ci || "Sin registro";
+    })();
+  </script>
+</body>
+</html>

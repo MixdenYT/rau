@@ -32,13 +32,18 @@ estructura Nota:
     aplicada: booleano
     momento: decimal
 
+# Un archivo que un agente entrega para el repositorio de GitHub del proyecto (contenido escapado).
+estructura Archivo:
+    ruta: texto
+    contenido: texto
+
 estructura Tarea:
     id: texto
     titulo: texto
     descripcion: texto
     rol: texto  # id del agente que la hace
-    tipo: texto  # normal, plan o final
-    estado: texto  # pendiente, en_curso, esperando, hecha o error
+    tipo: texto  # normal, plan, final o revision
+    estado: texto  # pendiente, en_curso, esperando, revisando (en GitHub), hecha o error
     depende: lista[texto]
     resultado: texto
     resumen: texto
@@ -54,6 +59,21 @@ estructura Tarea:
     fase: entero  # número de la fase de la pizarra a la que pertenece (0 = ninguna)
     parcial: texto  # lo que la IA escribió antes de quedarse sin espacio; se continúa desde aquí
     continuaciones: entero
+    # GitHub: cada tarea es una rama y una Pull Request que GitHub Actions captura, el QA revisa y se fusiona
+    archivos: lista[Archivo]
+    borrar: lista[texto]
+    rama: texto
+    pr: entero
+    sha: texto
+    git_estado: texto  # "", publicando, ci (esperando capturas), qa, fusionando, fusionada o fallo
+    ci_texto: texto  # lo que dejó GitHub Actions (resultado, capturas y registro), escapado
+    ci_ok: booleano
+    ci_desde: decimal
+    capturas: lista[texto]
+    rondas: entero  # veces que el QA pidió cambios
+    revisa: texto  # en una tarea de revisión: la tarea que revisa
+    git_intentos: entero
+    solo_fusionar: booleano
     creada: decimal
     actualizada: decimal
 
@@ -99,6 +119,7 @@ estructura Trabajador:
     generacion: entero
     desde: decimal
     fin_demo: decimal  # en modo demo no hay trabajador real: la respuesta "llega" a esta hora
+    motor: texto  # "w" = API (trabajador.ara), "c" = Claude Code en el servidor (trabajador-claude.sh)
     proyecto: texto  # de qué proyecto es el pedido (si cambias de proyecto, la respuesta se le guarda a ese)
     # Solo en modo Cowork (el trabajo lo hace Claude desde Cowork en vez de la API): lo que hay que pedirle
     sistema: texto
@@ -130,7 +151,23 @@ estructura Salida:
     fases: lista[Fase]
     actual: texto
     siguiente: texto
+    archivos: lista[Archivo]
+    borrar: lista[texto]
+    veredicto: texto
     error: texto
 
     func crear(este):
         este.recomendada = 1
+
+# Una operación pendiente con GitHub (la hace el proceso gitero, de una en una).
+estructura OpGit:
+    numero: entero
+    tipo: texto  # crear_repo, publicar, ci, fusionar, comentar, arbol
+    proyecto: texto
+    tarea: texto
+    generacion: entero
+    pedido: texto  # dato extra (nombre del repo o texto de un comentario)
+    desde: decimal
+
+    func crear(este):
+        este.desde = ahora()

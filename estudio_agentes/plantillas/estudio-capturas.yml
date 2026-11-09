@@ -1,0 +1,91 @@
+# Lo creó el Estudio de agentes. En cada Pull Request compila, ejecuta y saca capturas del proyecto con
+# .estudio/capturar.sh, las guarda en la rama «capturas» y las comenta en la PR. El estudio las lee para
+# que el QA las revise antes de fusionar.
+name: Estudio - capturas
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: capturas-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capturas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar pantalla virtual
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb imagemagick > /dev/null
+
+      - name: Compilar, ejecutar y capturar
+        id: capturar
+        continue-on-error: true
+        run: |
+          mkdir -p .estudio/salida
+          if [ -f .estudio/capturar.sh ]; then
+            set -o pipefail
+            xvfb-run -a -s "-screen 0 1280x720x24" bash .estudio/capturar.sh 2>&1 | tee .estudio/salida/registro.txt
+          else
+            echo "No hay .estudio/capturar.sh" | tee .estudio/salida/registro.txt
+          fi
+
+      - name: Publicar capturas
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RESULTADO: ${{ steps.capturar.outcome }}
+          REPO: ${{ github.repository }}
+        run: |
+          SALIDA="$GITHUB_WORKSPACE/.estudio/salida"
+          URL="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          mkdir -p /tmp/capturas && cd /tmp/capturas
+          if git ls-remote --exit-code --heads "$URL" capturas > /dev/null; then
+            git clone -q --depth 1 -b capturas "$URL" .
+          else
+            git init -q -b capturas . && git remote add origin "$URL"
+          fi
+          mkdir -p "$PR/$SHA"
+          find "$SALIDA" -maxdepth 2 -name '*.png' | head -n 12 | while read -r f; do
+            convert "$f" -resize '1600x1600>' "$PR/$SHA/$(basename "$f")" || cp "$f" "$PR/$SHA/"
+          done
+          LISTA=$(cd "$PR/$SHA" && ls *.png 2>/dev/null | tr '\n' ' ')
+          {
+            echo "sha $SHA"
+            echo "resultado $RESULTADO"
+            echo "capturas $LISTA"
+            echo "---"
+            tail -c 6000 "$SALIDA/registro.txt" 2>/dev/null || true
+          } > "$PR/$SHA/resultado.txt"
+          cp "$PR/$SHA/resultado.txt" "$PR/ultimo.txt"
+          git add -A
+          git -c user.name="estudio-bot" -c user.email="estudio-bot@users.noreply.github.com" commit -q -m "Capturas de la PR #$PR ($SHA)"
+          for i in 1 2 3 4 5; do
+            git push -q origin capturas && break
+            sleep $((i * 3)); git pull -q --rebase origin capturas || true
+          done
+          {
+            if [ "$RESULTADO" = "success" ]; then echo "### ✅ Compila y se ejecuta"; else echo "### ❌ Falló al compilar o ejecutar"; fi
+            echo
+            for f in $LISTA; do echo "![${f}](https://github.com/${REPO}/blob/capturas/${PR}/${SHA}/${f}?raw=true)"; done
+            [ -z "$LISTA" ] && echo "_Sin capturas: falta adaptar .estudio/capturar.sh al proyecto._"
+            echo
+            echo "<details><summary>Registro</summary>"
+            echo
+            echo '```'
+            tail -c 3000 "$SALIDA/registro.txt" 2>/dev/null || true
+            echo '```'
+            echo "</details>"
+          } > /tmp/comentario.md
+          gh pr comment "$PR" --repo "$REPO" --body-file /tmp/comentario.md || true

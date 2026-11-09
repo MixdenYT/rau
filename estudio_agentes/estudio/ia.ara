@@ -10,6 +10,11 @@ const FORMATO_PLAN = "Responde SOLO con este formato de etiquetas, cada una al p
 
 const FORMATO_PIZARRA = "Actualiza la pizarra del proyecto. Responde SOLO con este formato de etiquetas, cada una al principio de una línea:\n@@AHORA en qué anda el proyecto ahora mismo, en una o dos frases\n@@FASE título || pendiente, en_curso o hecha || qué incluye o cómo va, en una frase\n(una línea @@FASE por fase, en el mismo orden que las actuales para que sigan cuadrando con las tareas; puedes cambiar títulos y añadir fases nuevas al final)\n@@SIGUIENTE el próximo paso importante, en una frase"
 
+# Lo que se añade a cada tarea cuando el proyecto vive en GitHub.
+const FORMATO_REPO = "ESTE PROYECTO VIVE EN UN REPOSITORIO PRIVADO DE GITHUB. Tu entrega se convierte en una rama y una Pull Request; GitHub Actions ejecuta .estudio/capturar.sh (Ubuntu con pantalla virtual) para compilar, ejecutar y sacar capturas, y el QA revisa el código y las capturas antes de fusionarla.\nEntrega ARCHIVOS REALES, completos y funcionales (nada de fragmentos ni «...resto igual»):\n@@ARCHIVO ruta/relativa/al/archivo.ext\n(debajo, el contenido COMPLETO del archivo, sin bloque de código alrededor)\n@@ARCHIVO otra/ruta (uno por archivo)\n@@BORRAR ruta/de/un/archivo (solo si hay que borrarlo)\nLos documentos (diseño, guion, investigación, arte, música...) también son archivos: Markdown en docs/ (por ejemplo docs/diseno/bucle.md). Si tocas un archivo que ya existe, entrégalo entero con tus cambios. Si programas, deja .estudio/capturar.sh al día para que compile, ejecute el proyecto y guarde capturas PNG en .estudio/salida/ (por ejemplo con Playwright para webs).\nDespués de los archivos, @@CONTENIDO con la explicación de la Pull Request: qué cambia y cómo probarlo."
+
+const FORMATO_REVISION = "Revisa esta Pull Request como QA del estudio. Responde SOLO con este formato de etiquetas:\n@@TIPO resultado\n@@VEREDICTO aprobado (si funciona, cumple la tarea y las capturas se ven bien) o cambios (si hay fallos que hay que arreglar)\n@@RESUMEN una frase con tu veredicto\n@@CONTENIDO\n(tu revisión en Markdown: qué está bien, los fallos concretos con archivo y línea, y qué hay que cambiar exactamente. Si la compilación o las capturas fallaron, explica por qué y cómo arreglarlo)\nPide cambios solo por fallos reales, no por gustos."
+
 # ¿Acepta el modelo el parámetro de esfuerzo? Los de la familia 4.5 y anteriores no lo tienen.
 func admite_esfuerzo(modelo: texto) -> booleano:
     para viejo en ["-4-5", "-4-1", "-4-0", "-4-2", "claude-3", "sonnet-4-2", "opus-4-2"]:
@@ -60,7 +65,8 @@ func se_corto(json: texto) -> booleano:
 
 # Qué hacer con un error de la API:
 #   "saldo"  → la cuenta se quedó sin créditos/tokens: se pausa el estudio y se retoma cuando recargues.
-#   "espera" → límite por minuto, API saturada o sin conexión: se reintenta sola un poco después.
+#   "limite" → límite de uso (por minuto, o el de la suscripción): se reintenta sola, sin pausar nunca.
+#   "espera" → API saturada o sin conexión: se reintenta sola un poco después.
 #   "fallo"  → algo mal en la petición (clave, modelo...): la tarea queda en error.
 func clase_error(json: texto) -> texto:
     si json == "":
@@ -68,9 +74,11 @@ func clase_error(json: texto) -> texto:
     normal = normalizar(json)
     tipo = campo_json(despues_de(normal, "\"error\":"), "type")
     mensaje = minusculas(campo_json(normal, "message"))
+    si tipo == "rate_limit_error":
+        devolver "limite"
     si tipo == "billing_error" o contiene(mensaje, "credit balance") o contiene(mensaje, "billing") o contiene(mensaje, "spend limit") o contiene(mensaje, "usage limit"):
         devolver "saldo"
-    si tipo == "rate_limit_error" o tipo == "overloaded_error" o tipo == "api_error" o tipo == "timeout_error":
+    si tipo == "overloaded_error" o tipo == "api_error" o tipo == "timeout_error":
         devolver "espera"
     si no contiene(normal, "\"type\":\"error\""):
         devolver "espera"
@@ -107,6 +115,43 @@ func sin_marco(lineas: lista[texto]) -> lista[texto]:
         sacar(quedan)
     devolver quedan
 
+# Una ruta de archivo dentro del repo: sin comillas ni barras al principio y sin «..» (no puede salirse del repo).
+func limpiar_ruta(valor: texto) -> texto:
+    r = recortar(reemplazar(reemplazar(valor, "`", ""), "\\\"", ""))
+    r = reemplazar(r, "\\\\", "/")
+    mientras empieza(r, "/") o empieza(r, "./"):
+        si empieza(r, "./"):
+            r = despues_de(r, "./")
+        sino:
+            r = despues_de(r, "/")
+    si contiene(r, "..") o r == "" o empieza(r, ".git/"):
+        devolver ""
+    devolver r
+
+# Las etiquetas que cierran un archivo (dentro de un archivo, cualquier otra línea con @@ es parte del código).
+func cierra_archivo(etiqueta: texto) -> booleano:
+    devolver contiene(["ARCHIVO", "BORRAR", "CONTENIDO", "RESUMEN", "VEREDICTO", "FIN", "TIPO"], etiqueta)
+
+# El contenido de un archivo sin las comillas invertidas de un bloque de código que a veces lo rodean.
+func sin_bloque(lineas: lista[texto]) -> texto:
+    quedan = sin_marco(lineas)
+    mientras largo(quedan) > 0 y recortar(quedan[0]) == "":
+        quedan = resto_desde(quedan, 1)
+    si largo(quedan) >= 2 y empieza(recortar(quedan[0]), "```") y recortar(quedan[largo(quedan) - 1]) == "```":
+        sacar(quedan)
+        quedan = resto_desde(quedan, 1)
+    devolver unir(quedan, "\\n")
+
+func resto_desde(xs: lista[texto], desde: entero) -> lista[texto]:
+    r: lista[texto] = []
+    para i en rango(desde, largo(xs)):
+        agregar(r, xs[i])
+    devolver r
+
+func cerrar_archivo(s: Salida, ruta: texto, lineas: lista[texto]):
+    si ruta != "":
+        agregar(s.archivos, Archivo(ruta, sin_bloque(lineas)))
+
 # Entiende la respuesta de la IA (escapada) con sus etiquetas.
 func interpretar(respuesta: texto) -> Salida:
     s = Salida()
@@ -114,14 +159,32 @@ func interpretar(respuesta: texto) -> Salida:
     contenido: lista[texto] = []
     avance: lista[texto] = []
     sueltas: lista[texto] = []
+    ruta_archivo = ""
+    lineas_archivo: lista[texto] = []
     para linea en dividir(respuesta, "\\n"):
         limpia = recortar(linea)
+        etiqueta = ""
         si empieza(limpia, "@@"):
+            etiqueta = mayusculas(antes_de(despues_de(limpia, "@@"), " "))
+        si seccion == "archivo" y (etiqueta == "" o no cierra_archivo(etiqueta)):
+            agregar(lineas_archivo, linea)
+        sino si etiqueta != "":
             resto = despues_de(limpia, "@@")
-            etiqueta = mayusculas(antes_de(resto, " "))
             valor = recortar(despues_de(resto, " "))
+            si seccion == "archivo":
+                cerrar_archivo(s, ruta_archivo, lineas_archivo)
+                ruta_archivo = ""
+                lineas_archivo = []
             seccion = ""
-            si etiqueta == "TIPO":
+            si etiqueta == "ARCHIVO":
+                seccion = "archivo"
+                ruta_archivo = limpiar_ruta(valor)
+            sino si etiqueta == "BORRAR":
+                si limpiar_ruta(valor) != "":
+                    agregar(s.borrar, limpiar_ruta(valor))
+            sino si etiqueta == "VEREDICTO":
+                s.veredicto = minusculas(valor)
+            sino si etiqueta == "TIPO":
                 s.tipo = minusculas(valor)
             sino si etiqueta == "RESUMEN":
                 s.resumen = valor
@@ -172,8 +235,12 @@ func interpretar(respuesta: texto) -> Salida:
             agregar(avance, linea)
         sino:
             agregar(sueltas, linea)
+    si seccion == "archivo":
+        cerrar_archivo(s, ruta_archivo, lineas_archivo)
     s.contenido = limpiar(unir(sin_marco(contenido), "\\n"))
     s.avance = limpiar(unir(sin_marco(avance), "\\n"))
+    si s.tipo == "" y (largo(s.archivos) > 0 o s.veredicto != ""):
+        s.tipo = "resultado"
     si s.tipo == "":
         # La IA no usó las etiquetas: todo lo que dijo es el resultado.
         s.tipo = "resultado"

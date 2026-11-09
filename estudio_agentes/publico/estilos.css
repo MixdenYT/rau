@@ -338,3 +338,12 @@ details.habilidad summary { cursor: pointer; }
 .nota.indicacion { display: flex; gap: 8px; align-items: flex-start; border-left-color: var(--verde); overflow-wrap: anywhere; }
 .nota.indicacion span { flex: 1; }
 .primario.armado { background: var(--ambar); color: #241a02; }
+
+/* ─── GitHub ─── */
+.caja.github { border-color: rgba(167,139,250,.45); }
+.caja.github a { color: var(--morado); }
+.capturas { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 10px; }
+.capturas img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--borde); background: var(--fondo); }
+details.archivo { margin-top: 8px; }
+details.archivo summary { cursor: pointer; font-size: 13px; color: var(--suave); overflow-wrap: anywhere; }
+details.archivo pre { background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 10px; overflow-x: auto; font-size: 12px; max-height: 420px; }

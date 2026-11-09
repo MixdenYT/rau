@@ -1,0 +1,274 @@
+# Gitero del estudio de agentes: hace las operaciones con GitHub para el servidor.
+#
+# Crear el repo privado de cada proyecto, publicar cada tarea como rama + Pull Request, mirar las capturas que deja
+# GitHub Actions, comentar y fusionar. Va aparte porque cada llamada a GitHub tarda y Ara atiende las conexiones en
+# un solo hilo. Un único proceso: las operaciones van de una en una, así nunca se pisan dos commits.
+#
+#   ara gitero.ara
+#
+# Archivos (en DATA_DIR): git-pedido.txt y git-numero.txt los escribe el servidor (primero el pedido, luego el
+# número); git-respuesta.txt y git-hecho.txt los escribe el gitero. Pedido y respuesta: una línea por dato,
+# `clave<TAB>valor`, con el valor escapado como en JSON (igual que el resto del estudio).
+
+importar estudio.textos
+
+func carpeta() -> texto:
+    d = entorno("DATA_DIR")
+    si d == "":
+        devolver "datos"
+    devolver d
+
+func ruta(que: texto) -> texto:
+    devolver "{carpeta()}/git-{que}.txt"
+
+func leer_si_existe(r: texto) -> texto:
+    si existe_archivo(r):
+        devolver recortar(leer_archivo(r))
+    devolver ""
+
+global API = primera(entorno("GITHUB_API"), "https://api.github.com")
+global TOKEN = ""
+
+func primera(a: texto, b: texto) -> texto:
+    si a != "":
+        devolver a
+    devolver b
+
+func cabeceras(crudo: booleano) -> texto:
+    acepta = "application/vnd.github+json"
+    si crudo:
+        acepta = "application/vnd.github.raw+json"
+    devolver "Authorization: Bearer " + TOKEN + "\nAccept: " + acepta + "\nX-GitHub-Api-Version: 2022-11-28\nUser-Agent: estudio-agentes\nContent-Type: application/json"
+
+# JSON de GitHub, sin el espacio tras los dos puntos (así `"merged":true` se encuentra siempre).
+func gh(metodo: texto, camino: texto, cuerpo: texto) -> texto:
+    devolver reemplazar(http_pedir(metodo, API + camino, cuerpo, cabeceras(falso)), "\": ", "\":")
+
+# Un archivo tal cual (sin JSON ni base64), o "" si no existe.
+func gh_crudo(camino: texto) -> texto:
+    r = http_pedir("GET", API + camino, "", cabeceras(verdadero))
+    si es_error(r):
+        devolver ""
+    devolver r
+
+# GitHub responde a los errores con {"message": ..., "documentation_url": ...}
+func es_error(r: texto) -> booleano:
+    devolver r == "" o (contiene(r, "\"message\":") y contiene(r, "\"documentation_url\":"))
+
+func motivo(r: texto) -> texto:
+    si r == "":
+        devolver ej("GitHub no respondió (sin conexión o tardó demasiado)")
+    m = campo_json(r, "message")
+    detalle = campo_json(despues_de(r, "\"errors\":"), "message")
+    si detalle != "":
+        m = m + ej(": ") + detalle
+    si m == "":
+        m = ej("respuesta rara de GitHub")
+    devolver m
+
+func json_bool(b: booleano) -> texto:
+    si b:
+        devolver "true"
+    devolver "false"
+
+# ── Piezas ──
+
+# El commit al que apunta una rama ("" si no existe todavía).
+func cabeza(repo: texto, rama: texto) -> texto:
+    r = gh("GET", "/repos/{repo}/git/ref/heads/{rama}", "")
+    si es_error(r):
+        devolver ""
+    devolver campo_json(despues_de(r, "\"object\":"), "sha")
+
+# Las entradas del árbol para los archivos del pedido (contenido en línea: GitHub crea los blobs solo).
+func entradas_arbol(d: diccionario[texto, texto]) -> texto:
+    partes: lista[texto] = []
+    para i en rango(a_entero(campo(d, "archivos"), 0)):
+        ruta_a = campo(d, "a.{i}.ruta")
+        modo = "100644"
+        si termina(ruta_a, ".sh"):
+            modo = "100755"
+        agregar(partes, "{{\"path\":" + cj(ruta_a) + ",\"mode\":\"" + modo + "\",\"type\":\"blob\",\"content\":" + cj(campo(d, "a.{i}.contenido")) + "}}")
+    para i en rango(a_entero(campo(d, "borrar"), 0)):
+        agregar(partes, "{{\"path\":" + cj(campo(d, "b.{i}")) + ",\"mode\":\"100644\",\"type\":\"blob\",\"sha\":null}}")
+    devolver unir(partes, ",")
+
+# Hace un commit con los archivos del pedido encima de `base`. Devuelve el sha del commit o "" (y deja el motivo).
+global fallo = ""
+
+func hacer_commit(repo: texto, base: texto, d: diccionario[texto, texto], mensaje: texto) -> texto:
+    c = gh("GET", "/repos/{repo}/git/commits/{base}", "")
+    si es_error(c):
+        fallo = motivo(c)
+        devolver ""
+    arbol_base = campo_json(despues_de(c, "\"tree\":"), "sha")
+    t = gh("POST", "/repos/{repo}/git/trees", "{{\"base_tree\":" + cj(arbol_base) + ",\"tree\":[" + entradas_arbol(d) + "]}}")
+    si es_error(t):
+        fallo = motivo(t)
+        devolver ""
+    k = gh("POST", "/repos/{repo}/git/commits", "{{\"message\":" + cj(mensaje) + ",\"tree\":" + cj(campo_json(t, "sha")) + ",\"parents\":[" + cj(base) + "]}}")
+    si es_error(k):
+        fallo = motivo(k)
+        devolver ""
+    devolver campo_json(k, "sha")
+
+# ── Operaciones ──
+
+func crear_repo(d: diccionario[texto, texto]) -> lista[texto]:
+    nombre = campo(d, "nombre")
+    r = gh("POST", "/user/repos", "{{\"name\":" + cj(nombre) + ",\"description\":" + cj(campo(d, "descripcion")) + ",\"private\":true,\"auto_init\":true,\"has_wiki\":false}}")
+    repo = ""
+    si es_error(r):
+        si no contiene(minusculas(motivo(r)), "already exists"):
+            devolver ["error\t" + motivo(r)]
+        # Ya existe: solo se reutiliza si es un repo del estudio
+        login = campo_json(gh("GET", "/user", ""), "login")
+        repo = login + "/" + nombre
+        info = gh("GET", "/repos/{repo}", "")
+        si es_error(info) o no contiene(info, "Estudio de agentes"):
+            devolver ["error\t" + ej("Ya tienes un repositorio llamado {nombre} que no es del estudio")]
+        devolver ["repo\t" + repo, "nuevo\tfalse"]
+    repo = campo_json(r, "full_name")
+    # auto_init tarda un momento en crear la rama main
+    base = ""
+    intentos = 0
+    mientras base == "" y intentos < 10:
+        base = cabeza(repo, "main")
+        si base == "":
+            esperar(1.5)
+        intentos += 1
+    si base == "":
+        devolver ["repo\t" + repo, "error\t" + ej("GitHub no creó la rama main a tiempo")]
+    sha = hacer_commit(repo, base, d, ej("Estudio de agentes: arranque del proyecto"))
+    si sha == "":
+        devolver ["repo\t" + repo, "error\t" + fallo]
+    p = gh("PATCH", "/repos/{repo}/git/refs/heads/main", "{{\"sha\":" + cj(sha) + "}}")
+    si es_error(p):
+        devolver ["repo\t" + repo, "error\t" + motivo(p)]
+    devolver ["repo\t" + repo, "nuevo\ttrue"]
+
+# Rama nueva desde main con los archivos de la tarea (si ya existía se rehace encima del main actual) y su PR.
+func publicar(d: diccionario[texto, texto]) -> lista[texto]:
+    repo = campo(d, "repo")
+    rama = campo(d, "rama")
+    base = cabeza(repo, "main")
+    si base == "":
+        devolver ["error\t" + ej("No encuentro la rama main del repositorio")]
+    sha = hacer_commit(repo, base, d, campo(d, "mensaje"))
+    si sha == "":
+        devolver ["error\t" + fallo]
+    r = gh("PATCH", "/repos/{repo}/git/refs/heads/{rama}", "{{\"sha\":" + cj(sha) + ",\"force\":true}}")
+    si es_error(r):
+        r = gh("POST", "/repos/{repo}/git/refs", "{{\"ref\":" + cj("refs/heads/" + rama) + ",\"sha\":" + cj(sha) + "}}")
+        si es_error(r):
+            devolver ["error\t" + motivo(r)]
+    pr = a_entero(campo(d, "pr"), 0)
+    si pr > 0:
+        estado_pr = gh("GET", "/repos/{repo}/pulls/{pr}", "")
+        si es_error(estado_pr) o contiene(estado_pr, "\"state\":\"closed\""):
+            pr = 0
+        sino:
+            gh("PATCH", "/repos/{repo}/pulls/{pr}", "{{\"body\":" + cj(campo(d, "cuerpo")) + "}}")
+    si pr == 0:
+        p = gh("POST", "/repos/{repo}/pulls", "{{\"title\":" + cj(campo(d, "titulo")) + ",\"head\":" + cj(rama) + ",\"base\":\"main\",\"body\":" + cj(campo(d, "cuerpo")) + "}}")
+        si es_error(p):
+            dueno = antes_de(repo, "/")
+            abiertas = gh("GET", "/repos/{repo}/pulls?state=open&head={dueno}:{rama}", "")
+            pr = numero_json(abiertas, "number")
+            si pr == 0:
+                devolver ["sha\t" + sha, "error\t" + motivo(p)]
+        sino:
+            pr = numero_json(p, "number")
+    devolver ["sha\t" + sha, "pr\t{pr}"]
+
+# ¿Ha dejado ya GitHub Actions las capturas de este commit? (rama `capturas`, archivo <pr>/ultimo.txt)
+func mirar_ci(d: diccionario[texto, texto]) -> lista[texto]:
+    repo = campo(d, "repo")
+    pr = campo(d, "pr")
+    sha = campo(d, "sha")
+    r = gh_crudo("/repos/{repo}/contents/{pr}/{sha}/resultado.txt?ref=capturas")
+    si r == "":
+        devolver ["estado\tpendiente"]
+    devolver ["estado\tlisto", "texto\t" + ej(r)]
+
+func fusionar(d: diccionario[texto, texto]) -> lista[texto]:
+    repo = campo(d, "repo")
+    pr = campo(d, "pr")
+    info = gh("GET", "/repos/{repo}/pulls/{pr}", "")
+    si contiene(info, "\"merged\":true"):
+        devolver ["estado\tok"]
+    r = gh("PUT", "/repos/{repo}/pulls/{pr}/merge", "{{\"merge_method\":\"squash\",\"commit_title\":" + cj(campo(d, "titulo")) + "}}")
+    si contiene(r, "\"merged\":true"):
+        gh("DELETE", "/repos/{repo}/git/refs/heads/" + campo(d, "rama"), "")
+        devolver ["estado\tok"]
+    m = minusculas(motivo(r))
+    si contiene(m, "not mergeable") o contiene(m, "was modified") o contiene(m, "conflict"):
+        devolver ["estado\tconflicto", "error\t" + motivo(r)]
+    devolver ["estado\terror", "error\t" + motivo(r)]
+
+func comentar(d: diccionario[texto, texto]) -> lista[texto]:
+    repo = campo(d, "repo")
+    pr = campo(d, "pr")
+    r = gh("POST", "/repos/{repo}/issues/{pr}/comments", "{{\"body\":" + cj(campo(d, "cuerpo")) + "}}")
+    si es_error(r):
+        devolver ["error\t" + motivo(r)]
+    devolver ["estado\tok"]
+
+# La lista de archivos de main (para que los agentes sepan qué hay en el repo).
+func arbol(d: diccionario[texto, texto]) -> lista[texto]:
+    repo = campo(d, "repo")
+    r = gh("GET", "/repos/{repo}/git/trees/main?recursive=1", "")
+    si es_error(r):
+        devolver ["error\t" + motivo(r)]
+    rutas: lista[texto] = []
+    partes = dividir(r, "{{\"path\":\"")
+    para i en rango(1, largo(partes)):
+        si campo_json(partes[i], "type") == "blob":
+            agregar(rutas, cadena_json(partes[i]))
+    salida = ["archivos\t{largo(rutas)}"]
+    para i en rango(largo(rutas)):
+        agregar(salida, "r.{i}\t" + rutas[i])
+    devolver salida
+
+func quien(d: diccionario[texto, texto]) -> lista[texto]:
+    r = gh("GET", "/user", "")
+    si es_error(r):
+        devolver ["error\t" + motivo(r)]
+    devolver ["login\t" + campo_json(r, "login")]
+
+func hacer(d: diccionario[texto, texto]) -> lista[texto]:
+    TOKEN = campo(d, "token")
+    fallo = ""
+    segun campo(d, "op"):
+        caso "crear_repo":
+            devolver crear_repo(d)
+        caso "publicar":
+            devolver publicar(d)
+        caso "ci":
+            devolver mirar_ci(d)
+        caso "fusionar":
+            devolver fusionar(d)
+        caso "comentar":
+            devolver comentar(d)
+        caso "arbol":
+            devolver arbol(d)
+        caso "quien":
+            devolver quien(d)
+        sino:
+            devolver ["error\t" + ej("operación desconocida")]
+
+hecho = leer_si_existe(ruta("hecho"))
+imprimir("Gitero listo (datos en {carpeta()})")
+mientras verdadero:
+    pedido = leer_si_existe(ruta("numero"))
+    si pedido != "" y pedido != hecho:
+        d = leer_formulario(leer_archivo(ruta("pedido")))
+        inicio = ahora()
+        salida = hacer(d)
+        agregar(salida, "fin\t1")
+        op = campo(d, "op")
+        imprimir("Gitero: {op} en {redondear(ahora() - inicio)} s")
+        escribir_archivo(ruta("respuesta"), unir(salida, "\n"))
+        escribir_archivo(ruta("hecho"), pedido)
+        hecho = pedido
+    esperar(0.3)
