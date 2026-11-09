@@ -5,9 +5,20 @@
 # siempre una línea, la API de Claude lo recibe tal cual y el navegador lo descodifica con JSON. Lo que llega escrito
 # a mano en el código (los textos de las instrucciones) se escapa con `ej`.
 
+# Caracteres de control que no caben en JSON (los colores ANSI de un registro de GitHub Actions, por ejemplo).
+# Van escritos tal cual dentro de las comillas: Ara no tiene escapes \x.
+global CONTROLES = ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""]
+
+# Quita los caracteres de control (salvo tabulador y saltos de línea, que se tratan aparte).
+func sin_control(t: texto) -> texto:
+    r = t
+    para c en CONTROLES:
+        r = reemplazar(r, c, "")
+    devolver r
+
 # Escapa un texto normal para meterlo entre comillas en JSON.
 func ej(t: texto) -> texto:
-    r = reemplazar(t, "\\", "\\\\")
+    r = reemplazar(sin_control(t), "\\", "\\\\")
     r = reemplazar(r, "\"", "\\\"")
     r = reemplazar(r, "\r", "")
     r = reemplazar(r, "\n", "\\n")

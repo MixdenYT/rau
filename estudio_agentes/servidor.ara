@@ -2777,7 +2777,7 @@ func leer_datos(ruta: texto) -> diccionario[texto, texto]:
     vacio: diccionario[texto, texto] = {}
     si no existe_archivo(ruta):
         devolver vacio
-    d = leer_formulario(leer_archivo(ruta))
+    d = leer_formulario(sin_control(leer_archivo(ruta)))  # guardados viejos podían traer colores ANSI de GitHub Actions
     si campo(d, "fin") != "1":
         devolver vacio
     devolver d
