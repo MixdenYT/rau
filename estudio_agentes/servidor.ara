@@ -467,6 +467,43 @@ func modelo_no_local() -> texto:
         devolver MODELO_ENTORNO
     devolver g
 
+# La IA propia es pequeña: escribe bien textos y datos, pero su código no compila. Lo que es programar (o revisar
+# código) lo hace Claude aunque el agente tenga «IA propia»; el resto, la IA propia.
+global EXT_NO_CODIGO = ["md", "txt", "json", "csv", "svg", "yml", "yaml", "toml", "ini", "cfg", "png", "jpg", "jpeg", "gif", "webp", "ogg", "wav", "mp3", "mid", "gitignore", "gitattributes"]
+
+func es_codigo(ruta: texto) -> booleano:
+    nombre = ruta
+    trozos = dividir(ruta, "/")
+    si largo(trozos) > 0:
+        nombre = trozos[largo(trozos) - 1]
+    partes = dividir(nombre, ".")
+    si largo(partes) < 2:
+        devolver verdadero  # Makefile, Dockerfile...
+    devolver no contiene(EXT_NO_CODIGO, minusculas(partes[largo(partes) - 1]))
+
+func tiene_codigo(archivos: lista[Archivo]) -> booleano:
+    para x en archivos:
+        si es_codigo(x.ruta):
+            devolver verdadero
+    devolver falso
+
+func pide_codigo(a: Agente, t: Tarea) -> booleano:
+    si t.tipo == "revision":
+        si no existe_tarea(t.revisa):
+            devolver falso
+        r = tarea(t.revisa)
+        devolver tiene_codigo(r.archivos) o (r.ci_texto != "" y no r.ci_ok)
+    si t.tipo != "normal":
+        devolver falso
+    devolver a.tipo == "codigo" o a.tipo == "qa" o tiene_codigo(t.archivos) o (t.ci_texto != "" y no t.ci_ok)
+
+# El modelo con el que un agente hace una tarea concreta.
+func modelo_para(a: Agente, t: Tarea) -> texto:
+    m = modelo_de(a)
+    si es_local(m) y pide_codigo(a, t):
+        devolver modelo_no_local()
+    devolver m
+
 func locales_ocupados() -> entero:
     n = 0
     para w en trabajadores:
@@ -550,7 +587,7 @@ func contexto(t: Tarea) -> texto:
     # Lo que hizo el equipo va entero (los modelos actuales leen mucho): primero aquello de lo que depende la tarea,
     # luego el resto de lo ya hecho, hasta un presupuesto generoso. Así nadie se inventa lo que otro ya decidió.
     presupuesto = PALABRAS_CONTEXTO
-    si existe_agente(t.rol) y es_local(modelo_de(agente(t.rol))):
+    si existe_agente(t.rol) y es_local(modelo_para(agente(t.rol), t)):
         presupuesto = PALABRAS_LOCAL
     para d en t.depende:
         si existe_tarea(d) y tarea(d).resultado != "":
@@ -1182,6 +1219,21 @@ func slug(t: texto) -> texto:
         devolver ""
     devolver r
 
+# Los archivos de una PR más el flujo de GitHub Actions del estudio al día (así los repos viejos reciben las mejoras
+# de la comprobación sin hacer nada). Si el agente entregó su propio flujo, se respeta el suyo.
+func con_flujo(archivos: lista[Archivo]) -> lista[Archivo]:
+    RUTA = ".github/workflows/estudio-capturas.yml"
+    flujo = plantilla("estudio-capturas.yml")
+    si flujo == "":
+        devolver archivos
+    r: lista[Archivo] = []
+    para x en archivos:
+        si x.ruta == RUTA:
+            devolver archivos
+        agregar(r, x)
+    agregar(r, Archivo(RUTA, flujo))
+    devolver r
+
 func plantilla(nombre: texto) -> texto:
     ruta = "plantillas/" + nombre
     si no existe_archivo(ruta):
@@ -1259,7 +1311,7 @@ func pedido_git(op: OpGit) -> texto:
         agregar(l, "titulo\t" + titulo)
         agregar(l, "cuerpo\t" + cuerpo)
         agregar(l, "mensaje\t" + t.titulo + ej(" (") + autor + ej(")"))
-        linea_archivos(l, t.archivos, t.borrar)
+        linea_archivos(l, con_flujo(t.archivos), t.borrar)
     sino si op.tipo == "fusionar":
         agregar(l, "titulo\t" + titulo + ej(" (#{t.pr})"))
     sino si op.tipo == "comentar":
@@ -1539,9 +1591,12 @@ func empezar(a: Agente, t: Tarea) -> booleano:
     mensaje = mensaje_para(t)
     esfuerzo = esfuerzo_de(a)
     max_tokens = tokens_para(esfuerzo, t.tipo, t.continuaciones)
-    si no enviar_pedido(a.id, t.id, sistema, mensajes_json(mensaje, t.parcial), max_tokens, modelo_de(a), esfuerzo):
+    modelo = modelo_para(a, t)
+    si es_local(modelo) y con_repo():
+        mensaje = mensaje + ej("\n\nIMPORTANTE: entrega solo documentos y datos (Markdown en docs/, JSON o CSV en data/). NO escribas código de programación ni toques .estudio/ ni .github/: de eso se encarga el equipo de programación.")
+    si no enviar_pedido(a.id, t.id, sistema, mensajes_json(mensaje, t.parcial), max_tokens, modelo, esfuerzo):
         a.frase = "Esperando un hueco para trabajar…"
-        si es_local(modelo_de(a)) y no local_lista():
+        si es_local(modelo) y no local_lista():
             a.frase = "Esperando a que la IA propia termine de descargarse…"
         devolver falso
     a.estado = "trabajando"
@@ -1550,11 +1605,13 @@ func empezar(a: Agente, t: Tarea) -> booleano:
     t.estado = "en_curso"
     t.error = ""
     t.actualizada = ahora()
-    si modo_cowork() y no es_local(modelo_de(a)):
+    si modo_cowork() y no es_local(modelo):
         a.frase = "En la cola de Cowork…"
     si t.parcial != "":
         a.frase = "Sigo donde lo dejé…"
         anotar(a.id, ej("Sigue con «") + t.titulo + ej("» donde lo dejó"))
+    sino si es_local(modelo_de(a)) y no es_local(modelo):
+        anotar(a.id, ej("Empieza «") + t.titulo + ej("» con Claude (es programación: la IA propia no compila bien)"))
     sino:
         anotar(a.id, ej("Empieza «") + t.titulo + ej("»"))
     devolver verdadero

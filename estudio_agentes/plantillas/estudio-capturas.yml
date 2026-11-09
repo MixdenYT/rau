@@ -38,6 +38,14 @@ jobs:
           else
             echo "No hay .estudio/capturar.sh" | tee .estudio/salida/registro.txt
           fi
+          # Un programa que «termina bien» pero escupe errores de compilación no está bien: se da por fallido
+          sed -i 's/\x1b\[[0-9;]*[A-Za-z]//g' .estudio/salida/registro.txt
+          if grep -qE 'SCRIPT ERROR|Parse Error|Failed to load script|Traceback \(most recent call last\)|SyntaxError|ReferenceError|TypeError:|error TS[0-9]+|error\[E[0-9]+\]|error CS[0-9]+|: error:' .estudio/salida/registro.txt; then
+            echo "::error::El registro tiene errores de compilación o de ejecución"
+            echo "=== ERRORES ENCONTRADOS ===" >> .estudio/salida/registro.txt
+            grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|Traceback|SyntaxError|ReferenceError|TypeError:|error TS[0-9]+|error\[E[0-9]+\]|error CS[0-9]+|: error:' .estudio/salida/registro.txt | sort | uniq -c | sort -rn | head -n 40 >> .estudio/salida/registro.txt
+            exit 1
+          fi
 
       - name: Publicar capturas
         if: github.event_name == 'pull_request'
