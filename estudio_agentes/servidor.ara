@@ -23,7 +23,9 @@ const MAX_AGENTES = 8
 const MAX_FASES = 10
 const MAX_CONTINUACIONES = 3
 const MAX_COWORK = 8  # trabajos a la vez en la cola de Cowork
-const TAREAS_POR_PIZARRA = 3  # el director repasa la pizarra cada vez que se terminan tantas tareas
+const TAREAS_POR_PIZARRA = 3
+const PALABRAS_CONTEXTO = 40000  # cuánto trabajo del equipo (en palabras) se pasa como contexto a cada tarea
+const MINUTOS_RESERVA = 45  # en modo Cowork, cuánto dura la reserva de un trabajo por un proceso  # el director repasa la pizarra cada vez que se terminan tantas tareas
 
 # ───────────────────────── Configuración ─────────────────────────
 
@@ -503,13 +505,29 @@ func contexto(t: Tarea) -> texto:
             agregar(lineas, linea)
     si largo(lineas) > 0:
         agregar(partes, ej("ESTADO DEL EQUIPO:\n") + unir(lineas, "\\n"))
+    # Lo que hizo el equipo va entero (los modelos actuales leen mucho): primero aquello de lo que depende la tarea,
+    # luego el resto de lo ya hecho, hasta un presupuesto generoso. Así nadie se inventa lo que otro ya decidió.
+    presupuesto = PALABRAS_CONTEXTO
     para d en t.depende:
         si existe_tarea(d) y tarea(d).resultado != "":
             dep = tarea(d)
-            agregar(partes, ej("RESULTADO DE «") + dep.titulo + ej("» (dependes de esto):\n") + recortar_palabras(dep.resultado, 700))
+            bloque = ej("RESULTADO DE «") + dep.titulo + ej("» de ") + nombre_de(dep.rol) + ej(" (dependes de esto):\n") + recortar_palabras(dep.resultado, maximo(800, presupuesto))
             si largo(dep.archivos) > 0:
-                agregar(partes, ej("ARCHIVOS QUE ENTREGÓ «") + dep.titulo + ej("» (ya están en main):\n") + texto_archivos(dep.archivos, 4, 600))
+                bloque = bloque + ej("\n\nARCHIVOS QUE ENTREGÓ (ya están en main):\n") + texto_archivos(dep.archivos, 12, 4000)
+            presupuesto = presupuesto - palabras(bloque)
+            agregar(partes, bloque)
+    otros: lista[texto] = []
+    para x en tareas:
+        si x.id != t.id y x.tipo == "normal" y x.resultado != "" y (x.estado == "hecha" o x.estado == "revisando") y no contiene(t.depende, x.id) y presupuesto > 300:
+            bloque = ej("### «") + x.titulo + ej("» de ") + nombre_de(x.rol) + ej("\n") + recortar_palabras(x.resultado, minimo(4000, presupuesto))
+            presupuesto = presupuesto - palabras(bloque)
+            agregar(otros, bloque)
+    si largo(otros) > 0:
+        agregar(partes, ej("TRABAJO QUE YA HIZO EL RESTO DEL EQUIPO (úsalo: paletas, nombres, cifras y decisiones ya tomadas; no te lo inventes):\n\n") + unir(otros, "\\n\\n"))
     devolver unir(partes, "\\n\\n")
+
+func palabras(t: texto) -> entero:
+    devolver largo(dividir(t, " "))
 
 # Archivos para meterlos en un mensaje (los primeros `n`, cada uno recortado a `palabras`).
 func texto_archivos(archivos: lista[Archivo], n: entero, palabras: entero) -> texto:
@@ -550,8 +568,8 @@ func mensaje_revision(rv: Tarea) -> texto:
         agregar(partes, texto_indicaciones())
     agregar(partes, texto_repo())
     agregar(partes, ej("TAREA REVISADA: ") + t.titulo + ej(" (hecha por ") + nombre_de(t.rol) + ej(")\n") + t.descripcion)
-    agregar(partes, ej("PULL REQUEST #{t.pr} (rama ") + t.rama + ej(", ronda {t.rondas + 1} de 4). EXPLICACIÓN DEL AUTOR:\n") + recortar_palabras(t.resultado, 600))
-    agregar(partes, ej("ARCHIVOS DE LA PR:\n") + texto_archivos(t.archivos, 8, 1500))
+    agregar(partes, ej("PULL REQUEST #{t.pr} (rama ") + t.rama + ej(", ronda {t.rondas + 1} de 4). EXPLICACIÓN DEL AUTOR:\n") + recortar_palabras(t.resultado, 3000))
+    agregar(partes, ej("ARCHIVOS DE LA PR:\n") + texto_archivos(t.archivos, 20, 6000))
     si largo(t.borrar) > 0:
         agregar(partes, ej("ARCHIVOS QUE BORRA: ") + unir(t.borrar, ", "))
     ci = ej("GITHUB ACTIONS (compilar, ejecutar y capturar con .estudio/capturar.sh): ")
@@ -559,7 +577,7 @@ func mensaje_revision(rv: Tarea) -> texto:
         ci = ci + ej("terminó bien.")
     sino:
         ci = ci + ej("FALLÓ.")
-    agregar(partes, ci + ej("\nREGISTRO:\n") + recortar_palabras(t.ci_texto, 700))
+    agregar(partes, ci + ej("\nREGISTRO:\n") + recortar_palabras(t.ci_texto, 2500))
     si largo(t.capturas) > 0:
         capt = ej("CAPTURAS ({largo(t.capturas)}): ") + unir(t.capturas, ", ")
         si modo_cowork():
@@ -573,9 +591,9 @@ func mensaje_revision(rv: Tarea) -> texto:
 func mensaje_tarea(t: Tarea) -> texto:
     partes = [contexto(t), ej("TU TAREA: ") + t.titulo + "\\n" + t.descripcion]
     si t.avance != "":
-        agregar(partes, ej("LO QUE YA ADELANTASTE:\n") + recortar_palabras(t.avance, 800))
+        agregar(partes, ej("LO QUE YA ADELANTASTE:\n") + recortar_palabras(t.avance, 8000))
     si t.resultado != "":
-        agregar(partes, ej("TU VERSIÓN ANTERIOR (el dueño pidió cambios):\n") + recortar_palabras(t.resultado, 1200))
+        agregar(partes, ej("TU VERSIÓN ANTERIOR (el dueño pidió cambios):\n") + recortar_palabras(t.resultado, 12000))
     si largo(t.respuestas) > 0:
         rs: lista[texto] = []
         para r en t.respuestas:
@@ -590,7 +608,7 @@ func mensaje_tarea(t: Tarea) -> texto:
     si con_repo():
         agregar(partes, texto_repo())
         si largo(t.archivos) > 0:
-            agregar(partes, ej("TUS ARCHIVOS ACTUALES EN LA PULL REQUEST #{t.pr} (corrige lo que te piden y entrégalos COMPLETOS otra vez):\n") + texto_archivos(t.archivos, 10, 2500))
+            agregar(partes, ej("TUS ARCHIVOS ACTUALES EN LA PULL REQUEST #{t.pr} (corrige lo que te piden y entrégalos COMPLETOS otra vez):\n") + texto_archivos(t.archivos, 20, 8000))
     regla = ej(FORMATO_TAREA)
     si largo(t.respuestas) >= 2 o (largo(t.respuestas) >= 1 y t.ya_pregunto):
         regla = regla + ej("\n\nYa preguntaste suficiente: ahora entrega el resultado (@@TIPO resultado).")
@@ -631,7 +649,7 @@ func mensaje_final() -> texto:
     trozos: lista[texto] = []
     para x en tareas:
         si x.tipo == "normal" y x.estado == "hecha":
-            agregar(trozos, ej("## ") + x.titulo + ej(" (") + nombre_de(x.rol) + ej(")\n") + recortar_palabras(x.resultado, 500))
+            agregar(trozos, ej("## ") + x.titulo + ej(" (") + nombre_de(x.rol) + ej(")\n") + recortar_palabras(x.resultado, 3000))
     extra = ""
     si largo(indicaciones) > 0:
         extra = "\\n\\n" + texto_indicaciones()
@@ -821,6 +839,8 @@ func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensajes: 
         w.mensajes = mensajes
         w.modelo = modelo
         w.esfuerzo = esfuerzo
+        w.reserva = ""
+        w.reserva_hasta = 0.0
         agregar(cola_cowork, w)
         devolver verdadero
     n = trabajador_libre()
@@ -1440,17 +1460,18 @@ func vigilar_git():
 
 # ───────────────────────── El trabajo de los agentes ─────────────────────────
 
+func mensaje_para(t: Tarea) -> texto:
+    si t.tipo == "plan":
+        devolver mensaje_plan(t)
+    si t.tipo == "final":
+        devolver mensaje_final()
+    si t.tipo == "revision":
+        devolver mensaje_revision(t)
+    devolver mensaje_tarea(t)
+
 func empezar(a: Agente, t: Tarea) -> booleano:
     sistema = sistema_agente(a)
-    mensaje = ""
-    si t.tipo == "plan":
-        mensaje = mensaje_plan(t)
-    sino si t.tipo == "final":
-        mensaje = mensaje_final()
-    sino si t.tipo == "revision":
-        mensaje = mensaje_revision(t)
-    sino:
-        mensaje = mensaje_tarea(t)
+    mensaje = mensaje_para(t)
     esfuerzo = esfuerzo_de(a)
     max_tokens = tokens_para(esfuerzo, t.tipo, t.continuaciones)
     si no enviar_pedido(a.id, t.id, sistema, mensajes_json(mensaje, t.parcial), max_tokens, modelo_de(a), esfuerzo):
@@ -2192,6 +2213,27 @@ func accion_github(datos: diccionario[texto, texto]) -> texto:
     encolar_git("quien", "")
     devolver ""
 
+# Un proceso de Cowork reserva un trabajo antes de hacerlo: así dos procesos nunca hacen el mismo.
+# Devuelve el trabajo (instrucciones y conversación) o un error si ya lo tiene otro.
+func reservar_json(datos: diccionario[texto, texto]) -> texto:
+    numero = a_entero(campo(datos, "id"), -1)
+    quien = limpiar(campo(datos, "quien"))
+    si quien == "":
+        quien = "cowork-{aleatorio_entre(1000, 9999)}"
+    para w en cola_cowork:
+        si w.trabajo == numero:
+            si w.reserva != "" y w.reserva != quien y ahora() < w.reserva_hasta:
+                devolver ""
+            w.reserva = quien
+            w.reserva_hasta = ahora() + decimal(MINUTOS_RESERVA * 60)
+            # El mensaje se rehace ahora: así incluye lo que el equipo terminó mientras el trabajo esperaba en la cola
+            si w.proyecto == proyecto_id y w.generacion == generacion y existe_tarea(w.tarea):
+                t = tarea(w.tarea)
+                w.mensajes = mensajes_json(mensaje_para(t), t.parcial)
+            marcar()
+            devolver "{{\"ok\":true,\"id\":{w.trabajo},\"quien\":" + cj(quien) + ",\"hasta\":{w.reserva_hasta},\"modelo\":" + cj(w.modelo) + ",\"esfuerzo\":" + cj(w.esfuerzo) + ",\"sistema\":" + cj(w.sistema) + ",\"mensajes\":" + w.mensajes + "}}"
+    devolver "-"
+
 # Cowork entrega lo que ha hecho para un trabajo de la cola: se trata igual que una respuesta de la API.
 func accion_entregar(datos: diccionario[texto, texto]) -> texto:
     numero = a_entero(campo(datos, "id"), -1)
@@ -2205,6 +2247,9 @@ func accion_entregar(datos: diccionario[texto, texto]) -> texto:
     si encontrado < 0:
         devolver "Ese trabajo ya no está pendiente"
     w = cola_cowork[encontrado]
+    quien = limpiar(campo(datos, "quien"))
+    si w.reserva != "" y quien != "" y w.reserva != quien y ahora() < w.reserva_hasta:
+        devolver "Ese trabajo lo tiene reservado otro proceso"
     quedan: lista[Trabajador] = []
     para x en cola_cowork:
         si x.trabajo != numero:
@@ -2370,7 +2415,7 @@ func cowork_json() -> texto:
                 titulo_tarea = tarea(w.tarea).titulo
         si w.tarea == "__pizarra__":
             titulo_tarea = ej("Actualizar la pizarra")
-        agregar(partes, "{{\"id\":{w.trabajo},\"proyecto\":" + cj(w.proyecto) + ",\"proyecto_nombre\":" + cj(nombre_de_proyecto(w.proyecto)) + ",\"abierto\":" + jb(w.proyecto == proyecto_id) + ",\"agente\":" + cj(w.agente) + ",\"nombre\":" + cj(nombre) + ",\"tarea\":" + cj(w.tarea) + ",\"tarea_titulo\":" + cj(titulo_tarea) + ",\"modelo\":" + cj(w.modelo) + ",\"esfuerzo\":" + cj(w.esfuerzo) + ",\"desde\":{w.desde},\"sistema\":" + cj(w.sistema) + ",\"mensajes\":" + w.mensajes + "}}")
+        agregar(partes, "{{\"id\":{w.trabajo},\"proyecto\":" + cj(w.proyecto) + ",\"proyecto_nombre\":" + cj(nombre_de_proyecto(w.proyecto)) + ",\"abierto\":" + jb(w.proyecto == proyecto_id) + ",\"agente\":" + cj(w.agente) + ",\"nombre\":" + cj(nombre) + ",\"tarea\":" + cj(w.tarea) + ",\"tarea_titulo\":" + cj(titulo_tarea) + ",\"modelo\":" + cj(w.modelo) + ",\"esfuerzo\":" + cj(w.esfuerzo) + ",\"desde\":{w.desde},\"reservado\":" + jb(w.reserva != "" y ahora() < w.reserva_hasta) + ",\"sistema\":" + cj(w.sistema) + ",\"mensajes\":" + w.mensajes + "}}")
     devolver "{{\"proveedor\":" + cj(proveedor()) + ",\"trabajos\":[" + unir(partes, ",") + "]}}"
 
 func proyectos_json() -> texto:
@@ -2974,6 +3019,15 @@ func atender(c: entero):
         devolver
     si ruta == "/api/cowork":
         responder_json(c, "200 OK", cowork_json())
+        devolver
+    si ruta == "/api/reservar" y metodo == "POST":
+        r = reservar_json(leer_formulario(cuerpo))
+        si r == "":
+            responder_json(c, "409 Conflict", "{{\"error\":\"reservado\"}}")
+        sino si r == "-":
+            responder_json(c, "404 Not Found", "{{\"error\":\"ya no existe\"}}")
+        sino:
+            responder_json(c, "200 OK", r)
         devolver
     consulta = despues_de(partes[1], "?")
     si ruta == "/api/detalle":
