@@ -8,6 +8,7 @@ El servidor y el trabajador están escritos en **Ara**. La página del navegador
 
 - **Varios proyectos**: cada uno con su equipo, sus tareas, su pizarra y su registro (📁 arriba). Trabaja el que tengas abierto; los demás esperan guardados tal cual, y si un agente termina algo de otro proyecto se le guarda en su «buzón» para cuando vuelvas.
 - **Quién hace el trabajo** (Proyecto → Ajustes de IA): **Claude Code en el servidor** (el estudio ejecuta `claude -p` con tu suscripción Pro/Max: trabaja solo, día y noche, sin la app de Claude ni créditos de API), **Cowork** (lo hace Claude desde la app), la **API** de Anthropic con una clave, o **demo**.
+- **IA propia del servidor**: un modelo pequeño (Ollama, `qwen3:4b` por defecto) corre dentro del propio servidor, en CPU. Elige «IA propia» como cerebro de un agente y ese agente trabaja gratis y sin depender de nadie (más lento y menos listo que Claude), sea cual sea el modo del estudio.
 - **GitHub de verdad**: con un token de GitHub, cada proyecto tiene su **repositorio privado** y cada tarea es una **rama y una Pull Request** con archivos reales. **GitHub Actions** ejecuta `.estudio/capturar.sh` (compilar, ejecutar y sacar capturas) y comenta las capturas en la PR; el **QA revisa** código, registro y capturas; si aprueba se **fusiona sola**, y si no, el agente corrige en la misma PR (hasta 3 rondas). Los agentes ven la lista de archivos del repo y lo que entregaron los demás.
 - **Antes de empezar eliges el equipo**: de 1 a 8 agentes (más el director), con nombre, tipo de trabajo, color y figura. Hay plantillas (Estándar, Juego indie, Web/App, Vídeo YouTube, Solo 1) y un tipo «Personalizado» donde escribes tú qué hace. El equipo se puede cambiar a mitad de proyecto; las tareas de un agente que quitas pasan a otro.
 - **El director** divide la idea en fases y tareas y las reparte según lo que sabe hacer cada uno.
@@ -56,6 +57,10 @@ TRABAJADORES=1 ../target/release/ara servidor.ara  # http://localhost:8080
 ```
 
 O con los ejecutables compilados: `ara compilar servidor.ara -o servidor`, `ara compilar trabajador.ara -o trabajador` y `sh arrancar.sh`.
+
+## IA propia del servidor
+
+Al arrancar, el servidor lanza Ollama y descarga el modelo una vez al volumen (`/data/ollama`, unos 2,5 GB). Mientras se descarga, los agentes con «IA propia» esperan; si no se puede instalar, usan el modelo general. Ollama suelta el modelo de la memoria tras 10 minutos sin trabajo. Hace un trabajo a la vez. Variables: `MODELO_LOCAL` (otro modelo de Ollama), `IA_LOCAL=no` (apagarla), `CONTEXTO_LOCAL` (tokens de contexto, 16384).
 
 ## Claude Code en el servidor
 

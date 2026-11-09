@@ -18,6 +18,35 @@ while [ "$i" -lt "$N" ]; do
     fi
     i=$((i + 1))
 done
+# La IA propia del servidor (Ollama, en CPU), si está instalada y no se apagó con IA_LOCAL=no. El modelo se descarga
+# una vez al volumen de datos; el servidor lee su estado en ia-local.txt. Ollama suelta el modelo de la memoria
+# a los 10 minutos sin trabajo, así no gasta RAM de balde.
+ESTADO_LOCAL="$DATA_DIR/ia-local.txt"
+rm -f "$ESTADO_LOCAL"
+if [ "${IA_LOCAL:-si}" != "no" ] && command -v ollama > /dev/null 2>&1 && command -v jq > /dev/null 2>&1; then
+    export OLLAMA_MODELS="${OLLAMA_MODELS:-$DATA_DIR/ollama}" OLLAMA_HOST="${OLLAMA_HOST:-127.0.0.1:11434}"
+    export OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0
+    MODELO="${MODELO_LOCAL:-qwen3:4b}"
+    mkdir -p "$OLLAMA_MODELS"
+    (while true; do ollama serve > /tmp/ollama.log 2>&1; sleep 3; done) &
+    (
+        echo "descargando $MODELO" > "$ESTADO_LOCAL"
+        until ollama list > /dev/null 2>&1; do sleep 1; done
+        intentos=0
+        until ollama pull "$MODELO" > /tmp/ollama-descarga.log 2>&1; do
+            intentos=$((intentos + 1))
+            if [ "$intentos" -ge 5 ]; then echo "error al descargar $MODELO" > "$ESTADO_LOCAL"; exit 0; fi
+            sleep 30
+        done
+        echo "lista" > "$ESTADO_LOCAL"
+        echo "IA propia lista: $MODELO"
+    ) &
+    i=0
+    while [ "$i" -lt "$N" ]; do
+        (while true; do NUMERO=$i sh ./trabajador-local.sh; sleep 2; done) &
+        i=$((i + 1))
+    done
+fi
 # Un único gitero: hace las operaciones con GitHub de una en una
 (while true; do $GITERO; sleep 2; done) &
 exec $SERVIDOR

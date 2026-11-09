@@ -31,8 +31,9 @@ const NOMBRE_ESTADO = { pendiente: "En cola", en_curso: "Trabajando", esperando:
 const NOMBRE_GIT = { publicando: "Subiendo a GitHub…", ci: "GitHub Actions compila y captura…", qa: "El QA lo revisa…", fusionando: "Fusionando en main…", fusionada: "Fusionada en main", cambios: "Corrigiendo lo que pidió el QA", fallo: "Falló en GitHub" };
 const FASES = { planificando: "El director está planificando…", trabajando: "En marcha", cerrando: "Preparando la entrega final", terminado: "¡Proyecto terminado!" };
 const NOMBRE_FIGURA = { gorra: "Gorra", boina: "Boina", auriculares: "Auriculares", gafas: "Gafas", sombrero: "Sombrero", casco: "Casco", lazo: "Lazo", antena: "Antena" };
-// Modelos de la API de Claude, de más rápido a más listo. Se puede escribir cualquier otro en Ajustes.
+// Modelos de la API de Claude, de más rápido a más listo (y la IA propia del servidor). Se puede escribir cualquier otro en Ajustes.
 const MODELOS = [
+  ["local", "IA propia", "en el servidor, gratis y lenta"],
   ["claude-haiku-5-5", "Haiku 5.5", "rápido y barato"],
   ["claude-sonnet-5-5", "Sonnet 5.5", "equilibrado"],
   ["claude-opus-5-5", "Opus 5.5", "muy listo"],
@@ -541,17 +542,22 @@ function cajaAjustes() {
   const limite = aj.limite > 0 ? aj.limite : "";
   const prueba = aj.prueba ? `<p class="muted" style="margin:8px 0 0">${esc(aj.prueba)}</p>` : "";
   const quitar = prov === "api" && aj.clave && !aj.clave_del_servidor ? '<button class="volver" style="margin-top:10px" data-accion="quitar-clave">Quitar la clave guardada</button>' : "";
-  const ayuda = prov === "claude"
-    ? '<p class="muted" style="font-size:13px;margin:8px 0 0">El estudio ejecuta Claude Code en su propio servidor, con tu suscripción (Pro o Max): los agentes trabajan solos, día y noche, sin la app de Claude ni créditos de API. Cuenta para los límites de tu plan; si llegas al límite, el estudio espera y sigue solo. Crea el token en tu PC con <code>claude setup-token</code> y pégalo aquí.</p><label>Token de Claude Code<input type="password" id="aj-token-claude" autocomplete="off" placeholder="sk-ant-oat01-… (vacío = no cambiar)"></label>'
-    : prov === "cowork"
-    ? '<p class="muted" style="font-size:13px;margin:8px 0 0">Los agentes dejan su trabajo en una cola y Claude lo hace desde Cowork con tu plan, sin gastar créditos de API. Abre Cowork y di <b>«trabaja en el estudio»</b> (o programa que lo haga cada hora). El modelo y el esfuerzo de cada agente se respetan en lo posible.</p>'
-    : "";
-  const clave = prov === "api" ? '<label>Clave de API de Anthropic<input type="password" id="aj-clave" autocomplete="off" placeholder="sk-ant-… (vacío = no cambiar)"></label>' : "";
+  const ayudas = {
+    claude: '<p class="muted" style="font-size:13px;margin:8px 0 0">El estudio ejecuta Claude Code en su propio servidor, con tu suscripción (Pro o Max): los agentes trabajan solos, día y noche, sin la app de Claude ni créditos de API. Cuenta para los límites de tu plan; si llegas al límite, el estudio espera y sigue solo. Crea el token en tu PC con <code>claude setup-token</code> y pégalo aquí.</p><label>Token de Claude Code<input type="password" id="aj-token-claude" autocomplete="off" placeholder="sk-ant-oat01-… (vacío = no cambiar)"></label>',
+    cowork: '<p class="muted" style="font-size:13px;margin:8px 0 0">Los agentes dejan su trabajo en una cola y Claude lo hace desde Cowork con tu plan, sin gastar créditos de API. Abre Cowork y di <b>«trabaja en el estudio»</b> (o programa que lo haga cada hora). El modelo y el esfuerzo de cada agente se respetan en lo posible.</p>',
+    api: '<label>Clave de API de Anthropic<input type="password" id="aj-clave" autocomplete="off" placeholder="sk-ant-… (vacío = no cambiar)"></label>',
+  };
+  // Se ve la ayuda del proveedor elegido en el desplegable, aunque aún no se haya guardado
+  const ayuda = Object.keys(ayudas).map((k) => `<div data-solo-proveedor="${k}"${k === prov ? "" : " hidden"}>${ayudas[k]}</div>`).join("");
+  const clave = "";
+  const local = { lista: `<span class="chip hecha">IA propia lista</span>`, descargando: `<span class="chip en_curso">IA propia descargándose…</span>`, error: `<span class="chip error">La IA propia no se pudo descargar</span>` }[(aj.local || "").split(" ")[0]] || '<span class="chip pendiente">IA propia no instalada</span>';
+  const cajaLocal = `<p class="muted" style="font-size:13px;margin:10px 0 0">${local} <small>(${esc(aj.modelo_local || "")})</small><br>Elige «IA propia» como cerebro de un agente para que trabaje con el modelo que corre dentro del servidor: gratis y sin depender de nadie, pero lenta y menos lista que Claude. Va bien para textos, guiones, investigación y música; para programar, mejor Claude.</p>`;
   return `<h3>Ajustes de IA</h3><div class="caja ajustes">${estado}
 <label>Quién hace el trabajo<select id="aj-proveedor">${PROVEEDORES.map((p) => `<option value="${p[0]}"${p[0] === prov ? " selected" : ""}>${p[1]}</option>`).join("")}</select></label>
 ${ayuda}${clave}
 <label>Modelo general (el de todos los agentes que no tengan uno propio)<input type="text" id="aj-modelo" list="lista-modelos" value="${esc(aj.modelo)}"><datalist id="lista-modelos">${MODELOS.map((m) => `<option value="${m[0]}">${m[1]} · ${m[2]}</option>`).join("")}</datalist></label>
 <label>Esfuerzo general (cuánto piensan antes de responder)<select id="aj-esfuerzo">${ESFUERZOS.map((e) => `<option value="${e[0]}"${e[0] === aj.esfuerzo ? " selected" : ""}>${e[1]}</option>`).join("")}</select></label>
+${cajaLocal}
 <p class="muted" style="font-size:12px;margin:8px 0 0">Para que un agente sea más listo que otro, cámbiale el cerebro en «Editar equipo» o tocándolo en la sala.</p>
 <label>Máximo de llamadas por proyecto<input type="number" id="aj-limite" min="0" value="${limite}" placeholder="Sin límite"></label>
 <div class="fila"><button class="primario" data-accion="guardar-ajustes">Guardar</button><button class="secundario" data-accion="probar-ia">Probar</button></div>
@@ -1062,6 +1068,10 @@ async function alEnviar(ev) {
 
 function alCambiar(ev) {
   const el = ev.target;
+  if (el.id === "aj-proveedor") {
+    document.querySelectorAll("[data-solo-proveedor]").forEach((d) => { d.hidden = d.dataset.soloProveedor !== el.value; });
+    return;
+  }
   if (el.dataset && el.dataset.campo && el.dataset.i != null) cambiarCampo(el);
 }
 

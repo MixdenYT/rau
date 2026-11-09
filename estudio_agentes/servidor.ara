@@ -25,7 +25,10 @@ const MAX_CONTINUACIONES = 3
 const MAX_COWORK = 8  # trabajos a la vez en la cola de Cowork
 const TAREAS_POR_PIZARRA = 3
 const PALABRAS_CONTEXTO = 40000  # cuánto trabajo del equipo (en palabras) se pasa como contexto a cada tarea
-const MINUTOS_RESERVA = 45  # en modo Cowork, cuánto dura la reserva de un trabajo por un proceso  # el director repasa la pizarra cada vez que se terminan tantas tareas
+const MINUTOS_RESERVA = 45  # en modo Cowork, cuánto dura la reserva de un trabajo por un proceso
+const PALABRAS_LOCAL = 4000  # la IA propia del servidor lee poco (va en CPU): menos contexto
+const MAX_LOCAL = 1  # trabajos a la vez de la IA propia (en CPU, de uno en uno va más rápido)
+const TOKENS_LOCAL = 6000  # lo más que escribe la IA propia por respuesta (si se corta, sigue en otra)
 
 # ───────────────────────── Configuración ─────────────────────────
 
@@ -39,6 +42,7 @@ global PROVEEDOR_ENTORNO = proveedor_valido(entorno("PROVEEDOR_IA"), proveedor_p
 global LIMITE_ENTORNO = a_entero(entorno("MAX_CALLS_PER_PROJECT"), 0)
 global NUM_TRABAJADORES = maximo(1, minimo(9, a_entero(entorno("TRABAJADORES"), 4)))
 global URL_API = primera_no_vacia(entorno("ANTHROPIC_URL"), "https://api.anthropic.com/v1/messages")
+global MODELO_LOCAL = primera_no_vacia(entorno("MODELO_LOCAL"), "qwen3:4b")
 
 global TIPOS = ["diseno", "codigo", "investigacion", "juego", "arte", "guion", "marketing", "musica", "qa", "otro"]
 global FIGURAS = ["gorra", "boina", "auriculares", "gafas", "sombrero", "casco", "lazo", "antena"]
@@ -430,7 +434,45 @@ func esfuerzo_actual() -> texto:
 
 # Cada agente puede tener su propio modelo y esfuerzo (para que unos sean «más listos» que otros); si no, el general.
 func modelo_de(a: Agente) -> texto:
-    devolver primera_no_vacia(a.modelo, modelo_actual())
+    m = primera_no_vacia(a.modelo, modelo_actual())
+    si es_local(m) y no local_posible():
+        devolver modelo_no_local()
+    devolver m
+
+# ───────────────────────── IA propia del servidor (Ollama) ─────────────────────────
+# Un modelo pequeño que corre dentro del propio servidor, en CPU: gratis y sin depender de nadie, pero lento.
+# arrancar.sh deja su estado en DATA_DIR/ia-local.txt: «descargando …», «lista», «error …» o nada (no instalada).
+
+func es_local(modelo: texto) -> booleano:
+    devolver modelo == "local"
+
+func estado_local() -> texto:
+    ruta = "{DATOS}/ia-local.txt"
+    si no existe_archivo(ruta):
+        devolver ""
+    devolver recortar(leer_archivo(ruta))
+
+func local_lista() -> booleano:
+    devolver estado_local() == "lista"
+
+# Sin la IA propia instalada (o rota), los agentes que la tenían usan el modelo general para no quedarse parados.
+# Mientras se descarga, esperan.
+func local_posible() -> booleano:
+    e = dividir(estado_local(), " ")[0]
+    devolver e == "lista" o e == "descargando"
+
+func modelo_no_local() -> texto:
+    g = modelo_actual()
+    si es_local(g):
+        devolver MODELO_ENTORNO
+    devolver g
+
+func locales_ocupados() -> entero:
+    n = 0
+    para w en trabajadores:
+        si w.ocupado y w.motor == "l" y w.numero < 100:
+            n += 1
+    devolver n
 
 func esfuerzo_de(a: Agente) -> texto:
     devolver primera_no_vacia(a.esfuerzo, esfuerzo_actual())
@@ -508,6 +550,8 @@ func contexto(t: Tarea) -> texto:
     # Lo que hizo el equipo va entero (los modelos actuales leen mucho): primero aquello de lo que depende la tarea,
     # luego el resto de lo ya hecho, hasta un presupuesto generoso. Así nadie se inventa lo que otro ya decidió.
     presupuesto = PALABRAS_CONTEXTO
+    si existe_agente(t.rol) y es_local(modelo_de(agente(t.rol))):
+        presupuesto = PALABRAS_LOCAL
     para d en t.depende:
         si existe_tarea(d) y tarea(d).resultado != "":
             dep = tarea(d)
@@ -811,6 +855,25 @@ func hay_trabajador_libre() -> booleano:
 # `mensajes` es la conversación en JSON (ver `mensajes_json`).
 func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensajes: texto, max_tokens: entero, modelo: texto, esfuerzo: texto) -> booleano:
     contador_trabajos += 1
+    si es_local(modelo):
+        # La IA propia del servidor: la hace trabajador-local.sh con Ollama, sea cual sea el modo del estudio
+        si no local_lista() o locales_ocupados() >= MAX_LOCAL:
+            devolver falso
+        n = trabajador_libre()
+        si n < 0:
+            devolver falso
+        w = trabajadores[n]
+        w.proyecto = proyecto_id
+        w.motor = "l"
+        escribir_archivo(ruta_cola("l", n, "pedido"), "ollama\n\n" + cuerpo_pedido(MODELO_LOCAL, minimo(max_tokens, TOKENS_LOCAL), "", sistema, mensajes))
+        escribir_archivo(ruta_cola("l", n, "numero"), texto(contador_trabajos))
+        w.ocupado = verdadero
+        w.trabajo = contador_trabajos
+        w.agente = agente_id
+        w.tarea = tarea_id
+        w.generacion = generacion
+        w.desde = ahora()
+        devolver verdadero
     si modo_demo():
         w = Trabajador(100 + contador_trabajos)
         w.ocupado = verdadero
@@ -879,6 +942,8 @@ func revisar_trabajadores():
                 limite_espera = 660.0
                 si w.motor == "c":
                     limite_espera = 1600.0  # Claude Code puede buscar en la web y pensar más
+                si w.motor == "l":
+                    limite_espera = 2700.0  # la IA propia va en CPU: lenta
                 si existe_archivo(hecho) y recortar(leer_archivo(hecho)) == texto(w.trabajo):
                     w.ocupado = falso
                     recibir(w, leer_archivo(ruta_cola(w.motor, w.numero, "respuesta")))
@@ -1476,6 +1541,8 @@ func empezar(a: Agente, t: Tarea) -> booleano:
     max_tokens = tokens_para(esfuerzo, t.tipo, t.continuaciones)
     si no enviar_pedido(a.id, t.id, sistema, mensajes_json(mensaje, t.parcial), max_tokens, modelo_de(a), esfuerzo):
         a.frase = "Esperando un hueco para trabajar…"
+        si es_local(modelo_de(a)) y no local_lista():
+            a.frase = "Esperando a que la IA propia termine de descargarse…"
         devolver falso
     a.estado = "trabajando"
     a.tarea = t.id
@@ -1483,7 +1550,7 @@ func empezar(a: Agente, t: Tarea) -> booleano:
     t.estado = "en_curso"
     t.error = ""
     t.actualizada = ahora()
-    si modo_cowork():
+    si modo_cowork() y no es_local(modelo_de(a)):
         a.frase = "En la cola de Cowork…"
     si t.parcial != "":
         a.frase = "Sigo donde lo dejé…"
@@ -2465,7 +2532,7 @@ func vista() -> texto:
         clave_visible = "…" + trozos[largo(trozos) - 1]
         si largo(trozos[largo(trozos) - 1]) > 6:
             clave_visible = "configurada"
-    ajustes = "{{\"clave\":" + cj(clave_visible) + ",\"clave_del_servidor\":" + jb(clave_api == "" y CLAVE_ENTORNO != "") + ",\"modelo\":" + cj(modelo_actual()) + ",\"esfuerzo\":" + cj(esfuerzo_actual()) + ",\"proveedor\":" + cj(proveedor()) + ",\"claude_token\":" + jb(token_claude_actual() != "") + ",\"claude_del_servidor\":" + jb(token_claude == "" y TOKEN_CLAUDE_ENTORNO != "") + ",\"github\":" + jb(github_activo()) + ",\"github_del_servidor\":" + jb(token_github == "" y GITHUB_ENTORNO != "") + ",\"github_login\":" + cj(github_login) + ",\"prueba_github\":" + cj(prueba_github) + ",\"cowork_pendientes\":{largo(cola_cowork)},\"limite\":{limite_actual()},\"prueba\":" + cj(prueba_ia) + "}}"
+    ajustes = "{{\"clave\":" + cj(clave_visible) + ",\"clave_del_servidor\":" + jb(clave_api == "" y CLAVE_ENTORNO != "") + ",\"modelo\":" + cj(modelo_actual()) + ",\"esfuerzo\":" + cj(esfuerzo_actual()) + ",\"proveedor\":" + cj(proveedor()) + ",\"claude_token\":" + jb(token_claude_actual() != "") + ",\"claude_del_servidor\":" + jb(token_claude == "" y TOKEN_CLAUDE_ENTORNO != "") + ",\"github\":" + jb(github_activo()) + ",\"github_del_servidor\":" + jb(token_github == "" y GITHUB_ENTORNO != "") + ",\"github_login\":" + cj(github_login) + ",\"prueba_github\":" + cj(prueba_github) + ",\"cowork_pendientes\":{largo(cola_cowork)},\"local\":" + cj(estado_local()) + ",\"modelo_local\":" + cj(MODELO_LOCAL) + ",\"limite\":{limite_actual()},\"prueba\":" + cj(prueba_ia) + "}}"
     devolver "{{\"proyecto\":" + proyecto + ",\"modo\":" + cj(modo) + ",\"pausado\":" + jb(pausado) + ",\"motivo_pausa\":" + cj(motivo_pausa) + ",\"espera_hasta\":{espera_hasta},\"pizarra\":" + pizarra_json() + ",\"proyecto_id\":" + cj(proyecto_id) + ",\"proyectos\":" + proyectos_json() + ",\"agentes\":[" + unir(lista_agentes, ",") + "],\"tareas\":[" + unir(lista_tareas, ",") + "],\"registro\":[" + unir(entradas, ",") + "],\"uso\":{{\"entrada\":{uso_entrada},\"salida\":{uso_salida},\"llamadas\":{uso_llamadas}}},\"uso_proyecto\":{uso_proyecto},\"demo\":" + jb(modo_demo()) + ",\"ajustes\":" + ajustes + ",\"tipos\":" + tipos_json() + ",\"figuras\":" + lista_json(FIGURAS) + ",\"max_agentes\":{MAX_AGENTES},\"trabajadores\":{NUM_TRABAJADORES},\"ahora\":{ahora()}}}"
 
 # ───────────────────────── Guardar y cargar ─────────────────────────
