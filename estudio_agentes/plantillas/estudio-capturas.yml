@@ -34,6 +34,7 @@ jobs:
           # El registro va fuera de .estudio/salida: si capturar.sh borra esa carpeta, no se pierde
           REG="$RUNNER_TEMP/registro.txt"
           mkdir -p .estudio/salida
+          touch "$RUNNER_TEMP/.inicio"
           CODIGO=0
           if [ -f .estudio/capturar.sh ]; then
             xvfb-run -a -s "-screen 0 1280x720x24" bash .estudio/capturar.sh > "$REG" 2>&1 || CODIGO=$?
@@ -43,6 +44,11 @@ jobs:
           sed -i 's/\x1b\[[0-9;]*[A-Za-z]//g' "$REG" || true
           cat "$REG"
           [ "$CODIGO" -ne 0 ] && echo "=== capturar.sh terminó con el código $CODIGO ===" >> "$REG"
+          # Los registros que el script dejó en archivos también cuentan (no se pueden esconder errores ahí)
+          find "$RUNNER_TEMP" /tmp -maxdepth 4 -type f \( -name '*.log' -o -name '*.txt' \) -newer "$RUNNER_TEMP/.inicio" ! -path "$REG" 2>/dev/null | head -n 40 | while read -r f; do
+            echo "=== Registro guardado en $f ===" >> "$REG"
+            sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$f" | tail -n 200 >> "$REG"
+          done
           # Un programa que «termina bien» pero escupe errores de compilación no está bien: se da por fallido
           ERRORES='SCRIPT ERROR|Parse Error|Failed to load script|Traceback \(most recent call last\)|SyntaxError|ReferenceError|TypeError:|error TS[0-9]+|error\[E[0-9]+\]|error CS[0-9]+|: error:'
           if grep -qE "$ERRORES" "$REG"; then

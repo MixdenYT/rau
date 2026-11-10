@@ -1223,7 +1223,7 @@ func slug(t: texto) -> texto:
     devolver r
 
 # Los archivos de una PR más el flujo de GitHub Actions del estudio al día (así los repos viejos reciben las mejoras
-# de la comprobación sin hacer nada). Si el agente entregó su propio flujo, se respeta el suyo.
+# de la comprobación sin hacer nada). Ese flujo es el árbitro: si un agente entregó otro, se pone el del estudio.
 func con_flujo(archivos: lista[Archivo]) -> lista[Archivo]:
     RUTA = ".github/workflows/estudio-capturas.yml"
     flujo = plantilla("estudio-capturas.yml")
@@ -1231,9 +1231,8 @@ func con_flujo(archivos: lista[Archivo]) -> lista[Archivo]:
         devolver archivos
     r: lista[Archivo] = []
     para x en archivos:
-        si x.ruta == RUTA:
-            devolver archivos
-        agregar(r, x)
+        si x.ruta != RUTA:
+            agregar(r, x)
     agregar(r, Archivo(RUTA, flujo))
     devolver r
 
