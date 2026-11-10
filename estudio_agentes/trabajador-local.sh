@@ -17,7 +17,7 @@ OLLAMA="${OLLAMA_URL:-http://127.0.0.1:11434}"
 CONTEXTO="${CONTEXTO_LOCAL:-12288}"
 HILOS="${HILOS_LOCAL:-0}"          # 0 = que lo decida Ollama
 MAXIMO="${TIEMPO_LOCAL:-2400}"     # segundos como mucho por trabajo (el servidor espera 2700)
-SILENCIO="${SILENCIO_LOCAL:-600}"  # segundos sin recibir nada = colgado
+SILENCIO="${SILENCIO_LOCAL:-1200}" # segundos sin recibir nada = colgado (leer un pedido largo en CPU tarda)
 TMP="${TMPDIR:-/tmp}/estudio-l$N"
 mkdir -p "$TMP"
 # Lo que quedó pedido antes de arrancar ya no lo espera nadie (el servidor también lo ignora): no se repite
