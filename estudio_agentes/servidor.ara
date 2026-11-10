@@ -26,7 +26,9 @@ const MAX_COWORK = 8  # trabajos a la vez en la cola de Cowork
 const TAREAS_POR_PIZARRA = 3
 const PALABRAS_CONTEXTO = 40000  # cuánto trabajo del equipo (en palabras) se pasa como contexto a cada tarea
 const MINUTOS_RESERVA = 45  # en modo Cowork, cuánto dura la reserva de un trabajo por un proceso
-const PALABRAS_LOCAL = 2500  # la IA propia del servidor lee poco (va en CPU): menos contexto
+const PALABRAS_LOCAL = 2500
+# Lo que se le pide a quien arregla una PR que no compila: investigar la causa antes de tocar nada.
+const DEPURAR = "MODO DEPURACIÓN: tu Pull Request no compila o falla al ejecutarse. No parchees a ciegas; investiga como un programador con experiencia:\n1. Lee cada error del registro (arriba, en los comentarios) y localiza archivo, línea y qué lo provoca.\n2. Busca en la web el mensaje de error exacto junto con el motor o lenguaje y su versión (por ejemplo «Godot 4.6 Identifier not declared in the current scope») con WebSearch, y lee con WebFetch la documentación oficial o la respuesta que lo resuelve. Si el error es de una API, consulta la referencia de esa clase o función en la versión que usa el proyecto.\n3. Encuentra la CAUSA RAÍZ (no el síntoma): un archivo que falta en main, un nombre de clase o nodo que no existe, una API de otra versión, un orden de carga, una ruta mal escrita, el propio .estudio/capturar.sh...\n4. Arréglala aunque esté en archivos de otros o en main: entrégalos también, completos. Comprueba mentalmente que el arreglo no rompe nada más.\n5. Si una versión anterior tuya ya intentó algo y siguió fallando, prueba un enfoque DISTINTO.\nEn @@CONTENIDO empieza con «## Diagnóstico»: el error, la causa raíz, la fuente que consultaste (enlace) y cómo lo arreglas. Después, el resto de la explicación."  # la IA propia del servidor lee poco (va en CPU): menos contexto
 const MAX_LOCAL = 1  # trabajos a la vez de la IA propia (en CPU, de uno en uno va más rápido)
 const TOKENS_LOCAL = 4000  # lo más que escribe la IA propia por respuesta (si se corta, sigue en otra)
 
@@ -495,12 +497,24 @@ func pide_codigo(a: Agente, t: Tarea) -> booleano:
         devolver falso
     devolver a.tipo == "codigo" o a.tipo == "qa" o tiene_codigo(t.archivos) o (t.ci_texto != "" y no t.ci_ok)
 
-# El modelo con el que un agente hace una tarea concreta.
+# El modelo con el que un agente hace una tarea concreta. Si su código ya falló varias veces al compilar, sube
+# a uno más listo (Opus) para dar con la causa.
 func modelo_para(a: Agente, t: Tarea) -> texto:
     m = modelo_de(a)
     si es_local(m) y pide_codigo(a, t):
-        devolver modelo_no_local()
+        m = modelo_no_local()
+    si t.ci_fallos >= 3 y no es_local(m) y (contiene(m, "sonnet") o contiene(m, "haiku")):
+        devolver "claude-opus-5-5"
     devolver m
+
+# Y cuánto piensa: más cuantas más veces haya fallado la compilación.
+func esfuerzo_para(a: Agente, t: Tarea) -> texto:
+    e = esfuerzo_de(a)
+    si t.ci_fallos >= 2 y (e == "low" o e == "medium" o e == "high"):
+        devolver "xhigh"
+    si t.ci_fallos >= 1 y (e == "low" o e == "medium"):
+        devolver "high"
+    devolver e
 
 func locales_ocupados() -> entero:
     n = 0
@@ -672,7 +686,10 @@ func mensaje_tarea(t: Tarea) -> texto:
     si t.avance != "":
         agregar(partes, ej("LO QUE YA ADELANTASTE:\n") + recortar_palabras(t.avance, 8000))
     si t.resultado != "":
-        agregar(partes, ej("TU VERSIÓN ANTERIOR (el dueño pidió cambios):\n") + recortar_palabras(t.resultado, 12000))
+        si t.ci_fallos > 0:
+            agregar(partes, ej("TU VERSIÓN ANTERIOR (no compiló; ahí está tu diagnóstico anterior, que no bastó):\n") + recortar_palabras(t.resultado, 12000))
+        sino:
+            agregar(partes, ej("TU VERSIÓN ANTERIOR (el dueño pidió cambios):\n") + recortar_palabras(t.resultado, 12000))
     si largo(t.respuestas) > 0:
         rs: lista[texto] = []
         para r en t.respuestas:
@@ -688,6 +705,8 @@ func mensaje_tarea(t: Tarea) -> texto:
         agregar(partes, texto_repo())
         si largo(t.archivos) > 0:
             agregar(partes, ej("TUS ARCHIVOS ACTUALES EN LA PULL REQUEST #{t.pr} (corrige lo que te piden y entrégalos COMPLETOS otra vez):\n") + texto_archivos(t.archivos, 20, 8000))
+    si t.ci_fallos > 0 y con_repo():
+        agregar(partes, ej(DEPURAR))
     regla = ej(FORMATO_TAREA)
     si largo(t.respuestas) >= 2 o (largo(t.respuestas) >= 1 y t.ya_pregunto):
         regla = regla + ej("\n\nYa preguntaste suficiente: ahora entrega el resultado (@@TIPO resultado).")
@@ -1503,7 +1522,7 @@ func arreglar_main(texto_ci: texto):
 # Si no compila, el fallo ya se sabe: no hace falta que el QA lo revise. Vuelve directa al autor con el registro de
 # GitHub Actions (sus últimas líneas, donde está el resumen de errores). Tras 4 intentos que no compilan, se para
 # y te avisa en vez de fusionar algo roto.
-const MAX_INTENTOS_CI = 4
+const MAX_INTENTOS_CI = 6  # al 4.º lo coge otro programador con ojos nuevos
 
 func devolver_por_ci(t: Tarea):
     # Una revisión que esperaba turno ya no hace falta
@@ -1518,13 +1537,33 @@ func devolver_por_ci(t: Tarea):
         t.error = ej("No compila tras {MAX_INTENTOS_CI} intentos. Mira el registro de GitHub Actions en la PR #{t.pr} y pulsa Reintentar o cambia la tarea.")
         anotar(t.rol, ej("«") + t.titulo + ej("» sigue sin compilar tras {MAX_INTENTOS_CI} intentos: se para y espera al dueño"))
         devolver
-    nota = ej("GitHub Actions: tu PR #{t.pr} NO COMPILA o falla al ejecutarse (intento {t.ci_fallos} de {MAX_INTENTOS_CI}). Arregla exactamente estos errores; lo demás déjalo como está.\n\nFinal del registro:\n") + ultimas_palabras(t.ci_texto, 700)
+    si t.ci_fallos == 4:
+        otro = otro_programador(t.rol)
+        si otro != "":
+            anotar(t.rol, ej("«") + t.titulo + ej("» sigue sin compilar: se lo paso a ") + nombre_de(otro) + ej(" para que lo mire con ojos nuevos"))
+            t.rol = otro
+    nota = ej("GitHub Actions: tu PR #{t.pr} NO COMPILA o falla al ejecutarse (intento {t.ci_fallos} de {MAX_INTENTOS_CI}). Investiga la causa y arréglala.\n\n") + errores_ci(t.ci_texto)
     agregar(t.notas, Nota(nota, falso, ahora()))
     t.estado = "pendiente"
     t.git_estado = "cambios"
     t.parcial = ""
     t.continuaciones = 0
     anotar(t.rol, ej("Vuelve a «") + t.titulo + ej("» para arreglar la compilación (intento {t.ci_fallos})"))
+
+# Lo útil del registro de GitHub Actions: el resumen de errores (si lo hay) y el final.
+func errores_ci(ci: texto) -> texto:
+    MARCA = "=== ERRORES ENCONTRADOS ==="
+    partes = dividir(ci, MARCA)
+    si largo(partes) > 1:
+        devolver ej("Errores encontrados (veces · línea):") + recortar_palabras(partes[largo(partes) - 1], 600) + ej("\n\nAntes de los errores, el registro decía:\n") + ultimas_palabras(partes[0], 500)
+    devolver ej("Final del registro:\n") + ultimas_palabras(ci, 700)
+
+# Otro agente de programación (para mirar un fallo con ojos nuevos), o "" si no hay.
+func otro_programador(actual: texto) -> texto:
+    para a en agentes:
+        si a.tipo == "codigo" y a.id != actual:
+            devolver a.id
+    devolver ""
 
 # Las últimas `n` palabras de un texto (los errores suelen estar al final del registro).
 func ultimas_palabras(t: texto, n: entero) -> texto:
@@ -1673,7 +1712,7 @@ func mensaje_para(t: Tarea) -> texto:
 func empezar(a: Agente, t: Tarea) -> booleano:
     sistema = sistema_agente(a)
     mensaje = mensaje_para(t)
-    esfuerzo = esfuerzo_de(a)
+    esfuerzo = esfuerzo_para(a, t)
     max_tokens = tokens_para(esfuerzo, t.tipo, t.continuaciones)
     modelo = modelo_para(a, t)
     si es_local(modelo) y con_repo():
