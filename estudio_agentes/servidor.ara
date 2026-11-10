@@ -1457,13 +1457,49 @@ func ci_listo(t: Tarea, texto_ci: texto):
                 si recortar(nombre) != "":
                     agregar(t.capturas, recortar(nombre))
     t.git_estado = "qa"
+    si no t.ci_ok y no toca_codigo(t):
+        # Solo documentos o datos: si no compila es que main ya estaba roto, no culpa de esta PR. Sigue al QA y
+        # alguien de programación arregla main.
+        t.ci_ok = verdadero
+        t.ci_texto = ej("resultado success (solo documentos y datos; la compilación de main falla aparte)\ncapturas \n---\n") + t.ci_texto
+        anotar(t.rol, ej("GitHub Actions: «") + t.titulo + ej("» solo trae documentos y datos; main no compila y se encarga programación"))
+        arreglar_main(texto_ci)
+        t.ci_fallos = 0
+        crear_revision(t)
+        devolver
     si t.ci_ok:
+        t.ci_fallos = 0
         anotar(t.rol, ej("GitHub Actions: «") + t.titulo + ej("» compila y se ejecuta ({largo(t.capturas)} capturas)"))
     sino:
         anotar(t.rol, ej("GitHub Actions: «") + t.titulo + ej("» falló al compilar o ejecutar"))
         devolver_por_ci(t)
         devolver
     crear_revision(t)
+
+func toca_codigo(t: Tarea) -> booleano:
+    si tiene_codigo(t.archivos):
+        devolver verdadero
+    para b en t.borrar:
+        si es_codigo(b):
+            devolver verdadero
+    devolver falso
+
+# main no compila: una tarea para que alguien de programación lo arregle (una sola a la vez).
+const TITULO_ARREGLAR_MAIN = "Arreglar la compilación de main"
+
+func arreglar_main(texto_ci: texto):
+    para x en tareas:
+        si x.titulo == ej(TITULO_ARREGLAR_MAIN) y x.estado != "hecha":
+            devolver
+    rol = ""
+    para a en agentes:
+        si a.tipo == "codigo" y rol == "":
+            rol = a.id
+    si rol == "":
+        rol = agente_qa()
+    t = nueva_tarea(ej(TITULO_ARREGLAR_MAIN), ej("GitHub Actions falla en main aunque la PR que lo detectó solo traía documentos. Haz que .estudio/capturar.sh y el proyecto compilen y se ejecuten sin errores con lo que hay en main (si falta algún archivo que el script espera, créalo o quita esa comprobación) y que saque capturas. Final del registro:\n") + ultimas_palabras(texto_ci, 400), rol, "normal")
+    t.fase = fase_actual()
+    anotar(rol, ej("Nueva tarea: «") + t.titulo + ej("»"))
 
 # Si no compila, el fallo ya se sabe: no hace falta que el QA lo revise. Vuelve directa al autor con el registro de
 # GitHub Actions (sus últimas líneas, donde está el resumen de errores). Tras 4 intentos que no compilan, se para
@@ -1476,20 +1512,20 @@ func devolver_por_ci(t: Tarea):
         si x.tipo == "revision" y x.revisa == t.id y x.estado == "pendiente":
             x.estado = "hecha"
             x.resumen = ej("Sin revisar: no compilaba y volvió al autor")
-    t.rondas += 1
-    si t.rondas > MAX_INTENTOS_CI:
+    t.ci_fallos += 1
+    si t.ci_fallos > MAX_INTENTOS_CI:
         t.estado = "error"
         t.git_estado = "no_compila"
         t.error = ej("No compila tras {MAX_INTENTOS_CI} intentos. Mira el registro de GitHub Actions en la PR #{t.pr} y pulsa Reintentar o cambia la tarea.")
         anotar(t.rol, ej("«") + t.titulo + ej("» sigue sin compilar tras {MAX_INTENTOS_CI} intentos: se para y espera al dueño"))
         devolver
-    nota = ej("GitHub Actions: tu PR #{t.pr} NO COMPILA o falla al ejecutarse (intento {t.rondas} de {MAX_INTENTOS_CI}). Arregla exactamente estos errores; lo demás déjalo como está.\n\nFinal del registro:\n") + ultimas_palabras(t.ci_texto, 700)
+    nota = ej("GitHub Actions: tu PR #{t.pr} NO COMPILA o falla al ejecutarse (intento {t.ci_fallos} de {MAX_INTENTOS_CI}). Arregla exactamente estos errores; lo demás déjalo como está.\n\nFinal del registro:\n") + ultimas_palabras(t.ci_texto, 700)
     agregar(t.notas, Nota(nota, falso, ahora()))
     t.estado = "pendiente"
     t.git_estado = "cambios"
     t.parcial = ""
     t.continuaciones = 0
-    anotar(t.rol, ej("Vuelve a «") + t.titulo + ej("» para arreglar la compilación (intento {t.rondas})"))
+    anotar(t.rol, ej("Vuelve a «") + t.titulo + ej("» para arreglar la compilación (intento {t.ci_fallos})"))
 
 # Las últimas `n` palabras de un texto (los errores suelen estar al final del registro).
 func ultimas_palabras(t: texto, n: entero) -> texto:
@@ -2163,6 +2199,7 @@ func accion_nota(datos: diccionario[texto, texto]) -> texto:
     si rehacer y t.estado == "revisando":
         devolver "Esta tarea está en GitHub (subiendo, compilando o en revisión); espera a que termine"
     si rehacer:
+        t.ci_fallos = 0
         si t.estado == "hecha":
             t.rondas = 0
             t.git_estado = ""
@@ -2466,8 +2503,10 @@ func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
             t.error = ""
             t.actualizada = ahora()
             si t.git_estado == "no_compila":
-                t.rondas = 0  # otra tanda de intentos de compilar
+                t.ci_fallos = 0  # otra tanda de intentos de compilar
                 t.git_estado = "cambios"
+                si largo(t.archivos) > 0 y no toca_codigo(t) y con_repo():
+                    iniciar_publicacion(t)  # solo documentos: se vuelve a subir tal cual
             n += 1
     si n == 0:
         devolver "No hay tareas con error"
@@ -2739,6 +2778,7 @@ func lineas_proyecto() -> lista[texto]:
         agregar(l, p + "ci_desde\t{t.ci_desde}")
         agregar(l, p + "capturas\t" + unir(t.capturas, " "))
         agregar(l, p + "rondas\t{t.rondas}")
+        agregar(l, p + "ci_fallos\t{t.ci_fallos}")
         agregar(l, p + "revisa\t" + t.revisa)
         agregar(l, p + "solo_fusionar\t" + jb(t.solo_fusionar))
         agregar(l, p + "borrar\t" + unir(t.borrar, ","))
@@ -3001,6 +3041,7 @@ func cargar_proyecto_de(d: diccionario[texto, texto]):
         si campo(d, p + "capturas") != "":
             t.capturas = dividir(campo(d, p + "capturas"), " ")
         t.rondas = a_entero(campo(d, p + "rondas"), 0)
+        t.ci_fallos = a_entero(campo(d, p + "ci_fallos"), 0)
         t.revisa = campo(d, p + "revisa")
         t.solo_fusionar = campo(d, p + "solo_fusionar") == "true"
         si campo(d, p + "borrar") != "":
