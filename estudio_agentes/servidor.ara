@@ -26,9 +26,9 @@ const MAX_COWORK = 8  # trabajos a la vez en la cola de Cowork
 const TAREAS_POR_PIZARRA = 3
 const PALABRAS_CONTEXTO = 40000  # cuánto trabajo del equipo (en palabras) se pasa como contexto a cada tarea
 const MINUTOS_RESERVA = 45  # en modo Cowork, cuánto dura la reserva de un trabajo por un proceso
-const PALABRAS_LOCAL = 4000  # la IA propia del servidor lee poco (va en CPU): menos contexto
+const PALABRAS_LOCAL = 2500  # la IA propia del servidor lee poco (va en CPU): menos contexto
 const MAX_LOCAL = 1  # trabajos a la vez de la IA propia (en CPU, de uno en uno va más rápido)
-const TOKENS_LOCAL = 6000  # lo más que escribe la IA propia por respuesta (si se corta, sigue en otra)
+const TOKENS_LOCAL = 4000  # lo más que escribe la IA propia por respuesta (si se corta, sigue en otra)
 
 # ───────────────────────── Configuración ─────────────────────────
 
@@ -43,6 +43,7 @@ global LIMITE_ENTORNO = a_entero(entorno("MAX_CALLS_PER_PROJECT"), 0)
 global NUM_TRABAJADORES = maximo(1, minimo(9, a_entero(entorno("TRABAJADORES"), 4)))
 global URL_API = primera_no_vacia(entorno("ANTHROPIC_URL"), "https://api.anthropic.com/v1/messages")
 global MODELO_LOCAL = primera_no_vacia(entorno("MODELO_LOCAL"), "qwen3:4b")
+global local_pausa_hasta = 0.0
 
 global TIPOS = ["diseno", "codigo", "investigacion", "juego", "arte", "guion", "marketing", "musica", "qa", "otro"]
 global FIGURAS = ["gorra", "boina", "auriculares", "gafas", "sombrero", "casco", "lazo", "antena"]
@@ -453,7 +454,7 @@ func estado_local() -> texto:
     devolver recortar(leer_archivo(ruta))
 
 func local_lista() -> booleano:
-    devolver estado_local() == "lista"
+    devolver estado_local() == "lista" y ahora() >= local_pausa_hasta
 
 # Sin la IA propia instalada (o rota), los agentes que la tenían usan el modelo general para no quedarse parados.
 # Mientras se descarga, esperan.
@@ -1122,6 +1123,11 @@ func devolver_a_la_cola(w: Trabajador, t: Tarea, tipo_fallo: texto, motivo: text
     t.estado = "pendiente"
     t.actualizada = ahora()
     soltar_agente(w.agente)
+    si w.motor == "l":
+        # Un tropiezo de la IA propia no frena a los que trabajan con Claude: solo ella descansa unos minutos
+        local_pausa_hasta = ahora() + 300.0
+        anotar(w.agente, ej("La IA propia falló (") + motivo + ej("). Lo reintento en 5 minutos sin perder nada."))
+        devolver
     fallos_seguidos += 1
     si tipo_fallo == "saldo":
         si no pausado:
@@ -1639,8 +1645,12 @@ func empezar(a: Agente, t: Tarea) -> booleano:
         mensaje = mensaje + ej("\n\nIMPORTANTE: entrega solo documentos y datos (Markdown en docs/, JSON o CSV en data/). NO escribas código de programación ni toques .estudio/ ni .github/: de eso se encarga el equipo de programación.")
     si no enviar_pedido(a.id, t.id, sistema, mensajes_json(mensaje, t.parcial), max_tokens, modelo, esfuerzo):
         a.frase = "Esperando un hueco para trabajar…"
-        si es_local(modelo) y no local_lista():
+        si es_local(modelo) y estado_local() != "lista":
             a.frase = "Esperando a que la IA propia termine de descargarse…"
+        sino si es_local(modelo) y no local_lista():
+            a.frase = "La IA propia descansa un momento…"
+        sino si es_local(modelo):
+            a.frase = "Esperando turno en la IA propia…"
         devolver falso
     a.estado = "trabajando"
     a.tarea = t.id

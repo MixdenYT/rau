@@ -28,7 +28,17 @@ if [ "${IA_LOCAL:-si}" != "no" ] && command -v ollama > /dev/null 2>&1 && comman
     export OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0
     MODELO="${MODELO_LOCAL:-qwen3:4b}"
     mkdir -p "$OLLAMA_MODELS"
-    (while true; do ollama serve > /tmp/ollama.log 2>&1; sleep 3; done) &
+    # Hilos: los que de verdad da el contenedor (cuota de CPU), no los núcleos de la máquina anfitriona; si Ollama
+    # lanza más hilos que CPU tiene la cuota, se estorban y no avanza
+    if [ -z "${HILOS_LOCAL:-}" ] && [ -r /sys/fs/cgroup/cpu.max ]; then
+        HILOS_LOCAL=$(awk '$1 != "max" && $2 > 0 { n = int($1 / $2); if (n < 1) n = 1; print n }' /sys/fs/cgroup/cpu.max)
+    fi
+    HILOS_LOCAL="${HILOS_LOCAL:-$(nproc)}"
+    if [ "$HILOS_LOCAL" -gt 8 ]; then HILOS_LOCAL=8; fi
+    export HILOS_LOCAL
+    echo "IA propia: $HILOS_LOCAL hilos (nproc $(nproc), cuota $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo ?))"
+    # Su registro sale en el de Railway (solo avisos y errores, sin las líneas de cada petición)
+    (while true; do ollama serve 2>&1 | grep --line-buffered -v '\[GIN\]' | sed -u 's/^/ollama: /'; sleep 3; done) &
     (
         echo "descargando $MODELO" > "$ESTADO_LOCAL"
         until ollama list > /dev/null 2>&1; do sleep 1; done

@@ -7,14 +7,23 @@
 # Mismo protocolo que trabajador-claude.sh, con sus propios archivos: cola-lN-pedido.txt y cola-lN-numero.txt los
 # escribe el servidor; cola-lN-respuesta.txt y cola-lN-hecho.txt los escribe este trabajador. El pedido es el cuerpo
 # de la API de Claude y la respuesta imita la de la API, así el servidor no distingue quién lo hizo.
+#
+# La respuesta llega en streaming: así se ve en el registro que avanza y, si Ollama se queda callado demasiado
+# tiempo (colgado, sin memoria...), se corta enseguida en vez de esperar al límite.
 set -u
 DATOS="${DATA_DIR:-datos}"
 N="${NUMERO:-0}"
 OLLAMA="${OLLAMA_URL:-http://127.0.0.1:11434}"
-CONTEXTO="${CONTEXTO_LOCAL:-16384}"
+CONTEXTO="${CONTEXTO_LOCAL:-12288}"
+HILOS="${HILOS_LOCAL:-0}"          # 0 = que lo decida Ollama
+MAXIMO="${TIEMPO_LOCAL:-2400}"     # segundos como mucho por trabajo (el servidor espera 2700)
+SILENCIO="${SILENCIO_LOCAL:-600}"  # segundos sin recibir nada = colgado
 TMP="${TMPDIR:-/tmp}/estudio-l$N"
 mkdir -p "$TMP"
-hecho=$(cat "$DATOS/cola-l$N-hecho.txt" 2>/dev/null || true)
+# Lo que quedó pedido antes de arrancar ya no lo espera nadie (el servidor también lo ignora): no se repite
+pendiente=$(cat "$DATOS/cola-l$N-numero.txt" 2>/dev/null || true)
+if [ -n "$pendiente" ]; then printf '%s' "$pendiente" > "$DATOS/cola-l$N-hecho.txt"; fi
+hecho="$pendiente"
 echo "Trabajador IA propia $N listo (datos en $DATOS)"
 
 responder_error() {  # $1 = tipo de error de la API, $2 = mensaje
@@ -23,12 +32,20 @@ responder_error() {  # $1 = tipo de error de la API, $2 = mensaje
 
 # Traduce el pedido (formato de la API de Claude) al de Ollama. $1 = true/false: pedir que no «piense» en voz alta.
 pedido_ollama() {
-    jq -c --argjson ctx "$CONTEXTO" --argjson sinpensar "$1" '
+    jq -c --argjson ctx "$CONTEXTO" --argjson hilos "$HILOS" --argjson sinpensar "$1" '
         def texto: if type == "string" then . else (map(.text // "") | join("")) end;
-        {model: .model, stream: false, keep_alive: "10m",
-         options: {num_ctx: $ctx, num_predict: .max_tokens, temperature: 0.7},
+        {model: .model, stream: true, keep_alive: "10m",
+         options: ({num_ctx: $ctx, num_predict: .max_tokens, temperature: 0.7} + (if $hilos > 0 then {num_thread: $hilos} else {} end)),
          messages: ([{role: "system", content: (.system // "")}] + [.messages[] | {role: .role, content: (.content | texto)}])}
         + (if $sinpensar then {think: false} else {} end)' "$TMP/cuerpo.json"
+}
+
+# Manda el pedido y deja en $TMP/trozos.ndjson lo que llegue (una línea JSON por trozo)
+llamar() {
+    : > "$TMP/trozos.ndjson"
+    curl -sN -m "$MAXIMO" -y "$SILENCIO" -Y 1 -H 'content-type: application/json' \
+        --data-binary @"$TMP/ollama.json" "$OLLAMA/api/chat" > "$TMP/trozos.ndjson" 2> "$TMP/errores.txt"
+    echo $?
 }
 
 while true; do
@@ -39,30 +56,41 @@ while true; do
         if ! jq -e . "$TMP/cuerpo.json" > /dev/null 2>&1; then
             responder_error invalid_request_error "Pedido ilegible" > "$TMP/respuesta.json"
         else
+            echo "Trabajador IA propia $N: empieza el pedido $pedido ($(wc -c < "$TMP/cuerpo.json") bytes)"
             pedido_ollama true > "$TMP/ollama.json"
-            curl -s -m 2600 -H 'content-type: application/json' --data-binary @"$TMP/ollama.json" "$OLLAMA/api/chat" > "$TMP/salida.json" 2> "$TMP/errores.txt"
-            # Modelos que no saben «no pensar»: otra vez sin pedírselo
-            if jq -e '.error // "" | test("think"; "i")' "$TMP/salida.json" > /dev/null 2>&1; then
+            codigo=$(llamar)
+            # Modelos que no saben «no pensar»: otra vez sin pedírselo (solo si Ollama lo dice, nunca tras un corte)
+            if [ "$codigo" = "0" ] && head -n 1 "$TMP/trozos.ndjson" | jq -e '(.error // "") | test("think"; "i")' > /dev/null 2>&1; then
                 pedido_ollama false > "$TMP/ollama.json"
-                curl -s -m 2600 -H 'content-type: application/json' --data-binary @"$TMP/ollama.json" "$OLLAMA/api/chat" > "$TMP/salida.json" 2> "$TMP/errores.txt"
+                codigo=$(llamar)
             fi
-            if jq -e '(.message.content // "") | length > 0' "$TMP/salida.json" > /dev/null 2>&1; then
-                jq -c '{type:"message",role:"assistant",
-                        content:[{type:"text",text:(.message.content | gsub("(?s)<think>.*?</think>\\s*"; ""))}],
-                        stop_reason:(if .done_reason == "length" then "max_tokens" else "end_turn" end),
-                        usage:{input_tokens:(.prompt_eval_count // 0),output_tokens:(.eval_count // 0)}}' "$TMP/salida.json" > "$TMP/respuesta.json"
-            elif jq -e '.error' "$TMP/salida.json" > /dev/null 2>&1; then
-                msg=$(jq -r '.error | tostring' "$TMP/salida.json")
-                case "$msg" in
-                    *memory*|*busy*|*loading*) responder_error overloaded_error "IA propia: $msg" ;;
-                    *) responder_error api_error "IA propia: $msg" ;;
-                esac > "$TMP/respuesta.json"
+            # Junta los trozos: el texto, por qué terminó y lo que gastó
+            jq -s '{texto: (map(.message.content // "") | join("")),
+                    error: (map(.error // empty) | first),
+                    fin: (map(select(.done == true)) | last)}' "$TMP/trozos.ndjson" > "$TMP/junto.json" 2> /dev/null \
+                || echo '{"texto":"","error":null,"fin":null}' > "$TMP/junto.json"
+            if jq -e '.error != null' "$TMP/junto.json" > /dev/null; then
+                msg=$(jq -r '.error | tostring' "$TMP/junto.json")
+                responder_error overloaded_error "IA propia: $msg" > "$TMP/respuesta.json"
+            elif jq -e '(.texto | length) > 0' "$TMP/junto.json" > /dev/null; then
+                # Si se cortó por tiempo, lo escrito vale como «parcial»: el servidor le pide que siga
+                corte="end_turn"
+                if [ "$codigo" != "0" ] || jq -e '.fin == null or .fin.done_reason == "length"' "$TMP/junto.json" > /dev/null; then corte="max_tokens"; fi
+                jq -c --arg corte "$corte" '{type:"message",role:"assistant",
+                        content:[{type:"text",text:(.texto | gsub("(?s)<think>.*?</think>\\s*"; ""))}],
+                        stop_reason:$corte,
+                        usage:{input_tokens:(.fin.prompt_eval_count // 0),output_tokens:(.fin.eval_count // 0)}}' "$TMP/junto.json" > "$TMP/respuesta.json"
             else
-                msg=$(tail -c 300 "$TMP/errores.txt" 2>/dev/null; tail -c 300 "$TMP/salida.json" 2>/dev/null)
-                responder_error overloaded_error "La IA propia no respondió (¿sigue arrancando?) $msg" > "$TMP/respuesta.json"
+                case "$codigo" in
+                    7) motivo="Ollama no está arrancado" ;;
+                    28) motivo="Ollama no contestó nada en ${SILENCIO} s (colgado o sin memoria)" ;;
+                    *) motivo="Ollama no respondió (curl $codigo) $(tail -c 200 "$TMP/errores.txt" 2>/dev/null)" ;;
+                esac
+                responder_error overloaded_error "IA propia: $motivo" > "$TMP/respuesta.json"
             fi
         fi
-        echo "Trabajador IA propia $N: pedido $pedido en $(( $(date +%s) - inicio )) s"
+        resumen=$(jq -r 'if .type == "error" then "error: " + .error.message else "\(.usage.input_tokens) tokens leídos, \(.usage.output_tokens) escritos, \(.stop_reason)" end' "$TMP/respuesta.json" 2>/dev/null)
+        echo "Trabajador IA propia $N: pedido $pedido en $(( $(date +%s) - inicio )) s · $resumen"
         cp "$TMP/respuesta.json" "$DATOS/cola-l$N-respuesta.txt"
         printf '%s' "$pedido" > "$DATOS/cola-l$N-hecho.txt"
         hecho="$pedido"

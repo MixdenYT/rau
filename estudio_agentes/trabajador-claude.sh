@@ -15,7 +15,9 @@ TMP="${TMPDIR:-/tmp}/estudio-c$N"
 mkdir -p "$TMP"
 export HOME="${CLAUDE_HOME:-$TMP/home}"
 mkdir -p "$HOME"
-hecho=$(cat "$DATOS/cola-c$N-hecho.txt" 2>/dev/null || true)
+# Lo que quedó pedido antes de arrancar ya no lo espera nadie (el servidor también lo ignora): no se repite
+hecho=$(cat "$DATOS/cola-c$N-numero.txt" 2>/dev/null || true)
+if [ -n "$hecho" ]; then printf '%s' "$hecho" > "$DATOS/cola-c$N-hecho.txt"; fi
 echo "Trabajador Claude Code $N listo (datos en $DATOS)"
 
 responder_error() {  # $1 = tipo de error de la API, $2 = mensaje
