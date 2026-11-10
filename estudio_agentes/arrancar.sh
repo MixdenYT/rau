@@ -38,7 +38,7 @@ if [ "${IA_LOCAL:-si}" != "no" ] && command -v ollama > /dev/null 2>&1 && comman
     export HILOS_LOCAL
     echo "IA propia: $HILOS_LOCAL hilos (nproc $(nproc), cuota $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo ?))"
     # Su registro sale en el de Railway (solo avisos y errores, sin las líneas de cada petición)
-    (while true; do ollama serve 2>&1 | grep --line-buffered -v '\[GIN\]' | sed -u 's/^/ollama: /'; sleep 3; done) &
+    (while true; do ollama serve 2>&1 | grep --line-buffered -vE '\[GIN\]|print_timing' | sed -u 's/^/ollama: /'; sleep 3; done) &
     (
         echo "descargando $MODELO" > "$ESTADO_LOCAL"
         until ollama list > /dev/null 2>&1; do sleep 1; done
