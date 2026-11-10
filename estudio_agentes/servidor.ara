@@ -705,7 +705,7 @@ func mensaje_tarea(t: Tarea) -> texto:
         agregar(partes, texto_repo())
         si largo(t.archivos) > 0:
             agregar(partes, ej("TUS ARCHIVOS ACTUALES EN LA PULL REQUEST #{t.pr} (corrige lo que te piden y entrégalos COMPLETOS otra vez):\n") + texto_archivos(t.archivos, 20, 8000))
-    si t.ci_fallos > 0 y con_repo():
+    si con_repo() y (t.ci_fallos > 0 o (t.ci_texto != "" y no t.ci_ok)):
         agregar(partes, ej(DEPURAR))
     regla = ej(FORMATO_TAREA)
     si largo(t.respuestas) >= 2 o (largo(t.respuestas) >= 1 y t.ya_pregunto):
@@ -2541,7 +2541,7 @@ func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
             t.error = ""
             t.actualizada = ahora()
             si t.git_estado == "no_compila":
-                t.ci_fallos = 0  # otra tanda de intentos de compilar
+                t.ci_fallos = 2  # otra tanda de intentos, sin perder el modo depuración ni la escalada
                 t.git_estado = "cambios"
                 si largo(t.archivos) > 0 y no toca_codigo(t) y con_repo():
                     iniciar_publicacion(t)  # solo documentos: se vuelve a subir tal cual
