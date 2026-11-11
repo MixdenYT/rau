@@ -146,6 +146,9 @@ h3 { font-size: 14px; margin: 18px 0 8px; color: var(--suave); text-transform: u
 .chip.esperando { color: var(--ambar); border-color: rgba(251,191,36,.5); }
 .chip.hecha { color: #0b0b10; background: var(--verde); border-color: var(--verde); }
 .chip.error { color: var(--rojo); border-color: var(--rojo); }
+.chip.con_fallo { color: #0b0b10; background: var(--ambar); border-color: var(--ambar); }
+.caja.aviso-fallo { border-color: var(--ambar); }
+.caja.aviso-fallo strong { color: var(--ambar); }
 .chip.bloqueada { color: var(--suave); opacity: .7; }
 
 .lista { display: flex; flex-direction: column; gap: 8px; }

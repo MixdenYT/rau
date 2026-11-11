@@ -72,6 +72,7 @@ estructura Tarea:
     capturas: lista[texto]
     rondas: entero  # veces que el QA pidió cambios
     ci_fallos: entero  # veces seguidas que GitHub Actions dijo que no compila
+    aviso: texto  # si se dio por terminada con algún problema (el QA no la aprobó, no se pudo comprobar...)
     revisa: texto  # en una tarea de revisión: la tarea que revisa
     git_intentos: entero
     solo_fusionar: booleano

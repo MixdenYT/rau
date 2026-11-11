@@ -27,7 +27,7 @@ const PRESETS = [
   ["youtube", "Vídeo YouTube", ["guion", "marketing", "investigacion", "arte"]],
   ["solo", "Solo 1", ["otro"]],
 ];
-const NOMBRE_ESTADO = { pendiente: "En cola", en_curso: "Trabajando", esperando: "Te pregunta", revisando: "En GitHub", hecha: "Hecha", error: "Error", bloqueada: "Esperando a otros" };
+const NOMBRE_ESTADO = { pendiente: "En cola", en_curso: "Trabajando", esperando: "Te pregunta", revisando: "En GitHub", hecha: "Hecha", error: "Error", bloqueada: "Esperando a otros", con_fallo: "Hecha con fallos" };
 const NOMBRE_GIT = { publicando: "Subiendo a GitHub…", ci: "GitHub Actions compila y captura…", qa: "El QA lo revisa…", fusionando: "Fusionando en main…", fusionada: "Fusionada en main", cambios: "Corrigiendo lo que pidió el QA", fallo: "Falló en GitHub", no_compila: "No compila: espera al dueño" };
 const FASES = { planificando: "El director está planificando…", trabajando: "En marcha", cerrando: "Preparando la entrega final", terminado: "¡Proyecto terminado!" };
 const NOMBRE_FIGURA = { gorra: "Gorra", boina: "Boina", auriculares: "Auriculares", gafas: "Gafas", sombrero: "Sombrero", casco: "Casco", lazo: "Lazo", antena: "Antena" };
@@ -67,6 +67,7 @@ const agentePorId = (id) => datos.agentes.find((a) => a.id === id) || null;
 const buscarTarea = (id) => datos.tareas.find((t) => t.id === id) || null;
 const conPregunta = () => datos.tareas.filter((t) => t.pregunta);
 function estadoVisible(t) {
+  if (t.estado === "hecha" && t.problema) return "con_fallo";
   if (t.estado === "pendiente" && t.depende.some((d) => { const x = buscarTarea(d); return x && x.estado !== "hecha"; })) return "bloqueada";
   return t.estado;
 }
@@ -352,7 +353,7 @@ function itemTarea(t) {
   const a = agentePorId(t.rol);
   const color = a ? a.color : "#888";
   const quien = a ? a.nombre : "Sin asignar";
-  let sub = t.estado === "hecha" && t.resumen ? t.resumen : t.pregunta ? t.pregunta.texto : quien;
+  let sub = t.problema ? "⚠ " + t.problema : t.estado === "hecha" && t.resumen ? t.resumen : t.pregunta ? t.pregunta.texto : quien;
   if (t.parcial && t.estado !== "hecha") sub = "↻ Seguirá donde lo dejó · " + quien;
   if (t.git && t.git.pr && t.estado !== "hecha" && NOMBRE_GIT[t.git.estado]) sub = `PR #${t.git.pr} · ${NOMBRE_GIT[t.git.estado]}`;
   if (t.tipo === "revision") sub = "🔍 Revisión del QA · " + quien;
@@ -413,8 +414,10 @@ function panelTareas() {
   } else {
     html.push('<button class="secundario" data-accion="mostrar-nueva" style="width:100%">+ Añadir tarea</button>');
   }
-  for (const [titulo, estado] of [["Te preguntan", "esperando"], ["En marcha", "en_curso"], ["En GitHub", "revisando"], ["Con error", "error"], ["En cola", "pendiente"], ["Hechas", "hecha"]]) {
-    const grupo = datos.tareas.filter((t) => t.estado === estado);
+  for (const [titulo, estado] of [["Te preguntan", "esperando"], ["En marcha", "en_curso"], ["En GitHub", "revisando"], ["Con error", "error"], ["Hechas con fallos", "con_fallo"], ["En cola", "pendiente"], ["Hechas", "hecha"]]) {
+    // «Hechas con fallos» sale aparte: no se mezclan con las que de verdad están bien
+    const grupo = datos.tareas.filter((t) => estado === "con_fallo" ? estadoVisible(t) === "con_fallo"
+      : estado === "hecha" ? t.estado === "hecha" && !t.problema : t.estado === estado);
     if (!grupo.length) continue;
     const boton = estado === "error" && grupo.length > 1 ? '<button class="mini-btn ancho" data-accion="reintentar-todas" title="Reintentar todas">↻ todas</button>' : "";
     html.push(`<h3>${titulo} · ${grupo.length}${boton}</h3><div class="lista">` + grupo.map(itemTarea).join("") + "</div>");
@@ -436,6 +439,7 @@ function detalleTarea(t) {
     html.push(`<h2>${esc(t.titulo)}</h2><div class="muted">${esc(quien)} · ${chip(estadoVisible(t))}</div><p>${esc(t.descripcion)}</p>`);
   }
   if (t.pregunta) html.push(cajaPregunta(t));
+  if (t.problema) html.push(`<div class="caja aviso-fallo"><strong>⚠ Terminada con fallos</strong><p class="muted">${esc(t.problema)}</p><button class="primario" data-accion="arreglar" data-id="${t.id}">🔧 Que lo arreglen</button></div>`);
   if (t.error) html.push(`<div class="caja"><strong style="color:var(--rojo)">Algo falló</strong><p class="muted">${esc(t.error)}</p><button class="primario" data-accion="reintentar" data-id="${t.id}">Reintentar</button></div>`);
   if (t.parcial && t.estado !== "hecha") html.push(`<div class="caja"><strong>↻ Se quedó sin espacio a mitad</strong><p class="muted">Lo que llevaba escrito está guardado y el agente seguirá justo donde lo dejó (continuación ${t.continuaciones} de 3).</p></div>`);
   if (t.avance && t.estado !== "hecha") html.push(`<h3>Avance mientras decides</h3><div class="md">${md(t.avance)}</div>`);
@@ -669,7 +673,10 @@ function pintarBarra() {
   let fase = "Sin proyecto";
   if (p) {
     fase = FASES[p.fase] || p.fase;
-    if (p.fase === "trabajando") fase = `En marcha · ${datos.tareas.filter((t) => t.estado === "hecha").length}/${datos.tareas.length} tareas`;
+    if (p.fase === "trabajando") {
+      const conFallos = datos.tareas.filter((t) => t.problema).length;
+      fase = `En marcha · ${datos.tareas.filter((t) => t.estado === "hecha").length}/${datos.tareas.length} tareas` + (conFallos ? ` · ⚠ ${conFallos} con fallos` : "");
+    }
   }
   if (datos.pausado) fase = (datos.motivo_pausa ? "⏸ Parado · " : "⏸ En pausa · ") + fase;
   if (datos.demo) fase += " · demo";
@@ -881,6 +888,12 @@ async function alClic(ev) {
     case "reintentar":
       await enviar("nota", { id, texto: "", rehacer: true });
       break;
+    case "arreglar": {
+      const t = buscarTarea(id);
+      const texto = "Esta tarea quedó con fallos: " + ((t && t.problema) || "") + " Investiga la causa y arréglala (mira el registro de GitHub Actions y la última revisión del QA).";
+      if (await enviar("nota", { id, texto, rehacer: true })) avisar("🔧 El agente la arreglará");
+      break;
+    }
     case "copiar": {
       const t = buscarTarea(id);
       try { await navigator.clipboard.writeText(t.resultado); avisar("✓ Copiado"); } catch (e) { avisar("No se pudo copiar", true); }

@@ -1620,11 +1620,17 @@ func aplicar_revision(rv: Tarea, s: Salida, agente_id: texto):
         si op.tipo == "comentar" y op.tarea == t.id y op.pedido == "":
             op.pedido = cabecera + "\\n\\n" + s.contenido
     si aprobado:
+        si no contiene(t.ci_texto, ej("no dejó resultado")):
+            t.aviso = ""
         anotar(agente_id, ej("Aprueba la PR #{t.pr} «") + t.titulo + ej("»"))
         t.git_estado = "fusionando"
         encolar_git("fusionar", t.id)
+    sino si t.rondas >= 3 y no t.ci_ok:
+        # Lo que no compila no se fusiona nunca: vuelve al autor en modo depuración
+        devolver_por_ci(t)
     sino si t.rondas >= 3:
         anotar(agente_id, ej("PR #{t.pr} «") + t.titulo + ej("»: tras 3 rondas de cambios se fusiona con avisos"))
+        t.aviso = ej("El QA no la llegó a aprobar (se fusionó tras 3 rondas de cambios). Último veredicto: ") + recortar_palabras(s.resumen, 60)
         t.git_estado = "fusionando"
         encolar_git("fusionar", t.id)
     sino:
@@ -1689,6 +1695,7 @@ func vigilar_git():
             sino si t.git_estado == "ci":
                 si ahora() - t.ci_desde > 1500.0:
                     ci_listo(t, ej("resultado success\ncapturas \n---\nGitHub Actions no dejó resultado en 25 minutos (¿están activadas las Actions del repo?)."))
+                    t.aviso = ej("GitHub Actions no dio resultado: nadie comprobó que compile y se ejecute.")
                 sino si tocar_ci y no git_pendiente("ci", t.id):
                     encolar_git("ci", t.id)
             sino si t.git_estado == "qa" y t.ci_texto != "" y no t.ci_ok y no revision_en_curso(t):
@@ -2238,6 +2245,7 @@ func accion_nota(datos: diccionario[texto, texto]) -> texto:
         devolver "Esta tarea está en GitHub (subiendo, compilando o en revisión); espera a que termine"
     si rehacer:
         t.ci_fallos = 0
+        t.aviso = ""
         si t.estado == "hecha":
             t.rondas = 0
             t.git_estado = ""
@@ -2630,6 +2638,16 @@ func detalle_json(t: Tarea) -> texto:
         agregar(archivos, "{{\"ruta\":" + cj(a.ruta) + ",\"contenido\":" + cj(a.contenido) + "}}")
     devolver "{{\"id\":" + cj(t.id) + ",\"archivos\":[" + unir(archivos, ",") + "],\"ci\":" + cj(t.ci_texto) + "}}"
 
+# El problema con el que quedó una tarea «hecha» (para no enseñarla como bien hecha), o "".
+func problema_de(t: Tarea) -> texto:
+    si t.estado != "hecha":
+        devolver ""
+    si t.aviso != "":
+        devolver t.aviso
+    si t.tipo == "normal" y t.git_estado == "fusionada" y t.ci_texto != "" y no t.ci_ok:
+        devolver ej("Se fusionó en main sin compilar o con fallos al ejecutarse.")
+    devolver ""
+
 func tarea_json(t: Tarea) -> texto:
     opciones: lista[texto] = []
     para op en t.opciones:
@@ -2643,7 +2661,7 @@ func tarea_json(t: Tarea) -> texto:
     pregunta = "null"
     si t.pregunta != "":
         pregunta = "{{\"texto\":" + cj(t.pregunta) + ",\"opciones\":[" + unir(opciones, ",") + "],\"recomendada\":{t.recomendada - 1}}}"
-    devolver "{{\"id\":" + cj(t.id) + ",\"titulo\":" + cj(t.titulo) + ",\"descripcion\":" + cj(t.descripcion) + ",\"rol\":" + cj(t.rol) + ",\"tipo\":" + cj(t.tipo) + ",\"estado\":" + cj(t.estado) + ",\"depende\":" + lista_json(t.depende) + ",\"resultado\":" + cj(t.resultado) + ",\"resumen\":" + cj(t.resumen) + ",\"avance\":" + cj(t.avance) + ",\"error\":" + cj(t.error) + ",\"pregunta\":" + pregunta + ",\"respuestas\":[" + unir(respuestas, ",") + "],\"notas\":[" + unir(notas, ",") + "],\"versiones\":{t.versiones},\"fase\":{t.fase},\"continuaciones\":{t.continuaciones},\"parcial\":" + jb(t.parcial != "") + ",\"git\":" + git_json(t) + ",\"actualizada\":{t.actualizada}}}"
+    devolver "{{\"id\":" + cj(t.id) + ",\"titulo\":" + cj(t.titulo) + ",\"descripcion\":" + cj(t.descripcion) + ",\"rol\":" + cj(t.rol) + ",\"tipo\":" + cj(t.tipo) + ",\"estado\":" + cj(t.estado) + ",\"depende\":" + lista_json(t.depende) + ",\"resultado\":" + cj(t.resultado) + ",\"resumen\":" + cj(t.resumen) + ",\"avance\":" + cj(t.avance) + ",\"error\":" + cj(t.error) + ",\"pregunta\":" + pregunta + ",\"respuestas\":[" + unir(respuestas, ",") + "],\"notas\":[" + unir(notas, ",") + "],\"versiones\":{t.versiones},\"fase\":{t.fase},\"continuaciones\":{t.continuaciones},\"parcial\":" + jb(t.parcial != "") + ",\"git\":" + git_json(t) + ",\"problema\":" + cj(problema_de(t)) + ",\"actualizada\":{t.actualizada}}}"
 
 func tipos_json() -> texto:
     partes: lista[texto] = []
@@ -2817,6 +2835,7 @@ func lineas_proyecto() -> lista[texto]:
         agregar(l, p + "capturas\t" + unir(t.capturas, " "))
         agregar(l, p + "rondas\t{t.rondas}")
         agregar(l, p + "ci_fallos\t{t.ci_fallos}")
+        agregar(l, p + "aviso\t" + t.aviso)
         agregar(l, p + "revisa\t" + t.revisa)
         agregar(l, p + "solo_fusionar\t" + jb(t.solo_fusionar))
         agregar(l, p + "borrar\t" + unir(t.borrar, ","))
@@ -3080,6 +3099,7 @@ func cargar_proyecto_de(d: diccionario[texto, texto]):
             t.capturas = dividir(campo(d, p + "capturas"), " ")
         t.rondas = a_entero(campo(d, p + "rondas"), 0)
         t.ci_fallos = a_entero(campo(d, p + "ci_fallos"), 0)
+        t.aviso = campo(d, p + "aviso")
         t.revisa = campo(d, p + "revisa")
         t.solo_fusionar = campo(d, p + "solo_fusionar") == "true"
         si campo(d, p + "borrar") != "":
