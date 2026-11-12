@@ -12,7 +12,26 @@ RUN cargo build --release -p ara_cli \
     && ../target/release/ara compilar gitero.ara -o /estudio/gitero
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq procps zstd && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq procps zstd \
+        git python3 python3-pil python3-numpy unzip fontconfig imagemagick ffmpeg \
+        xvfb xauth libgl1 libgl1-mesa-dri libglu1-mesa libxcursor1 libxinerama1 libxi6 libxrandr2 \
+        xz-utils libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 libegl1 \
+    && rm -rf /var/lib/apt/lists/*
+# Los agentes con Claude Code trabajan como este usuario sin privilegios: no ven /data (tokens y estado del estudio)
+RUN useradd -m -s /bin/bash agente
+# Godot 4 (sin pantalla) para que los agentes comprueben que el juego importa y compila antes de entregar
+ARG GODOT_VERSION=4.6
+RUN curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
+    && unzip -q /tmp/godot.zip -d /tmp/godot \
+    && mv /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot \
+    && chmod 755 /usr/local/bin/godot && rm -rf /tmp/godot /tmp/godot.zip \
+    && godot --headless --version || echo "Godot no se pudo instalar: los agentes trabajarán sin él"
+# Blender (sin pantalla) para modelar y animar en 3D por script: la última versión de la serie elegida
+ARG BLENDER_SERIE=5.1
+RUN v=$(curl -fsSL "https://download.blender.org/release/Blender${BLENDER_SERIE}/" | grep -o "blender-${BLENDER_SERIE}\.[0-9]*-linux-x64\.tar\.xz" | sort -uV | tail -1) \
+    && curl -fsSL "https://download.blender.org/release/Blender${BLENDER_SERIE}/$v" | tar -xJ -C /opt \
+    && ln -sf /opt/blender-${BLENDER_SERIE}*-linux-x64/blender /usr/local/bin/blender \
+    && blender -b --version | head -1 || echo "Blender no se pudo instalar: el modelado 3D irá sin él"
 # Claude Code (para el modo «Claude Code en el servidor»: los agentes trabajan con la suscripción del dueño)
 RUN curl -fsSL https://claude.ai/install.sh | bash \
     && cp -L /root/.local/bin/claude /usr/local/bin/claude \

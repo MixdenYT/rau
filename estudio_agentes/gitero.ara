@@ -80,15 +80,25 @@ func cabeza(repo: texto, rama: texto) -> texto:
         devolver ""
     devolver campo_json(despues_de(r, "\"object\":"), "sha")
 
-# Las entradas del árbol para los archivos del pedido (contenido en línea: GitHub crea los blobs solo).
-func entradas_arbol(d: diccionario[texto, texto]) -> texto:
+# Las entradas del árbol para los archivos del pedido. Los de texto van en línea (GitHub crea el blob solo); los
+# binarios (imágenes, que llegan como "base64:...") se suben antes como blob en base64.
+func entradas_arbol(repo: texto, d: diccionario[texto, texto]) -> texto:
     partes: lista[texto] = []
     para i en rango(a_entero(campo(d, "archivos"), 0)):
         ruta_a = campo(d, "a.{i}.ruta")
+        contenido = campo(d, "a.{i}.contenido")
         modo = "100644"
         si termina(ruta_a, ".sh"):
             modo = "100755"
-        agregar(partes, "{{\"path\":" + cj(ruta_a) + ",\"mode\":\"" + modo + "\",\"type\":\"blob\",\"content\":" + cj(campo(d, "a.{i}.contenido")) + "}}")
+        si empieza(contenido, "base64:"):
+            b = gh("POST", "/repos/{repo}/git/blobs", "{{\"content\":" + cj(despues_de(contenido, "base64:")) + ",\"encoding\":\"base64\"}}")
+            sha_blob = campo_json(b, "sha")
+            si es_error(b) o sha_blob == "":
+                fallo = ej("No pude subir la imagen ") + ruta_a + ej(": ") + motivo(b)
+                devolver ""
+            agregar(partes, "{{\"path\":" + cj(ruta_a) + ",\"mode\":\"" + modo + "\",\"type\":\"blob\",\"sha\":" + cj(sha_blob) + "}}")
+        sino:
+            agregar(partes, "{{\"path\":" + cj(ruta_a) + ",\"mode\":\"" + modo + "\",\"type\":\"blob\",\"content\":" + cj(contenido) + "}}")
     para i en rango(a_entero(campo(d, "borrar"), 0)):
         agregar(partes, "{{\"path\":" + cj(campo(d, "b.{i}")) + ",\"mode\":\"100644\",\"type\":\"blob\",\"sha\":null}}")
     devolver unir(partes, ",")
@@ -102,7 +112,11 @@ func hacer_commit(repo: texto, base: texto, d: diccionario[texto, texto], mensaj
         fallo = motivo(c)
         devolver ""
     arbol_base = campo_json(despues_de(c, "\"tree\":"), "sha")
-    t = gh("POST", "/repos/{repo}/git/trees", "{{\"base_tree\":" + cj(arbol_base) + ",\"tree\":[" + entradas_arbol(d) + "]}}")
+    fallo = ""
+    entradas = entradas_arbol(repo, d)
+    si fallo != "":
+        devolver ""
+    t = gh("POST", "/repos/{repo}/git/trees", "{{\"base_tree\":" + cj(arbol_base) + ",\"tree\":[" + entradas + "]}}")
     si es_error(t):
         fallo = motivo(t)
         devolver ""
@@ -271,4 +285,4 @@ mientras verdadero:
         escribir_archivo(ruta("respuesta"), unir(salida, "\n"))
         escribir_archivo(ruta("hecho"), pedido)
         hecho = pedido
-    esperar(0.3)
+    esperar(0.5)

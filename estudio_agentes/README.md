@@ -62,6 +62,12 @@ O con los ejecutables compilados: `ara compilar servidor.ara -o servidor`, `ara 
 
 Al arrancar, el servidor lanza Ollama y descarga el modelo una vez al volumen (`/data/ollama`, unos 2,5 GB). Mientras se descarga, los agentes con «IA propia» esperan; si no se puede instalar, usan el modelo general. Ollama suelta el modelo de la memoria tras 10 minutos sin trabajo. Hace un trabajo a la vez. Variables: `MODELO_LOCAL` (otro modelo de Ollama), `IA_LOCAL=no` (apagarla), `CONTEXTO_LOCAL` (tokens de contexto, 16384).
 
+## Herramientas de los agentes y kit del estudio
+
+Con repositorio, cada agente (con Claude Code o con la IA propia) trabaja dentro de una copia de la rama de su tarea, como el usuario sin privilegios `agente` (no ve `/data` ni el token de GitHub). Según su profesión tiene Bash con Python + Pillow + numpy, Godot 4, Blender, ImageMagick y ffmpeg; lo que cambie en la copia (imágenes, audio y modelos incluidos) se sube a su Pull Request. Todos llevan siempre las habilidades de `estudio/habilidades.ara` (caveman, ponytail, pulido de juegos, arte de verdad).
+
+`plantillas/kit/` va en cada repo como `tools/kit/`: `pixelart.py` (sprites desde texto), `vector2d.py` (animación vectorial por piezas → escena de Godot), `textura.py` (texturas sin costuras), `sfx.py` y `musica.py` (sonido chiptune), `modelo3d.py` (low-poly animado con Blender) y `captura.sh` (ver el juego). En la web, las imágenes y los sonidos de una tarea se ven y se oyen en «Ver archivos».
+
 ## Claude Code en el servidor
 
 1. En tu PC, con Claude Code instalado: `claude setup-token` (abre el navegador, apruebas y te da un token `sk-ant-oat01-…` válido un año).

@@ -25,7 +25,7 @@ jobs:
       - name: Preparar pantalla virtual
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb imagemagick > /dev/null
+          sudo apt-get install -y -qq xvfb imagemagick python3-pil > /dev/null
 
       - name: Compilar, ejecutar y capturar
         id: capturar

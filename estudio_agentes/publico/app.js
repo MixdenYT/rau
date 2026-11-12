@@ -22,7 +22,8 @@ const PELOS = ["#3b2a20", "#7c2d5b", "#141414", "#b45309", "#52525b", "#1e3a8a",
 const NOMBRES = ["Lía", "Bit", "Nora", "Max", "Iris", "Gael", "Luna", "Kira", "Pau", "Vega", "Nico", "Zoe", "Mar", "Rocco", "Ada", "Leo"];
 const PRESETS = [
   ["estandar", "Estándar", ["diseno", "codigo", "investigacion"]],
-  ["juego", "Juego indie", ["juego", "arte", "codigo", "musica", "qa"]],
+  ["juego", "Juego 2D", ["juego", "arte", "animacion2d", "codigo", "niveles", "musica", "qa"]],
+  ["juego3d", "Juego 3D", ["juego", "modelado3d", "animacion3d", "codigo", "niveles", "vfx", "musica", "qa"]],
   ["web", "Web / App", ["diseno", "codigo", "codigo", "qa"]],
   ["youtube", "Vídeo YouTube", ["guion", "marketing", "investigacion", "arte"]],
   ["solo", "Solo 1", ["otro"]],
@@ -581,6 +582,63 @@ function cajaGitHub() {
 }
 
 // Lo que todo el equipo tiene que tener en cuenta (un enlace, una regla, un dato): sin rehacer nada.
+// Imágenes de referencia: lo que el dueño busca (estilo, personajes, pantallas). Los agentes las miran.
+function cajaReferencias(p) {
+  const refs = p.referencias || [];
+  const lista = refs.map((r) => `<figure class="referencia"><img alt="${esc(r.nota || r.nombre)}" data-referencia="${esc(r.nombre)}"><figcaption>${esc(r.nota || r.nombre)}</figcaption><button class="mini-btn" data-accion="quitar-referencia" data-valor="${esc(r.nombre)}" title="Quitar">✕</button></figure>`).join("");
+  return `<h3>Imágenes de referencia</h3>${refs.length ? `<div class="referencias">${lista}</div>` : '<p class="muted" style="font-size:13px">Sube imágenes de lo que buscas (estilo, personajes, pantallas de otros juegos…) y los agentes las mirarán antes de trabajar.</p>'}
+<input type="text" id="nota-referencia" placeholder="Qué quieres de esta imagen (opcional). Ej.: la paleta y el estilo de los personajes">
+<input type="file" id="archivo-referencia" accept="image/*" multiple hidden>
+<div class="fila"><button class="secundario" data-accion="subir-referencia">🖼 Añadir imagen</button></div>`;
+}
+
+const referenciasCargadas = {};
+async function cargarReferencias() {
+  for (const img of $$("img[data-referencia]")) {
+    const nombre = datos.proyecto_id + "/" + img.dataset.referencia;
+    if (referenciasCargadas[nombre]) { img.src = referenciasCargadas[nombre]; continue; }
+    if (img.dataset.pedida) continue;
+    img.dataset.pedida = "1";
+    try {
+      const r = await fetch("/api/referencia?nombre=" + encodeURIComponent(img.dataset.referencia), { headers: { "x-clave": clave }, cache: "no-store" });
+      const d = await r.json();
+      if (d.datos) { referenciasCargadas[nombre] = d.datos; img.src = d.datos; }
+    } catch (e) { /* se reintenta al repintar */ }
+  }
+}
+
+// Reduce la imagen en el navegador (lado mayor de 1024 px, JPEG): pesa poco y a la IA le cuesta menos tokens verla.
+function reducirImagen(archivo) {
+  return new Promise((resolver, fallar) => {
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, 1024 / Math.max(img.width, img.height));
+      const lienzo = document.createElement("canvas");
+      lienzo.width = Math.max(1, Math.round(img.width * escala));
+      lienzo.height = Math.max(1, Math.round(img.height * escala));
+      const ctx = lienzo.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+      ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      URL.revokeObjectURL(img.src);
+      resolver(lienzo.toDataURL("image/jpeg", 0.82).split(",")[1]);
+    };
+    img.onerror = () => fallar(new Error("No es una imagen"));
+    img.src = URL.createObjectURL(archivo);
+  });
+}
+async function subirReferencias(archivos) {
+  const nota = valorDe("#nota-referencia").trim();
+  let subidas = 0;
+  for (const archivo of archivos) {
+    try {
+      if (await enviar("referencia", { datos: await reducirImagen(archivo), nota })) subidas++;
+      else break;
+    } catch (e) { avisar("No pude leer «" + archivo.name + "»", true); }
+  }
+  if (subidas) avisar(subidas === 1 ? "✓ Imagen añadida: el equipo la tendrá en cuenta" : `✓ ${subidas} imágenes añadidas`);
+}
+
 function cajaIndicaciones(p) {
   const lista = (p.indicaciones || []).map((t, i) => `<div class="nota indicacion"><span>${esc(t)}</span><button class="mini-btn" data-accion="quitar-indicacion" data-valor="${i}" title="Quitar">✕</button></div>`).join("");
   return `<h3>Indicaciones para todo el equipo</h3>${lista || '<p class="muted" style="font-size:13px">Lo que escribas aquí (un enlace, una regla, un dato) lo tendrán en cuenta todos los agentes en sus próximas tareas, sin rehacer nada.</p>'}
@@ -603,6 +661,7 @@ function panelProyecto() {
       html.push(`<h3>Repositorio</h3><p>🔀 ${repoTxt}</p>`);
     }
     html.push(cajaIndicaciones(p));
+    html.push(cajaReferencias(p));
     if (p.resumen) html.push(`<h3>Plan</h3><p>${esc(p.resumen)}</p>`);
     const final = p.final ? buscarTarea(p.final) : null;
     if (final) html.push(`<h3>Entrega final</h3><div class="md">${md(final.resultado)}</div>`);
@@ -661,6 +720,7 @@ function pintarPanel(forzar) {
   const paneles = { agente: panelAgente, tareas: panelTareas, pizarra: panelPizarra, preguntas: panelPreguntas, proyecto: panelProyecto };
   contenido.innerHTML = (paneles[p] || panelProyecto)();
   cargarCapturas();
+  cargarReferencias();
   for (const b of $$("#pestanas button")) {
     b.classList.toggle("activo", b.dataset.valor === p);
     if (b.dataset.valor === "preguntas") b.innerHTML = "Preguntas" + (conPregunta().length ? '<span class="punto"></span>' : "");
@@ -876,6 +936,12 @@ async function alClic(ev) {
       if (await enviar("nota", { id, texto: valorDe("#nota-" + id).trim(), rehacer: true })) avisar(t && t.tipo === "plan" ? "🔁 El director replanifica lo que falta" : "🔁 El agente rehará la tarea");
       break;
     }
+    case "subir-referencia":
+      $("#archivo-referencia").click();
+      break;
+    case "quitar-referencia":
+      await enviar("referencia", { borrar: valor });
+      break;
     case "indicacion": {
       const texto = valorDe("#nueva-indicacion").trim();
       if (!texto) avisar("Escribe la indicación primero", true);
@@ -1031,7 +1097,12 @@ async function alClic(ev) {
       try {
         const r = await fetch("/api/detalle?id=" + encodeURIComponent(id), { headers: { "x-clave": clave }, cache: "no-store" });
         const d = await r.json();
-        caja.innerHTML = d.archivos.map((a) => `<details class="archivo"><summary>📄 ${esc(a.ruta)}</summary><pre><code>${esc(a.contenido)}</code></pre></details>`).join("") +
+        // Las imágenes y los sonidos se ven y se oyen aquí mismo; el resto, como texto
+        const ver = (a) => !a.medio ? `<pre><code>${esc(a.contenido)}</code></pre>`
+          : a.medio.startsWith("data:audio") ? `<audio controls src="${esc(a.medio)}" style="width:100%;margin:8px 0"></audio>`
+          : `<img class="medio" alt="${esc(a.ruta)}" src="${esc(a.medio)}">`;
+        const icono = (a) => !a.medio ? "📄" : a.medio.startsWith("data:audio") ? "🔊" : "🖼";
+        caja.innerHTML = d.archivos.map((a) => `<details class="archivo"${a.medio ? " open" : ""}><summary>${icono(a)} ${esc(a.ruta)}</summary>${ver(a)}</details>`).join("") +
           (d.ci ? `<details class="archivo"><summary>🧪 Registro de GitHub Actions</summary><pre><code>${esc(d.ci)}</code></pre></details>` : "");
       } catch (e) { caja.innerHTML = '<p class="muted">No se pudo cargar.</p>'; }
       break;
@@ -1081,6 +1152,10 @@ async function alEnviar(ev) {
 
 function alCambiar(ev) {
   const el = ev.target;
+  if (el.id === "archivo-referencia") {
+    if (el.files.length) subirReferencias([...el.files]);
+    return;
+  }
   if (el.id === "aj-proveedor") {
     document.querySelectorAll("[data-solo-proveedor]").forEach((d) => { d.hidden = d.dataset.soloProveedor !== el.value; });
     return;

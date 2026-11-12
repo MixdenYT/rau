@@ -32,10 +32,13 @@ responder_error() {  # $1 = tipo de error de la API, $2 = mensaje
 
 # Traduce el pedido (formato de la API de Claude) al de Ollama. $1 = true/false: pedir que no «piense» en voz alta.
 pedido_ollama() {
-    jq -c --argjson ctx "$CONTEXTO" --argjson hilos "$HILOS" --argjson sinpensar "$1" '
+    # Con el alias «estudio-ia» (hilos y contexto ya calibrados) no se mandan opciones que harían recargar el modelo
+    alias_ia=$(cat "$DATOS/ia-local-modelo.txt" 2>/dev/null || true)
+    jq -c --argjson ctx "$CONTEXTO" --argjson hilos "$HILOS" --argjson sinpensar "$1" --arg alias "$alias_ia" '
         def texto: if type == "string" then . else (map(.text // "") | join("")) end;
-        {model: .model, stream: true, keep_alive: "10m",
-         options: ({num_ctx: $ctx, num_predict: .max_tokens, temperature: 0.7} + (if $hilos > 0 then {num_thread: $hilos} else {} end)),
+        {model: (if $alias != "" then $alias else .model end), stream: true, keep_alive: "10m",
+         options: ({num_predict: .max_tokens, temperature: 0.7}
+                   + (if $alias != "" then {} else {num_ctx: $ctx} + (if $hilos > 0 then {num_thread: $hilos} else {} end) end)),
          messages: ([{role: "system", content: (.system // "")}] + [.messages[] | {role: .role, content: (.content | texto)}])}
         + (if $sinpensar then {think: false} else {} end)' "$TMP/cuerpo.json"
 }
@@ -49,7 +52,8 @@ llamar() {
 }
 
 while true; do
-    pedido=$(cat "$DATOS/cola-l$N-numero.txt" 2>/dev/null || true)
+    pedido=""
+    [ -f "$DATOS/cola-l$N-numero.txt" ] && read -r pedido < "$DATOS/cola-l$N-numero.txt"  # sin lanzar procesos
     if [ -n "$pedido" ] && [ "$pedido" != "$hecho" ]; then
         sed -n '3p' "$DATOS/cola-l$N-pedido.txt" > "$TMP/cuerpo.json"
         inicio=$(date +%s)
@@ -95,5 +99,5 @@ while true; do
         printf '%s' "$pedido" > "$DATOS/cola-l$N-hecho.txt"
         hecho="$pedido"
     fi
-    sleep 0.5
+    sleep 1
 done

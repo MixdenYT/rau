@@ -46,4 +46,4 @@ mientras verdadero:
             escribir_archivo(ruta(numero, "respuesta"), "")
         escribir_archivo(ruta(numero, "hecho"), pedido)
         hecho = pedido
-    esperar(0.3)
+    esperar(1.0)

@@ -350,3 +350,13 @@ details.habilidad summary { cursor: pointer; }
 details.archivo { margin-top: 8px; }
 details.archivo summary { cursor: pointer; font-size: 13px; color: var(--suave); overflow-wrap: anywhere; }
 details.archivo pre { background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 10px; overflow-x: auto; font-size: 12px; max-height: 420px; }
+
+/* Imágenes que entregan los agentes (texturas, sprites): grandes y con los píxeles nítidos */
+.archivo img.medio { display: block; max-width: 100%; min-width: 96px; margin: 8px 0; image-rendering: pixelated; background: repeating-conic-gradient(#2a2a3a 0% 25%, #1b1b26 0% 50%) 0 0 / 16px 16px; border-radius: 8px; }
+
+/* Imágenes de referencia del dueño */
+.referencias { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0; }
+.referencia { position: relative; margin: 0; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; background: var(--fondo-3); }
+.referencia img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.referencia figcaption { padding: 4px 6px; font-size: 11px; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.referencia .mini-btn { position: absolute; top: 4px; right: 4px; background: rgba(11, 11, 16, 0.75); }

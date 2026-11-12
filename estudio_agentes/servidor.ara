@@ -17,9 +17,10 @@
 importar estudio.textos
 importar estudio.modelo
 importar estudio.ia
+importar estudio.habilidades
 
 const PUBLICO = "publico"
-const MAX_AGENTES = 8
+const MAX_AGENTES = 12
 const MAX_FASES = 10
 const MAX_CONTINUACIONES = 3
 const MAX_COWORK = 8  # trabajos a la vez en la cola de Cowork
@@ -29,6 +30,10 @@ const MINUTOS_RESERVA = 45  # en modo Cowork, cuánto dura la reserva de un trab
 const PALABRAS_LOCAL = 2500
 # Lo que se le pide a quien arregla una PR que no compila: investigar la causa antes de tocar nada.
 const DEPURAR = "MODO DEPURACIÓN: tu Pull Request no compila o falla al ejecutarse. No parchees a ciegas; investiga como un programador con experiencia:\n1. Lee cada error del registro (arriba, en los comentarios) y localiza archivo, línea y qué lo provoca.\n2. Busca en la web el mensaje de error exacto junto con el motor o lenguaje y su versión (por ejemplo «Godot 4.6 Identifier not declared in the current scope») con WebSearch, y lee con WebFetch la documentación oficial o la respuesta que lo resuelve. Si el error es de una API, consulta la referencia de esa clase o función en la versión que usa el proyecto.\n3. Encuentra la CAUSA RAÍZ (no el síntoma): un archivo que falta en main, un nombre de clase o nodo que no existe, una API de otra versión, un orden de carga, una ruta mal escrita, el propio .estudio/capturar.sh...\n4. Arréglala aunque esté en archivos de otros o en main: entrégalos también, completos. Comprueba mentalmente que el arreglo no rompe nada más.\n5. Si una versión anterior tuya ya intentó algo y siguió fallando, prueba un enfoque DISTINTO.\nEn @@CONTENIDO empieza con «## Diagnóstico»: el error, la causa raíz, la fuente que consultaste (enlace) y cómo lo arreglas. Después, el resto de la explicación."  # la IA propia del servidor lee poco (va en CPU): menos contexto
+const MODELO_AYUDA = "claude-haiku-5-5"  # el Claude rápido y barato que le prepara la guía de trabajo a la IA propia
+const ESPERA_LOCAL = 600.0  # segundos esperando turno en la IA propia antes de que la tarea la coja Claude
+const MAX_REFERENCIAS = 12
+const GUIA_PETICION = "NO HAGAS ESTA TAREA. Prepárale una GUÍA DE TRABAJO a un compañero que la hará con un modelo de IA pequeño (va lento y se pierde si tiene que decidir). Máximo 350 palabras, sin etiquetas @@:\n1. Pasos numerados, en orden, uno por acción.\n2. Rutas exactas de cada archivo a crear o cambiar.\n3. Los comandos exactos del kit (tools/kit/) con sus argumentos, si sirven.\n4. Los contenidos clave ya decididos: colores en hexadecimal, medidas, nombres, valores, textos.\n5. Cómo comprobar que quedó bien.\nDecide tú todo lo ambiguo, coherente con lo que ya hizo el equipo y con las imágenes de referencia."
 const MAX_LOCAL = 1  # trabajos a la vez de la IA propia (en CPU, de uno en uno va más rápido)
 const TOKENS_LOCAL = 4000  # lo más que escribe la IA propia por respuesta (si se corta, sigue en otra)
 
@@ -44,10 +49,12 @@ global PROVEEDOR_ENTORNO = proveedor_valido(entorno("PROVEEDOR_IA"), proveedor_p
 global LIMITE_ENTORNO = a_entero(entorno("MAX_CALLS_PER_PROJECT"), 0)
 global NUM_TRABAJADORES = maximo(1, minimo(9, a_entero(entorno("TRABAJADORES"), 4)))
 global URL_API = primera_no_vacia(entorno("ANTHROPIC_URL"), "https://api.anthropic.com/v1/messages")
-global MODELO_LOCAL = primera_no_vacia(entorno("MODELO_LOCAL"), "qwen3:4b")
+global MODELO_LOCAL = primera_no_vacia(entorno("MODELO_LOCAL"), "qwen3.5:4b")
 global local_pausa_hasta = 0.0
 
-global TIPOS = ["diseno", "codigo", "investigacion", "juego", "arte", "guion", "marketing", "musica", "qa", "otro"]
+global TIPOS = ["diseno", "codigo", "investigacion", "juego", "arte", "animacion2d", "animacion3d", "modelado3d", "niveles", "interfaz", "vfx", "guion", "marketing", "musica", "qa", "otro"]
+# Las profesiones que trabajan con Bash (Python, Godot, Blender, ffmpeg...); las demás solo leen y escriben archivos.
+global TIPOS_CON_BASH = ["codigo", "qa", "arte", "animacion2d", "animacion3d", "modelado3d", "niveles", "interfaz", "vfx", "musica"]
 global FIGURAS = ["gorra", "boina", "auriculares", "gafas", "sombrero", "casco", "lazo", "antena"]
 global ESFUERZOS = ["low", "medium", "high", "xhigh", "max"]
 
@@ -92,6 +99,10 @@ global pizarra_pendiente = falso
 global pizarra_nota = ""
 global hechas_sin_pizarra = 0
 global indicaciones: lista[Nota] = []
+# Imágenes de referencia del dueño: `ruta` es el nombre del archivo (ref3.jpg) y `contenido`, su nota. La imagen
+# (base64) vive en DATA_DIR/ref-<proyecto>-<nombre>.b64 y los trabajadores la dejan en referencias/ al agente.
+global referencias: lista[Archivo] = []
+global proximo_sin_repo = falso  # el siguiente pedido va sin copia del repo (la guía: solo pensar, rápido y barato)
 # GitHub: cada proyecto tiene su repo privado; cada tarea, su rama y su Pull Request
 global GITHUB_ENTORNO = entorno("GITHUB_TOKEN")
 global GITHUB_API = primera_no_vacia(entorno("GITHUB_API"), "https://api.github.com")
@@ -176,6 +187,18 @@ func titulo_tipo(t: texto) -> texto:
             devolver "Diseño de juego"
         caso "arte":
             devolver "Arte y sprites"
+        caso "animacion2d":
+            devolver "Animación 2D"
+        caso "animacion3d":
+            devolver "Animación 3D"
+        caso "modelado3d":
+            devolver "Modelado 3D"
+        caso "niveles":
+            devolver "Diseño de niveles"
+        caso "interfaz":
+            devolver "Interfaz (UI/UX)"
+        caso "vfx":
+            devolver "VFX y shaders"
         caso "guion":
             devolver "Guion y textos"
         caso "marketing":
@@ -200,13 +223,25 @@ func habilidad_tipo(t: texto) -> texto:
         caso "juego":
             devolver "Diseñas mecánicas, bucle de juego, progresión, niveles y balance, con tablas y ejemplos concretos."
         caso "arte":
-            devolver "Defines el arte: personajes, sprites, animaciones, paletas y prompts detallados para generar imágenes con IA."
+            devolver "Haces el arte del proyecto como archivos que se usan: sprites, texturas, tilesets e iconos en SVG o PNG (generados con Python + Pillow), animaciones en tiras de fotogramas y paletas coherentes con la guía de estilo."
+        caso "animacion2d":
+            devolver "Animas en 2D, en pixel art o en vectorial según el estilo del juego: pixel art fotograma a fotograma (spritesheets y AnimatedSprite2D) o vectorial por piezas (Polygon2D, huesos y AnimationPlayer de Godot, nítido a cualquier tamaño); con anticipación, squash and stretch y buen timing."
+        caso "animacion3d":
+            devolver "Animas en 3D con Blender por script (bpy, sin pantalla): rigs sencillos, ciclos de reposo, andar, correr, ataque y muerte, exportados a .glb para Godot, y AnimationPlayer en las escenas 3D."
+        caso "modelado3d":
+            devolver "Modelas en 3D con Blender por script (bpy): personajes, props y escenarios low-poly con materiales, UV y texturas sencillas; exportas .glb ligeros que Godot importa."
+        caso "niveles":
+            devolver "Construyes niveles jugables de verdad en el motor: escenas (.tscn) con TileMap o GridMap, enemigos, recompensas, secretos y ritmo; compruebas que se pueden completar."
+        caso "interfaz":
+            devolver "Haces la interfaz en el motor: menú principal, HUD, pausa, opciones, inventario y diálogos con Theme, fuentes, iconos y transiciones; legible y cómoda con teclado, mando y táctil."
+        caso "vfx":
+            devolver "Haces los efectos visuales: partículas (GPUParticles2D/3D), shaders de Godot, post-procesado, destellos de impacto y temblores de cámara; vistosos y a 60 fps."
         caso "guion":
             devolver "Escribes guiones, diálogos, textos y descripciones con buen ritmo y en el tono del proyecto."
         caso "marketing":
             devolver "Propones títulos, miniaturas, SEO, publicaciones y estrategia para YouTube, Twitch, Kick y redes."
         caso "musica":
-            devolver "Propones música, efectos de sonido y prompts para generar música con IA, indicando estilo, BPM y uso."
+            devolver "Haces la música y los efectos de sonido como archivos de audio que el juego usa: los sintetizas con Python (numpy) y los conviertes a OGG con ffmpeg (chiptune, golpes, saltos, interfaz, ambiente), con volumen equilibrado."
         caso "qa":
             devolver "Revisas el trabajo de los demás, buscas fallos, riesgos y huecos, y propones correcciones concretas."
         caso "director":
@@ -216,8 +251,14 @@ func habilidad_tipo(t: texto) -> texto:
 
 func figura_tipo(t: texto) -> texto:
     segun t:
-        caso "diseno", "arte":
+        caso "diseno", "arte", "animacion2d", "modelado3d":
             devolver "boina"
+        caso "animacion3d", "vfx":
+            devolver "lazo"
+        caso "niveles":
+            devolver "casco"
+        caso "interfaz":
+            devolver "gafas"
         caso "codigo", "musica":
             devolver "auriculares"
         caso "investigacion":
@@ -243,6 +284,18 @@ func color_tipo(t: texto) -> texto:
             devolver "#60a5fa"
         caso "arte":
             devolver "#fb923c"
+        caso "animacion2d":
+            devolver "#fda4af"
+        caso "animacion3d":
+            devolver "#818cf8"
+        caso "modelado3d":
+            devolver "#2dd4bf"
+        caso "niveles":
+            devolver "#84cc16"
+        caso "interfaz":
+            devolver "#e879f9"
+        caso "vfx":
+            devolver "#facc15"
         caso "guion":
             devolver "#c084fc"
         caso "marketing":
@@ -271,6 +324,18 @@ func frase_trabajando(t: texto) -> texto:
             frases = ["Equilibrando mecánicas…", "Diseñando niveles…", "Probando el bucle…"]
         caso "arte":
             frases = ["Dibujando sprites…", "Eligiendo paleta…", "Animando…"]
+        caso "animacion2d":
+            frases = ["Dibujando fotogramas…", "Ajustando el timing…", "Probando el ciclo…"]
+        caso "animacion3d":
+            frases = ["Montando el rig…", "Poniendo claves…", "Exportando a Godot…"]
+        caso "modelado3d":
+            frases = ["Modelando…", "Desplegando UV…", "Pintando texturas…"]
+        caso "niveles":
+            frases = ["Colocando tiles…", "Probando el recorrido…", "Escondiendo secretos…"]
+        caso "interfaz":
+            frases = ["Maquetando el menú…", "Ajustando el HUD…", "Probando con mando…"]
+        caso "vfx":
+            frases = ["Escribiendo shaders…", "Lanzando partículas…", "Afinando destellos…"]
         caso "guion":
             frases = ["Escribiendo escenas…", "Puliendo diálogos…", "Buscando el gancho…"]
         caso "marketing":
@@ -495,13 +560,17 @@ func pide_codigo(a: Agente, t: Tarea) -> booleano:
         devolver verdadero  # el QA es el filtro antes de fusionar: siempre con Claude
     si t.tipo != "normal":
         devolver falso
-    devolver a.tipo == "codigo" o a.tipo == "qa" o tiene_codigo(t.archivos) o (t.ci_texto != "" y no t.ci_ok)
+    devolver a.tipo == "codigo" o a.tipo == "qa" o (contiene(TIPOS_CON_BASH, a.tipo) y con_repo()) o tiene_codigo(t.archivos) o (t.ci_texto != "" y no t.ci_ok)
 
 # El modelo con el que un agente hace una tarea concreta. Si su código ya falló varias veces al compilar, sube
 # a uno más listo (Opus) para dar con la causa.
 func modelo_para(a: Agente, t: Tarea) -> texto:
     m = modelo_de(a)
-    si es_local(m) y pide_codigo(a, t):
+    # La IA propia hace también lo técnico y el arte con herramientas (si hay repo); Claude solo entra para revisar
+    # (el QA es el filtro) o cuando lo suyo ya falló dos veces al compilar
+    si es_local(m) y pide_codigo(a, t) y (no local_con_herramientas(t.id) o t.tipo == "revision" o t.ci_fallos >= 2):
+        m = modelo_no_local()
+    si es_local(m) y t.local_fallos >= 2:
         m = modelo_no_local()
     si t.ci_fallos >= 3 y no es_local(m) y (contiene(m, "sonnet") o contiene(m, "haiku")):
         devolver "claude-opus-5-5"
@@ -516,10 +585,27 @@ func esfuerzo_para(a: Agente, t: Tarea) -> texto:
         devolver "high"
     devolver e
 
+# ¿Puede la IA propia hacer esta tarea con herramientas (copia del repo)? Hace falta el repo listo y la tarea.
+# La cabecera que dice al trabajador qué imágenes de referencia dejarle al agente (las de este proyecto).
+func cabecera_referencias() -> texto:
+    si largo(referencias) == 0:
+        devolver ""
+    devolver "\treferencias: " + proyecto_id
+
+func ruta_referencia(nombre: texto) -> texto:
+    devolver "{DATOS}/ref-{proyecto_id}-{nombre}.b64"
+
+# ¿Hay un Claude a mano (suscripción o API) para echarle una mano a la IA propia?
+func claude_disponible() -> booleano:
+    devolver modo_claude() o (proveedor() == "api" y clave_actual() != "")
+
+func local_con_herramientas(tarea_id: texto) -> booleano:
+    devolver con_repo() y repo_estado == "listo" y token_actual() != "" y existe_tarea(tarea_id)
+
 func locales_ocupados() -> entero:
     n = 0
     para w en trabajadores:
-        si w.ocupado y w.motor == "l" y w.numero < 100:
+        si w.ocupado y (w.motor == "l" o w.motor == "o") y w.numero < 100:
             n += 1
     devolver n
 
@@ -571,8 +657,32 @@ func lista_equipo() -> texto:
             agregar(lineas, ej("- id ") + a.id + ej(": ") + a.nombre + ej(", ") + a.titulo + ej(". ") + a.habilidad)
     devolver unir(lineas, "\\n")
 
+# Las instrucciones de sistema: primero lo que es igual para todo el equipo (habilidades y datos estables del
+# proyecto) y al final quién es este agente. Así la parte común se reaprovecha de la caché de la IA entre agentes
+# y tareas, y cuesta muchos menos tokens.
 func sistema_agente(a: Agente) -> texto:
-    devolver ej("Eres ") + a.nombre + ej(", ") + a.titulo + ej(" en un pequeño estudio de agentes de IA que desarrolla la idea de su dueño.\n") + a.habilidad + ej("\nTrabajas en equipo: respeta lo que ya hicieron los demás y lo que el dueño haya decidido o comentado.\nEscribe siempre en español, con Markdown sencillo (títulos con #, listas con -, código en bloques con tres comillas invertidas).")
+    partes = [ej(HABILIDADES_COMUNES), ej("IDEA DEL PROYECTO:\n") + idea]
+    si resumen_proyecto != "":
+        agregar(partes, ej("PLAN GENERAL:\n") + resumen_proyecto)
+    si largo(indicaciones) > 0:
+        agregar(partes, texto_indicaciones())
+    si largo(referencias) > 0:
+        refs: lista[texto] = []
+        para r en referencias:
+            linea = "- referencias/" + r.ruta
+            si r.contenido != "":
+                linea = linea + ej(": ") + r.contenido
+            agregar(refs, linea)
+        agregar(partes, ej("IMÁGENES DE REFERENCIA DEL DUEÑO (así quiere que se vea o se sienta; si tienes la herramienta Read, MÍRALAS antes de trabajar y sigue su estilo, colores y proporciones):\n") + unir(refs, "\\n"))
+    agregar(partes, ej("EQUIPO:\n") + lista_equipo())
+    agregar(partes, ej("Eres ") + a.nombre + ej(", ") + a.titulo + ej(" en un pequeño estudio de agentes de IA que desarrolla la idea de su dueño.\n") + habilidad_de(a) + ej("\nTrabajas en equipo: respeta lo que ya hicieron los demás y lo que el dueño haya decidido o comentado.\nEscribe siempre en español, con Markdown sencillo (títulos con #, listas con -, código en bloques con tres comillas invertidas)."))
+    devolver unir(partes, "\\n\\n")
+
+# La habilidad del agente; la vieja del artista (que solo escribía prompts) se cambia por la de ahora.
+func habilidad_de(a: Agente) -> texto:
+    si (a.tipo == "arte" o a.tipo == "musica") y contiene(a.habilidad, ej("prompts")):
+        devolver ej(habilidad_tipo(a.tipo))
+    devolver a.habilidad
 
 func texto_indicaciones() -> texto:
     lineas: lista[texto] = []
@@ -580,13 +690,9 @@ func texto_indicaciones() -> texto:
         agregar(lineas, "- " + n.contenido)
     devolver ej("INDICACIONES DEL DUEÑO PARA TODO EL EQUIPO (síguelas siempre):\n") + unir(lineas, "\\n")
 
+# La idea, el plan, las indicaciones y el equipo ya van en las instrucciones de sistema (ver sistema_agente).
 func contexto(t: Tarea) -> texto:
-    partes = [ej("IDEA DEL PROYECTO:\n") + idea]
-    si largo(indicaciones) > 0:
-        agregar(partes, texto_indicaciones())
-    si resumen_proyecto != "":
-        agregar(partes, ej("PLAN GENERAL:\n") + resumen_proyecto)
-    agregar(partes, ej("EQUIPO:\n") + lista_equipo())
+    partes: lista[texto] = []
     lineas: lista[texto] = []
     para x en tareas:
         si x.id != t.id y x.tipo == "normal":
@@ -626,13 +732,47 @@ func palabras(t: texto) -> entero:
 func texto_archivos(archivos: lista[Archivo], n: entero, palabras: entero) -> texto:
     trozos: lista[texto] = []
     para i en rango(minimo(n, largo(archivos))):
-        agregar(trozos, ej("### ") + archivos[i].ruta + ej("\n```\n") + recortar_palabras(archivos[i].contenido, palabras) + ej("\n```"))
+        agregar(trozos, ej("### ") + archivos[i].ruta + ej("\n```\n") + recortar_palabras(contenido_visible(archivos[i].contenido), palabras) + ej("\n```"))
     si largo(archivos) > n:
         resto: lista[texto] = []
         para i en rango(n, largo(archivos)):
             agregar(resto, archivos[i].ruta)
         agregar(trozos, ej("(y además: ") + unir(resto, ", ") + ej(")"))
     devolver unir(trozos, "\\n\\n")
+
+# Las imágenes llegan como "base64:..." (binario): en mensajes y en la web se ve un aviso en vez del binario.
+# La rama del repo en la que trabaja una tarea: la de su PR si ya la tiene; la de la PR que revisa el QA; o main.
+func rama_de_trabajo(t: Tarea) -> texto:
+    si t.tipo == "revision" y existe_tarea(t.revisa) y tarea(t.revisa).rama != "" y tarea(t.revisa).pr > 0:
+        devolver tarea(t.revisa).rama
+    si t.rama != "" y t.pr > 0:
+        devolver t.rama
+    devolver "main"
+
+func es_binario(contenido: texto) -> booleano:
+    devolver empieza(contenido, "base64:")
+
+# El tipo MIME de una imagen o un sonido que la web puede enseñar, o "".
+func tipo_medio(ruta: texto) -> texto:
+    r = minusculas(ruta)
+    si termina(r, ".png"):
+        devolver "image/png"
+    si termina(r, ".jpg") o termina(r, ".jpeg"):
+        devolver "image/jpeg"
+    si termina(r, ".gif"):
+        devolver "image/gif"
+    si termina(r, ".webp"):
+        devolver "image/webp"
+    si termina(r, ".ogg"):
+        devolver "audio/ogg"
+    si termina(r, ".wav"):
+        devolver "audio/wav"
+    devolver ""
+
+func contenido_visible(contenido: texto) -> texto:
+    si es_binario(contenido):
+        devolver ej("(archivo binario, unos {entero(largo(contenido) * 3 / 4 / 1024) + 1} KB)")
+    devolver contenido
 
 func url_estudio() -> texto:
     si DOMINIO != "":
@@ -656,10 +796,7 @@ func mensaje_revision(rv: Tarea) -> texto:
     si no existe_tarea(rv.revisa):
         devolver ej("La tarea que había que revisar ya no existe. Responde: @@TIPO resultado\n@@VEREDICTO aprobado\n@@RESUMEN Nada que revisar\n@@CONTENIDO\nNada que revisar.")
     t = tarea(rv.revisa)
-    partes = [ej("IDEA DEL PROYECTO:\n") + idea]
-    si largo(indicaciones) > 0:
-        agregar(partes, texto_indicaciones())
-    agregar(partes, texto_repo())
+    partes = [texto_repo()]  # la idea y las indicaciones ya van en las instrucciones de sistema
     agregar(partes, ej("TAREA REVISADA: ") + t.titulo + ej(" (hecha por ") + nombre_de(t.rol) + ej(")\n") + t.descripcion)
     agregar(partes, ej("PULL REQUEST #{t.pr} (rama ") + t.rama + ej(", ronda {t.rondas + 1} de 4). EXPLICACIÓN DEL AUTOR:\n") + recortar_palabras(t.resultado, 3000))
     agregar(partes, ej("ARCHIVOS DE LA PR:\n") + texto_archivos(t.archivos, 20, 6000))
@@ -678,11 +815,16 @@ func mensaje_revision(rv: Tarea) -> texto:
         agregar(partes, capt)
     sino:
         agregar(partes, ej("CAPTURAS: ninguna (si el proyecto ya se puede ejecutar, .estudio/capturar.sh debería sacarlas: pídelo como cambio)."))
+    agregar(partes, ej(HABILIDAD_REVISION))
     agregar(partes, ej(FORMATO_REVISION))
     devolver unir(partes, "\\n\\n")
 
 func mensaje_tarea(t: Tarea) -> texto:
-    partes = [contexto(t), ej("TU TAREA: ") + t.titulo + "\\n" + t.descripcion]
+    partes: lista[texto] = []
+    previo = contexto(t)
+    si previo != "":
+        agregar(partes, previo)
+    agregar(partes, ej("TU TAREA: ") + t.titulo + "\\n" + t.descripcion)
     si t.avance != "":
         agregar(partes, ej("LO QUE YA ADELANTASTE:\n") + recortar_palabras(t.avance, 8000))
     si t.resultado != "":
@@ -728,8 +870,6 @@ func mensaje_plan(t: Tarea) -> texto:
         para nota en t.notas:
             agregar(notas, "- " + nota.contenido)
         extra = ej("\n\nCOMENTARIOS DEL DUEÑO SOBRE EL PLAN:\n") + unir(notas, "\\n")
-    si largo(indicaciones) > 0:
-        extra = extra + "\\n\\n" + texto_indicaciones()
     ya: lista[texto] = []
     para x en tareas:
         si x.tipo == "normal":
@@ -748,10 +888,7 @@ func mensaje_final() -> texto:
     para x en tareas:
         si x.tipo == "normal" y x.estado == "hecha":
             agregar(trozos, ej("## ") + x.titulo + ej(" (") + nombre_de(x.rol) + ej(")\n") + recortar_palabras(x.resultado, 3000))
-    extra = ""
-    si largo(indicaciones) > 0:
-        extra = "\\n\\n" + texto_indicaciones()
-    devolver ej("IDEA: ") + idea + extra + ej("\n\nTRABAJO DEL EQUIPO:\n") + unir(trozos, "\\n\\n") + ej("\n\nEscribe la entrega final: un resumen claro de lo que se ha hecho, las decisiones tomadas, cómo encaja todo y los siguientes pasos recomendados.\n\n") + ej(FORMATO_TAREA)
+    devolver ej("TRABAJO DEL EQUIPO:\n") + unir(trozos, "\\n\\n") + ej("\n\nEscribe la entrega final: un resumen claro de lo que se ha hecho, las decisiones tomadas, cómo encaja todo y los siguientes pasos recomendados.\n\n") + ej(FORMATO_TAREA)
 
 # Cómo va de verdad cada fase según sus tareas: total, hechas y en marcha (las que trabajan, preguntan o fallaron).
 func conteo_fase(numero: entero) -> lista[entero]:
@@ -805,11 +942,7 @@ func mensaje_pizarra() -> texto:
     recientes: lista[texto] = []
     para i en rango(maximo(0, largo(registro) - 12), largo(registro)):
         agregar(recientes, "- " + registro[i].mensaje)
-    partes = [ej("IDEA DEL PROYECTO:\n") + idea]
-    si largo(indicaciones) > 0:
-        agregar(partes, texto_indicaciones())
-    si resumen_proyecto != "":
-        agregar(partes, ej("PLAN GENERAL:\n") + resumen_proyecto)
+    partes: lista[texto] = []  # idea, plan e indicaciones ya van en las instrucciones de sistema
     agregar(partes, ej("PIZARRA ACTUAL (fases):\n") + unir(lineas_fases, "\\n"))
     si pizarra_actual != "":
         agregar(partes, ej("LO QUE PONÍA LA PIZARRA: ") + pizarra_actual)
@@ -919,8 +1052,17 @@ func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensajes: 
         w = trabajadores[n]
         w.proyecto = proyecto_id
         w.motor = "l"
-        escribir_archivo(ruta_cola("l", n, "pedido"), "ollama\n\n" + cuerpo_pedido(MODELO_LOCAL, minimo(max_tokens, TOKENS_LOCAL), "", sistema, mensajes))
-        escribir_archivo(ruta_cola("l", n, "numero"), texto(contador_trabajos))
+        cabeceras_l = ""
+        destino_l = "ollama"
+        si local_con_herramientas(tarea_id):
+            # Con repo, la IA propia trabaja como los demás: Claude Code (contra Ollama) en una copia de la rama
+            w.motor = "o"
+            destino_l = "ollama-code"
+            cabeceras_l = "git-repo: " + repo + "\tgit-rama: " + rama_de_trabajo(tarea(tarea_id)) + "\tgit-token: " + token_actual() + cabecera_referencias()
+            si existe_agente(agente_id) y contiene(TIPOS_CON_BASH, agente(agente_id).tipo):
+                cabeceras_l = cabeceras_l + "\tagente-bash: si"
+        escribir_archivo(ruta_cola(w.motor, n, "pedido"), destino_l + "\n" + cabeceras_l + "\n" + cuerpo_pedido(MODELO_LOCAL, minimo(max_tokens, TOKENS_LOCAL), "", sistema, mensajes))
+        escribir_archivo(ruta_cola(w.motor, n, "numero"), texto(contador_trabajos))
         w.ocupado = verdadero
         w.trabajo = contador_trabajos
         w.agente = agente_id
@@ -972,7 +1114,12 @@ func enviar_pedido(agente_id: texto, tarea_id: texto, sistema: texto, mensajes: 
         # Claude Code en el servidor: mismo pedido, lo hace trabajador-claude.sh con la suscripción
         w.motor = "c"
         destino = "claude-code"
-        cabeceras = "claude-token: " + token_claude_actual()
+        cabeceras = "claude-token: " + token_claude_actual() + cabecera_referencias()
+        # Con repo, el trabajador le da al agente una copia de la rama en la que trabaja (y sube lo que cambie)
+        si no proximo_sin_repo y con_repo() y repo_estado == "listo" y existe_tarea(tarea_id) y token_actual() != "":
+            cabeceras = cabeceras + "\tgit-repo: " + repo + "\tgit-rama: " + rama_de_trabajo(tarea(tarea_id)) + "\tgit-token: " + token_actual()
+            si existe_agente(agente_id) y contiene(TIPOS_CON_BASH, agente(agente_id).tipo):
+                cabeceras = cabeceras + "\tagente-bash: si"
     escribir_archivo(ruta_cola(w.motor, n, "pedido"), destino + "\n" + cabeceras + "\n" + cuerpo_pedido(modelo, max_tokens, esfuerzo, sistema, mensajes))
     escribir_archivo(ruta_cola(w.motor, n, "numero"), texto(contador_trabajos))
     w.ocupado = verdadero
@@ -995,9 +1142,11 @@ func revisar_trabajadores():
                 hecho = ruta_cola(w.motor, w.numero, "hecho")
                 limite_espera = 660.0
                 si w.motor == "c":
-                    limite_espera = 1600.0  # Claude Code puede buscar en la web y pensar más
+                    limite_espera = 2600.0  # Claude Code busca en la web, lee el repo y prueba con Godot
                 si w.motor == "l":
                     limite_espera = 2700.0  # la IA propia va en CPU: lenta
+                si w.motor == "o":
+                    limite_espera = 3700.0  # y con herramientas da varias vueltas
                 si existe_archivo(hecho) y recortar(leer_archivo(hecho)) == texto(w.trabajo):
                     w.ocupado = falso
                     recibir(w, leer_archivo(ruta_cola(w.motor, w.numero, "respuesta")))
@@ -1113,6 +1262,16 @@ func procesar(w: Trabajador, json: texto):
         soltar_agente(w.agente)
         devolver
     t = tarea(w.tarea)
+    si t.guia_pedida:
+        # Era la guía que Claude le prepara a la IA propia: ahora la tarea vuelve a la cola y la hace ella
+        t.guia_pedida = falso
+        t.guia = "-"
+        si no es_error_api(json) y texto_ia != "":
+            t.guia = recortar_palabras(texto_ia, 500)
+            anotar(w.agente, ej("Claude dejó preparada la guía de «") + t.titulo + ej("»: la hace la IA propia"))
+        t.estado = "pendiente"
+        soltar_agente(w.agente)
+        devolver
     si es_error_api(json):
         tipo_fallo = clase_error(json)
         si tipo_fallo == "fallo":
@@ -1142,8 +1301,12 @@ func devolver_a_la_cola(w: Trabajador, t: Tarea, tipo_fallo: texto, motivo: text
     t.estado = "pendiente"
     t.actualizada = ahora()
     soltar_agente(w.agente)
-    si w.motor == "l":
+    si w.motor == "l" o w.motor == "o":
         # Un tropiezo de la IA propia no frena a los que trabajan con Claude: solo ella descansa unos minutos
+        t.local_fallos += 1
+        si t.local_fallos >= 2:
+            anotar(w.agente, ej("La IA propia falló dos veces con «") + t.titulo + ej("» (") + motivo + ej("): la termina Claude."))
+            devolver
         local_pausa_hasta = ahora() + 300.0
         anotar(w.agente, ej("La IA propia falló (") + motivo + ej("). Lo reintento en 5 minutos sin perder nada."))
         devolver
@@ -1250,9 +1413,23 @@ func con_flujo(archivos: lista[Archivo]) -> lista[Archivo]:
         devolver archivos
     r: lista[Archivo] = []
     para x en archivos:
-        si x.ruta != RUTA:
+        si x.ruta != RUTA y no empieza(x.ruta, "tools/kit/"):
             agregar(r, x)
     agregar(r, Archivo(RUTA, flujo))
+    para k en archivos_kit():
+        agregar(r, k)
+    devolver r
+
+# El kit del estudio (tools/kit/): sprites, texturas, sonido, música, modelos 3D y capturas en un comando.
+# Va en cada Pull Request, siempre en su última versión, para que todos los agentes (también la IA propia) lo usen.
+global KIT = ["LEEME.md", "pixelart.py", "vector2d.py", "textura.py", "sfx.py", "musica.py", "modelo3d.py", "captura.gd", "captura.sh"]
+
+func archivos_kit() -> lista[Archivo]:
+    r: lista[Archivo] = []
+    para nombre en KIT:
+        contenido = plantilla("kit/" + nombre)
+        si contenido != "":
+            agregar(r, Archivo("tools/kit/" + nombre, contenido))
     devolver r
 
 func plantilla(nombre: texto) -> texto:
@@ -1303,6 +1480,8 @@ func pedido_git(op: OpGit) -> texto:
         captura = plantilla("capturar.sh")
         si captura != "":
             agregar(iniciales, Archivo(".estudio/capturar.sh", captura))
+        para k en archivos_kit():
+            agregar(iniciales, k)
         leeme = reemplazar(reemplazar(plantilla("LEEME.md"), "{{NOMBRE}}", nombre_proyecto), "{{RESUMEN}}", resumen_proyecto)
         agregar(iniciales, Archivo("README.md", leeme))
         plan = [ej("# Plan del proyecto\n\n") + resumen_proyecto, ""]
@@ -1546,6 +1725,7 @@ func devolver_por_ci(t: Tarea):
     agregar(t.notas, Nota(nota, falso, ahora()))
     t.estado = "pendiente"
     t.git_estado = "cambios"
+    t.guia = ""
     t.parcial = ""
     t.continuaciones = 0
     anotar(t.rol, ej("Vuelve a «") + t.titulo + ej("» para arreglar la compilación (intento {t.ci_fallos})"))
@@ -1641,6 +1821,7 @@ func aplicar_revision(rv: Tarea, s: Salida, agente_id: texto):
         agregar(t.notas, Nota(nota, falso, ahora()))
         t.estado = "pendiente"
         t.git_estado = "cambios"
+        t.guia = ""
         t.parcial = ""
         t.continuaciones = 0
         anotar(agente_id, ej("Pide cambios en la PR #{t.pr} «") + t.titulo + ej("»"))
@@ -1717,12 +1898,41 @@ func mensaje_para(t: Tarea) -> texto:
     devolver mensaje_tarea(t)
 
 func empezar(a: Agente, t: Tarea) -> booleano:
+    # Con GitHub, el trabajo espera unos segundos a que el repositorio exista: así el agente ya trabaja dentro de él
+    si t.tipo != "plan" y github_activo() y (repo_estado == "" o repo_estado == "creando"):
+        a.frase = "Esperando al repositorio…"
+        devolver falso
     sistema = sistema_agente(a)
     mensaje = mensaje_para(t)
     esfuerzo = esfuerzo_para(a, t)
     max_tokens = tokens_para(esfuerzo, t.tipo, t.continuaciones)
     modelo = modelo_para(a, t)
-    si es_local(modelo) y con_repo():
+    t.guia_pedida = falso
+    si es_local(modelo) y claude_disponible():
+        # Claude ayuda a la IA propia para que el procesador no se dispare:
+        # 1) si lleva mucho esperando turno, la tarea la hace Claude; 2) si no, Claude le prepara una guía corta
+        #    (rápida y barata) y la IA propia solo ejecuta: menos vueltas y menos tiempo de CPU
+        si t.espera_desde > 0.0 y ahora() - t.espera_desde > ESPERA_LOCAL:
+            modelo = modelo_no_local()
+            anotar(a.id, ej("«") + t.titulo + ej("» llevaba mucho esperando a la IA propia: la hace Claude"))
+        sino si t.tipo == "normal" y t.guia == "" y t.parcial == "":
+            proximo_sin_repo = verdadero
+            pedida = enviar_pedido(a.id, t.id, sistema, mensajes_json(mensaje + "\\n\\n" + ej(GUIA_PETICION), ""), 3000, MODELO_AYUDA, "low")
+            proximo_sin_repo = falso
+            si pedida:
+                t.guia_pedida = verdadero
+                a.estado = "trabajando"
+                a.tarea = t.id
+                a.frase = "Claude me prepara el trabajo…"
+                t.estado = "en_curso"
+                t.error = ""
+                t.actualizada = ahora()
+                devolver verdadero
+    si es_local(modelo) y t.guia != "" y t.guia != "-":
+        mensaje = mensaje + ej("\n\nGUÍA DE TRABAJO (te la preparó un compañero experto; síguela paso a paso, sin añadir nada por tu cuenta):\n") + t.guia
+    si con_repo() y repo_estado == "listo" y ((modo_claude() y no es_local(modelo)) o (es_local(modelo) y local_con_herramientas(t.id))):
+        mensaje = mensaje + "\\n\\n" + reemplazar(ej(herramientas_de(a.tipo)), "{{RAMA}}", rama_de_trabajo(t))
+    si es_local(modelo) y con_repo() y no local_con_herramientas(t.id):
         mensaje = mensaje + ej("\n\nIMPORTANTE: entrega solo documentos y datos (Markdown en docs/, JSON o CSV en data/). NO escribas código de programación ni toques .estudio/ ni .github/: de eso se encarga el equipo de programación.")
     si no enviar_pedido(a.id, t.id, sistema, mensajes_json(mensaje, t.parcial), max_tokens, modelo, esfuerzo):
         a.frase = "Esperando un hueco para trabajar…"
@@ -1732,7 +1942,10 @@ func empezar(a: Agente, t: Tarea) -> booleano:
             a.frase = "La IA propia descansa un momento…"
         sino si es_local(modelo):
             a.frase = "Esperando turno en la IA propia…"
+            si t.espera_desde == 0.0:
+                t.espera_desde = ahora()
         devolver falso
+    t.espera_desde = 0.0
     a.estado = "trabajando"
     a.tarea = t.id
     a.frase = frase_trabajando(a.tipo)
@@ -2251,6 +2464,7 @@ func accion_nota(datos: diccionario[texto, texto]) -> texto:
             t.git_estado = ""
         si t.estado == "hecha" o nota != "":
             # Una versión nueva empieza de cero; un reintento tras un error sigue con lo que ya llevaba escrito
+            t.guia = ""
             t.parcial = ""
             t.continuaciones = 0
         t.estado = "pendiente"
@@ -2540,6 +2754,55 @@ func accion_indicacion(datos: diccionario[texto, texto]) -> texto:
     anotar("director", ej("Nueva indicación para todo el equipo: ") + recortar_palabras(texto_nuevo, 20))
     devolver ""
 
+func referencias_json() -> texto:
+    partes: lista[texto] = []
+    para r en referencias:
+        agregar(partes, "{{\"nombre\":" + cj(r.ruta) + ",\"nota\":" + cj(r.contenido) + "}}")
+    devolver "[" + unir(partes, ",") + "]"
+
+# ¿Es `t` base64 limpio? (solo letras, cifras, +, / e =)
+func es_base64(t: texto) -> booleano:
+    r = t
+    para letra en ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "+", "/", "="]:
+        r = reemplazar(r, letra, "")
+    devolver t != "" y r == ""
+
+# Añade o quita una imagen de referencia del proyecto (la web la manda ya reducida, en JPEG y base64).
+func accion_referencia(datos: diccionario[texto, texto]) -> texto:
+    si no hay_proyecto:
+        devolver "Primero crea un proyecto"
+    si tiene(datos, "borrar"):
+        nombre = campo(datos, "borrar")
+        quedan: lista[Archivo] = []
+        para r en referencias:
+            si r.ruta != nombre:
+                agregar(quedan, r)
+        si largo(quedan) == largo(referencias):
+            devolver "Esa imagen ya no existe"
+        referencias = quedan
+        escribir_archivo(ruta_referencia(nombre), "")
+        devolver ""
+    si largo(referencias) >= MAX_REFERENCIAS:
+        devolver "Ya hay {MAX_REFERENCIAS} imágenes de referencia: quita alguna primero"
+    imagen = campo(datos, "datos")
+    si no es_base64(imagen) o largo(imagen) > 900000:
+        devolver "La imagen no es válida o pesa demasiado"
+    # Un nombre que no se haya usado: ref1.jpg, ref2.jpg...
+    n = 1
+    libre = falso
+    mientras no libre:
+        libre = verdadero
+        para r en referencias:
+            si r.ruta == "ref{n}.jpg":
+                libre = falso
+        si no libre:
+            n += 1
+    nombre = "ref{n}.jpg"
+    escribir_archivo(ruta_referencia(nombre), imagen)
+    agregar(referencias, Archivo(nombre, limpiar(campo(datos, "nota"))))
+    anotar("director", ej("Nueva imagen de referencia para el equipo: ") + nombre)
+    devolver ""
+
 # Vuelve a poner en cola todas las tareas que quedaron en error (sin perder lo que llevaban escrito).
 func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
     n = 0
@@ -2561,7 +2824,7 @@ func accion_reintentar(datos: diccionario[texto, texto]) -> texto:
     devolver ""
 
 func es_accion(nombre: texto) -> booleano:
-    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar", "cerebro", "pizarra", "reintentar", "abrir", "entregar", "indicacion", "github"], nombre)
+    devolver contiene(["idea", "equipo", "modo", "pausa", "responder", "nota", "editar", "nueva", "borrar", "reiniciar", "ajustes", "probar", "cerebro", "pizarra", "reintentar", "abrir", "entregar", "indicacion", "referencia", "github"], nombre)
 
 func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
     segun nombre:
@@ -2601,6 +2864,8 @@ func ejecutar_accion(nombre: texto, datos: diccionario[texto, texto]) -> texto:
             devolver accion_entregar(datos)
         caso "indicacion":
             devolver accion_indicacion(datos)
+        caso "referencia":
+            devolver accion_referencia(datos)
         caso "github":
             devolver accion_github(datos)
         sino:
@@ -2635,7 +2900,10 @@ func git_json(t: Tarea) -> texto:
 func detalle_json(t: Tarea) -> texto:
     archivos: lista[texto] = []
     para a en t.archivos:
-        agregar(archivos, "{{\"ruta\":" + cj(a.ruta) + ",\"contenido\":" + cj(a.contenido) + "}}")
+        medio = ""
+        si es_binario(a.contenido) y largo(a.contenido) < 700000 y tipo_medio(a.ruta) != "":
+            medio = "data:" + tipo_medio(a.ruta) + ";base64," + despues_de(a.contenido, "base64:")
+        agregar(archivos, "{{\"ruta\":" + cj(a.ruta) + ",\"contenido\":" + cj(contenido_visible(a.contenido)) + ",\"medio\":" + cj(medio) + "}}")
     devolver "{{\"id\":" + cj(t.id) + ",\"archivos\":[" + unir(archivos, ",") + "],\"ci\":" + cj(t.ci_texto) + "}}"
 
 # El problema con el que quedó una tarea «hecha» (para no enseñarla como bien hecha), o "".
@@ -2721,7 +2989,7 @@ func vista() -> texto:
         url_repo = ""
         si repo != "":
             url_repo = "https://github.com/" + repo
-        proyecto = "{{\"repo\":" + cj(repo) + ",\"repo_url\":" + cj(url_repo) + ",\"repo_estado\":" + cj(repo_estado) + ",\"github_error\":" + cj(github_error) + ",\"indicaciones\":[" + unir(lista_ind, ",") + "],\"idea\":" + cj(idea) + ",\"nombre\":" + cj(nombre_proyecto) + ",\"resumen\":" + cj(resumen_proyecto) + ",\"fase\":" + cj(fase) + ",\"final\":" + cj(final_id) + "}}"
+        proyecto = "{{\"repo\":" + cj(repo) + ",\"repo_url\":" + cj(url_repo) + ",\"repo_estado\":" + cj(repo_estado) + ",\"github_error\":" + cj(github_error) + ",\"indicaciones\":[" + unir(lista_ind, ",") + "],\"referencias\":" + referencias_json() + ",\"idea\":" + cj(idea) + ",\"nombre\":" + cj(nombre_proyecto) + ",\"resumen\":" + cj(resumen_proyecto) + ",\"fase\":" + cj(fase) + ",\"final\":" + cj(final_id) + "}}"
     lista_agentes: lista[texto] = []
     para a en agentes:
         agregar(lista_agentes, agente_json(a))
@@ -2783,6 +3051,10 @@ func lineas_proyecto() -> lista[texto]:
     agregar(l, "indicaciones\t{largo(indicaciones)}")
     para i en rango(largo(indicaciones)):
         agregar(l, "i.{i}.texto\t" + indicaciones[i].contenido)
+    agregar(l, "referencias\t{largo(referencias)}")
+    para i en rango(largo(referencias)):
+        agregar(l, "r.{i}.nombre\t" + referencias[i].ruta)
+        agregar(l, "r.{i}.nota\t" + referencias[i].contenido)
     agregar(l, "fases\t{largo(fases)}")
     para i en rango(largo(fases)):
         agregar(l, "f.{i}.titulo\t" + fases[i].titulo)
@@ -2836,6 +3108,7 @@ func lineas_proyecto() -> lista[texto]:
         agregar(l, p + "rondas\t{t.rondas}")
         agregar(l, p + "ci_fallos\t{t.ci_fallos}")
         agregar(l, p + "aviso\t" + t.aviso)
+        agregar(l, p + "guia\t" + t.guia)
         agregar(l, p + "revisa\t" + t.revisa)
         agregar(l, p + "solo_fusionar\t" + jb(t.solo_fusionar))
         agregar(l, p + "borrar\t" + unir(t.borrar, ","))
@@ -2963,6 +3236,7 @@ func vaciar_proyecto():
     final_id = ""
     modo = "manual"
     indicaciones = []
+    referencias = []
     repo = ""
     repo_estado = ""
     github_error = ""
@@ -3041,6 +3315,10 @@ func cargar_proyecto_de(d: diccionario[texto, texto]):
     para i en rango(a_entero(campo(d, "indicaciones"), 0)):
         agregar(cargadas_ind, Nota(campo(d, "i.{i}.texto"), falso, ahora()))
     indicaciones = cargadas_ind
+    cargadas_ref: lista[Archivo] = []
+    para i en rango(a_entero(campo(d, "referencias"), 0)):
+        agregar(cargadas_ref, Archivo(campo(d, "r.{i}.nombre"), campo(d, "r.{i}.nota")))
+    referencias = cargadas_ref
     cargadas_fases: lista[Fase] = []
     para i en rango(minimo(MAX_FASES, a_entero(campo(d, "fases"), 0))):
         agregar(cargadas_fases, Fase(campo(d, "f.{i}.titulo"), estado_fase(campo(d, "f.{i}.estado")), campo(d, "f.{i}.detalle")))
@@ -3100,6 +3378,7 @@ func cargar_proyecto_de(d: diccionario[texto, texto]):
         t.rondas = a_entero(campo(d, p + "rondas"), 0)
         t.ci_fallos = a_entero(campo(d, p + "ci_fallos"), 0)
         t.aviso = campo(d, p + "aviso")
+        t.guia = campo(d, p + "guia")
         t.revisa = campo(d, p + "revisa")
         t.solo_fusionar = campo(d, p + "solo_fusionar") == "true"
         si campo(d, p + "borrar") != "":
@@ -3315,6 +3594,17 @@ func atender(c: entero):
             responder_json(c, "404 Not Found", "{{\"error\":\"No existe\"}}")
         sino:
             responder_json(c, "200 OK", detalle_json(tarea(id)))
+        devolver
+    si ruta == "/api/referencia" y metodo == "GET":
+        nombre_ref = parametro(consulta, "nombre")
+        existe_ref = falso
+        para una_ref en referencias:
+            si una_ref.ruta == nombre_ref:
+                existe_ref = verdadero
+        si no existe_ref o no existe_archivo(ruta_referencia(nombre_ref)):
+            responder_json(c, "404 Not Found", "{{\"error\":\"No existe esa imagen\"}}")
+        sino:
+            responder_json(c, "200 OK", "{{\"datos\":\"data:image/jpeg;base64," + recortar(leer_archivo(ruta_referencia(nombre_ref))) + "\"}}")
         devolver
     si ruta == "/api/captura" o ruta == "/api/repo/archivo":
         servir_de_github(c, ruta, parametro(consulta, "ruta"))
