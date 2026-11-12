@@ -1472,7 +1472,9 @@ func pedido_git(op: OpGit) -> texto:
     l = ["op\t" + op.tipo, "token\t" + token_actual(), "repo\t" + repo]
     si op.tipo == "crear_repo":
         agregar(l, "nombre\t" + op.pedido)
-        agregar(l, "descripcion\t" + ej("Estudio de agentes · ") + recortar_palabras(idea, 25))
+        # En una sola línea: GitHub rechaza las descripciones con saltos de línea u otros caracteres de control
+        idea_linea = reemplazar(reemplazar(reemplazar(idea, "\\n", " "), "\\r", " "), "\\t", " ")
+        agregar(l, "descripcion\t" + ej("Estudio de agentes · ") + recortar_palabras(idea_linea, 25))
         iniciales: lista[Archivo] = []
         flujo = plantilla("estudio-capturas.yml")
         si flujo != "":
@@ -2033,6 +2035,8 @@ func aplicar_respuesta(agente_id: texto, tarea_id: texto, respuesta: texto, erro
         anotar(agente_id, ej("Termina «") + t.titulo + ej("» y lo sube a GitHub ({largo(t.archivos)} archivos)"))
         liberar(a, "Lo subo a GitHub para revisión")
         devolver
+    # Sin GitHub: los archivos que entregue se guardan con la tarea, para verlos y descargarlos desde la web
+    t.archivos = s.archivos
     marcar_hecha(t, agente_id, verdadero)
 
 # Una tarea queda hecha (directamente, o al fusionarse su Pull Request). `soltar`: el agente queda libre.
@@ -2897,9 +2901,13 @@ func git_json(t: Tarea) -> texto:
     devolver "{{\"estado\":" + cj(t.git_estado) + ",\"pr\":{t.pr},\"url\":" + cj(url) + ",\"rama\":" + cj(t.rama) + ",\"sha\":" + cj(t.sha) + ",\"ci_ok\":" + jb(t.ci_ok) + ",\"capturas\":" + lista_json(t.capturas) + ",\"rondas\":{t.rondas},\"revisa\":" + cj(t.revisa) + ",\"archivos\":" + lista_json(rutas) + ",\"borrar\":" + lista_json(t.borrar) + "}}"
 
 # Lo pesado de una tarea (contenido de sus archivos y registro de GitHub Actions), solo cuando se abre.
-func detalle_json(t: Tarea) -> texto:
+# `crudo`: los binarios van enteros («base64:...»), para descargar el proyecto.
+func detalle_json(t: Tarea, crudo: booleano) -> texto:
     archivos: lista[texto] = []
     para a en t.archivos:
+        si crudo:
+            agregar(archivos, "{{\"ruta\":" + cj(a.ruta) + ",\"contenido\":" + cj(a.contenido) + "}}")
+            continuar
         medio = ""
         si es_binario(a.contenido) y largo(a.contenido) < 700000 y tipo_medio(a.ruta) != "":
             medio = "data:" + tipo_medio(a.ruta) + ";base64," + despues_de(a.contenido, "base64:")
@@ -3593,7 +3601,7 @@ func atender(c: entero):
         si no existe_tarea(id):
             responder_json(c, "404 Not Found", "{{\"error\":\"No existe\"}}")
         sino:
-            responder_json(c, "200 OK", detalle_json(tarea(id)))
+            responder_json(c, "200 OK", detalle_json(tarea(id), parametro(consulta, "crudo") == "1"))
         devolver
     si ruta == "/api/referencia" y metodo == "GET":
         nombre_ref = parametro(consulta, "nombre")

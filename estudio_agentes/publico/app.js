@@ -669,7 +669,8 @@ function panelProyecto() {
     const llamadas = limite > 0 ? `${datos.uso_proyecto}/${limite}` : datos.uso_proyecto;
     html.push(`<div class="metricas"><div><b>${hechas}/${datos.tareas.length}</b><small>tareas hechas</small></div>
 <div><b>${conPregunta().length}</b><small>preguntas</small></div><div><b>${llamadas}</b><small>llamadas IA</small></div></div>
-<button class="secundario" data-accion="exportar" style="width:100%;margin-top:10px">⬇ Descargar resultados (.md)</button>`);
+<button class="primario" data-accion="descargar-zip" style="width:100%;margin-top:10px" title="Todos los archivos del proyecto en un .zip, con o sin GitHub">⬇ Descargar proyecto (.zip)</button>
+<button class="secundario" data-accion="exportar" style="width:100%;margin-top:6px">⬇ Solo los resultados (.md)</button>`);
   }
   const equipo = datos.agentes.map((a) => `<button class="item" style="--c:${a.color}" data-accion="agente" data-valor="${a.id}"><span class="bolita"></span><span class="txt"><strong>${esc(a.nombre)}</strong><small>${esc(a.titulo)} · 🧠 ${esc(cerebroTexto(a))}</small></span></button>`).join("");
   html.push(`<h3>Equipo · ${datos.agentes.length}</h3><div class="lista">${equipo}</div><button class="secundario" data-accion="editar-equipo" style="width:100%;margin-top:8px">👥 Editar equipo</button>`);
@@ -863,9 +864,20 @@ function exportar() {
     const a = agentePorId(t.rol);
     partes.push(`---\n\n## ${t.titulo}\n_${a ? a.nombre + " · " + a.titulo : ""}_\n\n${t.resultado}`);
   }
-  const base = p.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const nombre = (base || "proyecto") + ".md";
-  const url = URL.createObjectURL(new Blob([partes.join("\n\n")], { type: "text/markdown;charset=utf-8" }));
+  bajar(new Blob([partes.join("\n\n")], { type: "text/markdown;charset=utf-8" }), (slugNombre(p.nombre) || "proyecto") + ".md");
+}
+
+// ───────────────────────── Descargar el proyecto (.zip) ─────────────────────────
+// El .zip se monta en el navegador (sin compresión, sin librerías): así el proyecto se puede bajar aunque GitHub
+// no llegara a conectarse. Lleva los archivos que entregó cada tarea y, de las que solo dejaron texto, los bloques
+// de código que van bajo un título con su ruta («## `scripts/x.gd`»); además, el texto de cada tarea en docs/.
+
+function slugNombre(t) {
+  return (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+function bajar(blob, nombre) {
+  const url = URL.createObjectURL(blob);
   const enlace = document.createElement("a");
   enlace.href = url;
   enlace.download = nombre;
@@ -873,6 +885,137 @@ function exportar() {
   enlace.click();
   enlace.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+// Una ruta de archivo sola en una línea («## `scripts/a.gd`», «**data/x.json**:»), o "".
+function rutaDeLinea(linea) {
+  const t = linea.trim().replace(/^#+\s*/, "").replace(/[*`]/g, "").replace(/\s*\((nuevo|cambia|completo|nueva)[^)]*\)\s*$/i, "").replace(/:$/, "").trim();
+  if (!/^[\w.-]+(\/[\w.-]+)*\.[A-Za-z0-9]{1,10}$/.test(t) || t.includes("..")) return "";
+  return t;
+}
+
+// Los archivos completos que hay escritos dentro de un texto en Markdown: [{ruta, contenido}]
+function archivosDeTexto(texto) {
+  const lineas = (texto || "").split("\n");
+  const salida = [];
+  let i = 0;
+  while (i < lineas.length) {
+    const valla = /^\s*(`{3,})/.exec(lineas[i]);
+    if (!valla) { i++; continue; }
+    let j = i - 1;
+    while (j >= 0 && !lineas[j].trim()) j--;
+    const ruta = j >= 0 ? rutaDeLinea(lineas[j]) : "";
+    let fin = i + 1;
+    while (fin < lineas.length && !lineas[fin].trim().startsWith(valla[1])) fin++;
+    if (ruta) salida.push({ ruta, contenido: lineas.slice(i + 1, fin).join("\n") + "\n" });
+    i = fin + 1;
+  }
+  return salida;
+}
+
+let tablaCrc = null;
+function crc32(bytes) {
+  if (!tablaCrc) {
+    tablaCrc = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      tablaCrc[n] = c >>> 0;
+    }
+  }
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = tablaCrc[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+// archivos: Map ruta -> Uint8Array. Devuelve el Blob del .zip (método «almacenar», nombres en UTF-8).
+function montarZip(archivos) {
+  const codif = new TextEncoder();
+  const ahora = new Date();
+  const hora = (ahora.getHours() << 11) | (ahora.getMinutes() << 5) | (ahora.getSeconds() >> 1);
+  const fecha = ((ahora.getFullYear() - 1980) << 9) | ((ahora.getMonth() + 1) << 5) | ahora.getDate();
+  const trozos = [];
+  const indice = [];
+  let pos = 0;
+  for (const [ruta, bytes] of archivos) {
+    const nombre = codif.encode(ruta);
+    const crc = crc32(bytes);
+    const cab = new DataView(new ArrayBuffer(30));
+    cab.setUint32(0, 0x04034b50, true); cab.setUint16(4, 20, true); cab.setUint16(6, 0x0800, true); cab.setUint16(8, 0, true);
+    cab.setUint16(10, hora, true); cab.setUint16(12, fecha, true); cab.setUint32(14, crc, true);
+    cab.setUint32(18, bytes.length, true); cab.setUint32(22, bytes.length, true); cab.setUint16(26, nombre.length, true);
+    const cen = new DataView(new ArrayBuffer(46));
+    cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true);
+    cen.setUint16(12, hora, true); cen.setUint16(14, fecha, true); cen.setUint32(16, crc, true);
+    cen.setUint32(20, bytes.length, true); cen.setUint32(24, bytes.length, true); cen.setUint16(28, nombre.length, true);
+    cen.setUint32(42, pos, true);
+    trozos.push(cab.buffer, nombre, bytes);
+    indice.push(cen.buffer, nombre);
+    pos += 30 + nombre.length + bytes.length;
+  }
+  const tamIndice = indice.reduce((n, x) => n + x.byteLength, 0);
+  const fin = new DataView(new ArrayBuffer(22));
+  fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, archivos.size, true); fin.setUint16(10, archivos.size, true);
+  fin.setUint32(12, tamIndice, true); fin.setUint32(16, pos, true);
+  return new Blob([...trozos, ...indice, fin.buffer], { type: "application/zip" });
+}
+
+function bytesDeBase64(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+let descargando = false;
+async function descargarZip() {
+  const p = datos.proyecto;
+  if (!p || descargando) return;
+  descargando = true;
+  avisar("Preparando el .zip…");
+  try {
+    const codif = new TextEncoder();
+    const archivos = new Map();
+    const poner = (ruta, contenido) => {
+      const limpia = ruta.replace(/\\/g, "/").replace(/^\/+/, "");
+      if (!limpia || limpia.split("/").includes("..")) return;
+      archivos.set(limpia, typeof contenido === "string" && contenido.startsWith("base64:") ? bytesDeBase64(contenido.slice(7))
+        : typeof contenido === "string" ? codif.encode(contenido) : contenido);
+    };
+    // En el orden en que se hicieron: si dos tareas escriben el mismo archivo, vale el de la última
+    const tareas = datos.tareas.filter((t) => t.resultado || (t.git && t.git.archivos.length))
+      .sort((a, b) => (a.actualizada || 0) - (b.actualizada || 0));
+    const leeme = [`# ${p.nombre}`, "", p.idea, ""];
+    if (p.resumen) leeme.push("## Plan", "", p.resumen, "");
+    if (p.repo_estado === "listo") leeme.push(`Repositorio: ${p.repo_url}`, "");
+    leeme.push("## Equipo", "", ...datos.agentes.map((a) => `- **${a.nombre}** · ${a.titulo}`), "", "## Tareas", "");
+    let sueltos = 0;
+    for (const t of tareas) {
+      const a = agentePorId(t.rol);
+      const doc = t.tipo === "final" ? "docs/ENTREGA_FINAL.md" : `docs/tareas/${t.id}-${slugNombre(t.titulo) || "tarea"}.md`;
+      leeme.push(`- [${t.titulo}](${doc})${a ? " · " + a.nombre : ""}${t.estado === "hecha" ? "" : " · " + t.estado}`);
+      let propios = [];
+      if (t.git && t.git.archivos.length) {
+        const r = await fetch("/api/detalle?crudo=1&id=" + encodeURIComponent(t.id), { headers: { "x-clave": clave }, cache: "no-store" });
+        if (r.ok) propios = (await r.json()).archivos || [];
+      }
+      if (!propios.length) {
+        propios = archivosDeTexto(t.resultado);
+        sueltos += propios.length;
+      }
+      for (const f of propios) poner(f.ruta, f.contenido);
+      if (t.resultado && !propios.some((f) => f.ruta === doc)) poner(doc, `# ${t.titulo}\n\n${t.resultado}\n`);
+    }
+    if (sueltos) leeme.push("", `> ${sueltos} archivos de este .zip se han sacado de los bloques de código que los agentes escribieron en sus entregas (el proyecto no llegó a tener repositorio). Los cambios parciales («añade esto a…») siguen explicados en docs/tareas/ y hay que aplicarlos a mano.`);
+    if (!archivos.has("README.md")) poner("README.md", leeme.join("\n") + "\n");
+    else poner("docs/ESTUDIO.md", leeme.join("\n") + "\n");
+    bajar(montarZip(archivos), (slugNombre(p.nombre) || "proyecto") + ".zip");
+    avisar(`⬇ ${archivos.size} archivos en el .zip`);
+  } catch (e) {
+    avisar("No se pudo preparar el .zip: " + e.message, true);
+  } finally {
+    descargando = false;
+  }
 }
 
 // ───────────────────────── Eventos ─────────────────────────
@@ -1115,6 +1258,9 @@ async function alClic(ev) {
       break;
     case "exportar":
       exportar();
+      break;
+    case "descargar-zip":
+      await descargarZip();
       break;
     case "reiniciar":
       if (armado === "reiniciar") { armado = ""; await enviar("reiniciar", {}); }
