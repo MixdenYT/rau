@@ -8,6 +8,8 @@ mkdir -p "$DATA_DIR"
 # Solo el estudio (root) lee los datos: los agentes trabajan como otro usuario y no ven tokens ni estado
 chmod 700 "$DATA_DIR" 2>/dev/null || true
 N="${TRABAJADORES:-4}"
+# Qué herramientas tienen los agentes en este servidor (para verlo en el registro)
+echo "Herramientas: godot $(godot --headless --version 2>/dev/null | tail -n 1 || true) · $(blender -b --version 2>/dev/null | head -n 1 || echo 'sin Blender') · $(ffmpeg -version 2>/dev/null | head -n 1 | cut -d' ' -f1-3 || echo 'sin ffmpeg') · $(python3 -c 'import PIL, numpy; print("Pillow", PIL.__version__, "numpy", numpy.__version__)' 2>/dev/null || echo 'sin Pillow')"
 SERVIDOR="${SERVIDOR:-./servidor}"
 TRABAJADOR="${TRABAJADOR:-./trabajador}"
 GITERO="${GITERO:-./gitero}"
@@ -46,7 +48,7 @@ if [ "${IA_LOCAL:-si}" != "no" ] && command -v ollama > /dev/null 2>&1 && comman
     echo "IA propia: $HILOS_LOCAL hilos (nproc $(nproc), cuota $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo ?))"
     # Su registro sale en el de Railway (solo avisos y errores, sin las líneas de cada petición)
     # Con prioridad baja (nice): aunque el modelo use todos los núcleos, la web y los demás trabajadores responden
-    (while true; do nice -n 10 ollama serve 2>&1 | grep --line-buffered -vE '\[GIN\]|print_timing' | sed -u 's/^/ollama: /'; sleep 3; done) &
+    (while true; do nice -n 10 ollama serve 2>&1 | grep --line-buffered -vE '\[GIN\]|print_timing|^(slot|srv) |^[[:space:]]|level=INFO|^<|^.$' | sed -u 's/^/ollama: /'; sleep 3; done) &
     # Mide cuántos hilos dan más velocidad de verdad (los vCPU suelen ser medios núcleos: usar todos no siempre es
     # lo más rápido, y cada vCPU ocupado se paga). Se hace una vez por modelo y cuota y se guarda.
     calibrar_hilos() {
