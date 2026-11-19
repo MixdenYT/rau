@@ -667,6 +667,16 @@ func a64_suma_constante(t: T64, l: Lector, resta: booleano, w64: booleano) -> bo
 func a64_comparar(t: T64, cond: entero, w64: booleano):
     k = largo(t.que) - 2
     c = t.c
+    si t.que[k] == P_CONST y t.que[k + 1] == P_VAR:
+        # (constante <op> variable: al revés, para que la constante vaya en la instrucción.)
+        q = [t.que[k], t.dato[k], t.tipo[k]]
+        t.que[k] = t.que[k + 1]
+        t.dato[k] = t.dato[k + 1]
+        t.tipo[k] = t.tipo[k + 1]
+        t.que[k + 1] = q[0]
+        t.dato[k + 1] = q[1]
+        t.tipo[k + 1] = q[2]
+        cond = [0, 1, 9, 8, 4, 5, 6, 7, 3, 2, 13, 12, 11, 10][cond]
     si t.que[k + 1] == P_CONST:
         v = t.dato[k + 1]
         si no w64:
@@ -1633,6 +1643,8 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             pasar
         sino si op == 32 y a64_indice(t, l):
             pasar
+        sino si op == 32 y a64_largo_texto(t, l):
+            pasar
         sino si op == 32 y m.numero == 1 y a64_profundidad(t, l):
             pasar
         sino si op == 32:
@@ -2196,6 +2208,60 @@ func a64_frios(t: T64, res: entero):
         a64_cuerpo(t, Lector(t.m.b, rec[1]), rec[2], res)
         i += 1
 
+# `largo(texto)`, como lo escribe `generar`: retiene el texto (`local.get v; i64.eqz; i32.eqz; if … end`) y llama a
+# `ara_lib_largo_texto(ctx, v)`, que cuenta sus caracteres y lo suelta. Aquí se cuenta en línea, sin retener ni
+# soltar: los bytes que no son la continuación de otro (10xxxxxx). `l` está tras el `local.get`.
+func a64_largo_texto(t: T64, l: Lector) -> booleano:
+    b = t.m.b
+    s = Lector(b, l.pos)
+    v = l_u(s)
+    si b[s.pos] != 80 o b[s.pos + 1] != 69:
+        devolver falso
+    f = a64_fin_si(b, s.pos + 2)
+    si f < 0 o b[f] != 32 o b[f + 1] != 0 o b[f + 2] != 32:
+        devolver falso
+    s = Lector(b, f + 3)
+    si l_u(s) != v:
+        devolver falso
+    si b[s.pos] == 167:
+        s.pos += 1
+    si b[s.pos] != 16:
+        devolver falso
+    s.pos += 1
+    fn = l_u(s)
+    k = largo(t.que)
+    si fn >= largo(t.m.imp_tipo) o t.m.imp_nombre[fn] != "ara_lib_largo_texto" o k >= 5 o t.conocida[v] o t.tipo_var[v] == 1:
+        devolver falso
+    c = t.c
+    p = t.casa[v]
+    si p < 0:
+        a64_ldr_sp(c, R_PASO, t.hueco_var[v], falso)
+        p = R_PASO
+    d = 9 + k
+    x = 10 + k
+    a64_mov_const(c, d, 0, verdadero)
+    sin_texto = a64_cbz(c, p, falso, falso)
+    # add x16, x28, w p, uxtw; ldr w17, [x16, #4]; add x16, x16, #12; mov d, x17
+    ins(c, 2334146560 + p * 65536 + R_MEMORIA * 32 + R_PASO)
+    ins(c, 3107979264 + 1024 + R_PASO * 32 + R_PASO2)
+    a64_imm(c, 2432696320, R_PASO, R_PASO, 12, verdadero)
+    a64_mov(c, d, R_PASO2, verdadero)
+    vacio = a64_cbz(c, R_PASO2, falso, falso)
+    # ldrb w x, [x16], #1; and w x, w x, #0xC0; cmp w x, #0x80; cset w x, eq; sub d, d, x; subs w17, w17, #1; b.ne
+    bucle = largo(c)
+    ins(c, 943723520 + R_PASO * 32 + x)
+    ins(c, 303694848 + x * 32 + x)
+    a64_imm(c, 4043309056, 31, x, 128, falso)
+    a64_cset(c, x, C_EQ)
+    ins(c, 3405774848 + x * 65536 + d * 32 + d)
+    ins(c, 1895825408 + 1024 + R_PASO2 * 32 + R_PASO2)
+    a64_parchear(c, a64_bcond(c, C_NE), bucle)
+    a64_parchear(c, sin_texto, largo(c))
+    a64_parchear(c, vacio, largo(c))
+    a64_fijar(t, k, 0, d)
+    l.pos = s.pos
+    devolver verdadero
+
 func a64_si_imposible(t: T64, l: Lector) -> booleano:
     vars = [-1, -1]
     fin = coincide(t.m, l.pos, [-1, 66, 128, 128, 128, 128, 128, 128, 128, 128, 128, 127, 81, 32, -2, 66, 127, 81, 113, 4, 64], vars)
@@ -2369,6 +2435,23 @@ func a64_entera(t: T64, l: Lector, op: entero):
         cual = op - 121
     # o: 0 clz, 1 ctz, 2 popcnt, 3 add, 4 sub, 5 mul, 6 div_s, 7 div_u, 8 rem_s, 9 rem_u, 10 and, 11 or, 12 xor,
     # 13 shl, 14 shr_s, 15 shr_u, 16 rotl, 17 rotr
+    # (Dos constantes pequeñas en i64: la cuenta aquí. Así `p[0]` no desplaza 0 en un registro.)
+    k = largo(t.que) - 2
+    si w64 y k >= 0 y t.que[k] == P_CONST y t.que[k + 1] == P_CONST y (cual == 3 o cual == 4 o cual == 5 o cual == 13):
+        a = t.dato[k]
+        b = t.dato[k + 1]
+        si a > -1073741824 y a < 1073741824 y b > -1073741824 y b < 1073741824 y (cual != 13 o (b >= 0 y b <= 32)):
+            r = a + b
+            si cual == 4:
+                r = a - b
+            sino si cual == 5:
+                r = a * b
+            sino si cual == 13:
+                r = a * potencia(2, b)
+            a64_soltar(t)
+            a64_soltar(t)
+            a64_empujar(t, P_CONST, r, 0)
+            devolver
     si cual == 0:
         a64_unaria_w(t, 3670020096, w64)
     sino si cual == 1:
