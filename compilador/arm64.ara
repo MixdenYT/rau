@@ -338,12 +338,15 @@ estructura T64:
     frio_binicio: lista[lista[entero]]
     frio_bid: lista[lista[entero]]
     frio_conocida: lista[lista[booleano]]
+    frio_valor: lista[lista[entero]]
     # Las temporales (`a64_temporales`): no cruzan bloques ni saltos.
     temporal: lista[booleano]
     # Las constantes que se leen de detrás de la función (`a64_const`): dónde está cada ldr y su valor.
     pool_pos: lista[entero]
     pool_val: lista[entero]
-    frio_valor: lista[lista[entero]]
+    # Al llegar a `saltar_en` se sigue en `saltar_a` (lo que `a64_en_sitio` ya hizo).
+    saltar_en: entero
+    saltar_a: entero
 
 # El registro de la entrada k de la pila (según su tipo), o -1 si va en su hueco.
 func r_pila(t: T64, k: entero) -> entero:
@@ -1279,7 +1282,7 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     nv = largo(tipo_var)
     fin = m.cuerpo_fin[i]
     fin_vacio: diccionario[entero, entero] = {}
-    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [])
+    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [], -1, -1)
     # Los registros de las variables más usadas: x19…x25 y x27 las enteras, d8…d15 las decimales.
     usos = a64_usos(m, l.pos, fin, nv)
     t.lecturas = a64_lecturas(m, l.pos, fin, nv)
@@ -1485,6 +1488,10 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
     m = t.m
     nat = t.nat
     mientras l.pos < fin:
+        si l.pos == t.saltar_en:
+            l.pos = t.saltar_a
+            t.saltar_en = -1
+            continuar
         op = m.b[l.pos]
         l.pos += 1
         si op == 2 o op == 3 o op == 5 o op == 11 o op == 12 o op == 13 o op == 14:
@@ -1855,6 +1862,36 @@ func a64_concretar_cc_debajo(t: T64):
                 a64_str_sp(t.c, d, hueco_pila(t, k), falso)
                 t.que[k] = P_HUECO
 
+# Tras la cuenta comprobada de `patron` (acaba en `fin`, donde empieza el `si` del error), `local.get r; local.set x`
+# con r que no se lee en otro sitio y x en un registro que nada lee ni el error usa (`x += b`): la cuenta va directa
+# al registro de x. Devuelve [x, dónde empieza ese `local.get`, dónde acaba el `local.set`], o [-1].
+func a64_en_sitio(t: T64, patron: lista[entero], vars: lista[entero], fin: entero) -> lista[entero]:
+    b = t.m.b
+    f = a64_fin_si(b, fin)
+    r = vars[2]
+    si f < 0 o b[f] != 32:
+        devolver [-1]
+    s = Lector(b, f + 1)
+    si l_u(s) != r o b[s.pos] != 33:
+        devolver [-1]
+    s.pos += 1
+    x = l_u(s)
+    si t.casa[x] < 0 o t.tipo_var[x] == 1:
+        devolver [-1]
+    veces = 0
+    para i en rango(largo(patron) - 1):
+        si patron[i] == 32 y patron[i + 1] == -3:
+            veces += 1
+    si t.lecturas[r] != veces + 1:
+        devolver [-1]
+    para y2 en instrucciones_de(b, fin + 2, f - 1):
+        si y2[0] >= 32 y y2[0] <= 34 y argumento_de(y2) == x:
+            devolver [-1]
+    para j en rango(largo(t.que)):
+        si a64_lee_registro_de(t, j, x):
+            devolver [-1]
+    devolver [x, f, s.pos]
+
 # Una suma, resta o multiplicación de i64 seguida de la comprobación de desbordamiento que escribe `generar.ara` (los
 # patrones de `operacion_comprobada`): la cuenta pone la bandera (adds/subs: V; mul con smulh: la mitad alta no es el
 # signo de la baja), el resultado va a su variable y arriba queda la comprobación en las banderas, que consume el `si`
@@ -1891,8 +1928,20 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
     a64_soltar(t)
     a64_soltar(t)
     d = 9 + k
+    # (`x = a + b` tal cual: `a64_en_sitio`.)
+    sitio = a64_en_sitio(t, patron, vars, fin)
+    si sitio[0] >= 0:
+        x = sitio[0]
+        d = t.casa[x]
+        t.conocida[x] = falso
+        a64_registro_escrito(t, x)
+        si fin_si >= 0:
+            fin_si = sitio[2]
+        sino:
+            t.saltar_en = sitio[1]
+            t.saltar_a = sitio[2]
     # (Si r tiene registro y nada de la pila la lee: el resultado, directo ahí.)
-    si t.casa[r] >= 0:
+    sino si t.casa[r] >= 0:
         libre = verdadero
         para j en rango(largo(t.que)):
             si a64_lee_registro_de(t, j, r):
@@ -1927,7 +1976,10 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
             ins(c, 2600500224 + rb * 65536 + ra * 32 + d)
         ins(c, 3951034368 + 63 * 1024 + d * 65536 + h * 32 + 31)
         cond = C_NE
-    si d != 9 + k:
+    si sitio[0] >= 0:
+        # (En el registro de x: r ya no se lee.)
+        pasar
+    sino si d != 9 + k:
         # (Ya está en el registro de r: `a64_comprobada` lo eligió así.)
         t.conocida[r] = falso
         a64_registro_escrito(t, r)
