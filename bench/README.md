@@ -83,28 +83,29 @@ La primera versión (19 nov 2026, sin optimizar todavía): `objetos`, `textos`, 
 
 Con las optimizaciones de ARM64 (comprobaciones de desbordamiento con banderas, registros repartidos por intervalos de
 vida, división y resto de Ara con `udiv`/número mágico/`and`, `ccmp`, bucles con la condición abajo, cuentas e
-índices que no pueden salirse sin comprobar, la profundidad de las llamadas en un registro), el mejor de 7 en ms (unos
-60 ms son el arranque del proceso):
+índices que no pueden salirse sin comprobar, la profundidad de las llamadas en un registro, los errores al final de
+cada función, constantes sin escribir hasta que hacen falta y una tabla de constantes), el mejor de 11 en ms (unos
+60 ms son el arranque del proceso; en `paralelo`, Rust con comprobaciones de desbordamiento tarda 173):
 
 | | Ara | Rust | Ara / Rust |
 | --- | --- | --- | --- |
-| `bandada` | 81 | 76 | 1,1× |
-| `criba` | 107 | 91 | 1,2× |
-| `fib` | 76 | 70 | 1,1× |
-| `inline` | 154 | 124 | 1,2× |
-| `juego` | 78 | 72 | 1,1× |
-| `objetos` | 63 | 67 | 0,9× |
-| `pi` | 67 | 70 | 1,0× |
-| `primos` | 72 | 71 | 1,0× |
-| `textos` | 77 | 92 | 0,8× |
-| `memoria/campos` | 80 | 71 | 1,1× |
-| `memoria/dic` | 142 | 138 | 1,0× |
-| `memoria/listas_cortas` | 63 | 64 | 1,0× |
-| `memoria/locales` | 78 | 79 | 1,0× |
-| `memoria/marcador` | 121 | 120 | 1,0× |
-| `memoria/oleadas` | 96 | 119 | 0,8× |
-| `memoria/paralelo` | 215 | 151 | 1,4× |
-| `memoria/vectores` | 66 | 70 | 0,9× |
+| `bandada` | 80 | 78 | 1,0× |
+| `criba` | 94 | 83 | 1,1× |
+| `fib` | 74 | 69 | 1,1× |
+| `inline` | 138 | 123 | 1,1× |
+| `juego` | 70 | 72 | 1,0× |
+| `objetos` | 64 | 70 | 0,9× |
+| `pi` | 66 | 69 | 1,0× |
+| `primos` | 67 | 69 | 1,0× |
+| `textos` | 77 | 93 | 0,8× |
+| `memoria/campos` | 79 | 68 | 1,2× |
+| `memoria/dic` | 139 | 137 | 1,0× |
+| `memoria/listas_cortas` | 61 | 64 | 1,0× |
+| `memoria/locales` | 76 | 77 | 1,0× |
+| `memoria/marcador` | 120 | 121 | 1,0× |
+| `memoria/oleadas` | 93 | 119 | 0,8× |
+| `memoria/paralelo` | 168 | 150 | 1,1× |
+| `memoria/vectores` | 65 | 72 | 0,9× |
 
 ## Sin ruido
 
