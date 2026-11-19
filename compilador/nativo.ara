@@ -4230,19 +4230,20 @@ func division_variable(t: Traduccion, resto: booleano, ajustar: booleano):
     ry = leer_registro(t, k, 0)
     otro = tomar(t, 0, ry)
     c = t.c
-    # Si los dos caben en 32 bits sin signo (lo normal), div de 32 bits, mucho más rápida que idiv de 64:
-    # mov otro, rax; or otro, y; shr otro, 32; jnz largo; xor edx, edx; div y32; jmp hecho; largo: cqo; idiv y
+    # Si los dos caben en 32 bits sin signo (lo normal), div de 32 bits, mucho más rápida que idiv de 64 (y ese
+    # camino, el que sigue de largo: sin saltar al final):
+    # mov otro, rax; or otro, y; shr otro, 32; jz corto; cqo; idiv y; jmp hecho; corto: xor edx, edx; div y32; hecho:
     x_rr(c, 1, 139, otro, 0)
     x_rr(c, 1, 11, otro, ry)
-    c += [72 + otro // 8, 193, 232 + otro % 8, 32, 117, 0]
-    salto_largo = largo(c) - 1
-    c += [49, 210]
-    x_rr(c, 0, 247, 6, ry)
-    c += [235, 0]
-    salto_hecho = largo(c) - 1
-    c[salto_largo] = largo(c) - salto_largo - 1
+    c += [72 + otro // 8, 193, 232 + otro % 8, 32, 116, 0]
+    salto_corto = largo(c) - 1
     c += [72, 153]
     x_rr(c, 1, 247, 7, ry)
+    c += [235, 0]
+    salto_hecho = largo(c) - 1
+    c[salto_corto] = largo(c) - salto_corto - 1
+    c += [49, 210]
+    x_rr(c, 0, 247, 6, ry)
     c[salto_hecho] = largo(c) - salto_hecho - 1
     # El ajuste al signo del divisor (si hace falta: ver `division_de_ara`).
     si ajustar o no resto:
@@ -4798,6 +4799,14 @@ func cabecera_abajo(t: Traduccion, ini: entero) -> lista[entero]:
     para paso en rango(96):
         op = m.b[s.pos]
         s.pos += 1
+        si op == 126:
+            # Una multiplicación con su comprobación de desbordamiento (`d * d` en `mientras d * d <= n`): se traduce
+            # como `imul` y `jno` (`operacion_comprobada`), sin los `si … sino` que lleva escritos.
+            vars = [-1, -1, -1, -1]
+            fin_mul = coincide(m, s.pos, patron_de_multiplicar(), vars)
+            si fin_mul > 0:
+                s.pos = fin_mul
+                continuar
         si op == 13:
             si l_u(s) != 1:
                 devolver no_
