@@ -81,6 +81,30 @@ La primera versión (19 nov 2026, sin optimizar todavía): `objetos`, `textos`, 
 `oleadas` 1,0×; `locales` 1,1×; `primos`, `dic`, `marcador` 1,2×; `juego` 1,3×; `fib`, `campos` 1,5×; `bandada`,
 `criba` 1,6×; `inline` 2,6×; `paralelo` 3,2×.
 
+Con las primeras optimizaciones (comprobaciones de desbordamiento con banderas, temporales en registros, división y
+resto de Ara con `udiv`/número mágico/`and`, `ccmp`, bucles con la condición abajo, cuentas que no pueden desbordar),
+el mejor de 7 en ms (unos 60 ms son el arranque del proceso):
+
+| | Ara | Rust | Ara / Rust |
+| --- | --- | --- | --- |
+| `bandada` | 82 | 76 | 1,1× |
+| `criba` | 127 | 84 | 1,5× |
+| `fib` | 104 | 72 | 1,4× |
+| `inline` | 153 | 123 | 1,2× |
+| `juego` | 78 | 67 | 1,2× |
+| `objetos` | 66 | 71 | 0,9× |
+| `pi` | 66 | 71 | 0,9× |
+| `primos` | 71 | 69 | 1,0× |
+| `textos` | 81 | 92 | 0,9× |
+| `memoria/campos` | 86 | 69 | 1,2× |
+| `memoria/dic` | 153 | 137 | 1,1× |
+| `memoria/listas_cortas` | 63 | 65 | 1,0× |
+| `memoria/locales` | 82 | 78 | 1,1× |
+| `memoria/marcador` | 129 | 120 | 1,1× |
+| `memoria/oleadas` | 103 | 121 | 0,9× |
+| `memoria/paralelo` | 219 | 151 | 1,5× |
+| `memoria/vectores` | 65 | 69 | 0,9× |
+
 ## Sin ruido
 
 Los tiempos de reloj bailan en una máquina compartida (otros procesos, frecuencia, caché fría) y en los programas
