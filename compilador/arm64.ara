@@ -337,6 +337,13 @@ estructura T64:
     frio_bres: lista[lista[entero]]
     frio_binicio: lista[lista[entero]]
     frio_bid: lista[lista[entero]]
+    frio_conocida: lista[lista[booleano]]
+    # Las temporales (`a64_temporales`): no cruzan bloques ni saltos.
+    temporal: lista[booleano]
+    # Las constantes que se leen de detrás de la función (`a64_const`): dónde está cada ldr y su valor.
+    pool_pos: lista[entero]
+    pool_val: lista[entero]
+    frio_valor: lista[lista[entero]]
 
 # El registro de la entrada k de la pila (según su tipo), o -1 si va en su hueco.
 func r_pila(t: T64, k: entero) -> entero:
@@ -376,11 +383,7 @@ func a64_cargar_en(t: T64, k: entero, d: entero):
     sino si q == P_HUECO:
         a64_ldr_sp(c, d, hueco_pila(t, k), decimal)
     sino si q == P_CONST:
-        si decimal:
-            a64_mov_const(c, R_PASO, t.dato[k], verdadero)
-            a64_fmov_a_d(c, d, R_PASO)
-        sino:
-            a64_mov_const(c, d, t.dato[k], verdadero)
+        a64_const(t, d, t.dato[k], decimal)
     sino si q == P_VAR:
         v = t.dato[k]
         si t.casa[v] >= 0:
@@ -499,7 +502,9 @@ func a64_destino_variable(t: T64, l: Lector, tipo: entero) -> entero:
 # Tras dejar el resultado en el registro de su variable (`a64_destino_variable`): se salta el `local.set`.
 func a64_saltar_set(t: T64, l: Lector):
     l.pos += 1
-    t.conocida[l_u(l)] = falso
+    v = l_u(l)
+    t.conocida[v] = falso
+    a64_registro_escrito(t, v)
 
 # Apunta que el resultado de la entrada k (de tipo `tipo`) está en `r` (lo que dio `a64_destino`).
 func a64_fijar(t: T64, k: entero, tipo: entero, r: entero):
@@ -508,20 +513,96 @@ func a64_fijar(t: T64, k: entero, tipo: entero, r: entero):
         a64_str_sp(t.c, r, hueco_pila(t, k), tipo == 1)
         t.que[k] = P_HUECO
 
+# La constante v en el registro d (x, o d si es `decimal`): si con mov hacen falta dos instrucciones o más, una sola
+# `ldr` de la tabla que va detrás de la función (`a64_tabla`).
+func a64_const(t: T64, d: entero, v: entero, decimal: booleano):
+    prueba = sin_bytes()
+    a64_mov_const(prueba, d, v, verdadero)
+    si largo(prueba) <= 4 y no decimal:
+        t.c += prueba
+        devolver
+    si largo(prueba) <= 4 y v == 0:
+        # (0.0: fmov d, xzr)
+        a64_fmov_a_d(t.c, d, 31)
+        devolver
+    agregar(t.pool_pos, largo(t.c))
+    agregar(t.pool_val, v)
+    # ldr x d, =v (o ldr d d, =v)
+    si decimal:
+        ins(t.c, 1543503872 + d)
+    sino:
+        ins(t.c, 1476395008 + d)
+
+# La tabla de constantes de `a64_const`, tras la función (alineada a 8): cada valor una vez.
+func a64_tabla(t: T64):
+    c = t.c
+    si largo(t.pool_pos) == 0:
+        devolver
+    si largo(c) % 8 != 0:
+        ins(c, 3573751839)
+    donde: diccionario[entero, entero] = {}
+    para i en rango(largo(t.pool_pos)):
+        v = t.pool_val[i]
+        si no tiene(donde, v):
+            donde[v] = largo(c)
+            ins(c, v % 4294967296)
+            ins(c, (v // 4294967296) % 4294967296)
+        a64_parchear(c, t.pool_pos[i], donde[v])
+
+# Escribe de verdad las variables que tienen una constante sin escribir (antes de un bloque, una etiqueta o un salto).
+func a64_materializar(t: T64):
+    a64_materializar_si(t, verdadero)
+
+# (Con `todas` falso, para `si c: br`, que no corta las temporales: ellas siguen con su constante sin escribir.)
+func a64_materializar_si(t: T64, todas: booleano):
+    para v en rango(largo(t.conocida)):
+        si t.conocida[v] y (todas o no t.temporal[v]):
+            t.conocida[v] = falso
+            # (Una temporal ya no se lee pasado un bloque o un salto.)
+            si no t.vivo o t.temporal[v]:
+                continuar
+            si t.casa[v] >= 0:
+                a64_const(t, t.casa[v], t.valor[v], falso)
+            sino:
+                a64_mov_const(t.c, R_PASO, t.valor[v], verdadero)
+                a64_str_sp(t.c, R_PASO, t.hueco_var[v], falso)
+
+# Se va a escribir v: las otras variables con su registro ya no viven, y sus constantes sin escribir sobran.
+func a64_registro_escrito(t: T64, v: entero):
+    si t.casa[v] < 0:
+        devolver
+    para u en rango(largo(t.conocida)):
+        si u != v y t.conocida[u] y t.casa[u] == t.casa[v] y (t.tipo_var[u] == 1) == (t.tipo_var[v] == 1):
+            t.conocida[u] = falso
+
+# Empuja la variable v: su constante si la tiene sin escribir, o la variable.
+func a64_leer(t: T64, v: entero):
+    si t.conocida[v]:
+        a64_empujar(t, P_CONST, t.valor[v], 0)
+    sino:
+        a64_empujar(t, P_VAR, v, t.tipo_var[v])
+
+# ¿Es la entrada k de la pila la variable v (o su constante sin escribir)?
+func a64_es_var(t: T64, k: entero, v: entero) -> booleano:
+    si t.que[k] == P_VAR:
+        devolver t.dato[k] == v
+    devolver t.que[k] == P_CONST y t.conocida[v] y t.valor[v] == t.dato[k]
+
 # Escribe el valor de arriba en la variable v (y lo quita de la pila).
 func a64_poner_variable(t: T64, v: entero):
     a64_antes_de_cambiar(t, v)
+    a64_registro_escrito(t, v)
     k = largo(t.que) - 1
     decimal = t.tipo_var[v] == 1
     t.conocida[v] = t.que[k] == P_CONST y no decimal
     t.valor[v] = t.dato[k]
+    si t.conocida[v]:
+        # (Una constante: no se escribe hasta que haga falta, ver `a64_materializar`; hasta entonces leerla es la constante.)
+        a64_soltar(t)
+        devolver
     si t.casa[v] >= 0:
         h = t.casa[v]
-        q = t.que[k]
-        si q == P_CONST y no decimal:
-            a64_mov_const(t.c, h, t.dato[k], verdadero)
-        sino:
-            a64_cargar_en(t, k, h)
+        a64_cargar_en(t, k, h)
     sino:
         paso = R_PASO
         si decimal:
@@ -1198,7 +1279,7 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     nv = largo(tipo_var)
     fin = m.cuerpo_fin[i]
     fin_vacio: diccionario[entero, entero] = {}
-    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [])
+    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [])
     # Los registros de las variables más usadas: x19…x25 y x27 las enteras, d8…d15 las decimales.
     usos = a64_usos(m, l.pos, fin, nv)
     t.lecturas = a64_lecturas(m, l.pos, fin, nv)
@@ -1221,6 +1302,8 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
         agregar(t.casa, -1)
         agregar(t.hueco_var, -1)
     temporales = a64_temporales(m, l.pos, fin, np, nv)
+    para v en rango(nv):
+        agregar(t.temporal, largo(temporales[v]) == 3)
     orden: lista[entero] = []
     para v en rango(nv):
         si (usos[v] > 0 o v < np) y largo(temporales[v]) == 1:
@@ -1312,6 +1395,7 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     a64_abrir(t, 2, res)
     a64_cuerpo(t, l, fin, res)
     a64_frios(t, res)
+    a64_tabla(t)
     # El tamaño del marco, alineado a 16.
     tam = t.base_pila + 8 * t.max_pila
     tam = (tam + 15) // 16 * 16
@@ -1403,9 +1487,8 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
     mientras l.pos < fin:
         op = m.b[l.pos]
         l.pos += 1
-        si op == 2 o op == 3 o op == 4 o op == 5 o op == 11:
-            para v en rango(largo(t.conocida)):
-                t.conocida[v] = falso
+        si op == 2 o op == 3 o op == 5 o op == 11 o op == 12 o op == 13 o op == 14:
+            a64_materializar(t)
         # Código al que no se llega: solo se siguen los bloques.
         si no t.vivo:
             si op == 2 o op == 3 o op == 4:
@@ -1433,12 +1516,15 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
                     t.b_cab[j] = l.pos
         sino si op == 4 y m.b[l.pos] == 64 y m.b[l.pos + 1] == 12 y m.b[l.pos + 2] >= 1 y m.b[l.pos + 2] < 128 y m.b[l.pos + 3] == 11:
             # `si c: br n` (sin nada más): un salto con condición.
+            a64_materializar_si(t, falso)
             n = m.b[l.pos + 2]
             l.pos += 4
             a64_br_if(t, n - 1)
         sino si op == 4 y a64_frio(t, l):
             pasar
         sino si op == 4:
+            # (Un `si` frío no corta las temporales; en uno que no lo es ya no se leen, y seguir sabiéndolas no estorba.)
+            a64_materializar_si(t, falso)
             r = a64_tipo_bloque(m.b[l.pos])
             l.pos += 1
             cond = a64_condicion(t)
@@ -1543,8 +1629,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
         sino si op == 32 y m.numero == 1 y a64_profundidad(t, l):
             pasar
         sino si op == 32:
-            v = l_u(l)
-            a64_empujar(t, P_VAR, v, t.tipo_var[v])
+            a64_leer(t, l_u(l))
         sino si op == 33:
             a64_concretar_cc(t)
             a64_poner_variable(t, l_u(l))
@@ -1552,7 +1637,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             a64_concretar_cc(t)
             v = l_u(l)
             a64_poner_variable(t, v)
-            a64_empujar(t, P_VAR, v, t.tipo_var[v])
+            a64_leer(t, v)
         sino si op == 35:
             g = l_u(l)
             decimal = g < largo(t.tp.global_decimal) y t.tp.global_decimal[g]
@@ -1786,7 +1871,7 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
     si fin < 0 o k < 0 o k >= 7:
         devolver falso
     para j en rango(2):
-        si t.que[k + j] != P_VAR o t.dato[k + j] != vars[j]:
+        si no a64_es_var(t, k + j, vars[j]):
             devolver falso
     r = vars[2]
     si r == vars[0] o r == vars[1] o t.tipo_var[r] == 1:
@@ -1796,7 +1881,12 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
     si a64_no_desborda(t, op, vars[0], vars[1]):
         fin_si = a64_fin_si(t.m.b, fin)
     c = t.c
-    rb = a64_fuente(t, k + 1, R_PASO2)
+    inm = -1
+    si op != 126 y t.que[k + 1] == P_CONST y t.dato[k + 1] >= 0 y t.dato[k + 1] <= 4095:
+        inm = t.dato[k + 1]
+    rb = -1
+    si inm < 0:
+        rb = a64_fuente(t, k + 1, R_PASO2)
     ra = a64_fuente(t, k, R_PASO)
     a64_soltar(t)
     a64_soltar(t)
@@ -1810,7 +1900,12 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
         si libre y t.casa[r] != ra y t.casa[r] != rb:
             d = t.casa[r]
     cond = C_VS
-    si fin_si >= 0:
+    si fin_si >= 0 y inm >= 0:
+        a64_imm(c, [2432696320, 3506438144][op - 124], d, ra, inm, verdadero)
+    sino si inm >= 0:
+        # adds / subs d, a, #inm
+        a64_imm(c, [2969567232, 4043309056][op - 124], d, ra, inm, verdadero)
+    sino si fin_si >= 0:
         ins(c, [2332033024, 3405774848, 2600500224][op - 124] + rb * 65536 + ra * 32 + d)
     sino si op == 124:
         # adds d, a, b
@@ -1835,6 +1930,7 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
     si d != 9 + k:
         # (Ya está en el registro de r: `a64_comprobada` lo eligió así.)
         t.conocida[r] = falso
+        a64_registro_escrito(t, r)
     sino:
         a64_fijar(t, k, 0, d)
         a64_poner_variable(t, r)
@@ -1920,10 +2016,10 @@ func a64_indice(t: T64, l: Lector) -> booleano:
     para v en vars:
         si t.tipo_var[v] == 1:
             devolver falso
-    a64_empujar(t, P_VAR, vars[0], 0)
+    a64_leer(t, vars[0])
     a64_poner_variable(t, vars[2])
-    a64_empujar(t, P_VAR, vars[0], 0)
-    a64_empujar(t, P_VAR, vars[1], 0)
+    a64_leer(t, vars[0])
+    a64_leer(t, vars[1])
     a64_comparar(t, C_HS, verdadero)
     l.pos = fin - 2
     devolver verdadero
@@ -2003,6 +2099,8 @@ func a64_frio(t: T64, l: Lector) -> booleano:
     agregar(t.frio_bres, t.b_res + [])
     agregar(t.frio_binicio, t.b_inicio + [])
     agregar(t.frio_bid, t.b_id + [])
+    agregar(t.frio_conocida, t.conocida + [])
+    agregar(t.frio_valor, t.valor + [])
     l.pos = f
     devolver verdadero
 
@@ -2038,8 +2136,8 @@ func a64_frios(t: T64, res: entero):
                 agregar(t.b_cerrado, t.dir_fin[id])
             sino:
                 agregar(t.b_cerrado, -1)
-        para v en rango(largo(t.conocida)):
-            t.conocida[v] = falso
+        t.conocida = t.frio_conocida[i] + []
+        t.valor = t.frio_valor[i] + []
         t.vivo = verdadero
         t.muertos = 0
         a64_abrir(t, 4, -1)
@@ -2084,7 +2182,7 @@ func a64_division_de_ara(t: T64, l: Lector) -> booleano:
     si fin < 0 o k < 0 o k >= 7:
         devolver falso
     para j en rango(2):
-        si t.que[k + j] != P_VAR o t.dato[k + j] != vars[j] o t.tipo_var[vars[j]] == 1:
+        si no a64_es_var(t, k + j, vars[j]) o t.tipo_var[vars[j]] == 1:
             devolver falso
     b = vars[1]
     dc = 0
@@ -2148,7 +2246,7 @@ func a64_division_de_ara(t: T64, l: Lector) -> booleano:
     sino si dc > 0:
         # El cociente hacia cero: smulh d, a, M; [add d, d, a]; [asr d, d, #s]; add d, d, a, lsr #63
         magico = magico_con_signo(dc)
-        a64_mov_const(c, s, magico[0], verdadero)
+        a64_const(t, s, magico[0], falso)
         ins(c, 2604694528 + s * 65536 + ra * 32 + d)
         si magico[0] < 0:
             ins(c, 2332033024 + ra * 65536 + d * 32 + d)
@@ -2157,7 +2255,7 @@ func a64_division_de_ara(t: T64, l: Lector) -> booleano:
         si no sin_ajuste:
             ins(c, 2336227328 + ra * 65536 + 63 * 1024 + d * 32 + d)
         si es_resto o no sin_ajuste:
-            a64_mov_const(c, s, dc, verdadero)
+            a64_const(t, s, dc, falso)
         si sin_ajuste:
             si es_resto:
                 ins(c, 2600501248 + s * 65536 + ra * 1024 + d * 32 + d)
