@@ -63,7 +63,7 @@ fn un_servidor_en_ara_responde_a_un_cliente() {
         let _ = std::fs::remove_file(&ruta);
         let src = format!(
             "servidor = tcp_escuchar(0)\nescribir_archivo(\"{}\", texto(tcp_puerto(servidor)))\nc = tcp_aceptar(servidor)\npeticion = tcp_leer(c)\ntcp_enviar(c, \"eco: \" + peticion + \"ñ\")\ntcp_cerrar(c)\ntcp_cerrar(servidor)\nimprimir(largo(peticion))\n",
-            ruta.display()
+            ruta.display().to_string().replace('\\', "/")
         );
         let c = cliente(ruta.clone(), "GET / HTTP/1.1\r\nHost: x\r\n\r\n");
         let salida = ejecutar(&src, con_jit).unwrap();
@@ -79,7 +79,7 @@ fn un_cliente_que_se_va_sin_hablar_no_rompe_al_servidor() {
     let _ = std::fs::remove_file(&ruta);
     let src = format!(
         "servidor = tcp_escuchar(0)\nescribir_archivo(\"{}\", texto(tcp_puerto(servidor)))\nc = tcp_aceptar(servidor)\npeticion = tcp_leer(c)\ntcp_enviar(c, \"hola\")\ntcp_cerrar(c)\nimprimir(\"[\" + peticion + \"]\")\n",
-        ruta.display()
+        ruta.display().to_string().replace('\\', "/")
     );
     let c = cliente(ruta.clone(), "");
     // El cliente cierra su lado de escritura sin enviar nada: el servidor lee "" y envía igualmente.
@@ -133,7 +133,7 @@ fn se_envian_archivos_binarios_tal_cual() {
     let _ = std::fs::remove_file(&ruta);
     let src = format!(
         "servidor = tcp_escuchar(0)\nescribir_archivo(\"{}\", texto(tcp_puerto(servidor)))\nc = tcp_aceptar(servidor)\ntcp_leer(c)\nn = tamano_archivo(\"{}\")\ntcp_enviar(c, texto(n) + \":\")\ntcp_enviar_archivo(c, \"{}\")\ntcp_cerrar(c)\n",
-        ruta.display(), binario.display(), binario.display()
+        ruta.display().to_string().replace('\\', "/"), binario.display().to_string().replace('\\', "/"), binario.display().to_string().replace('\\', "/")
     );
     let c = cliente_bytes(ruta.clone(), "GET / HTTP/1.1\r\n\r\n");
     ejecutar(&src, true).unwrap();
@@ -143,7 +143,7 @@ fn se_envian_archivos_binarios_tal_cual() {
     let _ = std::fs::remove_file(&ruta);
     let e = ejecutar("imprimir(tamano_archivo(\"/no/existe/ara.bin\"))\n", false).expect_err("no existe");
     assert!(e.contains("no existe"), "{e}");
-    let e = ejecutar(&format!("imprimir(tamano_archivo(\"{}\"))\n", std::env::temp_dir().display()), true).expect_err("es una carpeta");
+    let e = ejecutar(&format!("imprimir(tamano_archivo(\"{}\"))\n", std::env::temp_dir().display().to_string().replace('\\', "/")), true).expect_err("es una carpeta");
     assert!(e.contains("no es un archivo"), "{e}");
     let _ = std::fs::remove_file(&binario);
 }
@@ -182,7 +182,7 @@ fn http_obtener_devuelve_el_cuerpo_o_vacio() {
 fn modificado_archivo_da_segundos_desde_1970() {
     let f = std::env::temp_dir().join(format!("ara_mod_{}.txt", std::process::id()));
     std::fs::write(&f, "x").unwrap();
-    let src = format!("m = modificado_archivo(\"{}\")\nimprimir(m > 1700000000, tamano_archivo(\"{}\"))\n", f.display(), f.display());
+    let src = format!("m = modificado_archivo(\"{}\")\nimprimir(m > 1700000000, tamano_archivo(\"{}\"))\n", f.display().to_string().replace('\\', "/"), f.display().to_string().replace('\\', "/"));
     for con_jit in [true, false] {
         assert_eq!(ejecutar(&src, con_jit).unwrap(), "verdadero 1\n");
     }
@@ -207,7 +207,7 @@ fn se_envian_archivos_comprimidos_en_gzip() {
         let _ = std::fs::remove_file(&puerto);
         let src = format!(
             "servidor = tcp_escuchar(0)\nescribir_archivo(\"{}\", texto(tcp_puerto(servidor)))\nc = tcp_aceptar(servidor)\ntcp_leer(c)\ntcp_enviar_archivo_gzip(c, \"{}\")\ntcp_cerrar(c)\n",
-            puerto.display(), archivo.display()
+            puerto.display().to_string().replace('\\', "/"), archivo.display().to_string().replace('\\', "/")
         );
         for con_jit in [true, false] {
             let _ = std::fs::remove_file(&puerto);
@@ -310,7 +310,7 @@ fn tcp_esperar_atiende_varias_conexiones_sin_que_una_lenta_frene_a_las_demas() {
         let _ = std::fs::remove_file(&ruta);
         let src = format!(
             "s = tcp_escuchar(0)\nimprimir(tcp_esperar(s, 0))\nescribir_archivo(\"{}\", texto(tcp_puerto(s)))\natendidas = 0\nvueltas = 0\nmientras atendidas < 4:\n    c = tcp_esperar(s, 50)\n    si c < 0:\n        vueltas = vueltas + 1\n    sino:\n        p = tcp_leer(c)\n        nombre = \"muda\"\n        si contiene(p, \"/lenta \"):\n            nombre = \"lenta\"\n        sino si contiene(p, \"/a \"):\n            nombre = \"a\"\n        sino si contiene(p, \"/b \"):\n            nombre = \"b\"\n        tcp_enviar(c, \"ok \" + nombre)\n        tcp_cerrar(c)\n        imprimir(\"[\" + nombre + \"]\")\n        atendidas = atendidas + 1\nimprimir(vueltas > 0)\n",
-            ruta.display()
+            ruta.display().to_string().replace('\\', "/")
         );
         let servidor = std::thread::spawn(move || ejecutar(&src, con_jit));
         let p = puerto_publicado(&ruta);
@@ -353,7 +353,7 @@ fn tcp_esperar_y_tcp_aceptar_conviven_y_los_errores_se_avisan() {
     // Tras usar `tcp_esperar`, `tcp_aceptar` sigue bloqueándose como siempre en el mismo servidor.
     let src = format!(
         "s = tcp_escuchar(0)\nimprimir(tcp_esperar(s, 10))\nescribir_archivo(\"{}\", texto(tcp_puerto(s)))\nc = tcp_aceptar(s)\nimprimir(dividir(tcp_leer(c), \"\\r\\n\")[0])\ntcp_enviar(c, \"hola\")\ntcp_cerrar(c)\ntcp_cerrar(s)\n",
-        ruta.display()
+        ruta.display().to_string().replace('\\', "/")
     );
     let c = cliente(ruta.clone(), "GET /x HTTP/1.1\r\n\r\n");
     assert_eq!(ejecutar(&src, true).unwrap(), "-1\nGET /x HTTP/1.1\n");
@@ -379,8 +379,10 @@ fn con_tcp_esperar_un_cliente_que_no_lee_no_frena_a_los_demas() {
         let (ruta_puerto, ruta_grande) = (base.with_extension("puerto"), base.with_extension("bin"));
         let _ = std::fs::remove_file(&ruta_puerto);
         // 7 MiB: los búferes del sistema en local absorben unos 3,7 MiB sin que el cliente lea; el resto no pasa
-        // del límite de la cola (4 MiB), así que con colas el servidor no se bloquea y sin ellas sí.
-        let grande: Vec<u8> = (0..7u32 << 20).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+        // del límite de la cola (4 MiB), así que con colas el servidor no se bloquea y sin ellas sí. En Windows los
+        // búferes absorben mucho menos: con 3 MiB pasa lo mismo.
+        let mib = if cfg!(windows) { 3u32 } else { 7 };
+        let grande: Vec<u8> = (0..mib << 20).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
         std::fs::write(&ruta_grande, &grande).unwrap();
         let src = r#"s = tcp_escuchar(0)
 escribir_archivo("PUERTO", texto(tcp_puerto(s)))
@@ -403,8 +405,8 @@ mientras atendidas < 3 o vueltas < 100:
 tcp_cerrar(s)
 imprimir(atendidas)
 "#
-        .replace("PUERTO", &ruta_puerto.display().to_string())
-        .replace("GRANDE", &ruta_grande.display().to_string());
+        .replace("PUERTO", &ruta_puerto.display().to_string().replace('\\', "/"))
+        .replace("GRANDE", &ruta_grande.display().to_string().replace('\\', "/"));
         let servidor = std::thread::spawn(move || ejecutar(&src, con_jit));
         let p = puerto_publicado(&ruta_puerto);
         // El primero pide el archivo grande y no lee nada todavía.
@@ -453,8 +455,8 @@ tcp_cerrar(c)
 tcp_cerrar(s)
 imprimir("fin")
 "#
-    .replace("PUERTO", &ruta_puerto.display().to_string())
-    .replace("GRANDE", &ruta_grande.display().to_string());
+    .replace("PUERTO", &ruta_puerto.display().to_string().replace('\\', "/"))
+    .replace("GRANDE", &ruta_grande.display().to_string().replace('\\', "/"));
     let servidor = std::thread::spawn(move || ejecutar(&src, true));
     let p = puerto_publicado(&ruta_puerto);
     let mut s = TcpStream::connect(("127.0.0.1", p)).unwrap();

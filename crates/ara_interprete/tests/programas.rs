@@ -1193,7 +1193,7 @@ imprimir(sacar(tt), largo(tt))
 #[test]
 fn archivos() {
     let ruta = std::env::temp_dir().join(format!("ara_prueba_{}.txt", std::process::id()));
-    let r = ruta.to_str().unwrap();
+    let r = &ruta.to_str().unwrap().replace('\\', "/");
     let src = format!(
         "\
 r = \"{r}\"
@@ -2352,7 +2352,7 @@ imprimir(texto_de_bytes(l, 0, largo(l)) + \"a\", texto_de_bytes([0, 9, 65], 2, 3
 #[test]
 fn archivos_binarios() {
     let ruta = std::env::temp_dir().join(format!("ara_prueba_{}.bin", std::process::id()));
-    let r = ruta.to_str().unwrap();
+    let r = &ruta.to_str().unwrap().replace('\\', "/");
     let src = format!("r = \"{r}\"\nescribir_bytes(r, [0, 255, 10, 65, 195])\nb = leer_bytes(r)\nimprimir(b, largo(b), tamano_archivo(r))\nescribir_bytes(r, [])\nimprimir(leer_bytes(r))\n");
     assert_eq!(ok_jit(&src), "[0, 255, 10, 65, 195] 5 5\n[]\n");
     assert_eq!(std::fs::read(&ruta).unwrap(), b"");

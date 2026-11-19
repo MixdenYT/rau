@@ -77,7 +77,8 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
 # Carga el programa de `ruta` con todos los módulos que importe (también los de los módulos), que se buscan
 # junto a él. Devuelve el programa unido: primero lo importado y al final el código del principal.
 func cargar(ruta: texto, ar: Arbol, err: Diagnostico) -> Programa:
-    partes = dividir(ruta, "/")
+    # En Windows la carpeta también puede venir separada con `\`.
+    partes = dividir(reemplazar(ruta, "\\", "/"), "/")
     nombre = sacar(partes)
     carpeta = ""
     si largo(partes) > 0:
