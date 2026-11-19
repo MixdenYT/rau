@@ -1312,12 +1312,11 @@ fn el_runtime_en_ara_hace_lo_mismo_que_el_de_rust() {
 }
 
 /// El código máquina propio (`compilador/nativo.ara`): cada programa del repositorio y de `runtime/pruebas`,
-/// traducido a un ejecutable de Linux para x86-64 (con el runtime escrito en Ara dentro), escribe lo mismo y
-/// acaba igual que su WebAssembly en Node con el runtime de Rust.
+/// traducido a un ejecutable para x86-64 (de Linux, o de Windows si las pruebas corren en Windows; con el runtime
+/// escrito en Ara dentro), escribe lo mismo y acaba igual que su WebAssembly en Node con el runtime de Rust.
 #[test]
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), windows))]
 fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
-    use std::os::unix::fs::PermissionsExt as _;
     use std::process::Command;
     if std::env::var_os("ARA_SIN_WASM").is_some() || Command::new("node").arg("--version").output().is_err() {
         eprintln!("sin Node no hay con qué comparar los ejecutables: no se prueba");
@@ -1332,6 +1331,7 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
     pruebas.sort();
     fuentes.extend(pruebas);
     let en = |i: usize, extension: &str| carpeta.join(format!("p{i}{extension}"));
+    let exe = std::env::consts::EXE_SUFFIX;
 
     // Primero a WebAssembly (algunos ejemplos tienen errores a propósito) y después a código máquina.
     let mut ordenes = vec![format!("runtime {}", runtime.display())];
@@ -1339,7 +1339,7 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
     let respuestas = compilador_en_ara(&ordenes);
     let compilados: Vec<usize> = (0..fuentes.len()).filter(|i| respuestas[1 + i].trim() == "hecho").collect();
     assert!(compilados.len() > 70, "se compilaron {} programas", compilados.len());
-    let ordenes: Vec<String> = compilados.iter().map(|&i| format!("nativo {} {} {}", en(i, ".wasm").display(), runtime.display(), en(i, "").display())).collect();
+    let ordenes: Vec<String> = compilados.iter().map(|&i| format!("nativo {} {} {}", en(i, ".wasm").display(), runtime.display(), en(i, exe).display())).collect();
     let respuestas = compilador_en_ara(&ordenes);
     let nombre = |i: usize| fuentes[i].strip_prefix(raiz()).unwrap().to_string_lossy().replace('\\', "/");
     // Lo único que no se traduce: un programa que usa `esperar`, que es del anfitrión.
@@ -1347,8 +1347,9 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
     assert_eq!(sin_traducir, ["ejemplos/biblioteca.ara"], "programas que no se pudieron traducir a código máquina");
 
     for (&i, _) in compilados.iter().zip(&respuestas).filter(|(_, r)| r.trim() == "hecho") {
-        std::fs::set_permissions(en(i, ""), std::fs::Permissions::from_mode(0o755)).unwrap();
-        let nativo = Command::new(en(i, "")).output().unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(en(i, exe), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let nativo = Command::new(en(i, exe)).output().unwrap();
         let en_node = Command::new("node")
             .arg("--stack-size=7800")
             .arg(raiz().join("crates/ara_wasm/js/ara.mjs"))
@@ -1370,10 +1371,9 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
 /// archivos con llamadas al sistema), hace lo mismo que con el JIT: compila el compilador y los runtimes igual byte a
 /// byte, y vuelve a traducirse a sí mismo a código máquina igual (punto fijo).
 #[test]
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[cfg(any(all(target_os = "linux", target_arch = "x86_64"), windows))]
 fn el_compilador_en_codigo_maquina_se_compila_igual() {
     use std::io::Write as _;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::process::{Command, Stdio};
     let carpeta = std::env::temp_dir().join(format!("ara_autoalojado_compilador_nativo_{}", std::process::id()));
     std::fs::create_dir_all(&carpeta).unwrap();
@@ -1384,16 +1384,18 @@ fn el_compilador_en_codigo_maquina_se_compila_igual() {
             format!("runtime {}", runtimes.join("ara_runtime_sistema.wasm").display()),
             format!("wasm {} {}", raiz().join("compilador/ara.ara").display(), en(&format!("{prefijo}ara.wasm")).display()),
             format!("nucleo {} {}", raiz().join("runtime/runtime_sistema.ara").display(), en(&format!("{prefijo}rt_sistema.wasm")).display()),
-            format!("nativo {} {} {}", en(&format!("{prefijo}ara.wasm")).display(), runtimes.join("ara_runtime_sistema.wasm").display(), en(&format!("{prefijo}ara")).display()),
+            format!("nativo {} {} {}", en(&format!("{prefijo}ara.wasm")).display(), runtimes.join("ara_runtime_sistema.wasm").display(), en(&format!("{prefijo}ara{}", std::env::consts::EXE_SUFFIX)).display()),
             format!("tokens {}", raiz().join("ejemplos/hola.ara").display()),
             format!("hir {}", raiz().join("ejemplos/estructuras.ara").display()),
         ]
     };
     // Primero, con el JIT: el compilador a WebAssembly y a código máquina.
     let con_jit = compilador_en_ara(&ordenes("jit_"));
-    std::fs::set_permissions(en("jit_ara"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let ejecutable = format!("ara{}", std::env::consts::EXE_SUFFIX);
+    #[cfg(unix)]
+    std::fs::set_permissions(en("jit_ara"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     // Después, ese ejecutable hace lo mismo.
-    let mut nativo = Command::new(en("jit_ara")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut nativo = Command::new(en(&format!("jit_{ejecutable}"))).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let entrada = ordenes("nat_").join("\n") + "\n";
     nativo.stdin.take().unwrap().write_all(entrada.as_bytes()).unwrap();
     let salida = nativo.wait_with_output().unwrap();
@@ -1404,7 +1406,7 @@ fn el_compilador_en_codigo_maquina_se_compila_igual() {
     for (i, (a, b)) in con_nativo.iter().zip(&con_jit).enumerate() {
         assert!(a == b, "la orden {i} no da lo mismo con el compilador en código máquina que con el JIT");
     }
-    for nombre in ["ara.wasm", "rt_sistema.wasm", "ara"] {
+    for nombre in ["ara.wasm", "rt_sistema.wasm", &ejecutable] {
         let (a, b) = (std::fs::read(en(&format!("jit_{nombre}"))).unwrap(), std::fs::read(en(&format!("nat_{nombre}"))).unwrap());
         assert!(a == b, "`{nombre}` no sale igual con el compilador en código máquina: {} y {} bytes", a.len(), b.len());
     }

@@ -11,8 +11,9 @@
 #     wasm ruta/al/archivo.ara ruta/del/modulo.wasm
 #     nucleo ruta/al/runtime.ara ruta/del/runtime.wasm   (el runtime, escrito en el Ara de bajo nivel de `nucleo.ara`;
 #                                                         el de `runtime` es el de referencia, del que toma las firmas)
-#     nativo programa.wasm runtime.wasm ruta/del/ejecutable   (código máquina propio, `nativo.ara`: un ejecutable de
-#                                                          Linux para x86-64 con el programa y el runtime)
+#     nativo programa.wasm runtime.wasm ruta/del/ejecutable   (código máquina propio, `nativo.ara`: un ejecutable para
+#                                                          x86-64 con el programa y el runtime; de Windows si la
+#                                                          ruta acaba en `.exe`, si no de Linux)
 importar lexico
 importar arbol
 importar sintaxis
@@ -55,7 +56,10 @@ mientras verdadero:
         # Tres rutas: el programa y el runtime (dos módulos de WebAssembly) y dónde escribir el ejecutable.
         rutas = dividir(ruta, " ")
         no_traducido: lista[texto] = []
-        ejecutable = compilar_nativo(leer_bytes(rutas[0]), leer_bytes(rutas[1]), no_traducido)
+        # Si la ruta acaba en `.exe`, el ejecutable es de Windows; si no, de Linux.
+        destino = bytes(rutas[2])
+        windows = largo(destino) >= 4 y minusculas(texto_de_bytes(destino, largo(destino) - 4, largo(destino))) == ".exe"
+        ejecutable = compilar_nativo(leer_bytes(rutas[0]), leer_bytes(rutas[1]), no_traducido, windows)
         para falta en no_traducido:
             imprimir("error {falta}")
         si largo(no_traducido) == 0:

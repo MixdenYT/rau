@@ -44,6 +44,17 @@ const A_COPIAR = 2000004
 const A_LLENAR = 2000005
 const A_INICIAR = 2000006
 const A_TRUNCAR = 2000007
+# En Windows, la función que hace de `syscall` (ver `herramientas/sistema_windows_x64.asm`).
+const A_LLAMADA = 2000008
+# Windows: dónde se carga el ejecutable (múltiplo de 64 KiB). Su segunda sección empieza en `BASE`, así que el código
+# y los datos quedan en las mismas direcciones que en Linux; la primera, en IMAGEN_WINDOWS + 4096, lleva las
+# importaciones de kernel32.dll (la IAT, en IAT_WINDOWS) y el búfer de la consola.
+const IMAGEN_WINDOWS = 4128768
+const IAT_WINDOWS = 4133072
+func funciones_windows() -> lista[texto]:
+    devolver ["GetStdHandle", "ReadFile", "WriteFile", "CreateFileW", "CloseHandle", "GetFileAttributesW", "SetFilePointerEx", "VirtualAlloc", "ExitProcess", "GetSystemTimePreciseAsFileTime", "MultiByteToWideChar", "WideCharToMultiByte", "GetConsoleMode", "WriteConsoleW", "ReadConsoleW", "GetLastError"]
+# La pila de Windows: 8 MiB, como en Linux, y confirmada entera (el código no toca las páginas de una en una).
+const PILA_WINDOWS = 8388608
 
 # Un módulo de WebAssembly ya leído.
 estructura ModuloW:
@@ -248,6 +259,8 @@ estructura Nativo:
     con_contexto: diccionario[entero, booleano]
     # Las funciones del programa cuyo último parámetro vale siempre lo mismo (ver `parametros_constantes`): ese valor.
     parametro_constante: diccionario[entero, entero]
+    # Si el ejecutable es de Windows (PE) en vez de Linux (ELF).
+    windows: booleano
 
 # Lo que hay abierto mientras se traduce una función: de cada bloque, qué es (2 bloque, 3 bucle, 4 `si`), cuánto
 # había en la pila al entrar, cuántos valores deja, dónde empieza (un bucle), dónde está el salto de su condición
@@ -272,6 +285,14 @@ func llamar(nat: Nativo, a: entero):
     agregar(nat.llamadas_pos, largo(nat.c))
     agregar(nat.llamadas_a, a)
     nat.c += [0, 0, 0, 0]
+
+# Una llamada al sistema (número en eax, argumentos en rdi, rsi, rdx): `syscall` en Linux; en Windows, la función
+# que la imita, que tampoco cambia más que rax, rcx y r11.
+func al_sistema(nat: Nativo):
+    si nat.windows:
+        llamar(nat, A_LLAMADA)
+    sino:
+        nat.c += [15, 5]
 
 # El número de la función `indice` del módulo `m`: la propia, o la que hay detrás de una importación.
 func resolver(nat: Nativo, m: ModuloW, indice: entero) -> entero:
@@ -7221,27 +7242,61 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
 # Lo que pone este generador: lo del anfitrión, con llamadas al sistema, y las instrucciones que no caben en línea.
 func funciones_propias(nat: Nativo):
     c = nat.c
+    # En Windows, lo que hace de `syscall` y, detrás, `__ara_sistema` (que la llama), si el runtime lo usa.
+    si nat.windows:
+        nat.dir_funcion[A_LLAMADA] = largo(c)
+        c += llamada_windows()
+        nat.dir_funcion[A_SISTEMA] = largo(c)
+        si tiene(nat.runtime.exportadas, "ara_wasm_reservar"):
+            c += sistema_windows_bytes()
+            llamar(nat, resolver(nat, nat.runtime, nat.runtime.exportadas["ara_wasm_reservar"]))
+            c += [195]
+        sino:
+            c += [72, 199, 192, 255, 255, 255, 255, 194, 40, 0]
     # escribir(dirección, largo): write(1, r15 + dirección, largo)
     nat.dir_funcion[A_ESCRIBIR] = largo(c)
-    c += [85, 72, 137, 229, 65, 83, 72, 139, 117, 24, 76, 1, 254, 72, 139, 85, 16, 184, 1, 0, 0, 0, 191, 1, 0, 0, 0, 15, 5, 65, 91, 201, 194, 16, 0]
+    c += [85, 72, 137, 229, 65, 83, 72, 139, 117, 24, 76, 1, 254, 72, 139, 85, 16, 184, 1, 0, 0, 0, 191, 1, 0, 0, 0]
+    al_sistema(nat)
+    c += [65, 91, 201, 194, 16, 0]
     # ahora(): clock_gettime(0, rsp); segundos + nanosegundos / 1e9, como bits en rax
     nat.dir_funcion[A_AHORA] = largo(c)
-    c += [85, 72, 137, 229, 65, 83, 72, 131, 236, 16, 184, 228, 0, 0, 0, 49, 255, 72, 137, 230, 15, 5]
+    c += [85, 72, 137, 229, 65, 83, 72, 131, 236, 16, 184, 228, 0, 0, 0, 49, 255, 72, 137, 230]
+    al_sistema(nat)
     c += [242, 72, 15, 42, 4, 36, 242, 72, 15, 42, 76, 36, 8, 72, 184, 0, 0, 0, 0, 101, 205, 205, 65]
     c += [102, 72, 15, 110, 208, 242, 15, 94, 202, 242, 15, 88, 193, 102, 72, 15, 126, 192, 76, 139, 93, 248, 201, 195]
     # __ara_sistema(op, ruta, n, datos, n): archivos y entrada, si el runtime los usa (el de consola)
-    nat.dir_funcion[A_SISTEMA] = largo(c)
-    si tiene(nat.runtime.exportadas, "ara_wasm_reservar"):
-        sistema_linux(nat)
-    sino:
-        c += [72, 199, 192, 255, 255, 255, 255, 194, 40, 0]
+    si no nat.windows:
+        nat.dir_funcion[A_SISTEMA] = largo(c)
+        si tiene(nat.runtime.exportadas, "ara_wasm_reservar"):
+            sistema_linux(nat)
+        sino:
+            c += [72, 199, 192, 255, 255, 255, 255, 194, 40, 0]
     # memory.grow(páginas): apunta las nuevas y devuelve las que había, o -1 (de 32 bits) si pasan de 65536
     nat.dir_funcion[A_CRECER] = largo(c)
     c += [72, 139, 68, 36, 8, 72, 139, 12, 37]
     n32(c, DIR_PAGINAS)
-    c += [72, 1, 200, 72, 61, 0, 0, 1, 0, 119, 13, 72, 137, 4, 37]
-    n32(c, DIR_PAGINAS)
-    c += [72, 137, 200, 235, 5, 184, 255, 255, 255, 255, 194, 8, 0]
+    si nat.windows:
+        # Windows no da la memoria reservada hasta que se confirma: antes de apuntarlas, se confirman las páginas
+        # nuevas (llamada 10 de `llamada`: rdi = r15 + antes × 64 KiB, rsi = cuántas × 64 KiB).
+        #     add rax, rcx; cmp rax, 0x10000; ja mal; push rax; push rcx; mov rdi, rcx; shl rdi, 16; add rdi, r15;
+        #     mov rsi, [rsp + 24]; shl rsi, 16; mov eax, 10; call llamada; mov rdx, rax; pop rcx; pop rax;
+        #     test rdx, rdx; jnz mal; mov [páginas], rax; mov rax, rcx; ret 8; mal: mov eax, -1; ret 8
+        c += [72, 1, 200, 72, 61, 0, 0, 1, 0, 15, 135, 0, 0, 0, 0]
+        mal_1 = largo(c) - 4
+        c += [80, 81, 72, 137, 207, 72, 193, 231, 16, 76, 1, 255, 72, 139, 116, 36, 24, 72, 193, 230, 16, 184, 10, 0, 0, 0]
+        llamar(nat, A_LLAMADA)
+        c += [72, 137, 194, 89, 88, 72, 133, 210, 15, 133, 0, 0, 0, 0]
+        mal_2 = largo(c) - 4
+        c += [72, 137, 4, 37]
+        n32(c, DIR_PAGINAS)
+        c += [72, 137, 200, 194, 8, 0]
+        parchear(c, mal_1, largo(c))
+        parchear(c, mal_2, largo(c))
+        c += [184, 255, 255, 255, 255, 194, 8, 0]
+    sino:
+        c += [72, 1, 200, 72, 61, 0, 0, 1, 0, 119, 13, 72, 137, 4, 37]
+        n32(c, DIR_PAGINAS)
+        c += [72, 137, 200, 235, 5, 184, 255, 255, 255, 255, 194, 8, 0]
     # memory.copy(destino, origen, n): hacia atrás si el destino va después (por si se pisan), byte a byte; si no, de 8
     # en 8 bytes y lo que sobre byte a byte: mov rdx, rcx; shr rcx, 3; rep movsq; mov ecx, edx; and ecx, 7; rep movsb
     nat.dir_funcion[A_COPIAR] = largo(c)
@@ -7303,21 +7358,22 @@ func llamar_exportada(nat: Nativo, m: ModuloW, nombre: texto):
         agregar(nat.errores, "falta la función `{nombre}`")
 
 # write(2, dirección, n), con la dirección ya en rsi si `direccion` es -1.
-func escribir_error(c: lista[entero], direccion: entero, n: entero):
+func escribir_error(nat: Nativo, direccion: entero, n: entero):
+    c = nat.c
     c += [184, 1, 0, 0, 0, 191, 2, 0, 0, 0]
     si direccion >= 0:
         c += [72, 199, 198]
         n32(c, direccion)
         agregar(c, 186)
         n32(c, n)
-    c += [15, 5]
+    al_sistema(nat)
 
-# El ejecutable (ELF, de Linux y x86-64) con el programa y el runtime, dos módulos de WebAssembly. Lo que no se
-# pueda traducir queda en `errores`.
-func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: lista[texto]) -> lista[entero]:
+# El ejecutable (x86-64; ELF de Linux o, con `windows`, PE de Windows) con el programa y el runtime, dos módulos de
+# WebAssembly. Lo que no se pueda traducir queda en `errores`.
+func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: lista[texto], windows: booleano) -> lista[entero]:
     rt = leer_modulo(runtime, 0)
     prog = leer_modulo(programa, 1)
-    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {})
+    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows)
     # Las que llaman el arranque (aquí abajo) y el código del sistema (`ara_wasm_reservar`) siguen con la pila.
     para nombre en ["ara_wasm_ctx", "ara_wasm_mensaje", "ara_wasm_mensaje_puntero", "ara_wasm_reservar", "ara_wasm_vivos"]:
         si tiene(rt.exportadas, nombre):
@@ -7358,9 +7414,20 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
 
     # El arranque: reserva la memoria (mmap), copia los datos que van en ella y ejecuta el programa.
     c = nat.c
+    si windows:
+        # Windows entra con la pila a 8 de un múltiplo de 16; Linux, en un múltiplo: and rsp, -16
+        c += [72, 131, 228, 240]
     c += [49, 255, 72, 190]
     n64(c, RESERVA)
-    c += [186, 3, 0, 0, 0, 65, 186, 34, 64, 0, 0, 73, 199, 192, 255, 255, 255, 255, 69, 49, 201, 184, 9, 0, 0, 0, 15, 5, 73, 137, 199]
+    c += [186, 3, 0, 0, 0, 65, 186, 34, 64, 0, 0, 73, 199, 192, 255, 255, 255, 255, 69, 49, 201, 184, 9, 0, 0, 0]
+    al_sistema(nat)
+    c += [73, 137, 199]
+    si windows:
+        # Las páginas del principio se confirman ya: mov rdi, r15; mov rsi, páginas × 64 KiB; mov eax, 10
+        c += [76, 137, 255, 72, 190]
+        n64(c, maximo(rt.paginas, 0) * 65536)
+        c += [184, 10, 0, 0, 0]
+        al_sistema(nat)
     para m en [rt, prog]:
         para k en rango(largo(m.dato_ini)):
             si m.dato_memoria[k] >= 0:
@@ -7388,13 +7455,14 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     c += [73, 137, 197]
     llamar_exportada(nat, rt, "ara_wasm_mensaje_puntero")
     c += [73, 137, 196]
-    escribir_error(c, dir_prefijo, largo(prefijo))
+    escribir_error(nat, dir_prefijo, largo(prefijo))
     # lea rsi, [r15 + r12]; mov rdx, r13
     c += [75, 141, 52, 39, 76, 137, 234]
-    escribir_error(c, -1, 0)
-    escribir_error(c, dir_prefijo + largo(prefijo), 1)
+    escribir_error(nat, -1, 0)
+    escribir_error(nat, dir_prefijo + largo(prefijo), 1)
     # exit(1); y si no hubo error, exit(0)
-    c += [184, 60, 0, 0, 0, 191, 1, 0, 0, 0, 15, 5]
+    c += [184, 60, 0, 0, 0, 191, 1, 0, 0, 0]
+    al_sistema(nat)
     parchear(c, sin_error, largo(c))
     # Sin error no queda nada en memoria, salvo datos que se apuntan en círculo (el conteo de referencias no los
     # libera): si quedan (`ara_wasm_vivos`), se avisa con cuántos. test rax, rax; jz salir
@@ -7403,7 +7471,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     sin_fugas = largo(c) - 4
     # (La cuenta, en rbx mientras se escribe el principio: mov rbx, rax; …; mov rax, rbx.)
     c += [72, 137, 195]
-    escribir_error(c, dir_aviso, largo(aviso))
+    escribir_error(nat, dir_aviso, largo(aviso))
     c += [72, 137, 216]
     # El número, en decimal, debajo de rsp (de atrás adelante):
     #     mov rcx, 10; lea rsi, [rsp - 1]; otra: xor edx, edx; div rcx; add dl, '0'; mov [rsi], dl; dec rsi;
@@ -7411,10 +7479,14 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     c += [72, 199, 193, 10, 0, 0, 0, 72, 141, 116, 36, 255]
     c += [49, 210, 72, 247, 241, 128, 194, 48, 136, 22, 72, 255, 206, 72, 133, 192, 117, 238]
     c += [72, 255, 198, 72, 137, 226, 72, 41, 242]
-    escribir_error(c, -1, 0)
-    escribir_error(c, dir_aviso_2, largo(aviso_2) + 1)
+    si windows:
+        # La función que hace de `syscall` usa la pila: antes, el número tiene que quedar encima (sub rsp, 32).
+        c += [72, 131, 236, 32]
+    escribir_error(nat, -1, 0)
+    escribir_error(nat, dir_aviso_2, largo(aviso_2) + 1)
     parchear(c, sin_fugas, largo(c))
-    c += [184, 60, 0, 0, 0, 49, 255, 15, 5]
+    c += [184, 60, 0, 0, 0, 49, 255]
+    al_sistema(nat)
 
     funciones_propias(nat)
     para i en rango(largo(prog.func_tipo)):
@@ -7454,8 +7526,10 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             c[pos + j] = dir % 256
             dir = dir // 256
 
-    # La cabecera de ELF y la de su único trozo, que se carga entero y se puede leer, escribir y ejecutar.
     total = CABECERA + largo(datos) + largo(c)
+    si windows:
+        devolver ejecutable_windows(datos, c, base_codigo, total)
+    # La cabecera de ELF y la de su único trozo, que se carga entero y se puede leer, escribir y ejecutar.
     elf = [127, 69, 76, 70, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 62, 0, 1, 0, 0, 0]
     n64(elf, base_codigo)
     n64(elf, 64)
@@ -7470,3 +7544,227 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     elf += datos
     elf += c
     devolver elf
+
+# ---------- Windows ----------
+
+# Rellena con ceros hasta que `b` mida un múltiplo de `n`.
+func rellenar(b: lista[entero], n: entero):
+    mientras largo(b) % n != 0:
+        agregar(b, 0)
+
+func n16(c: lista[entero], n: entero):
+    agregar(c, n % 256)
+    agregar(c, n // 256)
+
+# El ejecutable de Windows (PE de 64 bits), sin enlazador: la cabecera, una sección con las importaciones de
+# kernel32.dll y otra con lo mismo que lleva el de Linux (los datos y el código), cargada en `BASE` para que todas las
+# direcciones fijas sean las mismas. Sin reubicaciones: la imagen va siempre en IMAGEN_WINDOWS.
+func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: entero, total: entero) -> lista[entero]:
+    # La primera sección (RVA 4096): el descriptor de kernel32.dll y uno vacío; la tabla de nombres (en +64), la IAT
+    # que rellena Windows (en +208, IAT_WINDOWS), el nombre de la biblioteca (en +352) y el de cada función (en +368).
+    nombres = sin_bytes()
+    rvas: lista[entero] = []
+    para f en funciones_windows():
+        agregar(rvas, 4096 + 368 + largo(nombres))
+        nombres += [0, 0]
+        nombres += bytes(f)
+        agregar(nombres, 0)
+        rellenar(nombres, 2)
+    imp = sin_bytes()
+    n32(imp, 4096 + 64)
+    n32(imp, 0)
+    n32(imp, 0)
+    n32(imp, 4096 + 352)
+    n32(imp, IAT_WINDOWS - IMAGEN_WINDOWS)
+    rellenar(imp, 64)
+    para tabla en rango(2):
+        para r en rvas:
+            n64(imp, r)
+        n64(imp, 0)
+        rellenar(imp, 16)
+    imp += bytes("KERNEL32.dll")
+    rellenar(imp, 16)
+    imp += nombres
+    rellenar(imp, 512)
+    # La segunda (RVA 65536, es decir, en BASE): la cabecera de Linux queda como un hueco y detrás van los datos y
+    # el código, en las direcciones con las que se tradujo todo.
+    seccion = sin_bytes()
+    para k en rango(CABECERA):
+        agregar(seccion, 0)
+    seccion += datos
+    seccion += c
+    rellenar(seccion, 512)
+    tam_imagen = (BASE - IMAGEN_WINDOWS + total + 4095) // 4096 * 4096
+
+    # MZ (solo lo justo: dónde está la cabecera PE) y la cabecera de COFF: x86-64, 2 secciones, sin reubicaciones,
+    # ejecutable y con direcciones de más de 2 GiB (la reserva de la memoria es de 8 GiB).
+    pe = [77, 90]
+    mientras largo(pe) < 60:
+        agregar(pe, 0)
+    n32(pe, 64)
+    pe += [80, 69, 0, 0]
+    n16(pe, 34404)
+    n16(pe, 2)
+    n32(pe, 0)
+    n32(pe, 0)
+    n32(pe, 0)
+    n16(pe, 240)
+    n16(pe, 35)
+    # La cabecera opcional de PE32+.
+    n16(pe, 523)
+    pe += [14, 0]
+    n32(pe, largo(seccion))
+    n32(pe, largo(imp))
+    n32(pe, 0)
+    n32(pe, base_codigo - IMAGEN_WINDOWS)
+    n32(pe, BASE - IMAGEN_WINDOWS)
+    n64(pe, IMAGEN_WINDOWS)
+    n32(pe, 4096)
+    n32(pe, 512)
+    para v en [6, 0, 0, 0, 6, 0]:
+        n16(pe, v)
+    n32(pe, 0)
+    n32(pe, tam_imagen)
+    n32(pe, 512)
+    n32(pe, 0)
+    # De consola; sin ASLR (las direcciones son fijas); la pila, reservada y confirmada entera.
+    n16(pe, 3)
+    n16(pe, 0)
+    n64(pe, PILA_WINDOWS)
+    n64(pe, PILA_WINDOWS)
+    n64(pe, 1048576)
+    n64(pe, 4096)
+    n32(pe, 0)
+    n32(pe, 16)
+    para k en rango(16):
+        si k == 1:
+            n32(pe, 4096)
+            n32(pe, 40)
+        sino si k == 12:
+            n32(pe, IAT_WINDOWS - IMAGEN_WINDOWS)
+            n32(pe, 8 * (largo(funciones_windows()) + 1))
+        sino:
+            n64(pe, 0)
+    # Las dos secciones: las importaciones (se leen y se escriben; 60 KiB en memoria, con el búfer de la consola) y
+    # el programa (se lee, se escribe y se ejecuta, como el único trozo del ELF).
+    pe += bytes(".idata")
+    pe += [0, 0]
+    n32(pe, 61440)
+    n32(pe, 4096)
+    n32(pe, largo(imp))
+    n32(pe, 512)
+    para k en rango(3):
+        n32(pe, 0)
+    n32(pe, 3221225536)
+    pe += bytes(".text")
+    pe += [0, 0, 0]
+    n32(pe, total)
+    n32(pe, BASE - IMAGEN_WINDOWS)
+    n32(pe, largo(seccion))
+    n32(pe, 512 + largo(imp))
+    para k en rango(3):
+        n32(pe, 0)
+    n32(pe, 3758096480)
+    rellenar(pe, 512)
+    pe += imp
+    pe += seccion
+    devolver pe
+
+# --- sistema_windows ---
+# (Lo escribe `herramientas/sistema-windows.mjs` a partir de `herramientas/sistema_windows_x64.asm`.)
+func llamada_windows() -> lista[entero]:
+    b = sin_bytes()
+    b += [85, 72, 139, 236, 82, 86, 87, 65, 80, 65, 81, 65, 82, 83, 65, 84, 72, 131, 236, 96, 243, 15, 127, 133]
+    b += [96, 255, 255, 255, 243, 15, 127, 141, 112, 255, 255, 255, 243, 15, 127, 85, 128, 243, 15, 127, 93, 144, 243, 15]
+    b += [127, 101, 160, 243, 15, 127, 109, 176, 72, 129, 236, 128, 64, 0, 0, 72, 131, 228, 240, 131, 248, 1, 15, 132]
+    b += [157, 0, 0, 0, 131, 248, 0, 15, 132, 150, 1, 0, 0, 131, 248, 2, 15, 132, 74, 3, 0, 0, 131, 248]
+    b += [3, 15, 132, 233, 3, 0, 0, 131, 248, 4, 15, 132, 241, 3, 0, 0, 131, 248, 8, 15, 132, 94, 4, 0]
+    b += [0, 131, 248, 9, 15, 132, 126, 4, 0, 0, 131, 248, 10, 15, 132, 157, 4, 0, 0, 131, 248, 60, 15, 132]
+    b += [198, 4, 0, 0, 61, 228, 0, 0, 0, 15, 132, 198, 4, 0, 0, 72, 199, 192, 218, 255, 255, 255, 243, 15]
+    b += [111, 133, 96, 255, 255, 255, 243, 15, 111, 141, 112, 255, 255, 255, 243, 15, 111, 85, 128, 243, 15, 111, 93, 144]
+    b += [243, 15, 111, 101, 160, 243, 15, 111, 109, 176, 72, 141, 101, 192, 65, 92, 91, 65, 90, 65, 89, 65, 88, 95]
+    b += [94, 90, 93, 195, 72, 199, 192, 255, 255, 255, 255, 235, 193, 51, 192, 235, 189, 72, 139, 218, 72, 139, 207, 232]
+    b += [176, 4, 0, 0, 72, 137, 68, 36, 96, 72, 139, 200, 72, 141, 84, 36, 80, 72, 199, 192, 48, 17, 63, 0]
+    b += [255, 16, 133, 192, 117, 47, 72, 139, 76, 36, 96, 72, 139, 214, 76, 139, 195, 76, 141, 76, 36, 64, 72, 199]
+    b += [68, 36, 32, 0, 0, 0, 0, 72, 199, 192, 224, 16, 63, 0, 255, 16, 133, 192, 116, 168, 139, 68, 36, 64]
+    b += [233, 105, 255, 255, 255, 72, 137, 92, 36, 104, 72, 133, 219, 15, 132, 150, 0, 0, 0, 76, 139, 227, 73, 129]
+    b += [252, 64, 31, 0, 0, 118, 36, 73, 199, 196, 64, 31, 0, 0, 66, 15, 182, 4, 38, 37, 192, 0, 0, 0]
+    b += [61, 128, 0, 0, 0, 117, 12, 73, 255, 204, 117, 234, 73, 199, 196, 64, 31, 0, 0, 185, 233, 253, 0, 0]
+    b += [51, 210, 76, 139, 198, 77, 139, 204, 72, 141, 132, 36, 128, 0, 0, 0, 72, 137, 68, 36, 32, 72, 199, 68]
+    b += [36, 40, 0, 32, 0, 0, 72, 199, 192, 32, 17, 63, 0, 255, 16, 72, 139, 76, 36, 96, 72, 141, 148, 36]
+    b += [128, 0, 0, 0, 68, 139, 192, 76, 141, 76, 36, 64, 72, 199, 68, 36, 32, 0, 0, 0, 0, 72, 199, 192]
+    b += [56, 17, 63, 0, 255, 16, 133, 192, 15, 132, 6, 255, 255, 255, 73, 3, 244, 73, 43, 220, 233, 97, 255, 255]
+    b += [255, 72, 139, 68, 36, 104, 233, 187, 254, 255, 255, 72, 139, 218, 72, 139, 207, 232, 174, 3, 0, 0, 72, 137]
+    b += [68, 36, 96, 72, 133, 255, 117, 21, 72, 139, 200, 72, 141, 84, 36, 80, 72, 199, 192, 48, 17, 63, 0, 255]
+    b += [16, 133, 192, 117, 120, 72, 139, 76, 36, 96, 72, 139, 214, 76, 139, 195, 76, 141, 76, 36, 64, 72, 199, 68]
+    b += [36, 32, 0, 0, 0, 0, 72, 199, 192, 216, 16, 63, 0, 255, 16, 133, 192, 117, 23, 72, 199, 192, 72, 17]
+    b += [63, 0, 255, 16, 131, 248, 109, 15, 132, 152, 254, 255, 255, 233, 138, 254, 255, 255, 139, 68, 36, 64, 72, 133]
+    b += [255, 15, 133, 71, 254, 255, 255, 133, 192, 15, 132, 63, 254, 255, 255, 51, 201, 51, 210, 68, 15, 182, 4, 14]
+    b += [65, 131, 248, 13, 116, 6, 68, 136, 4, 22, 255, 194, 255, 193, 59, 200, 114, 233, 133, 210, 116, 143, 139, 194]
+    b += [233, 25, 254, 255, 255, 73, 199, 196, 0, 32, 63, 0, 73, 139, 4, 36, 73, 59, 68, 36, 8, 15, 130, 209]
+    b += [0, 0, 0, 72, 139, 76, 36, 96, 72, 141, 148, 36, 128, 0, 0, 0, 65, 184, 0, 16, 0, 0, 76, 141]
+    b += [76, 36, 64, 72, 199, 68, 36, 32, 0, 0, 0, 0, 72, 199, 192, 64, 17, 63, 0, 255, 16, 133, 192, 15]
+    b += [132, 16, 254, 255, 255, 68, 139, 76, 36, 64, 69, 133, 201, 15, 132, 2, 254, 255, 255, 102, 131, 188, 36, 128]
+    b += [0, 0, 0, 26, 15, 132, 243, 253, 255, 255, 185, 233, 253, 0, 0, 51, 210, 76, 141, 132, 36, 128, 0, 0]
+    b += [0, 72, 199, 192, 16, 32, 63, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 64, 0, 0, 72, 199]
+    b += [68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0, 0, 0, 0, 72, 199, 192, 40, 17, 63, 0, 255]
+    b += [16, 73, 199, 196, 0, 32, 63, 0, 73, 199, 192, 16, 32, 63, 0, 51, 201, 51, 210, 59, 200, 115, 21, 69]
+    b += [15, 182, 12, 8, 255, 193, 65, 131, 249, 13, 116, 239, 69, 136, 12, 16, 255, 194, 235, 231, 73, 199, 4, 36]
+    b += [0, 0, 0, 0, 73, 137, 84, 36, 8, 72, 133, 210, 15, 132, 49, 255, 255, 255, 51, 192, 73, 139, 76, 36]
+    b += [8, 72, 43, 200, 72, 59, 203, 118, 3, 72, 139, 203, 72, 139, 209, 73, 199, 192, 16, 32, 63, 0, 76, 3]
+    b += [192, 72, 3, 194, 73, 137, 4, 36, 72, 139, 254, 73, 139, 240, 243, 164, 72, 139, 194, 233, 254, 252, 255, 255]
+    b += [72, 139, 222, 185, 233, 253, 0, 0, 51, 210, 76, 139, 199, 73, 199, 193, 255, 255, 255, 255, 72, 141, 132, 36]
+    b += [128, 0, 0, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 32, 0, 0, 72, 199, 192, 32, 17, 63]
+    b += [0, 255, 16, 133, 192, 15, 132, 249, 252, 255, 255, 186, 0, 0, 0, 128, 65, 188, 3, 0, 0, 0, 133, 219]
+    b += [116, 30, 186, 0, 0, 0, 64, 65, 188, 2, 0, 0, 0, 247, 195, 0, 4, 0, 0, 116, 11, 186, 4, 0]
+    b += [16, 0, 65, 188, 4, 0, 0, 0, 72, 141, 140, 36, 128, 0, 0, 0, 65, 184, 7, 0, 0, 0, 69, 51]
+    b += [201, 76, 137, 100, 36, 32, 72, 199, 68, 36, 40, 128, 0, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0]
+    b += [72, 199, 192, 232, 16, 63, 0, 255, 16, 72, 131, 248, 255, 15, 132, 145, 252, 255, 255, 233, 86, 252, 255, 255]
+    b += [72, 139, 207, 72, 199, 192, 240, 16, 63, 0, 255, 16, 233, 132, 252, 255, 255, 72, 139, 222, 185, 233, 253, 0]
+    b += [0, 51, 210, 76, 139, 199, 73, 199, 193, 255, 255, 255, 255, 72, 141, 132, 36, 128, 0, 0, 0, 72, 137, 68]
+    b += [36, 32, 72, 199, 68, 36, 40, 0, 32, 0, 0, 72, 199, 192, 32, 17, 63, 0, 255, 16, 133, 192, 15, 132]
+    b += [64, 252, 255, 255, 72, 141, 140, 36, 128, 0, 0, 0, 72, 199, 192, 248, 16, 63, 0, 255, 16, 131, 248, 255]
+    b += [116, 25, 185, 0, 128, 0, 0, 169, 16, 0, 0, 0, 116, 5, 185, 0, 64, 0, 0, 137, 75, 24, 233, 26]
+    b += [252, 255, 255, 72, 199, 192, 254, 255, 255, 255, 233, 207, 251, 255, 255, 72, 139, 207, 76, 139, 202, 72, 139, 214]
+    b += [76, 141, 68, 36, 72, 72, 199, 192, 0, 17, 63, 0, 255, 16, 133, 192, 15, 132, 230, 251, 255, 255, 72, 139]
+    b += [68, 36, 72, 233, 166, 251, 255, 255, 51, 201, 72, 139, 214, 65, 184, 0, 32, 0, 0, 65, 185, 4, 0, 0]
+    b += [0, 72, 199, 192, 8, 17, 63, 0, 255, 16, 72, 133, 192, 15, 132, 185, 251, 255, 255, 233, 126, 251, 255, 255]
+    b += [72, 133, 246, 15, 132, 180, 251, 255, 255, 72, 139, 207, 72, 139, 214, 65, 184, 0, 16, 0, 0, 65, 185, 4]
+    b += [0, 0, 0, 72, 199, 192, 8, 17, 63, 0, 255, 16, 72, 133, 192, 15, 132, 135, 251, 255, 255, 233, 139, 251]
+    b += [255, 255, 139, 207, 72, 199, 192, 16, 17, 63, 0, 255, 16, 72, 139, 222, 72, 141, 76, 36, 72, 72, 199, 192]
+    b += [24, 17, 63, 0, 255, 16, 72, 139, 68, 36, 72, 72, 185, 0, 128, 62, 213, 222, 177, 157, 1, 72, 43, 193]
+    b += [51, 210, 72, 199, 193, 128, 150, 152, 0, 72, 247, 241, 72, 107, 210, 100, 72, 137, 3, 72, 137, 83, 8, 233]
+    b += [65, 251, 255, 255, 72, 139, 193, 72, 131, 249, 2, 119, 30, 72, 131, 236, 40, 72, 199, 192, 246, 255, 255, 255]
+    b += [72, 43, 193, 72, 139, 200, 72, 199, 192, 208, 16, 63, 0, 255, 16, 72, 131, 196, 40, 195]
+    devolver b
+
+func sistema_windows_bytes() -> lista[entero]:
+    b = sin_bytes()
+    b += [85, 72, 139, 236, 83, 65, 84, 65, 85, 65, 86, 65, 83, 72, 129, 236, 0, 17, 0, 0, 72, 139, 77, 32]
+    b += [72, 129, 249, 160, 15, 0, 0, 119, 65, 72, 139, 117, 40, 73, 3, 247, 72, 141, 189, 216, 238, 255, 255, 243]
+    b += [164, 198, 7, 0, 72, 139, 69, 48, 72, 131, 248, 0, 15, 132, 245, 0, 0, 0, 72, 131, 248, 1, 116, 50]
+    b += [72, 131, 248, 2, 116, 51, 72, 131, 248, 3, 15, 132, 159, 0, 0, 0, 72, 131, 248, 4, 15, 132, 146, 1]
+    b += [0, 0, 72, 199, 192, 255, 255, 255, 255, 72, 141, 101, 216, 65, 91, 65, 94, 65, 93, 65, 92, 91, 93, 194]
+    b += [40, 0, 190, 65, 2, 0, 0, 235, 5, 190, 65, 4, 0, 0, 72, 141, 189, 216, 238, 255, 255, 186, 164, 1]
+    b += [0, 0, 184, 2, 0, 0, 0, 232, 152, 249, 255, 255, 72, 133, 192, 120, 193, 72, 139, 216, 76, 139, 101, 24]
+    b += [77, 3, 231, 76, 139, 109, 16, 77, 133, 237, 116, 32, 72, 139, 251, 73, 139, 244, 73, 139, 213, 184, 1, 0]
+    b += [0, 0, 232, 109, 249, 255, 255, 72, 133, 192, 126, 25, 76, 3, 224, 76, 43, 232, 235, 219, 72, 139, 251, 184]
+    b += [3, 0, 0, 0, 232, 83, 249, 255, 255, 51, 192, 235, 132, 72, 139, 251, 184, 3, 0, 0, 0, 232, 66, 249]
+    b += [255, 255, 233, 107, 255, 255, 255, 72, 141, 189, 216, 238, 255, 255, 72, 141, 181, 224, 254, 255, 255, 184, 4, 0]
+    b += [0, 0, 232, 37, 249, 255, 255, 72, 133, 192, 117, 28, 139, 133, 248, 254, 255, 255, 37, 0, 240, 0, 0, 61]
+    b += [0, 128, 0, 0, 117, 10, 184, 1, 0, 0, 0, 233, 57, 255, 255, 255, 51, 192, 233, 50, 255, 255, 255, 72]
+    b += [141, 189, 216, 238, 255, 255, 51, 246, 51, 210, 184, 2, 0, 0, 0, 232, 232, 248, 255, 255, 72, 133, 192, 15]
+    b += [136, 13, 255, 255, 255, 72, 139, 216, 72, 139, 251, 51, 246, 186, 2, 0, 0, 0, 184, 8, 0, 0, 0, 232]
+    b += [200, 248, 255, 255, 72, 133, 192, 15, 136, 112, 255, 255, 255, 76, 139, 232, 72, 139, 251, 51, 246, 51, 210, 184]
+    b += [8, 0, 0, 0, 232, 171, 248, 255, 255, 77, 133, 237, 116, 82, 232, 208, 0, 0, 0, 76, 139, 240, 76, 139]
+    b += [224, 73, 139, 197, 80, 77, 133, 237, 116, 36, 72, 139, 251, 75, 141, 52, 39, 73, 139, 213, 51, 192, 232, 129]
+    b += [248, 255, 255, 72, 133, 192, 126, 8, 76, 3, 224, 76, 43, 232, 235, 221, 88, 233, 31, 255, 255, 255, 72, 139]
+    b += [251, 184, 3, 0, 0, 0, 232, 97, 248, 255, 255, 88, 73, 193, 230, 32, 73, 11, 198, 233, 137, 254, 255, 255]
+    b += [72, 139, 251, 184, 3, 0, 0, 0, 232, 71, 248, 255, 255, 51, 192, 233, 117, 254, 255, 255, 69, 51, 237, 73]
+    b += [129, 253, 255, 15, 0, 0, 115, 60, 51, 255, 72, 141, 181, 216, 238, 255, 255, 73, 3, 245, 186, 1, 0, 0]
+    b += [0, 51, 192, 232, 28, 248, 255, 255, 72, 131, 248, 1, 117, 21, 72, 141, 181, 216, 238, 255, 255, 66, 15, 182]
+    b += [4, 46, 73, 255, 197, 60, 10, 116, 11, 235, 196, 77, 133, 237, 15, 132, 38, 254, 255, 255, 232, 34, 0, 0]
+    b += [0, 76, 139, 240, 73, 141, 60, 7, 72, 141, 181, 216, 238, 255, 255, 73, 139, 205, 243, 164, 73, 139, 197, 73]
+    b += [193, 230, 32, 73, 11, 198, 233, 6, 254, 255, 255, 65, 85]
+    devolver b
+# --- fin de sistema_windows ---
