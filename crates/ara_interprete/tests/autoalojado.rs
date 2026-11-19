@@ -1364,7 +1364,7 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
         let error = error.trim_end().rsplit_once(" (bytes ").map_or(error.trim_end(), |(antes, _)| antes);
         assert_eq!(String::from_utf8_lossy(&nativo.stderr).trim_end(), error, "`{}` no da el mismo error", nombre(i));
     }
-    std::fs::remove_dir_all(carpeta).unwrap();
+    let _ = std::fs::remove_dir_all(carpeta);
 }
 
 /// El compilador, traducido a código máquina por sí mismo (con el runtime de consola dentro, que lee y escribe
@@ -1411,7 +1411,8 @@ fn el_compilador_en_codigo_maquina_se_compila_igual() {
         assert!(a == b, "`{nombre}` no sale igual con el compilador en código máquina: {} y {} bytes", a.len(), b.len());
     }
     assert!(std::fs::read(en("jit_rt_sistema.wasm")).unwrap() == std::fs::read(runtimes.join("ara_runtime_sistema.wasm")).unwrap());
-    std::fs::remove_dir_all(carpeta).unwrap();
+    // (En Windows el antivirus puede tener abierto un .exe recién escrito: si no se puede borrar, se queda.)
+    let _ = std::fs::remove_dir_all(carpeta);
 }
 
 #[test]

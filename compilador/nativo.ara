@@ -7408,8 +7408,12 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             agregar(m.dir_datos, BASE + CABECERA + largo(datos))
             para j en rango(m.dato_ini[k], m.dato_fin[k]):
                 agregar(datos, m.b[j])
+    # (En Windows el código empieza en una página propia, que no se escribe: ver `ejecutable_windows`.)
     mientras largo(datos) % 16 != 0:
         agregar(datos, 0)
+    si windows:
+        mientras (CABECERA + largo(datos)) % 4096 != 0:
+            agregar(datos, 0)
     base_codigo = BASE + CABECERA + largo(datos)
 
     # El arranque: reserva la memoria (mmap), copia los datos que van en ella y ejecuta el programa.
@@ -7586,17 +7590,22 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     rellenar(imp, 16)
     imp += nombres
     rellenar(imp, 512)
-    # La segunda (RVA 65536, es decir, en BASE): la cabecera de Linux queda como un hueco y detrás van los datos y
-    # el código, en las direcciones con las que se tradujo todo.
+    # La segunda (RVA 65536, es decir, en BASE): la cabecera de Linux queda como un hueco y detrás van los datos, en
+    # las direcciones con las que se tradujo todo. La tercera, el código, en la página siguiente (`base_codigo`), y
+    # sin escribir en ella: en Windows ARM, el x64 se traduce al vuelo, y escribir en una página con código obliga a
+    # traducirla otra vez (`inline` iba 7 veces más lento).
     seccion = sin_bytes()
     para k en rango(CABECERA):
         agregar(seccion, 0)
     seccion += datos
-    seccion += c
+    largo_datos = largo(seccion)
     rellenar(seccion, 512)
-    tam_imagen = (BASE - IMAGEN_WINDOWS + total + 4095) // 4096 * 4096
+    codigo = sin_bytes()
+    codigo += c
+    rellenar(codigo, 512)
+    tam_imagen = (base_codigo - IMAGEN_WINDOWS + largo(c) + 4095) // 4096 * 4096
 
-    # MZ (solo lo justo: dónde está la cabecera PE) y la cabecera de COFF: x86-64, 2 secciones, sin reubicaciones,
+    # MZ (solo lo justo: dónde está la cabecera PE) y la cabecera de COFF: x86-64, 3 secciones, sin reubicaciones,
     # ejecutable y con direcciones de más de 2 GiB (la reserva de la memoria es de 8 GiB).
     pe = [77, 90]
     mientras largo(pe) < 60:
@@ -7604,7 +7613,7 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     n32(pe, 64)
     pe += [80, 69, 0, 0]
     n16(pe, 34404)
-    n16(pe, 2)
+    n16(pe, 3)
     n32(pe, 0)
     n32(pe, 0)
     n32(pe, 0)
@@ -7613,11 +7622,11 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     # La cabecera opcional de PE32+.
     n16(pe, 523)
     pe += [14, 0]
-    n32(pe, largo(seccion))
-    n32(pe, largo(imp))
+    n32(pe, largo(codigo))
+    n32(pe, largo(imp) + largo(seccion))
     n32(pe, 0)
     n32(pe, base_codigo - IMAGEN_WINDOWS)
-    n32(pe, BASE - IMAGEN_WINDOWS)
+    n32(pe, base_codigo - IMAGEN_WINDOWS)
     n64(pe, IMAGEN_WINDOWS)
     n32(pe, 4096)
     n32(pe, 512)
@@ -7645,8 +7654,8 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
             n32(pe, 8 * (largo(funciones_windows()) + 1))
         sino:
             n64(pe, 0)
-    # Las dos secciones: las importaciones (se leen y se escriben; 60 KiB en memoria, con el búfer de la consola) y
-    # el programa (se lee, se escribe y se ejecuta, como el único trozo del ELF).
+    # Las tres secciones: las importaciones (se leen y se escriben; 60 KiB en memoria, con el búfer de la consola),
+    # los datos (se leen y se escriben) y el código (se lee y se ejecuta).
     pe += bytes(".idata")
     pe += [0, 0]
     n32(pe, 61440)
@@ -7656,18 +7665,28 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     para k en rango(3):
         n32(pe, 0)
     n32(pe, 3221225536)
-    pe += bytes(".text")
+    pe += bytes(".data")
     pe += [0, 0, 0]
-    n32(pe, total)
+    n32(pe, largo_datos)
     n32(pe, BASE - IMAGEN_WINDOWS)
     n32(pe, largo(seccion))
     n32(pe, 512 + largo(imp))
     para k en rango(3):
         n32(pe, 0)
-    n32(pe, 3758096480)
+    n32(pe, 3221225536)
+    pe += bytes(".text")
+    pe += [0, 0, 0]
+    n32(pe, largo(c))
+    n32(pe, base_codigo - IMAGEN_WINDOWS)
+    n32(pe, largo(codigo))
+    n32(pe, 512 + largo(imp) + largo(seccion))
+    para k en rango(3):
+        n32(pe, 0)
+    n32(pe, 1610612768)
     rellenar(pe, 512)
     pe += imp
     pe += seccion
+    pe += codigo
     devolver pe
 
 # --- sistema_windows ---
