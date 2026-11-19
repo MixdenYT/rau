@@ -8112,7 +8112,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
 
     total = CABECERA + largo(datos) + largo(c)
     si windows:
-        devolver ejecutable_windows(datos, c, base_codigo, total)
+        devolver ejecutable_windows(datos, c, base_codigo, total, 34404)
     # La cabecera de ELF y la de su único trozo, que se carga entero y se puede leer, escribir y ejecutar.
     elf = [127, 69, 76, 70, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 62, 0, 1, 0, 0, 0]
     n64(elf, base_codigo)
@@ -8143,7 +8143,7 @@ func n16(c: lista[entero], n: entero):
 # El ejecutable de Windows (PE de 64 bits), sin enlazador: la cabecera, una sección con las importaciones de
 # kernel32.dll y otra con lo mismo que lleva el de Linux (los datos y el código), cargada en `BASE` para que todas las
 # direcciones fijas sean las mismas. Sin reubicaciones: la imagen va siempre en IMAGEN_WINDOWS.
-func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: entero, total: entero) -> lista[entero]:
+func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: entero, total: entero, maquina: entero) -> lista[entero]:
     # La primera sección (RVA 4096): el descriptor de kernel32.dll y uno vacío; la tabla de nombres (en +64), la IAT
     # que rellena Windows (en +208, IAT_WINDOWS), el nombre de la biblioteca (en +352) y el de cada función (en +368).
     nombres = sin_bytes()
@@ -8192,13 +8192,20 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
         agregar(pe, 0)
     n32(pe, 64)
     pe += [80, 69, 0, 0]
-    n16(pe, 34404)
+    # x86-64 (8664h) o ARM64 (AA64h).
+    n16(pe, maquina)
     n16(pe, 3)
     n32(pe, 0)
     n32(pe, 0)
     n32(pe, 0)
     n16(pe, 240)
-    n16(pe, 35)
+    # (ARM64: Windows no acepta una imagen fija en direcciones bajas; su código no depende de dónde se cargue, así que
+    # va sin la marca de «sin reubicaciones», con ASLR, encima de 4 GiB y para Windows 8 o más nuevo, como las de MSVC.)
+    arm64 = maquina == 43620
+    si arm64:
+        n16(pe, 34)
+    sino:
+        n16(pe, 35)
     # La cabecera opcional de PE32+.
     n16(pe, 523)
     pe += [14, 0]
@@ -8207,10 +8214,16 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     n32(pe, 0)
     n32(pe, base_codigo - IMAGEN_WINDOWS)
     n32(pe, base_codigo - IMAGEN_WINDOWS)
-    n64(pe, IMAGEN_WINDOWS)
+    si arm64:
+        n64(pe, 5368709120)
+    sino:
+        n64(pe, IMAGEN_WINDOWS)
     n32(pe, 4096)
     n32(pe, 512)
-    para v en [6, 0, 0, 0, 6, 0]:
+    menor = 0
+    si arm64:
+        menor = 2
+    para v en [6, menor, 0, 0, 6, menor]:
         n16(pe, v)
     n32(pe, 0)
     n32(pe, tam_imagen)
@@ -8218,7 +8231,10 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     n32(pe, 0)
     # De consola; sin ASLR (las direcciones son fijas); la pila, reservada y confirmada entera.
     n16(pe, 3)
-    n16(pe, 0)
+    si arm64:
+        n16(pe, 352)
+    sino:
+        n16(pe, 0)
     n64(pe, PILA_WINDOWS)
     n64(pe, PILA_WINDOWS)
     n64(pe, 1048576)

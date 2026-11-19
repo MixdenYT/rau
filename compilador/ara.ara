@@ -14,6 +14,7 @@
 #     nativo programa.wasm runtime.wasm ruta/del/ejecutable   (código máquina propio, `nativo.ara`: un ejecutable para
 #                                                          x86-64 con el programa y el runtime; de Windows si la
 #                                                          ruta acaba en `.exe`, si no de Linux)
+#     arm64 programa.wasm runtime.wasm ruta/del/ejecutable    (lo mismo, para Windows ARM64: `arm64.ara`)
 importar lexico
 importar arbol
 importar sintaxis
@@ -24,6 +25,7 @@ importar wasm
 importar generar
 importar nucleo
 importar nativo
+importar arm64
 importar volcar
 
 rt = Runtime([], {}, {})
@@ -52,6 +54,15 @@ mientras verdadero:
             volcar_tokens(toks, "")
     sino si que == "runtime":
         rt = leer_runtime(leer_bytes(ruta))
+    sino si que == "arm64":
+        rutas = dividir(ruta, " ")
+        sin_arm64: lista[texto] = []
+        ejecutable_arm64 = compilar_arm64(leer_bytes(rutas[0]), leer_bytes(rutas[1]), sin_arm64)
+        para falta en sin_arm64:
+            imprimir("error {falta}")
+        si largo(sin_arm64) == 0:
+            escribir_bytes(rutas[2], ejecutable_arm64)
+            imprimir("hecho")
     sino si que == "nativo":
         # Tres rutas: el programa y el runtime (dos módulos de WebAssembly) y dónde escribir el ejecutable.
         rutas = dividir(ruta, " ")
