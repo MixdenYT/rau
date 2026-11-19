@@ -41,7 +41,7 @@ Medido el 17 nov 2026 (Linux x86-64, rustc 1.97, el mejor de 15). La máquina ti
 
 Media geométrica de las instrucciones: Ara ejecuta 1,32× las de Rust (1,23× contra Rust con comprobaciones de desbordamiento); al hacer la primera comparación eran 3,0×. Con las variables prestadas de campos, `objetos` pasó de 6,6× a 2,6×; sacando de los bucles las cuentas de decimales que no cambian y desenrollando los bucles cortos de vueltas fijas, `vectores` de 7,5× a 1,0×: x e y van juntas en un registro y se suman con una instrucción (`addpd`, como Rust), y el bucle hace 16 vueltas en cada una (en tiempo ya iban parejos: la suma de decimales tarda 4 ciclos y cada vuelta espera a la anterior). Donde más se aleja es donde Rust no reserva memoria (estructuras por valor en `juego`, `vectores`), en las comprobaciones que Ara hace siempre (desbordamiento, profundidad de las llamadas y errores en `fib`) y en las listas con comprobación de índice (`criba`). Con textos, diccionarios, divisiones y objetos que se crean y se sueltan, Ara va igual o mejor.
 
-| `memoria/vectores` | 74 | 76 | 77 | 1,0× || `memoria/paralelo` | 282 | 210 | 221 | 1,3× || `memoria/oleadas` | 107 | 248 | 248 | 0,4× || `memoria/marcador` | 148 | 212 | 213 | 0,7× || `memoria/locales` | 85 | 87 | 87 | 1,0× || `memoria/listas_cortas` | 69 | 76 | 77 | 0,9× || `memoria/dic` | 150 | 244 | 241 | 0,6× || `memoria/campos` | 79 | 78 | 79 | 1,0× || `textos` | 92 | 151 | 149 | 0,6× || `primos` | 85 | 80 | 81 | 1,1× || `pi` | 77 | 83 | 80 | 0,9× || `objetos` | 75 | 77 | 77 | 1,0× || `juego` | 84 | 78 | 78 | 1,1× || `inline` | 177 | 108 | 151 | 1,6× || `fib` | 91 | 82 | 90 | 1,1× || `criba` | 140 | 98 | 100 | 1,4× || `bandada` | 85 | 85 | 85 | 1,0× |### En Windows
+### En Windows
 
 `bench/contra-rust.sh` también va en Git Bash, con ejecutables `.exe` (`ARA` es el `ara` que se usa y
 `RUST_TARGET`, el objetivo de rustc):
@@ -53,23 +53,23 @@ Unos 70 ms de cada medida son el arranque de un proceso emulado, así que los pr
 
 | | Ara | Rust | Rust con comprobaciones | Ara / Rust |
 | --- | --- | --- | --- | --- |
-| `bandada` | 81 | 82 | 81 | 1,0× |
-| `criba` | 132 | 97 | 97 | 1,4× |
-| `fib` | 89 | 78 | 87 | 1,1× |
-| `inline` | 187 | 102 | 144 | 1,8× |
-| `juego` | 78 | 75 | 76 | 1,0× |
-| `objetos` | 72 | 75 | 75 | 1,0× |
-| `pi` | 72 | 75 | 75 | 1,0× |
-| `primos` | 82 | 80 | 80 | 1,0× |
-| `textos` | 92 | 149 | 149 | 0,6× |
-| `memoria/campos` | 80 | 79 | 78 | 1,0× |
-| `memoria/dic` | 149 | 240 | 243 | 0,6× |
-| `memoria/listas_cortas` | 71 | 75 | 75 | 0,9× |
-| `memoria/locales` | 85 | 85 | 87 | 1,0× |
-| `memoria/marcador` | 145 | 210 | 209 | 0,7× |
-| `memoria/oleadas` | 105 | 248 | 253 | 0,4× |
-| `memoria/paralelo` | 279 | 210 | 219 | 1,3× |
-| `memoria/vectores` | 73 | 75 | 75 | 1,0× |
+| `bandada` | 85 | 85 | 85 | 1,0× |
+| `criba` | 140 | 98 | 100 | 1,4× |
+| `fib` | 91 | 82 | 90 | 1,1× |
+| `inline` | 177 | 108 | 151 | 1,6× |
+| `juego` | 84 | 78 | 78 | 1,1× |
+| `objetos` | 75 | 77 | 77 | 1,0× |
+| `pi` | 77 | 83 | 80 | 0,9× |
+| `primos` | 85 | 80 | 81 | 1,1× |
+| `textos` | 92 | 151 | 149 | 0,6× |
+| `memoria/campos` | 79 | 78 | 79 | 1,0× |
+| `memoria/dic` | 150 | 244 | 241 | 0,6× |
+| `memoria/listas_cortas` | 69 | 76 | 77 | 0,9× |
+| `memoria/locales` | 85 | 87 | 87 | 1,0× |
+| `memoria/marcador` | 148 | 212 | 213 | 0,7× |
+| `memoria/oleadas` | 107 | 248 | 248 | 0,4× |
+| `memoria/paralelo` | 282 | 210 | 221 | 1,3× |
+| `memoria/vectores` | 74 | 76 | 77 | 1,0× |
 
 ## Sin ruido
 
