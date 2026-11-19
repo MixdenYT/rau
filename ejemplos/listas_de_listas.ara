@@ -1,0 +1,15 @@
+# Una lista puede contener otras listas: aquí, una tabla de multiplicar.
+func tabla(n: entero) -> lista[lista[entero]]:
+    t: lista[lista[entero]] = []
+    para i en rango(1, n + 1):
+        fila: lista[entero] = []
+        para j en rango(1, n + 1):
+            agregar(fila, i * j)
+        agregar(t, fila)
+    devolver t
+
+t = tabla(4)
+t[0][0] = 100
+para fila en t:
+    imprimir(fila)
+imprimir(largo(t), t[3][3])

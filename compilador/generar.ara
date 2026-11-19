@@ -1,0 +1,2252 @@
+# Compila un programa ya comprobado (su HIR) a un módulo de WebAssembly.
+#
+# El módulo no lleva el runtime dentro: importa del runtime de Ara (`ara_runtime.wasm`) la memoria y las funciones
+# `ara_*`, y exporta `iniciar(ctx)`, que crea los literales de texto y los descriptores, y `principal(ctx)`, que
+# ejecuta el código de nivel superior. Es, byte a byte, lo mismo que genera `crates/ara_wasm`:
+# - los mismos valores (enteros, punteros y la «forma cruda» de 64 bits al cruzar funciones);
+# - el mismo conteo de referencias;
+# - las mismas comprobaciones (desbordamiento, división entre cero, índices, recursión), con su posición.
+#
+# Cada expresión deja su valor en una variable nueva de la función de WebAssembly; `g_expr` devuelve cuál.
+importar lexico
+importar tipos
+importar hir
+importar comprobar
+importar juegos
+importar wasm
+
+# Dónde está cada cosa en la memoria del runtime (punteros de 4 bytes).
+const OFF_RC = 0
+const OFF_LEN = 4
+const OFF_CAP = 8
+const OFF_DATOS = 12
+const OFF_CAMPOS = 8
+# Campos del contexto.
+const CTX_ERROR = 0
+const CTX_PROF = 8
+const CTX_POS = 16
+const CTX_VACIA = 24
+const LIMITE_RECURSION = 10000
+# Errores de ejecución que no llevan mensaje propio.
+const FALLO_DESBORDAMIENTO = 1
+const FALLO_DIVISION_CERO = 2
+const FALLO_RECURSION = 3
+const FALLO_CONVERSION = 4
+# Las funciones de la biblioteca, por su número (LIB_…): en el runtime se llaman `ara_lib_` y esto.
+const NOMBRES_LIB = "leer_archivo escribir_archivo agregar_archivo existe_archivo largo_texto mayusculas minusculas recortar contiene_texto reemplazar dividir unir ordenar invertir contiene_lista sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico"
+const LIB_ESPERAR = 24
+
+# El módulo mientras se generan sus funciones.
+estructura Emisor:
+    cp: Comprobador
+    h: Hir
+    tp: Tipos
+    rt: Runtime
+    # El número de cada función importada del runtime.
+    rt_indice: diccionario[texto, entero]
+    nombres_lib: lista[texto]
+    # El número de la primera función del programa (después de las importadas).
+    base_funciones: entero
+    # La sección de tipos (los bytes de cada firma), cuántas lleva y el número de cada una.
+    tipos: lista[entero]
+    n_tipos: entero
+    firmas: diccionario[texto, entero]
+    # Segmentos de datos: textos y nombres que `iniciar` copia a la memoria.
+    datos: lista[lista[entero]]
+    # Literales de texto: la global de cada uno y, en el orden en que aparecen, su largo, su segmento y su global.
+    literales: diccionario[texto, entero]
+    lit_largo: lista[entero]
+    lit_seg: lista[entero]
+    lit_global: lista[entero]
+    # El tipo de cada global del módulo: las del programa, los descriptores, el contexto y los literales.
+    globales: lista[entero]
+    desc_estructuras: lista[entero]
+    desc_enums: lista[entero]
+    # La función importada del anfitrión para cada externa del programa.
+    anfitrion: lista[entero]
+    # La función del anfitrión para `esperar`, o -1 si el programa no la usa.
+    esperar: entero
+    ctx: entero
+    # De cada función, si puede quitar elementos de una lista o de un diccionario (ver `variables_prestadas`).
+    quitan: lista[booleano]
+    # De cada función, cuáles de sus parámetros son prestados (ver `parametros_prestados`).
+    prestados: lista[lista[booleano]]
+    # De cada función, si puede cambiar un campo contado de un objeto (ver `funciones_que_cambian`).
+    cambian: lista[booleano]
+
+# El número de la firma con esos parámetros y ese resultado (`res` es 0 si no devuelve nada).
+func e_firma(e: Emisor, params: lista[entero], res: entero) -> entero:
+    clave = "{params}>{res}"
+    si tiene(e.firmas, clave):
+        devolver e.firmas[clave]
+    agregar(e.tipos, 96)
+    w_u(e.tipos, largo(params))
+    e.tipos += params
+    si res == 0:
+        agregar(e.tipos, 0)
+    sino:
+        agregar(e.tipos, 1)
+        agregar(e.tipos, res)
+    e.firmas[clave] = e.n_tipos
+    e.n_tipos += 1
+    devolver e.n_tipos - 1
+
+func e_global(e: Emisor, t: entero) -> entero:
+    agregar(e.globales, t)
+    devolver largo(e.globales) - 1
+
+func e_segmento(e: Emisor, contenido: lista[entero]) -> entero:
+    agregar(e.datos, contenido)
+    devolver largo(e.datos) - 1
+
+# La global que guarda el literal `s` (se crea en `iniciar`).
+func e_literal(e: Emisor, s: texto) -> entero:
+    si tiene(e.literales, s):
+        devolver e.literales[s]
+    letras = bytes(s)
+    agregar(e.lit_largo, largo(letras))
+    agregar(e.lit_seg, e_segmento(e, letras))
+    g = e_global(e, V_I64)
+    agregar(e.lit_global, g)
+    e.literales[s] = g
+    devolver g
+
+# El tipo de WebAssembly con el que vive un valor de Ara en una variable: los decimales en `f64`, los booleanos en
+# `i32` y el resto (enteros y punteros) en `i64`.
+func tipo_w(t: entero) -> entero:
+    si t == T_DECIMAL:
+        devolver V_F64
+    si t == T_BOOLEANO:
+        devolver V_I32
+    devolver V_I64
+
+# Cómo cruza un valor de Ara la frontera con el anfitrión: `f64` los decimales, `i64` los enteros e `i32` el resto
+# (booleanos, objetos externos y punteros). 0 es `nada`.
+func tipo_frontera(tp: Tipos, t: entero) -> entero:
+    si t == T_NADA:
+        devolver 0
+    si t == T_DECIMAL:
+        devolver V_F64
+    si t == T_ENTERO o tp.enu[t] >= 0:
+        devolver V_I64
+    devolver V_I32
+
+# La clase de ranura de un tipo, salvo las enumeraciones, cuya clase es la dirección de su descriptor.
+func clase_fija(tp: Tipos, t: entero) -> entero:
+    si t == T_DECIMAL:
+        devolver 1
+    si t == T_TEXTO:
+        devolver 2
+    si t == T_BOOLEANO:
+        devolver 3
+    si tp.estr[t] >= 0:
+        devolver 5
+    si es_lista(tp, t):
+        devolver 4
+    si tp.clave[t] >= 0:
+        devolver 6
+    devolver 0
+
+# ¿Se evalúa sin ejecutar código del programa ni de la biblioteca? Entonces no puede cambiar ninguna variable ni
+# ningún campo, y lo que se leyó antes de evaluarla sigue vivo después.
+func sin_efectos(h: Hir, e: entero) -> booleano:
+    segun h.tipo[e]:
+        caso H.h_entero, H.h_decimal, H.h_texto, H.h_bool, H.h_local, H.h_global:
+            devolver verdadero
+        caso H.h_campo, H.h_largo, H.h_neg_entero, H.h_neg_decimal, H.h_no, H.h_a_texto, H.h_enum_a_texto, H.h_a_entero, H.h_a_decimal:
+            devolver sin_efectos(h, h.a[e])
+        caso H.h_indice, H.h_y, H.h_o:
+            devolver sin_efectos(h, h.a[e]) y sin_efectos(h, h.b[e])
+        caso H.h_binaria, H.h_cmp_profundo, H.h_concat_lista:
+            devolver sin_efectos(h, h.c[e]) y sin_efectos(h, h.d[e])
+        caso H.h_mat, H.h_nueva:
+            devolver todos_sin_efectos(h, h.b[e])
+        caso H.h_crear_lista, H.h_dic:
+            devolver todos_sin_efectos(h, h.a[e])
+        sino:
+            devolver falso
+
+func todos_sin_efectos(h: Hir, l: entero) -> booleano:
+    para k en rango(l + 1, l + 1 + h.listas[l]):
+        si no sin_efectos(h, h.listas[k]):
+            devolver falso
+    devolver verdadero
+
+# ¿Es una cadena `variable.campo.campo…` (que se puede prestar sin contar referencias)?
+func es_cadena_de_campos(h: Hir, e: entero) -> booleano:
+    mientras h.tipo[e] == H.h_campo:
+        e = h.a[e]
+    devolver h.tipo[e] == H.h_local
+
+# ¿Llama a `esperar` la expresión `e`?
+func expr_espera(h: Hir, e: entero) -> booleano:
+    si h.tipo[e] == H.h_lib y h.a[e] == LIB_ESPERAR:
+        devolver verdadero
+    para x en h_hijos(h, e):
+        si expr_espera(h, x):
+            devolver verdadero
+    devolver falso
+
+func bloque_espera(h: Hir, l: entero) -> booleano:
+    para s en h_elementos(h, l):
+        para e en h_exprs(h, s):
+            si expr_espera(h, e):
+                devolver verdadero
+        para b en h_bloques(h, s):
+            si bloque_espera(h, b):
+                devolver verdadero
+    devolver falso
+
+# ---------- Una función ----------
+
+estructura Traductor:
+    e: Emisor
+    f: FuncionH
+    # El tipo de cada variable de la función de WebAssembly (parámetros incluidos).
+    locales: lista[entero]
+    # La primera variable de las ranuras de la HIR.
+    base: entero
+    ret: entero
+    c: lista[entero]
+    # Cuántos bloques hay abiertos, y cuál es el de salida de la función.
+    abiertas: entero
+    salida: entero
+    # De cada bucle abierto, a qué bloque salta `continuar` y a cuál `romper`.
+    b_seguir: lista[entero]
+    b_romper: lista[entero]
+    # Las variables de bucle prestadas (ver `variables_prestadas`): no cuentan referencias.
+    prestadas: lista[booleano]
+
+func g_i(t: Traductor, op: entero):
+    agregar(t.c, op)
+
+func g_get(t: Traductor, v: entero):
+    w_op(t.c, I_LOCAL_GET, v)
+
+func g_set(t: Traductor, v: entero):
+    w_op(t.c, I_LOCAL_SET, v)
+
+func g_abrir(t: Traductor, op: entero):
+    agregar(t.c, op)
+    agregar(t.c, BLOQUE_VACIO)
+    t.abiertas += 1
+
+func g_cerrar(t: Traductor):
+    agregar(t.c, I_END)
+    t.abiertas -= 1
+
+func g_saltar(t: Traductor, a: entero):
+    w_op(t.c, I_BR, t.abiertas - 1 - a)
+
+func g_saltar_si(t: Traductor, a: entero):
+    w_op(t.c, I_BR_IF, t.abiertas - 1 - a)
+
+func g_temp(t: Traductor, vt: entero) -> entero:
+    agregar(t.locales, vt)
+    devolver largo(t.locales) - 1
+
+# Guarda lo que hay en la pila en una variable nueva.
+func g_guardar(t: Traductor, vt: entero) -> entero:
+    v = g_temp(t, vt)
+    g_set(t, v)
+    devolver v
+
+func g_const(t: Traductor, k: entero) -> entero:
+    w_i64(t.c, k)
+    devolver g_guardar(t, V_I64)
+
+# Llama a una función del runtime con las variables `args`, ajustando punteros (i32) y valores (i64). El
+# resultado queda en una variable nueva (los punteros, como i64); devuelve -1 si la función no devuelve nada.
+func g_rt(t: Traductor, nombre: texto, args: lista[entero]) -> entero:
+    params = t.e.rt.params[nombre]
+    para k en rango(largo(args)):
+        g_get(t, args[k])
+        si t.locales[args[k]] == V_I64 y params[k] == V_I32:
+            g_i(t, I_I32_WRAP_I64)
+        sino si t.locales[args[k]] == V_I32 y params[k] == V_I64:
+            g_i(t, I_I64_EXTEND_I32_U)
+    w_op(t.c, I_CALL, t.e.rt_indice[nombre])
+    res = t.e.rt.resultado[nombre]
+    si res == 0:
+        devolver -1
+    si res == V_I32:
+        g_i(t, I_I64_EXTEND_I32_U)
+        devolver g_guardar(t, V_I64)
+    devolver g_guardar(t, res)
+
+func g_guardar_pos(t: Traductor, ini: entero, fin: entero):
+    si ini != 0 o fin != 0:
+        g_get(t, 0)
+        w_i64(t.c, ini * 4294967296 + fin)
+        w_mem(t.c, I_I64_STORE, CTX_POS, 3)
+
+# `codigo` es un FALLO_…, o 0 si el error ya está guardado.
+func g_guardar_error(t: Traductor, codigo: entero, ini: entero, fin: entero):
+    si codigo != 0:
+        g_get(t, 0)
+        w_i64(t.c, codigo)
+        w_mem(t.c, I_I64_STORE, CTX_ERROR, 3)
+    g_guardar_pos(t, ini, fin)
+
+# Si la condición (un i32 en la pila) es verdadera: guarda el error y su posición y sale de la función.
+func g_error_si_pila(t: Traductor, codigo: entero, ini: entero, fin: entero):
+    g_abrir(t, I_IF)
+    g_guardar_error(t, codigo, ini, fin)
+    g_saltar(t, t.salida)
+    g_cerrar(t)
+
+# Tras una llamada que puede fallar: si hay un error pendiente, sale de la función.
+func g_propagar_error(t: Traductor, ini: entero, fin: entero):
+    g_get(t, 0)
+    w_mem(t.c, I_I64_LOAD, CTX_ERROR, 3)
+    w_i64(t.c, 0)
+    g_i(t, I_I64_NE)
+    g_error_si_pila(t, 0, ini, fin)
+
+# Pone en la pila la dirección (i32) de un puntero guardado como i64.
+func g_puntero(t: Traductor, v: entero):
+    g_get(t, v)
+    g_i(t, I_I32_WRAP_I64)
+
+# Cuenta una referencia más, en línea: `rc += 1` (los nulos no se cuentan).
+func g_retener(t: Traductor, v: entero, tipo: entero):
+    si no es_contado(t.e.tp, tipo):
+        devolver
+    g_get(t, v)
+    g_i(t, I_I64_EQZ)
+    g_i(t, I_I32_EQZ)
+    g_abrir(t, I_IF)
+    g_puntero(t, v)
+    g_puntero(t, v)
+    w_mem(t.c, I_I32_LOAD, OFF_RC, 2)
+    w_i32(t.c, 1)
+    g_i(t, I_I32_ADD)
+    w_mem(t.c, I_I32_STORE, OFF_RC, 2)
+    g_cerrar(t)
+
+# Suelta una referencia, en línea: `rc -= 1`; solo si llega a cero se llama al runtime, que libera el valor.
+func g_soltar(t: Traductor, v: entero, tipo: entero):
+    tp = t.e.tp
+    nombre = ""
+    si tipo == T_TEXTO:
+        nombre = "ara_soltar"
+    sino si es_lista(tp, tipo):
+        nombre = "ara_lista_soltar"
+    sino si tp.clave[tipo] >= 0:
+        nombre = "ara_dic_soltar"
+    sino si tp.estr[tipo] >= 0:
+        nombre = "ara_estructura_soltar"
+    sino:
+        devolver
+    cuenta = g_temp(t, V_I32)
+    g_get(t, v)
+    g_i(t, I_I64_EQZ)
+    g_i(t, I_I32_EQZ)
+    g_abrir(t, I_IF)
+    g_puntero(t, v)
+    w_mem(t.c, I_I32_LOAD, OFF_RC, 2)
+    w_i32(t.c, 1)
+    g_i(t, I_I32_SUB)
+    w_op(t.c, I_LOCAL_TEE, cuenta)
+    g_i(t, I_I32_EQZ)
+    g_abrir(t, I_IF)
+    g_rt(t, nombre, [v])
+    g_i(t, I_ELSE)
+    g_puntero(t, v)
+    g_get(t, cuenta)
+    w_mem(t.c, I_I32_STORE, OFF_RC, 2)
+    g_cerrar(t)
+    g_cerrar(t)
+
+# La clase de ranura de `tipo`, en una variable (las enumeraciones la leen de su descriptor).
+func g_clase(t: Traductor, tipo: entero) -> entero:
+    si t.e.tp.enu[tipo] >= 0:
+        w_op(t.c, I_GLOBAL_GET, t.e.desc_enums[t.e.tp.enu[tipo]])
+        devolver g_guardar(t, V_I64)
+    devolver g_const(t, clase_fija(t.e.tp, tipo))
+
+# Convierte el valor crudo (i64) de la pila al tipo de `tipo`.
+func g_desde_crudo_pila(t: Traductor, tipo: entero):
+    si tipo == T_DECIMAL:
+        g_i(t, I_F64_REINTERPRET_I64)
+    sino si tipo == T_BOOLEANO:
+        g_i(t, I_I32_WRAP_I64)
+
+func g_a_crudo(t: Traductor, v: entero, tipo: entero) -> entero:
+    si tipo == T_DECIMAL:
+        g_get(t, v)
+        g_i(t, I_I64_REINTERPRET_F64)
+        devolver g_guardar(t, V_I64)
+    si tipo == T_BOOLEANO:
+        g_get(t, v)
+        g_i(t, I_I64_EXTEND_I32_U)
+        devolver g_guardar(t, V_I64)
+    devolver v
+
+func g_desde_crudo(t: Traductor, v: entero, tipo: entero) -> entero:
+    si tipo == T_DECIMAL o tipo == T_BOOLEANO:
+        g_get(t, v)
+        g_desde_crudo_pila(t, tipo)
+        devolver g_guardar(t, tipo_w(tipo))
+    devolver v
+
+# Lee un campo de 32 bits sin signo (`len`, `cap`, `datos`) de una lista, como i64.
+func g_leer_u32(t: Traductor, v: entero, desplazamiento: entero) -> entero:
+    g_puntero(t, v)
+    w_mem(t.c, I_I32_LOAD, desplazamiento, 2)
+    g_i(t, I_I64_EXTEND_I32_U)
+    devolver g_guardar(t, V_I64)
+
+func g_cargar_ranura(t: Traductor, dir: entero, desplazamiento: entero) -> entero:
+    g_puntero(t, dir)
+    w_mem(t.c, I_I64_LOAD, desplazamiento, 3)
+    devolver g_guardar(t, V_I64)
+
+func g_guardar_ranura(t: Traductor, dir: entero, desplazamiento: entero, crudo: entero):
+    g_puntero(t, dir)
+    g_get(t, crudo)
+    w_mem(t.c, I_I64_STORE, desplazamiento, 3)
+
+# Error de ejecución si `objeto` (una estructura) es nulo.
+func g_con_valor(t: Traductor, objeto: entero, ini: entero, fin: entero):
+    g_get(t, objeto)
+    g_i(t, I_I64_EQZ)
+    g_abrir(t, I_IF)
+    g_rt(t, "ara_error_sin_valor", [0])
+    g_guardar_pos(t, ini, fin)
+    g_saltar(t, t.salida)
+    g_cerrar(t)
+
+# Evalúa `e` sin contar una referencia si es una variable. Devuelve la variable con el valor, o esa misma
+# cambiada de signo y menos uno (`-v - 1`) si el valor es propio y hay que soltarlo después (ver `g_soltar_si`).
+func g_prestada(t: Traductor, e: entero) -> entero:
+    si t.e.h.tipo[e] == H.h_local:
+        devolver t.base + t.e.h.a[e]
+    devolver -g_expr(t, e) - 1
+
+# Como `g_prestada`, y además presta `variable.campo` (y `a.b.c`) sin contar una referencia cuando lo que se
+# evalúa después mientras se usa (`despues`) no tiene efectos: nada puede cambiar ese campo ni soltar el objeto.
+func g_prestada_si(t: Traductor, e: entero, despues: lista[entero]) -> entero:
+    h = t.e.h
+    si h.tipo[e] == H.h_campo y es_contado(t.e.tp, h.c[e]) y es_cadena_de_campos(h, h.a[e]):
+        libres = verdadero
+        para x en despues:
+            si no sin_efectos(h, x):
+                libres = falso
+        si libres:
+            ov = g_var(g_prestada_si(t, h.a[e], []))
+            g_con_valor(t, ov, h.ini[e], h.fin[e])
+            crudo = g_cargar_ranura(t, ov, OFF_CAMPOS + 8 * h.b[e])
+            devolver g_desde_crudo(t, crudo, h.c[e])
+    devolver g_prestada(t, e)
+
+# `v.campo…`, `lista[i]` o un texto literal (ver `raiz_prestable`) sin contar una referencia: la variable con el valor.
+func g_leer_prestado(t: Traductor, e: entero) -> entero:
+    h = t.e.h
+    si h.tipo[e] == H.h_texto:
+        si h.textos[h.a[e]] == "":
+            devolver g_const(t, 0)
+        w_op(t.c, I_GLOBAL_GET, e_literal(t.e, h.textos[h.a[e]]))
+        devolver g_guardar(t, V_I64)
+    si h.tipo[e] == H.h_campo:
+        devolver g_var(g_prestada_si(t, e, []))
+    lista = g_var(g_prestada_si(t, h.a[e], [h.b[e]]))
+    indice = g_expr(t, h.b[e])
+    crudo = g_cargar_ranura(t, g_direccion(t, lista, indice, h.ini[e], h.fin[e]), 0)
+    devolver g_desde_crudo(t, crudo, h.c[e])
+
+# La variable de lo que devolvieron `g_prestada` o `g_prestada_si`.
+func g_var(prestada: entero) -> entero:
+    si prestada < 0:
+        devolver -prestada - 1
+    devolver prestada
+
+# Suelta el valor de `g_prestada` si era propio.
+func g_soltar_si(t: Traductor, prestada: entero, tipo: entero):
+    si prestada < 0:
+        g_soltar(t, -prestada - 1, tipo)
+
+# La dirección (i64) del elemento `i` de la lista `l`, comprobando los límites (los negativos cuentan desde el
+# final).
+func g_direccion(t: Traductor, l: entero, i: entero, ini: entero, fin: entero) -> entero:
+    n = g_leer_u32(t, l, OFF_LEN)
+    g_get(t, i)
+    g_get(t, n)
+    g_i(t, I_I64_ADD)
+    g_get(t, i)
+    g_get(t, i)
+    w_i64(t.c, 0)
+    g_i(t, I_I64_LT_S)
+    g_i(t, I_SELECT)
+    idx = g_guardar(t, V_I64)
+    g_get(t, idx)
+    g_get(t, n)
+    g_i(t, I_I64_GE_U)
+    g_abrir(t, I_IF)
+    g_rt(t, "ara_error_indice", [0, i, n])
+    g_guardar_pos(t, ini, fin)
+    g_saltar(t, t.salida)
+    g_cerrar(t)
+    datos = g_leer_u32(t, l, OFF_DATOS)
+    g_get(t, datos)
+    g_get(t, idx)
+    w_i64(t.c, 3)
+    g_i(t, I_I64_SHL)
+    g_i(t, I_I64_ADD)
+    devolver g_guardar(t, V_I64)
+
+# El tipo de una expresión.
+func g_tipo(t: Traductor, e: entero) -> entero:
+    devolver tipo_de(t.e.h, t.f, e)
+
+# El tipo de la expresión `e` de la función `f`.
+func tipo_de(h: Hir, f: FuncionH, e: entero) -> entero:
+    segun h.tipo[e]:
+        caso H.h_entero, H.h_a_entero, H.h_neg_entero, H.h_largo:
+            devolver T_ENTERO
+        caso H.h_decimal, H.h_a_decimal, H.h_neg_decimal:
+            devolver T_DECIMAL
+        caso H.h_texto, H.h_a_texto, H.h_enum_a_texto, H.h_leer:
+            devolver T_TEXTO
+        caso H.h_bool, H.h_no, H.h_y, H.h_o, H.h_cmp_profundo:
+            devolver T_BOOLEANO
+        caso H.h_lib, H.h_indice, H.h_nueva, H.h_campo, H.h_externa:
+            devolver h.c[e]
+        caso H.h_crear_lista, H.h_dic, H.h_global:
+            devolver h.b[e]
+        caso H.h_concat_lista:
+            devolver h.a[e]
+        caso H.h_mat:
+            si h.a[e] == M_ABS_DECIMAL o h.a[e] == M_RAIZ o h.a[e] == M_POT_DECIMAL o h.a[e] == M_MIN_DECIMAL o h.a[e] == M_MAX_DECIMAL:
+                devolver T_DECIMAL
+            devolver T_ENTERO
+        caso H.h_local:
+            devolver f.tipos_locales[h.a[e]]
+        caso H.h_llamar:
+            devolver h.funciones[h.a[e]].retorno
+        caso H.h_binaria:
+            si h.a[e] == G_ARIT_ENTERO:
+                devolver T_ENTERO
+            si h.a[e] == G_ARIT_DECIMAL:
+                devolver T_DECIMAL
+            si h.a[e] == G_CONCATENAR:
+                devolver T_TEXTO
+            devolver T_BOOLEANO
+        sino:
+            devolver T_NADA
+
+# ---------- Sentencias ----------
+
+func g_bloque(t: Traductor, l: entero):
+    para k en rango(l + 1, l + 1 + t.e.h.listas[l]):
+        g_sentencia(t, t.e.h.listas[k])
+
+# Asigna a la variable `var` el valor de la variable `nuevo`, soltando el viejo si es contado.
+func g_asignar_var(t: Traductor, var: entero, nuevo: entero, tipo: entero):
+    si es_contado(t.e.tp, tipo):
+        # El valor nuevo se calcula antes de soltar el viejo (`s = s + "x"`).
+        g_get(t, var)
+        viejo = g_guardar(t, V_I64)
+        g_get(t, nuevo)
+        g_set(t, var)
+        g_soltar(t, viejo, tipo)
+    sino:
+        g_get(t, nuevo)
+        g_set(t, var)
+
+# `block (fuera) loop (arriba)`: devuelve a qué bloque salta `romper`.
+func g_abrir_bucle(t: Traductor) -> entero:
+    g_abrir(t, I_BLOCK)
+    fuera = t.abiertas - 1
+    g_abrir(t, I_LOOP)
+    devolver fuera
+
+# El cuerpo va en su propio bloque: `continuar` salta a su final (y de ahí al incremento, si lo hay).
+func g_cuerpo_bucle(t: Traductor, cuerpo: entero, fuera: entero):
+    g_abrir(t, I_BLOCK)
+    agregar(t.b_seguir, t.abiertas - 1)
+    agregar(t.b_romper, fuera)
+    g_bloque(t, cuerpo)
+    sacar(t.b_seguir)
+    sacar(t.b_romper)
+    g_cerrar(t)
+
+# Vuelve arriba y cierra el `loop` y el `block`.
+func g_cerrar_bucle(t: Traductor):
+    w_op(t.c, I_BR, 0)
+    g_cerrar(t)
+    g_cerrar(t)
+
+# Guarda `crudo` en la ranura de memoria `dir + desplazamiento`; si lo que había era contado, lo suelta.
+func g_cambiar_ranura(t: Traductor, dir: entero, desplazamiento: entero, crudo: entero, tipo: entero):
+    si es_contado(t.e.tp, tipo):
+        viejo = g_cargar_ranura(t, dir, desplazamiento)
+        g_guardar_ranura(t, dir, desplazamiento, crudo)
+        g_soltar(t, viejo, tipo)
+    sino:
+        g_guardar_ranura(t, dir, desplazamiento, crudo)
+
+func g_sentencia(t: Traductor, s: entero):
+    h = t.e.h
+    tp = t.e.tp
+    segun h.tipo[s]:
+        caso H.h_asignar:
+            si t.prestadas[h.a[s]]:
+                # Prestada (ver `prestadas_de_campos`): el valor se lee sin contar, y el de antes no era suyo.
+                g_get(t, g_leer_prestado(t, h.b[s]))
+                g_set(t, t.base + h.a[s])
+            sino:
+                nuevo = g_expr(t, h.b[s])
+                g_asignar_var(t, t.base + h.a[s], nuevo, t.f.tipos_locales[h.a[s]])
+        caso H.h_asignar_global:
+            tipo = h.b[s]
+            nuevo = g_expr(t, h.c[s])
+            viejo = -1
+            si es_contado(tp, tipo) y h.d[s] == 0:
+                w_op(t.c, I_GLOBAL_GET, h.a[s])
+                viejo = g_guardar(t, V_I64)
+            g_get(t, g_a_crudo(t, nuevo, tipo))
+            w_op(t.c, I_GLOBAL_SET, h.a[s])
+            si viejo >= 0:
+                g_soltar(t, viejo, tipo)
+        caso H.h_soltar_global:
+            w_op(t.c, I_GLOBAL_GET, h.a[s])
+            g_soltar(t, g_guardar(t, V_I64), h.b[s])
+        caso H.h_expr:
+            tipo = g_tipo(t, h.a[s])
+            g_soltar(t, g_expr(t, h.a[s]), tipo)
+        # Un bucle paralelo da lo mismo en orden: en WebAssembly se ejecuta así (un solo hilo).
+        caso H.h_bloque, H.h_paralelo:
+            g_bloque(t, h.a[s])
+        caso H.h_asignar_campo:
+            tipo = h.d[s]
+            objeto = g_prestada_si(t, h.a[s], [h.c[s]])
+            valor = g_expr(t, h.c[s])
+            g_con_valor(t, g_var(objeto), h.ini[s], h.fin[s])
+            crudo = g_a_crudo(t, valor, tipo)
+            g_cambiar_ranura(t, g_var(objeto), OFF_CAMPOS + 8 * h.b[s], crudo, tipo)
+            g_soltar_si(t, objeto, g_tipo(t, h.a[s]))
+        caso H.h_asignar_indice:
+            t_lista = g_tipo(t, h.a[s])
+            elem = tp.elemento[t_lista]
+            si tp.clave[t_lista] >= 0:
+                elem = tp.valor[t_lista]
+            lista = g_prestada_si(t, h.a[s], [h.b[s], h.c[s]])
+            indice = g_expr(t, h.b[s])
+            valor = g_expr(t, h.c[s])
+            crudo = g_a_crudo(t, valor, elem)
+            si tp.clave[t_lista] >= 0:
+                g_rt(t, "ara_dic_poner", [0, g_var(lista), indice, crudo])
+                g_propagar_error(t, h.ini[s], h.fin[s])
+            sino:
+                dir = g_direccion(t, g_var(lista), indice, h.ini[s], h.fin[s])
+                g_cambiar_ranura(t, dir, 0, crudo, elem)
+            g_soltar_si(t, lista, t_lista)
+        caso H.h_para_lista:
+            elem = t.f.tipos_locales[h.a[s]]
+            i = g_const(t, 0)
+            lista = t.base + h.b[s]
+            fuera = g_abrir_bucle(t)
+            # El largo se lee en cada vuelta: si el cuerpo añade elementos, el bucle los recorre.
+            n = g_leer_u32(t, lista, OFF_LEN)
+            g_get(t, i)
+            g_get(t, n)
+            g_i(t, I_I64_GE_S)
+            g_saltar_si(t, fuera)
+            datos = g_leer_u32(t, lista, OFF_DATOS)
+            g_get(t, datos)
+            g_get(t, i)
+            w_i64(t.c, 3)
+            g_i(t, I_I64_SHL)
+            g_i(t, I_I64_ADD)
+            dir = g_guardar(t, V_I64)
+            crudo = g_cargar_ranura(t, dir, 0)
+            valor = g_desde_crudo(t, crudo, elem)
+            si t.prestadas[h.a[s]]:
+                # Prestada: el elemento sigue en la lista mientras dura la vuelta.
+                g_get(t, valor)
+                g_set(t, t.base + h.a[s])
+            sino:
+                g_retener(t, valor, elem)
+                g_asignar_var(t, t.base + h.a[s], valor, elem)
+            g_cuerpo_bucle(t, h.c[s], fuera)
+            g_get(t, i)
+            w_i64(t.c, 1)
+            g_i(t, I_I64_ADD)
+            g_set(t, i)
+            g_cerrar_bucle(t)
+        caso H.h_si:
+            si h.tipo[h.a[s]] == H.h_y o h.tipo[h.a[s]] == H.h_o:
+                # Con `y` u `o`, saltos en vez de un `if` con la condición guardada en una variable:
+                # `block (fin) [block (sino)] <saltar a sino o fin si es falsa> cuerpo [br fin end sino] end`.
+                g_abrir(t, I_BLOCK)
+                fin = t.abiertas - 1
+                si h.listas[h.c[s]] > 0:
+                    g_abrir(t, I_BLOCK)
+                    g_saltar_segun(t, h.a[s], t.abiertas - 1, falso)
+                    g_bloque(t, h.b[s])
+                    g_saltar(t, fin)
+                    g_cerrar(t)
+                    g_bloque(t, h.c[s])
+                sino:
+                    g_saltar_segun(t, h.a[s], fin, falso)
+                    g_bloque(t, h.b[s])
+                g_cerrar(t)
+            sino:
+                g_get(t, g_expr(t, h.a[s]))
+                g_abrir(t, I_IF)
+                g_bloque(t, h.b[s])
+                si h.listas[h.c[s]] > 0:
+                    g_i(t, I_ELSE)
+                    g_bloque(t, h.c[s])
+                g_cerrar(t)
+        caso H.h_mientras:
+            fuera = g_abrir_bucle(t)
+            g_saltar_segun(t, h.a[s], fuera, falso)
+            g_cuerpo_bucle(t, h.b[s], fuera)
+            g_cerrar_bucle(t)
+        caso H.h_para_rango:
+            # Contador oculto, como en Python: cambiar la variable no altera las vueltas.
+            desde = g_expr(t, h.b[s])
+            hasta = g_expr(t, h.c[s])
+            i = g_temp(t, V_I64)
+            g_get(t, desde)
+            g_set(t, i)
+            fuera = g_abrir_bucle(t)
+            g_get(t, i)
+            g_get(t, hasta)
+            g_i(t, I_I64_GE_S)
+            g_saltar_si(t, fuera)
+            g_get(t, i)
+            g_set(t, t.base + h.a[s])
+            g_cuerpo_bucle(t, h.d[s], fuera)
+            g_get(t, i)
+            w_i64(t.c, 1)
+            g_i(t, I_I64_ADD)
+            g_set(t, i)
+            g_cerrar_bucle(t)
+        caso H.h_devolver:
+            si h.a[s] >= 0:
+                tipo = g_tipo(t, h.a[s])
+                valor = g_expr(t, h.a[s])
+                g_get(t, g_a_crudo(t, valor, tipo))
+                g_set(t, t.ret)
+            g_saltar(t, t.salida)
+        caso H.h_romper:
+            g_saltar(t, t.b_romper[largo(t.b_romper) - 1])
+        caso H.h_continuar:
+            g_saltar(t, t.b_seguir[largo(t.b_seguir) - 1])
+        sino:
+            pasar
+
+# Salta al bloque `a` si la condición `e` es falsa (o si es cierta, con `si_cierta`). Los `y`, `o` y `no` no se
+# guardan en variables: cada lado salta por su cuenta (y el de la derecha solo se evalúa si hace falta).
+func g_saltar_segun(t: Traductor, e: entero, a: entero, si_cierta: booleano):
+    h = t.e.h
+    tipo = h.tipo[e]
+    si (tipo == H.h_y y no si_cierta) o (tipo == H.h_o y si_cierta):
+        g_saltar_segun(t, h.a[e], a, si_cierta)
+        g_saltar_segun(t, h.b[e], a, si_cierta)
+    sino si tipo == H.h_y o tipo == H.h_o:
+        # `y` que salta si es cierta (u `o` si es falsa): si la izquierda ya lo decide al revés, se sigue sin saltar.
+        g_abrir(t, I_BLOCK)
+        g_saltar_segun(t, h.a[e], t.abiertas - 1, no si_cierta)
+        g_saltar_segun(t, h.b[e], a, si_cierta)
+        g_cerrar(t)
+    sino si tipo == H.h_no:
+        g_saltar_segun(t, h.a[e], a, no si_cierta)
+    sino:
+        g_get(t, g_expr(t, e))
+        si no si_cierta:
+            g_i(t, I_I32_EQZ)
+        g_saltar_si(t, a)
+
+# ---------- Expresiones ----------
+
+# Evalúa los elementos de la lista `l` de la HIR y devuelve sus variables.
+func g_exprs(t: Traductor, l: entero) -> lista[entero]:
+    vs = sin_bytes()
+    para k en rango(l + 1, l + 1 + t.e.h.listas[l]):
+        agregar(vs, g_expr(t, t.e.h.listas[k]))
+    devolver vs
+
+# Lo que se añade a `ara_imprimir_` o a `ara_texto_de_` según el tipo ("" si ya es un texto).
+func sufijo_de_tipo(tp: Tipos, tipo: entero) -> texto:
+    si tipo == T_ENTERO:
+        devolver "entero"
+    si tipo == T_DECIMAL:
+        devolver "decimal"
+    si tipo == T_BOOLEANO:
+        devolver "booleano"
+    si es_lista(tp, tipo):
+        devolver "lista"
+    si tp.clave[tipo] >= 0:
+        devolver "dic"
+    si tp.estr[tipo] >= 0:
+        devolver "estructura"
+    devolver ""
+
+# Una función matemática.
+func g_mat(t: Traductor, e: entero) -> entero:
+    h = t.e.h
+    m = h.a[e]
+    vs = g_exprs(t, h.b[e])
+    si m == M_ABS_DECIMAL:
+        g_get(t, vs[0])
+        g_i(t, I_F64_ABS)
+        devolver g_guardar(t, V_F64)
+    si m == M_MIN_ENTERO o m == M_MAX_ENTERO:
+        g_get(t, vs[0])
+        g_get(t, vs[1])
+        g_get(t, vs[0])
+        g_get(t, vs[1])
+        si m == M_MIN_ENTERO:
+            g_i(t, I_I64_LT_S)
+        sino:
+            g_i(t, I_I64_GT_S)
+        g_i(t, I_SELECT)
+        devolver g_guardar(t, V_I64)
+    # Como `min`/`max` de Python: gana el primero salvo que el segundo sea estrictamente menor/mayor.
+    si m == M_MIN_DECIMAL o m == M_MAX_DECIMAL:
+        g_get(t, vs[1])
+        g_get(t, vs[0])
+        g_get(t, vs[1])
+        g_get(t, vs[0])
+        si m == M_MIN_DECIMAL:
+            g_i(t, I_F64_LT)
+        sino:
+            g_i(t, I_F64_GT)
+        g_i(t, I_SELECT)
+        devolver g_guardar(t, V_F64)
+    nombre = "ara_redondear"
+    si m == M_ABS_ENTERO:
+        nombre = "ara_abs_entero"
+    sino si m == M_RAIZ:
+        nombre = "ara_raiz"
+    sino si m == M_POT_ENTERO:
+        nombre = "ara_pot_entero"
+    sino si m == M_POT_DECIMAL:
+        nombre = "ara_pot_decimal"
+    sino si m == M_PISO:
+        nombre = "ara_piso"
+    sino si m == M_TECHO:
+        nombre = "ara_techo"
+    r = g_rt(t, nombre, [0] + vs)
+    g_propagar_error(t, h.ini[e], h.fin[e])
+    devolver r
+
+# Una función de la biblioteca.
+func g_lib(t: Traductor, e: entero) -> entero:
+    h = t.e.h
+    tp = t.e.tp
+    args = h.b[e]
+    n = h.listas[args]
+    si h.a[e] == LIB_ESPERAR y t.e.esperar >= 0:
+        # `esperar(segundos)`: el anfitrión pausa este evento, o falla si no puede.
+        g_get(t, g_expr(t, h.listas[args + 1]))
+        w_op(t.c, I_CALL, t.e.esperar)
+        g_propagar_error(t, h.ini[e], h.fin[e])
+        devolver g_const(t, 0)
+    # Los textos se pasan con su propia referencia (la función los consume); las listas se prestan.
+    vs = [0]
+    prestadas = sin_bytes()
+    tipos_prestadas = sin_bytes()
+    para k en rango(n):
+        a = h.listas[args + 1 + k]
+        ta = g_tipo(t, a)
+        si es_lista(tp, ta) o tp.clave[ta] >= 0:
+            despues = sin_bytes()
+            para j en rango(k + 1, n):
+                agregar(despues, h.listas[args + 1 + j])
+            v = g_prestada_si(t, a, despues)
+            si v < 0:
+                agregar(prestadas, g_var(v))
+                agregar(tipos_prestadas, ta)
+            agregar(vs, g_var(v))
+        sino:
+            agregar(vs, g_a_crudo(t, g_expr(t, a), ta))
+    r = g_rt(t, "ara_lib_" + t.e.nombres_lib[h.a[e]], vs)
+    # (Antes de salir si hubo un error: si no, lo prestado que es propio se quedaría sin soltar.)
+    para k en rango(largo(prestadas)):
+        g_soltar(t, prestadas[k], tipos_prestadas[k])
+    g_propagar_error(t, h.ini[e], h.fin[e])
+    si r >= 0 y h.c[e] != T_NADA:
+        devolver g_desde_crudo(t, r, h.c[e])
+    devolver g_const(t, 0)
+
+# `agregar(lista, valor)`.
+func g_agregar(t: Traductor, e: entero) -> entero:
+    h = t.e.h
+    t_lista = g_tipo(t, h.a[e])
+    elem = t.e.tp.elemento[t_lista]
+    lista = g_prestada_si(t, h.a[e], [h.b[e]])
+    lv = g_var(lista)
+    crudo = g_a_crudo(t, g_expr(t, h.b[e]), elem)
+    # Si cabe, se escribe en línea (lo normal: la capacidad crece al doble); si no, el runtime amplía la lista o
+    # avisa de que es la lista vacía compartida (capacidad 0).
+    n = g_leer_u32(t, lv, OFF_LEN)
+    cap = g_leer_u32(t, lv, OFF_CAP)
+    g_get(t, n)
+    g_get(t, cap)
+    g_i(t, I_I64_LT_U)
+    g_abrir(t, I_IF)
+    datos = g_leer_u32(t, lv, OFF_DATOS)
+    g_get(t, datos)
+    g_get(t, n)
+    w_i64(t.c, 3)
+    g_i(t, I_I64_SHL)
+    g_i(t, I_I64_ADD)
+    dir = g_guardar(t, V_I64)
+    g_guardar_ranura(t, dir, 0, crudo)
+    g_puntero(t, lv)
+    g_get(t, n)
+    g_i(t, I_I32_WRAP_I64)
+    w_i32(t.c, 1)
+    g_i(t, I_I32_ADD)
+    w_mem(t.c, I_I32_STORE, OFF_LEN, 2)
+    g_i(t, I_ELSE)
+    g_rt(t, "ara_lista_agregar", [0, lv, crudo])
+    g_propagar_error(t, 0, 0)
+    g_cerrar(t)
+    g_soltar_si(t, lista, t_lista)
+    devolver g_const(t, 0)
+
+# `entero(x)` y `decimal(x)`.
+func g_convertir(t: Traductor, e: entero) -> entero:
+    h = t.e.h
+    v = g_expr(t, h.a[e])
+    origen = h.b[e]
+    si h.tipo[e] == H.h_a_entero:
+        si origen == T_BOOLEANO:
+            g_get(t, v)
+            g_i(t, I_I64_EXTEND_I32_U)
+            devolver g_guardar(t, V_I64)
+        si origen == T_DECIMAL:
+            # Debe caber en [-2^63, 2^63); los NaN también cuentan como fuera de rango.
+            g_get(t, v)
+            g_i(t, I_F64_CONST)
+            w_f64(t.c, -9223372036854775808.0)
+            g_i(t, I_F64_GE)
+            g_get(t, v)
+            g_i(t, I_F64_CONST)
+            w_f64(t.c, 9223372036854775808.0)
+            g_i(t, I_F64_LT)
+            g_i(t, I_I32_AND)
+            g_i(t, I_I32_EQZ)
+            g_error_si_pila(t, FALLO_CONVERSION, h.ini[e], h.fin[e])
+            g_get(t, v)
+            g_i(t, I_I64_TRUNC_F64_S)
+            devolver g_guardar(t, V_I64)
+        si origen == T_TEXTO:
+            r = g_rt(t, "ara_texto_a_entero", [0, v])
+            g_propagar_error(t, h.ini[e], h.fin[e])
+            devolver r
+        devolver v
+    si origen == T_BOOLEANO:
+        g_get(t, v)
+        g_i(t, I_F64_CONVERT_I32_U)
+        devolver g_guardar(t, V_F64)
+    si origen == T_ENTERO:
+        g_get(t, v)
+        g_i(t, I_F64_CONVERT_I64_S)
+        devolver g_guardar(t, V_F64)
+    si origen == T_TEXTO:
+        r = g_rt(t, "ara_texto_a_decimal", [0, v])
+        g_propagar_error(t, h.ini[e], h.fin[e])
+        devolver r
+    devolver v
+
+# Un operando de una operación binaria: una variable local de un tipo simple se usa tal cual, sin copiarla (lo que
+# se evalúa después, el otro operando, no puede cambiarla).
+func g_operando(t: Traductor, e: entero) -> entero:
+    h = t.e.h
+    si h.tipo[e] == H.h_local:
+        tipo = t.f.tipos_locales[h.a[e]]
+        si tipo == T_ENTERO o tipo == T_DECIMAL o tipo == T_BOOLEANO:
+            devolver t.base + h.a[e]
+    devolver g_expr(t, e)
+
+func g_expr(t: Traductor, e: entero) -> entero:
+    h = t.e.h
+    tp = t.e.tp
+    segun h.tipo[e]:
+        caso H.h_entero:
+            devolver g_const(t, h.a[e])
+        caso H.h_decimal:
+            g_i(t, I_F64_CONST)
+            w_f64(t.c, h.decimales[h.a[e]])
+            devolver g_guardar(t, V_F64)
+        caso H.h_bool:
+            w_i32(t.c, h.a[e])
+            devolver g_guardar(t, V_I32)
+        caso H.h_texto:
+            si h.textos[h.a[e]] == "":
+                devolver g_const(t, 0)
+            w_op(t.c, I_GLOBAL_GET, e_literal(t.e, h.textos[h.a[e]]))
+            v = g_guardar(t, V_I64)
+            g_retener(t, v, T_TEXTO)
+            devolver v
+        caso H.h_local:
+            tipo = t.f.tipos_locales[h.a[e]]
+            g_get(t, t.base + h.a[e])
+            v = g_guardar(t, tipo_w(tipo))
+            g_retener(t, v, tipo)
+            devolver v
+        caso H.h_global:
+            w_op(t.c, I_GLOBAL_GET, h.a[e])
+            g_desde_crudo_pila(t, h.b[e])
+            v = g_guardar(t, tipo_w(h.b[e]))
+            g_retener(t, v, h.b[e])
+            devolver v
+        caso H.h_llamar:
+            destino = h.funciones[h.a[e]]
+            args = h.b[e]
+            vals = sin_bytes()
+            # Los argumentos prestados que no son una variable (y su tipo): se sueltan al volver.
+            propios = sin_bytes()
+            para k en rango(h.listas[args]):
+                si t.e.prestados[h.a[e]][k]:
+                    v = g_prestada(t, h.listas[args + 1 + k])
+                    si v < 0:
+                        propios += [g_var(v), destino.tipos_locales[k]]
+                    agregar(vals, g_var(v))
+                sino:
+                    agregar(vals, g_a_crudo(t, g_expr(t, h.listas[args + 1 + k]), destino.tipos_locales[k]))
+            g_get(t, 0)
+            para v en vals:
+                g_get(t, v)
+            w_op(t.c, I_CALL, t.e.base_funciones + h.a[e])
+            r = g_guardar(t, V_I64)
+            para k en rango(largo(propios) // 2):
+                g_soltar(t, propios[2 * k], propios[2 * k + 1])
+            g_propagar_error(t, 0, 0)
+            devolver g_desde_crudo(t, r, destino.retorno)
+        caso H.h_externa:
+            # Los textos, listas y objetos se le prestan al anfitrión: se sueltan al volver.
+            ext = t.e.cp.juego.lista[h.a[e]]
+            vals = g_exprs(t, h.b[e])
+            para k en rango(largo(vals)):
+                g_get(t, vals[k])
+                si tipo_frontera(tp, ext.params[k]) == V_I32 y tipo_w(ext.params[k]) == V_I64:
+                    g_i(t, I_I32_WRAP_I64)
+            w_op(t.c, I_CALL, t.e.anfitrion[h.a[e]])
+            cruza_como = tipo_frontera(tp, h.c[e])
+            r = 0
+            si cruza_como == 0:
+                r = g_const(t, 0)
+            sino si cruza_como == V_I32 y tipo_w(h.c[e]) == V_I64:
+                g_i(t, I_I64_EXTEND_I32_U)
+                r = g_guardar(t, V_I64)
+            sino:
+                r = g_guardar(t, cruza_como)
+            para k en rango(largo(vals)):
+                g_soltar(t, vals[k], ext.params[k])
+            g_propagar_error(t, h.ini[e], h.fin[e])
+            devolver r
+        caso H.h_mat:
+            devolver g_mat(t, e)
+        caso H.h_lib:
+            devolver g_lib(t, e)
+        caso H.h_leer:
+            r = g_rt(t, "ara_leer", [0, g_expr(t, h.a[e])])
+            g_propagar_error(t, h.ini[e], h.fin[e])
+            devolver r
+        caso H.h_enum_a_texto:
+            v = g_expr(t, h.a[e])
+            w_op(t.c, I_GLOBAL_GET, t.e.desc_enums[h.b[e]])
+            devolver g_rt(t, "ara_texto_de_enum", [g_guardar(t, V_I64), v])
+        caso H.h_nueva:
+            w_op(t.c, I_GLOBAL_GET, t.e.desc_estructuras[h.a[e]])
+            objeto = g_rt(t, "ara_estructura_nueva", [g_guardar(t, V_I64)])
+            valores = h.b[e]
+            para k en rango(h.listas[valores]):
+                tc = t.e.cp.estructuras[h.a[e]].tipos[k]
+                crudo = g_a_crudo(t, g_expr(t, h.listas[valores + 1 + k]), tc)
+                g_guardar_ranura(t, objeto, OFF_CAMPOS + 8 * k, crudo)
+            devolver objeto
+        caso H.h_campo:
+            objeto = g_prestada_si(t, h.a[e], [])
+            g_con_valor(t, g_var(objeto), h.ini[e], h.fin[e])
+            crudo = g_cargar_ranura(t, g_var(objeto), OFF_CAMPOS + 8 * h.b[e])
+            v = g_desde_crudo(t, crudo, h.c[e])
+            # El campo leído es una referencia propia: se cuenta antes de soltar el objeto.
+            g_retener(t, v, h.c[e])
+            g_soltar_si(t, objeto, g_tipo(t, h.a[e]))
+            devolver v
+        caso H.h_crear_lista:
+            elem = tp.elemento[h.b[e]]
+            items = h.a[e]
+            codigo = g_clase(t, elem)
+            n = h.listas[items]
+            lista = g_rt(t, "ara_lista_nueva", [codigo, g_const(t, n)])
+            si n > 0:
+                # Se crea con sitio para todos: cada elemento va directo a su ranura, y el largo al final (si un
+                # elemento da error, la lista sigue vacía).
+                datos = g_leer_u32(t, lista, OFF_DATOS)
+                para k en rango(n):
+                    crudo = g_a_crudo(t, g_expr(t, h.listas[items + 1 + k]), elem)
+                    g_guardar_ranura(t, datos, 8 * k, crudo)
+                g_puntero(t, lista)
+                w_i32(t.c, n)
+                w_mem(t.c, I_I32_STORE, OFF_LEN, 2)
+            devolver lista
+        caso H.h_dic:
+            tv = tp.valor[h.b[e]]
+            pares = h.a[e]
+            con_texto = 0
+            si tp.clave[h.b[e]] == T_TEXTO:
+                con_texto = 1
+            claves_texto = g_const(t, con_texto)
+            dic = g_rt(t, "ara_dic_nuevo", [claves_texto, g_clase(t, tv)])
+            para k en rango(h.listas[pares] // 2):
+                clave = g_expr(t, h.listas[pares + 1 + 2 * k])
+                valor = g_expr(t, h.listas[pares + 2 + 2 * k])
+                g_rt(t, "ara_dic_poner", [0, dic, clave, g_a_crudo(t, valor, tv)])
+            devolver dic
+        caso H.h_indice:
+            t_lista = g_tipo(t, h.a[e])
+            lista = g_prestada_si(t, h.a[e], [h.b[e]])
+            indice = g_expr(t, h.b[e])
+            crudo = 0
+            si tp.clave[t_lista] >= 0:
+                crudo = g_rt(t, "ara_dic_obtener", [0, g_var(lista), indice])
+                g_propagar_error(t, h.ini[e], h.fin[e])
+            sino:
+                crudo = g_cargar_ranura(t, g_direccion(t, g_var(lista), indice, h.ini[e], h.fin[e]), 0)
+            v = g_desde_crudo(t, crudo, h.c[e])
+            # El valor leído es una referencia propia: se cuenta antes de soltar la lista.
+            g_retener(t, v, h.c[e])
+            g_soltar_si(t, lista, t_lista)
+            devolver v
+        caso H.h_largo:
+            t_lista = g_tipo(t, h.a[e])
+            lista = g_prestada_si(t, h.a[e], [])
+            n = 0
+            si tp.clave[t_lista] >= 0:
+                n = g_rt(t, "ara_dic_largo", [g_var(lista)])
+            sino:
+                n = g_leer_u32(t, g_var(lista), OFF_LEN)
+            g_soltar_si(t, lista, t_lista)
+            devolver n
+        caso H.h_agregar:
+            devolver g_agregar(t, e)
+        caso H.h_extender:
+            t_lista = g_tipo(t, h.a[e])
+            lista = g_prestada_si(t, h.a[e], [h.b[e]])
+            otra = g_prestada_si(t, h.b[e], [])
+            k_elem = g_clase(t, tp.elemento[t_lista])
+            g_rt(t, "ara_lista_extender", [0, g_var(lista), g_var(otra), k_elem])
+            g_soltar_si(t, lista, t_lista)
+            g_soltar_si(t, otra, t_lista)
+            g_propagar_error(t, 0, 0)
+            devolver g_const(t, 0)
+        caso H.h_imprimir:
+            args = h.a[e]
+            para k en rango(h.listas[args]):
+                si k > 0:
+                    g_rt(t, "ara_imprimir_espacio", [0])
+                a = h.listas[args + 1 + k]
+                sufijo = sufijo_de_tipo(tp, g_tipo(t, a))
+                si sufijo == "":
+                    sufijo = "texto"
+                g_rt(t, "ara_imprimir_" + sufijo, [0, g_expr(t, a)])
+            g_rt(t, "ara_imprimir_fin", [0])
+            g_propagar_error(t, 0, 0)
+            devolver g_const(t, 0)
+        caso H.h_a_texto:
+            sufijo = sufijo_de_tipo(tp, g_tipo(t, h.a[e]))
+            v = g_expr(t, h.a[e])
+            si sufijo == "":
+                devolver v
+            devolver g_rt(t, "ara_texto_de_" + sufijo, [v])
+        caso H.h_a_entero, H.h_a_decimal:
+            devolver g_convertir(t, e)
+        caso H.h_neg_entero:
+            v = g_expr(t, h.a[e])
+            g_get(t, v)
+            w_i64(t.c, ENTERO_MINIMO)
+            g_i(t, I_I64_EQ)
+            g_error_si_pila(t, FALLO_DESBORDAMIENTO, h.ini[e], h.fin[e])
+            w_i64(t.c, 0)
+            g_get(t, v)
+            g_i(t, I_I64_SUB)
+            devolver g_guardar(t, V_I64)
+        caso H.h_neg_decimal:
+            g_get(t, g_expr(t, h.a[e]))
+            g_i(t, I_F64_NEG)
+            devolver g_guardar(t, V_F64)
+        caso H.h_no:
+            g_get(t, g_expr(t, h.a[e]))
+            g_i(t, I_I32_EQZ)
+            devolver g_guardar(t, V_I32)
+        caso H.h_y, H.h_o:
+            r = g_temp(t, V_I32)
+            va = g_expr(t, h.a[e])
+            g_get(t, va)
+            g_set(t, r)
+            g_get(t, va)
+            si h.tipo[e] == H.h_o:
+                g_i(t, I_I32_EQZ)
+            g_abrir(t, I_IF)
+            g_get(t, g_expr(t, h.b[e]))
+            g_set(t, r)
+            g_cerrar(t)
+            devolver r
+        caso H.h_cmp_profundo:
+            tipo = h.b[e]
+            x = g_prestada_si(t, h.c[e], [h.d[e]])
+            y2 = g_prestada_si(t, h.d[e], [])
+            si tp.estr[tipo] >= 0:
+                # Una variable de estructura sin valor es nula: compararla es un error, como leer un campo.
+                g_con_valor(t, g_var(x), h.ini[e], h.fin[e])
+                g_con_valor(t, g_var(y2), h.ini[e], h.fin[e])
+            distinto = g_const(t, h.a[e])
+            r = g_rt(t, "ara_valores_iguales", [0, g_var(x), g_var(y2), g_clase(t, tipo), distinto])
+            g_soltar_si(t, x, tipo)
+            g_soltar_si(t, y2, tipo)
+            g_propagar_error(t, h.ini[e], h.fin[e])
+            g_get(t, r)
+            g_i(t, I_I32_WRAP_I64)
+            devolver g_guardar(t, V_I32)
+        caso H.h_concat_lista:
+            tipo = h.a[e]
+            x = g_prestada_si(t, h.c[e], [h.d[e]])
+            y2 = g_prestada_si(t, h.d[e], [])
+            r = g_rt(t, "ara_listas_concatenar", [g_var(x), g_var(y2), g_clase(t, tp.elemento[tipo])])
+            g_soltar_si(t, x, tipo)
+            g_soltar_si(t, y2, tipo)
+            devolver r
+        caso H.h_binaria:
+            x = g_operando(t, h.c[e])
+            y2 = g_operando(t, h.d[e])
+            devolver g_binaria(t, e, x, y2)
+        sino:
+            devolver g_const(t, 0)
+
+# `//` o `%` con redondeo hacia abajo, como en Python. Quien llama ya descartó `y == 0` y el mínimo entre -1.
+func g_division(t: Traductor, operacion: entero, x: entero, y2: entero) -> entero:
+    g_get(t, x)
+    g_get(t, y2)
+    g_i(t, I_I64_DIV_S)
+    q = g_guardar(t, V_I64)
+    g_get(t, x)
+    g_get(t, q)
+    g_get(t, y2)
+    g_i(t, I_I64_MUL)
+    g_i(t, I_I64_SUB)
+    r = g_guardar(t, V_I64)
+    # Ajuste de Python: el resto toma el signo del divisor.
+    g_get(t, r)
+    w_i64(t.c, 0)
+    g_i(t, I_I64_NE)
+    g_get(t, r)
+    g_get(t, y2)
+    g_i(t, I_I64_XOR)
+    w_i64(t.c, 0)
+    g_i(t, I_I64_LT_S)
+    g_i(t, I_I32_AND)
+    ajusta = g_guardar(t, V_I32)
+    si operacion == 4:
+        g_get(t, q)
+        g_get(t, ajusta)
+        g_i(t, I_I64_EXTEND_I32_U)
+        g_i(t, I_I64_SUB)
+    sino:
+        g_get(t, r)
+        g_get(t, y2)
+        g_i(t, I_I64_ADD)
+        g_get(t, r)
+        g_get(t, ajusta)
+        g_i(t, I_SELECT)
+    devolver g_guardar(t, V_I64)
+
+# Una operación entre dos valores ya calculados (en las variables `x` e `y2`). Dentro de cada grupo, la operación
+# es: 0 suma, 1 resta, 2 multiplicación, 3 división, 4 división entera y 5 resto; o 0 igual, 1 distinto, 2 menor,
+# 3 menor o igual, 4 mayor y 5 mayor o igual.
+func g_binaria(t: Traductor, e: entero, x: entero, y2: entero) -> entero:
+    h = t.e.h
+    grupo = h.a[e]
+    cual = h.b[e]
+    ini = h.ini[e]
+    fin = h.fin[e]
+    si grupo == G_ARIT_ENTERO:
+        si cual <= 1:
+            g_get(t, x)
+            g_get(t, y2)
+            si cual == 0:
+                g_i(t, I_I64_ADD)
+            sino:
+                g_i(t, I_I64_SUB)
+            r = g_guardar(t, V_I64)
+            # Suma: desborda si los dos operandos tienen el mismo signo y el resultado otro.
+            # Resta: si los operandos tienen signos distintos y el resultado el del segundo.
+            g_get(t, x)
+            si cual == 0:
+                g_get(t, r)
+                g_i(t, I_I64_XOR)
+                g_get(t, y2)
+                g_get(t, r)
+            sino:
+                g_get(t, y2)
+                g_i(t, I_I64_XOR)
+                g_get(t, x)
+                g_get(t, r)
+            g_i(t, I_I64_XOR)
+            g_i(t, I_I64_AND)
+            w_i64(t.c, 0)
+            g_i(t, I_I64_LT_S)
+            g_error_si_pila(t, FALLO_DESBORDAMIENTO, ini, fin)
+            devolver r
+        si cual == 2:
+            g_get(t, x)
+            g_get(t, y2)
+            g_i(t, I_I64_MUL)
+            r = g_guardar(t, V_I64)
+            # Desborda si x != 0 y r / x != y; con x == -1 la división no vale: desborda si y es el mínimo.
+            malo = g_temp(t, V_I32)
+            g_get(t, x)
+            w_i64(t.c, -1)
+            g_i(t, I_I64_EQ)
+            g_abrir(t, I_IF)
+            g_get(t, y2)
+            w_i64(t.c, ENTERO_MINIMO)
+            g_i(t, I_I64_EQ)
+            g_set(t, malo)
+            g_i(t, I_ELSE)
+            g_get(t, x)
+            g_i(t, I_I64_EQZ)
+            g_abrir(t, I_IF)
+            w_i32(t.c, 0)
+            g_set(t, malo)
+            g_i(t, I_ELSE)
+            g_get(t, r)
+            g_get(t, x)
+            g_i(t, I_I64_DIV_S)
+            g_get(t, y2)
+            g_i(t, I_I64_NE)
+            g_set(t, malo)
+            g_cerrar(t)
+            g_cerrar(t)
+            g_get(t, malo)
+            g_error_si_pila(t, FALLO_DESBORDAMIENTO, ini, fin)
+            devolver r
+        # Con un divisor constante distinto de 0 y de -1 no hacen falta las comprobaciones.
+        divisor = h.d[e]
+        si h.tipo[divisor] == H.h_entero y h.a[divisor] != 0 y h.a[divisor] != -1:
+            devolver g_division(t, cual, x, y2)
+        g_get(t, y2)
+        g_i(t, I_I64_EQZ)
+        g_error_si_pila(t, FALLO_DIVISION_CERO, ini, fin)
+        g_get(t, x)
+        w_i64(t.c, ENTERO_MINIMO)
+        g_i(t, I_I64_EQ)
+        g_get(t, y2)
+        w_i64(t.c, -1)
+        g_i(t, I_I64_EQ)
+        g_i(t, I_I32_AND)
+        g_error_si_pila(t, FALLO_DESBORDAMIENTO, ini, fin)
+        devolver g_division(t, cual, x, y2)
+    si grupo == G_ARIT_DECIMAL:
+        si cual >= 3:
+            g_get(t, y2)
+            g_i(t, I_F64_CONST)
+            w_f64(t.c, 0.0)
+            g_i(t, I_F64_EQ)
+            g_error_si_pila(t, FALLO_DIVISION_CERO, ini, fin)
+        g_get(t, x)
+        g_get(t, y2)
+        si cual == 0:
+            g_i(t, I_F64_ADD)
+        sino si cual == 1:
+            g_i(t, I_F64_SUB)
+        sino si cual == 2:
+            g_i(t, I_F64_MUL)
+        sino:
+            g_i(t, I_F64_DIV)
+            si cual >= 4:
+                g_i(t, I_F64_FLOOR)
+            si cual == 5:
+                # x - piso(x / y) * y, como en Python.
+                g_get(t, y2)
+                g_i(t, I_F64_MUL)
+                q = g_guardar(t, V_F64)
+                g_get(t, x)
+                g_get(t, q)
+                g_i(t, I_F64_SUB)
+        devolver g_guardar(t, V_F64)
+    si grupo == G_CMP_ENTERO o grupo == G_CMP_BOOLEANO o grupo == G_CMP_DECIMAL:
+        g_get(t, x)
+        g_get(t, y2)
+        si grupo == G_CMP_ENTERO:
+            g_i(t, [I_I64_EQ, I_I64_NE, I_I64_LT_S, I_I64_LE_S, I_I64_GT_S, I_I64_GE_S][cual])
+        sino si grupo == G_CMP_BOOLEANO:
+            g_i(t, [I_I32_EQ, I_I32_NE, I_I32_LT_U, I_I32_LE_U, I_I32_GT_U, I_I32_GE_U][cual])
+        sino:
+            g_i(t, [I_F64_EQ, I_F64_NE, I_F64_LT, I_F64_LE, I_F64_GT, I_F64_GE][cual])
+        devolver g_guardar(t, V_I32)
+    si grupo == G_CMP_TEXTO:
+        r = g_rt(t, "ara_comparar_textos", [x, y2, g_const(t, cual)])
+        g_get(t, r)
+        g_i(t, I_I32_WRAP_I64)
+        devolver g_guardar(t, V_I32)
+    devolver g_rt(t, "ara_concatenar", [x, y2])
+
+# ---------- El módulo ----------
+
+# Traduce una función. Devuelve su cuerpo ya codificado.
+func g_funcion(e: Emisor, f: FuncionH, indice: entero) -> lista[entero]:
+    locales = [V_I32]
+    para k en rango(f.n_params):
+        agregar(locales, V_I64)
+    base = largo(locales)
+    para tipo en f.tipos_locales:
+        agregar(locales, tipo_w(tipo))
+    ret = largo(locales)
+    agregar(locales, V_I64)
+    # Ni las variables de bucle prestadas ni los parámetros prestados son dueños de nada: no se sueltan.
+    prestadas = variables_prestadas(e.h, e.tp, f, e.quitan, e.cambian)
+    para k en rango(f.n_params):
+        prestadas[k] = e.prestados[indice][k]
+    t = Traductor(e, f, locales, base, ret, [], 0, 0, [], [], prestadas)
+
+    # Límite de recursión: si se pasa, suelta los parámetros contados (los suyos) y sale sin tocar la profundidad.
+    g_get(t, 0)
+    w_mem(t.c, I_I64_LOAD, CTX_PROF, 3)
+    w_i64(t.c, LIMITE_RECURSION)
+    g_i(t, I_I64_GE_S)
+    g_i(t, I_IF)
+    g_i(t, BLOQUE_VACIO)
+    g_guardar_error(t, FALLO_RECURSION, f.ini, f.fin)
+    para k en rango(f.n_params):
+        si no t.prestadas[k]:
+            g_soltar(t, 1 + k, f.tipos_locales[k])
+    w_i64(t.c, 0)
+    g_i(t, I_RETURN)
+    g_i(t, I_END)
+    g_get(t, 0)
+    g_get(t, 0)
+    w_mem(t.c, I_I64_LOAD, CTX_PROF, 3)
+    w_i64(t.c, 1)
+    g_i(t, I_I64_ADD)
+    w_mem(t.c, I_I64_STORE, CTX_PROF, 3)
+
+    # Variables: los parámetros llegan en forma cruda; las listas sin valor empiezan en la lista vacía compartida.
+    para k en rango(largo(f.tipos_locales)):
+        si k < f.n_params:
+            g_get(t, 1 + k)
+            g_desde_crudo_pila(t, f.tipos_locales[k])
+            g_set(t, base + k)
+        sino si es_lista(e.tp, f.tipos_locales[k]):
+            g_get(t, 0)
+            w_mem(t.c, I_I64_LOAD, CTX_VACIA, 3)
+            g_set(t, base + k)
+
+    g_abrir(t, I_BLOCK)
+    t.salida = t.abiertas - 1
+    g_bloque(t, f.cuerpo)
+    g_cerrar(t)
+    # Salida común: suelta las variables contadas, restaura la profundidad y devuelve.
+    para k en rango(largo(f.tipos_locales)):
+        si no t.prestadas[k]:
+            g_soltar(t, base + k, f.tipos_locales[k])
+    g_get(t, 0)
+    g_get(t, 0)
+    w_mem(t.c, I_I64_LOAD, CTX_PROF, 3)
+    w_i64(t.c, 1)
+    g_i(t, I_I64_SUB)
+    w_mem(t.c, I_I64_STORE, CTX_PROF, 3)
+    g_get(t, t.ret)
+    g_i(t, I_END)
+    devolver w_cuerpo(t.locales, 1 + f.n_params, t.c)
+
+# En `iniciar`: copia el segmento `seg` (de `n` bytes) a memoria nueva y deja su dirección en la variable 1.
+func ini_bytes(e: Emisor, c: lista[entero], seg: entero, n: entero):
+    w_i32(c, n)
+    w_op(c, I_CALL, e.rt_indice["ara_wasm_reservar"])
+    w_op(c, I_LOCAL_SET, 1)
+    w_op(c, I_LOCAL_GET, 1)
+    w_i32(c, 0)
+    w_i32(c, n)
+    w_memory_init(c, seg)
+
+# En `iniciar`: libera la memoria que reservó `ini_bytes`.
+func fin_bytes(e: Emisor, c: lista[entero], n: entero):
+    w_op(c, I_LOCAL_GET, 1)
+    w_i32(c, n)
+    w_op(c, I_CALL, e.rt_indice["ara_wasm_liberar"])
+
+# Añade al descriptor en construcción (variable 2) un campo o una variante sin datos: su nombre y su clase (un
+# número fijo o, si `g_clase_enum` no es -1, la global con el descriptor de una enumeración).
+func ini_campo(e: Emisor, c: lista[entero], nombre: texto, fija: entero, g_clase_enum: entero):
+    letras = bytes(nombre)
+    ini_bytes(e, c, e_segmento(e, letras), largo(letras))
+    w_op(c, I_LOCAL_GET, 2)
+    w_op(c, I_LOCAL_GET, 1)
+    w_i32(c, largo(letras))
+    si g_clase_enum >= 0:
+        w_op(c, I_GLOBAL_GET, g_clase_enum)
+    sino:
+        w_i64(c, fija)
+    w_op(c, I_CALL, e.rt_indice["ara_wasm_descriptor_campo"])
+    fin_bytes(e, c, largo(letras))
+
+# En `iniciar`: crea el descriptor de una enumeración o de una estructura y lo guarda en su global.
+func ini_descriptor(e: Emisor, c: lista[entero], nombre: texto, g: entero):
+    letras = bytes(nombre)
+    ini_bytes(e, c, e_segmento(e, letras), largo(letras))
+    w_op(c, I_LOCAL_GET, 1)
+    w_i32(c, largo(letras))
+    w_op(c, I_CALL, e.rt_indice["ara_wasm_descriptor"])
+    w_op(c, I_LOCAL_SET, 2)
+    fin_bytes(e, c, largo(letras))
+    w_op(c, I_LOCAL_GET, 2)
+    agregar(c, I_I64_EXTEND_I32_U)
+    w_op(c, I_GLOBAL_SET, g)
+
+# `iniciar(ctx)`: crea los descriptores (primero los de las enumeraciones, que son la clase de sus campos) y los
+# literales de texto. Variables: 0 = ctx, 1 = puntero temporal, 2 = descriptor en construcción, 3 = índices.
+func g_iniciar(e: Emisor) -> lista[entero]:
+    c = sin_bytes()
+    w_op(c, I_LOCAL_GET, 0)
+    w_op(c, I_GLOBAL_SET, e.ctx)
+    para k en rango(largo(e.cp.enums)):
+        ini_descriptor(e, c, e.cp.enums[k].nombre, e.desc_enums[k])
+        para variante en e.cp.enums[k].variantes:
+            ini_campo(e, c, variante, 0, -1)
+    para k en rango(largo(e.cp.estructuras)):
+        est = e.cp.estructuras[k]
+        ini_descriptor(e, c, est.nombre, e.desc_estructuras[k])
+        para j en rango(largo(est.campos)):
+            g_enum = -1
+            si e.tp.enu[est.tipos[j]] >= 0:
+                g_enum = e.desc_enums[e.tp.enu[est.tipos[j]]]
+            ini_campo(e, c, est.campos[j], clase_fija(e.tp, est.tipos[j]), g_enum)
+        para j en rango(largo(est.variantes)):
+            letras = bytes(est.variantes[j])
+            seg_nombre = e_segmento(e, letras)
+            # Los campos que usa la variante, cada uno en 4 bytes.
+            usados = sin_bytes()
+            para u en est.usados[j]:
+                usados += [u % 256, u // 256 % 256, u // 65536 % 256, u // 16777216]
+            seg_usados = e_segmento(e, usados)
+            # Los índices (variable 3) y el nombre (variable 1) tienen que estar en memoria a la vez.
+            w_i32(c, maximo(largo(usados), 1))
+            w_op(c, I_CALL, e.rt_indice["ara_wasm_reservar"])
+            w_op(c, I_LOCAL_SET, 3)
+            w_op(c, I_LOCAL_GET, 3)
+            w_i32(c, 0)
+            w_i32(c, largo(usados))
+            w_memory_init(c, seg_usados)
+            ini_bytes(e, c, seg_nombre, largo(letras))
+            w_op(c, I_LOCAL_GET, 2)
+            w_op(c, I_LOCAL_GET, 1)
+            w_i32(c, largo(letras))
+            w_op(c, I_LOCAL_GET, 3)
+            w_i32(c, largo(est.usados[j]))
+            w_op(c, I_CALL, e.rt_indice["ara_wasm_descriptor_variante"])
+            fin_bytes(e, c, largo(letras))
+            w_op(c, I_LOCAL_GET, 3)
+            w_i32(c, maximo(largo(usados), 1))
+            w_op(c, I_CALL, e.rt_indice["ara_wasm_liberar"])
+    para k en rango(largo(e.lit_global)):
+        ini_bytes(e, c, e.lit_seg[k], e.lit_largo[k])
+        w_op(c, I_LOCAL_GET, 1)
+        w_i32(c, e.lit_largo[k])
+        w_op(c, I_CALL, e.rt_indice["ara_wasm_literal"])
+        agregar(c, I_I64_EXTEND_I32_U)
+        w_op(c, I_GLOBAL_SET, e.lit_global[k])
+        fin_bytes(e, c, e.lit_largo[k])
+    agregar(c, I_END)
+    devolver w_cuerpo([V_I32, V_I32, V_I32], 0, c)
+
+# Los tipos de los parámetros de una función.
+func parametros_de(f: FuncionH) -> lista[entero]:
+    params = sin_bytes()
+    para k en rango(f.n_params):
+        agregar(params, f.tipos_locales[k])
+    devolver params
+
+# Una función que el anfitrión llama de una clase (ver `docs/JUEGOS.md`): recibe y devuelve valores con los tipos
+# de la frontera, toma el contexto de su global y llama a la función `funcion` del programa (forma cruda). Los
+# objetos de la clase se pasan prestados: la envoltura cuenta una referencia antes de dárselos a la función, que
+# la suelta. Con `funcion` -1 es `soltar(objeto)`.
+func envoltura(e: Emisor, nombre: texto, funcion: entero, params: lista[entero], retorno: entero, primero_objeto: booleano, exportadas: lista[texto], funciones: lista[entero], codigo: lista[entero]):
+    tp = e.tp
+    fparams = sin_bytes()
+    para t en params:
+        si tipo_frontera(tp, t) != 0:
+            agregar(fparams, tipo_frontera(tp, t))
+    c = sin_bytes()
+    si funcion < 0:
+        w_op(c, I_LOCAL_GET, 0)
+        w_op(c, I_CALL, e.rt_indice["ara_estructura_soltar"])
+    sino:
+        si primero_objeto:
+            w_op(c, I_LOCAL_GET, 0)
+            w_op(c, I_CALL, e.rt_indice["ara_estructura_retener"])
+        w_op(c, I_GLOBAL_GET, e.ctx)
+        para k en rango(largo(params)):
+            w_op(c, I_LOCAL_GET, k)
+            si tipo_frontera(tp, params[k]) == V_F64:
+                agregar(c, I_I64_REINTERPRET_F64)
+            sino si tipo_frontera(tp, params[k]) == V_I32:
+                agregar(c, I_I64_EXTEND_I32_U)
+        w_op(c, I_CALL, e.base_funciones + funcion)
+        cruza_como = tipo_frontera(tp, retorno)
+        si cruza_como == 0:
+            agregar(c, I_DROP)
+        sino si cruza_como == V_F64:
+            agregar(c, I_F64_REINTERPRET_I64)
+        sino si cruza_como == V_I32:
+            agregar(c, I_I32_WRAP_I64)
+            si es_contado(tp, retorno) y primero_objeto:
+                # Un texto, lista u objeto leído de un campo: se devuelve prestado (el campo lo sigue guardando).
+                w_op(c, I_LOCAL_TEE, largo(fparams))
+                si retorno == T_TEXTO:
+                    w_op(c, I_CALL, e.rt_indice["ara_soltar"])
+                sino si es_lista(tp, retorno):
+                    w_op(c, I_CALL, e.rt_indice["ara_lista_soltar"])
+                sino si tp.clave[retorno] >= 0:
+                    w_op(c, I_CALL, e.rt_indice["ara_dic_soltar"])
+                sino:
+                    w_op(c, I_CALL, e.rt_indice["ara_estructura_soltar"])
+                w_op(c, I_LOCAL_GET, largo(fparams))
+    agregar(c, I_END)
+    agregar(exportadas, nombre)
+    w_u(funciones, e_firma(e, fparams, tipo_frontera(tp, retorno)))
+    codigo += w_cuerpo([V_I32], 0, c)
+
+# Las funciones a las que llama (directamente) la expresión `e`, que se añaden a `llamadas`.
+func llamadas_de_expr(h: Hir, e: entero, llamadas: lista[entero]):
+    si h.tipo[e] == H.h_llamar:
+        agregar(llamadas, h.a[e])
+    para x en h_hijos(h, e):
+        llamadas_de_expr(h, x, llamadas)
+
+func llamadas_de_bloque(h: Hir, l: entero, llamadas: lista[entero]):
+    para s en h_elementos(h, l):
+        para e en h_exprs(h, s):
+            llamadas_de_expr(h, e, llamadas)
+        para b en h_bloques(h, s):
+            llamadas_de_bloque(h, b, llamadas)
+
+# ---------- Variables de bucle prestadas ----------
+#
+# En `para x en lista`, x no necesita su propia referencia al elemento mientras el elemento siga en la lista (la lista
+# la sujeta el bucle, en su ranura oculta): se ahorra contar una referencia y soltar la anterior en cada vuelta. Vale
+# si el cuerpo no puede quitar ni cambiar un elemento contado de ninguna lista ni diccionario (ni él ni las funciones
+# a las que llama), y si x solo se escribe en bucles así y solo se lee dentro de ellos: entonces x nunca es dueña de
+# nada, y tampoco se suelta al salir de la función.
+
+# ¿Puede la expresión quitar un elemento de una lista o de un diccionario (o ejecutar código de fuera, que podría)?
+func expr_quita(h: Hir, e: entero) -> booleano:
+    si h.tipo[e] == H.h_externa o (h.tipo[e] == H.h_lib y (h.a[e] == LIB_SACAR o h.a[e] == LIB_QUITAR o h.a[e] == LIB_ESPERAR)):
+        devolver verdadero
+    para x en h_hijos(h, e):
+        si expr_quita(h, x):
+            devolver verdadero
+    devolver falso
+
+# Lo mismo, de un bloque de la función `f` (sin contar las funciones a las que llama). `lista[i] = valor` cambia un
+# elemento: quita el que había.
+func bloque_quita(h: Hir, tp: Tipos, f: FuncionH, l: entero) -> booleano:
+    para s en h_elementos(h, l):
+        si h.tipo[s] == H.h_asignar_indice y es_contado(tp, tipo_de(h, f, h.c[s])):
+            devolver verdadero
+        para e en h_exprs(h, s):
+            si expr_quita(h, e):
+                devolver verdadero
+        para b en h_bloques(h, s):
+            si bloque_quita(h, tp, f, b):
+                devolver verdadero
+    devolver falso
+
+# De cada función, si puede quitar un elemento de una lista o de un diccionario (ella o alguna a la que llame).
+func funciones_que_quitan(h: Hir, tp: Tipos) -> lista[booleano]:
+    quitan: lista[booleano] = []
+    llamadas: lista[lista[entero]] = []
+    para f en h.funciones:
+        agregar(quitan, bloque_quita(h, tp, f, f.cuerpo))
+        suyas = sin_bytes()
+        llamadas_de_bloque(h, f.cuerpo, suyas)
+        agregar(llamadas, suyas)
+    cambia = verdadero
+    mientras cambia:
+        cambia = falso
+        para i en rango(largo(quitan)):
+            para g en llamadas[i]:
+                si no quitan[i] y quitan[g]:
+                    quitan[i] = verdadero
+                    cambia = verdadero
+    devolver quitan
+
+# Lo que se va contando de cada variable de una función para saber si es prestada.
+estructura CuentaPrestadas:
+    # Las variables de los bucles `para x en lista` dentro de los que se está.
+    activas: lista[entero]
+    # Las lecturas de cada variable, y las que están dentro de un bucle suyo.
+    todas: lista[entero]
+    dentro: lista[entero]
+    # Las que se escriben de otra forma, o en un bucle cuyo cuerpo puede quitar elementos; y las que son de un bucle.
+    mala: lista[booleano]
+    de_bucle: lista[booleano]
+
+func prestadas_expr(h: Hir, c: CuentaPrestadas, e: entero):
+    si h.tipo[e] == H.h_local:
+        c.todas[h.a[e]] += 1
+        si contiene(c.activas, h.a[e]):
+            c.dentro[h.a[e]] += 1
+    para x en h_hijos(h, e):
+        prestadas_expr(h, c, x)
+
+func prestadas_bloque(h: Hir, tp: Tipos, f: FuncionH, quitan: lista[booleano], c: CuentaPrestadas, l: entero):
+    para s en h_elementos(h, l):
+        tipo = h.tipo[s]
+        si tipo == H.h_asignar o tipo == H.h_para_rango:
+            c.mala[h.a[s]] = verdadero
+        para e en h_exprs(h, s):
+            prestadas_expr(h, c, e)
+        si tipo == H.h_para_lista:
+            quita = bloque_quita(h, tp, f, h.c[s])
+            suyas = sin_bytes()
+            llamadas_de_bloque(h, h.c[s], suyas)
+            para g en suyas:
+                si quitan[g]:
+                    quita = verdadero
+            si quita:
+                c.mala[h.a[s]] = verdadero
+            c.de_bucle[h.a[s]] = verdadero
+            agregar(c.activas, h.a[s])
+            prestadas_bloque(h, tp, f, quitan, c, h.c[s])
+            sacar(c.activas)
+        sino:
+            para b en h_bloques(h, s):
+                prestadas_bloque(h, tp, f, quitan, c, b)
+
+# ---------- Variables prestadas de un campo o de un elemento ----------
+#
+# Una variable que solo se escribe con `v.campo…` o `lista[i]` (`raiz_prestable`) y solo se usa dentro de un bucle
+# (escrita y leída) tampoco necesita su referencia, si mientras dura el bucle nada puede soltar lo que lee: el cuerpo
+# no quita ni cambia elementos contados de listas o diccionarios, ni campos contados (ni él ni las funciones a las que
+# llama), y la variable de donde sale (v o lista) no se escribe en el bucle (salvo que sea la del propio
+# `para x en lista`, cuyos elementos sigue sujetando la lista, o que sea otra de estas, prestada en un bucle que
+# contiene a este). Así `e = enemigos[i]; n = e.nombre` no cuentan ni sueltan nada en cada vuelta.
+#
+# Si se usa también fuera de todo bucle, vale lo mismo para la función entera: ni ella ni las funciones a las que llama
+# quitan ni cambian nada contado, y de donde sale no cambia hasta el final: un parámetro que no se escribe, una variable
+# que se escribe una sola vez fuera de todo bucle (y es suya, o es otra de estas), o la variable de unos
+# `para x en lista` cuya lista (en su ranura oculta) es siempre una de esas, o se escribe una sola vez fuera de todo
+# bucle. Un texto literal también vale (es del programa hasta el final). Así `n = ""; para p en ps: n = p.nombre` (y
+# n leída después) tampoco cuenta.
+
+# ¿Cambia el bloque un campo contado de algún objeto? (Sin contar las funciones a las que llama.)
+func bloque_cambia(h: Hir, tp: Tipos, l: entero) -> booleano:
+    para s en h_elementos(h, l):
+        si h.tipo[s] == H.h_asignar_campo y es_contado(tp, h.d[s]):
+            devolver verdadero
+        para b en h_bloques(h, s):
+            si bloque_cambia(h, tp, b):
+                devolver verdadero
+    devolver falso
+
+# De cada función, si puede cambiar un campo contado de un objeto (ella o alguna a la que llame).
+func funciones_que_cambian(h: Hir, tp: Tipos) -> lista[booleano]:
+    cambian: lista[booleano] = []
+    llamadas: lista[lista[entero]] = []
+    para f en h.funciones:
+        agregar(cambian, bloque_cambia(h, tp, f.cuerpo))
+        suyas = sin_bytes()
+        llamadas_de_bloque(h, f.cuerpo, suyas)
+        agregar(llamadas, suyas)
+    cambia = verdadero
+    mientras cambia:
+        cambia = falso
+        para i en rango(largo(cambian)):
+            para g en llamadas[i]:
+                si no cambian[i] y cambian[g]:
+                    cambian[i] = verdadero
+                    cambia = verdadero
+    devolver cambian
+
+# La variable de donde sale `e` si se puede leer sin contar una referencia: `v.campo…` (al menos un campo, contado) o
+# `lista[i]` (de una lista, con `lista` una variable o `v.campo…` e `i` sin efectos). Si es un texto literal, -2; si
+# no, -1.
+func raiz_prestable(h: Hir, tp: Tipos, f: FuncionH, e: entero) -> entero:
+    si h.tipo[e] == H.h_texto:
+        devolver -2
+    x = -1
+    si h.tipo[e] == H.h_campo y es_contado(tp, h.c[e]) y es_cadena_de_campos(h, h.a[e]):
+        x = h.a[e]
+    sino si h.tipo[e] == H.h_indice y tp.clave[tipo_de(h, f, h.a[e])] < 0 y es_cadena_de_campos(h, h.a[e]) y sin_efectos(h, h.b[e]):
+        x = h.a[e]
+    si x < 0:
+        devolver -1
+    mientras h.tipo[x] == H.h_campo:
+        x = h.a[x]
+    devolver h.a[x]
+
+# Lo que se va viendo de cada variable: los bucles dentro de los que está la primera vez que aparece y cuántos de
+# ellos la rodean siempre (-1: aún no aparece), si se escribe de otra forma, y de dónde sale cada vez que se escribe.
+estructura VistaPrestadas:
+    # Las que pueden serlo (las demás no se miran: así cuesta poco en las funciones grandes).
+    posible: lista[booleano]
+    # De todas: cuántas veces se escriben, si alguna vez dentro de un bucle, las ranuras ocultas de los
+    # `para x en lista` de los que son la variable, y la variable que se les asigna siempre (`v = otra`; -1 si aún
+    # ninguna, -3 si varias o algo que no es una variable).
+    escrituras: lista[entero]
+    en_bucle: lista[booleano]
+    ranuras: lista[lista[entero]]
+    fuente: lista[entero]
+    bucles: lista[entero]
+    caminos: lista[lista[entero]]
+    comunes: lista[entero]
+    mala: lista[booleano]
+    raices: lista[lista[entero]]
+
+func vista_aparece(v: VistaPrestadas, k: entero):
+    si no v.posible[k]:
+        devolver
+    si v.comunes[k] < 0:
+        v.caminos[k] = v.bucles + sin_bytes()
+        v.comunes[k] = largo(v.bucles)
+        devolver
+    camino = v.caminos[k]
+    n = minimo(v.comunes[k], largo(v.bucles))
+    j = 0
+    mientras j < n y camino[j] == v.bucles[j]:
+        j += 1
+    v.comunes[k] = j
+
+func vista_expr(h: Hir, v: VistaPrestadas, e: entero):
+    si h.tipo[e] == H.h_local:
+        vista_aparece(v, h.a[e])
+    para x en h_hijos(h, e):
+        vista_expr(h, v, x)
+
+func vista_bloque(h: Hir, tp: Tipos, f: FuncionH, v: VistaPrestadas, l: entero):
+    para s en h_elementos(h, l):
+        tipo = h.tipo[s]
+        para e en h_exprs(h, s):
+            vista_expr(h, v, e)
+        si tipo == H.h_asignar o tipo == H.h_para_rango o tipo == H.h_para_lista:
+            x = h.a[s]
+            v.escrituras[x] += 1
+            si largo(v.bucles) > 0:
+                v.en_bucle[x] = verdadero
+            si tipo == H.h_asignar y h.tipo[h.b[s]] == H.h_local y (v.fuente[x] == -1 o v.fuente[x] == h.a[h.b[s]]):
+                v.fuente[x] = h.a[h.b[s]]
+            sino:
+                v.fuente[x] = -3
+            si tipo == H.h_para_lista:
+                agregar(v.ranuras[x], h.b[s])
+        si tipo == H.h_asignar y v.posible[h.a[s]]:
+            vista_aparece(v, h.a[s])
+            r = raiz_prestable(h, tp, f, h.b[s])
+            si r == -1:
+                v.mala[h.a[s]] = verdadero
+            sino:
+                agregar(v.raices[h.a[s]], r)
+        sino si tipo == H.h_para_rango o tipo == H.h_para_lista:
+            v.mala[h.a[s]] = verdadero
+        es_bucle = tipo == H.h_mientras o tipo == H.h_para_rango o tipo == H.h_para_lista
+        si es_bucle:
+            agregar(v.bucles, s)
+        para b en h_bloques(h, s):
+            vista_bloque(h, tp, f, v, b)
+        si es_bucle:
+            sacar(v.bucles)
+
+# Marca en `posible` las variables contadas que alguna vez se escriben con un campo o un elemento.
+func posibles_prestadas(h: Hir, tp: Tipos, f: FuncionH, l: entero, posible: lista[booleano]):
+    para s en h_elementos(h, l):
+        si h.tipo[s] == H.h_asignar y (h.tipo[h.b[s]] == H.h_campo o h.tipo[h.b[s]] == H.h_indice) y es_contado(tp, f.tipos_locales[h.a[s]]):
+            posible[h.a[s]] = verdadero
+        para b en h_bloques(h, s):
+            posibles_prestadas(h, tp, f, b, posible)
+
+# ¿Puede el cuerpo del bucle `s` soltar algo que sigue en una lista, un diccionario o un campo (`quitan`, `cambian`)?
+func bucle_suelta(h: Hir, tp: Tipos, f: FuncionH, quitan: lista[booleano], cambian: lista[booleano], s: entero) -> booleano:
+    para b en h_bloques(h, s):
+        si bloque_suelta(h, tp, f, quitan, cambian, b):
+            devolver verdadero
+    devolver falso
+
+# Lo mismo, de un bloque.
+func bloque_suelta(h: Hir, tp: Tipos, f: FuncionH, quitan: lista[booleano], cambian: lista[booleano], b: entero) -> booleano:
+    si bloque_quita(h, tp, f, b) o bloque_cambia(h, tp, b):
+        devolver verdadero
+    suyas = sin_bytes()
+    llamadas_de_bloque(h, b, suyas)
+    para g en suyas:
+        si quitan[g] o cambian[g]:
+            devolver verdadero
+    devolver falso
+
+# ¿Sigue la variable `r` con lo mismo hasta el final de la función? Un parámetro que no se escribe, o una variable que
+# se escribe una sola vez fuera de todo bucle (y no es una de bucle prestada).
+func estable_hasta_el_final(v: VistaPrestadas, f: FuncionH, ya: lista[booleano], si_es: lista[booleano], r: entero) -> booleano:
+    si r < f.n_params:
+        devolver v.escrituras[r] == 0
+    devolver v.escrituras[r] == 1 y no v.en_bucle[r] y largo(v.ranuras[r]) == 0 y (no ya[r] o si_es[r])
+
+# De cada variable de `f`, si es una prestada de un campo o de un elemento (ver arriba). `ya`: las de bucle prestadas.
+func prestadas_de_campos(h: Hir, tp: Tipos, f: FuncionH, quitan: lista[booleano], cambian: lista[booleano], ya: lista[booleano]) -> lista[booleano]:
+    n = largo(f.tipos_locales)
+    v = VistaPrestadas([], [], [], [], [], [], [], [], [], [])
+    para k en rango(n):
+        agregar(v.posible, falso)
+    posibles_prestadas(h, tp, f, f.cuerpo, v.posible)
+    hay = falso
+    para k en rango(f.n_params, n):
+        hay = hay o (v.posible[k] y no ya[k])
+    si no hay:
+        nada: lista[booleano] = []
+        para k en rango(n):
+            agregar(nada, falso)
+        devolver nada
+    para k en rango(n):
+        agregar(v.caminos, [])
+        agregar(v.comunes, -1)
+        agregar(v.mala, falso)
+        agregar(v.raices, [])
+        agregar(v.escrituras, 0)
+        agregar(v.en_bucle, falso)
+        agregar(v.ranuras, [])
+        agregar(v.fuente, -1)
+    vista_bloque(h, tp, f, v, f.cuerpo)
+    si_es: lista[booleano] = []
+    # De cada candidata, su bucle (el de dentro de todos los que la rodean siempre), o -2 si es la función entera.
+    bucle = sin_bytes()
+    para k en rango(n):
+        b = -1
+        si k >= f.n_params y no ya[k] y no v.mala[k] y largo(v.raices[k]) > 0 y v.comunes[k] >= 0 y es_contado(tp, f.tipos_locales[k]):
+            b = -2
+            si v.comunes[k] >= 1:
+                b = v.caminos[k][v.comunes[k] - 1]
+        agregar(bucle, b)
+        agregar(si_es, b != -1)
+    hay = falso
+    para k en rango(n):
+        hay = hay o si_es[k]
+    si no hay:
+        devolver si_es
+    # Lo de cada bucle: si puede soltar algo y qué variables escribe su cuerpo. (La función entera: si puede soltar.)
+    sueltan: diccionario[entero, booleano] = {}
+    escritas: diccionario[entero, lista[booleano]] = {}
+    para k en rango(n):
+        b = bucle[k]
+        si b == -2 y no tiene(sueltan, b):
+            sueltan[b] = bloque_suelta(h, tp, f, quitan, cambian, f.cuerpo)
+        si b >= 0 y no tiene(sueltan, b):
+            sueltan[b] = bucle_suelta(h, tp, f, quitan, cambian, b)
+            es: lista[booleano] = []
+            para j en rango(n):
+                agregar(es, falso)
+            para cuerpo en h_bloques(h, b):
+                variables_asignadas(h, cuerpo, es)
+            escritas[b] = es
+        si b != -1 y sueltan[b]:
+            si_es[k] = falso
+    # Las raíces, hasta que no cambie nada (una raíz prestada vale si su bucle contiene al de esta).
+    cambia = verdadero
+    mientras cambia:
+        cambia = falso
+        para k en rango(n):
+            si no si_es[k]:
+                continuar
+            b = bucle[k]
+            bien = verdadero
+            para r en v.raices[k]:
+                si r == -2:
+                    continuar
+                si b == -2:
+                    # Toda la función: lo de donde sale no cambia hasta el final.
+                    de_para = largo(v.ranuras[r]) > 0 y largo(v.ranuras[r]) == v.escrituras[r]
+                    para ranura en v.ranuras[r]:
+                        q = v.fuente[ranura]
+                        de_para = de_para y ((v.escrituras[ranura] == 1 y no v.en_bucle[ranura]) o (q >= 0 y q != k y estable_hasta_el_final(v, f, ya, si_es, q)))
+                    si no (de_para o (r != k y estable_hasta_el_final(v, f, ya, si_es, r))):
+                        bien = falso
+                    continuar
+                propia = h.tipo[b] == H.h_para_lista y r == h.a[b]
+                fuera = r != k y no escritas[b][r]
+                # (Una de toda la función contiene a todos los bucles.)
+                contiene = r != k y si_es[r] y (bucle[r] == -2 o (v.comunes[r] <= v.comunes[k] y v.caminos[k][v.comunes[r] - 1] == bucle[r]))
+                si no (propia o fuera o contiene):
+                    bien = falso
+            si no bien:
+                si_es[k] = falso
+                cambia = verdadero
+    devolver si_es
+
+# De cada variable de `f`, si es una variable de bucle prestada (ver arriba).
+func variables_prestadas(h: Hir, tp: Tipos, f: FuncionH, quitan: lista[booleano], cambian: lista[booleano]) -> lista[booleano]:
+    c = CuentaPrestadas([], [], [], [], [])
+    para k en rango(largo(f.tipos_locales)):
+        agregar(c.todas, 0)
+        agregar(c.dentro, 0)
+        agregar(c.mala, falso)
+        agregar(c.de_bucle, falso)
+    prestadas_bloque(h, tp, f, quitan, c, f.cuerpo)
+    prestadas: lista[booleano] = []
+    para k en rango(largo(f.tipos_locales)):
+        agregar(prestadas, k >= f.n_params y c.de_bucle[k] y no c.mala[k] y c.todas[k] == c.dentro[k] y es_contado(tp, f.tipos_locales[k]))
+    # Y las prestadas de un campo o de un elemento.
+    de_campos = prestadas_de_campos(h, tp, f, quitan, cambian, prestadas)
+    para k en rango(largo(prestadas)):
+        prestadas[k] = prestadas[k] o de_campos[k]
+    devolver prestadas
+
+# ---------- Parámetros prestados ----------
+#
+# Un parámetro contado (texto, lista, diccionario, objeto) que la función no cambia se le presta: quien llama no cuenta
+# una referencia al pasar una variable suya (la variable lo sujeta mientras dura la llamada) y la función no lo suelta
+# al salir; si lo que se pasa no es una variable, quien llama lo suelta al volver. Las funciones que llama el
+# anfitrión (las de las clases) reciben los suyos como siempre: son suyos y los sueltan.
+
+# Marca en `escritas` las variables que el bloque asigna (o usa de variable de un bucle).
+func variables_asignadas(h: Hir, l: entero, escritas: lista[booleano]):
+    para s en h_elementos(h, l):
+        tipo = h.tipo[s]
+        si tipo == H.h_asignar o tipo == H.h_para_rango o tipo == H.h_para_lista:
+            escritas[h.a[s]] = verdadero
+        para b en h_bloques(h, s):
+            variables_asignadas(h, b, escritas)
+
+# De cada función, cuáles de sus parámetros son prestados.
+func parametros_prestados(cp: Comprobador) -> lista[lista[booleano]]:
+    h = cp.h
+    del_anfitrion: lista[booleano] = []
+    para f en h.funciones:
+        agregar(del_anfitrion, falso)
+    para cl en cp.juego.clases:
+        del_anfitrion[cl.crear] = verdadero
+        para campo en cl.campos:
+            del_anfitrion[campo.leer] = verdadero
+            si campo.poner >= 0:
+                del_anfitrion[campo.poner] = verdadero
+        para ev en cl.eventos:
+            del_anfitrion[ev.funcion] = verdadero
+        para g en cl.func_indices:
+            del_anfitrion[g] = verdadero
+    prestados: lista[lista[booleano]] = []
+    para i en rango(largo(h.funciones)):
+        f = h.funciones[i]
+        escritas: lista[booleano] = []
+        para tipo en f.tipos_locales:
+            agregar(escritas, falso)
+        variables_asignadas(h, f.cuerpo, escritas)
+        suyos: lista[booleano] = []
+        para k en rango(f.n_params):
+            agregar(suyos, no del_anfitrion[i] y es_contado(cp.tipos, f.tipos_locales[k]) y no escritas[k])
+        agregar(prestados, suyos)
+    devolver prestados
+
+# De cada función, si puede llegar a llamar a `esperar` (directamente o a través de otras).
+func funciones_que_esperan(h: Hir) -> lista[booleano]:
+    esperan: lista[booleano] = []
+    llamadas: lista[lista[entero]] = []
+    para f en h.funciones:
+        agregar(esperan, bloque_espera(h, f.cuerpo))
+        suyas = sin_bytes()
+        llamadas_de_bloque(h, f.cuerpo, suyas)
+        agregar(llamadas, suyas)
+    # Espera quien llama a alguien que espera; se repite hasta que no cambia nada.
+    cambia = verdadero
+    mientras cambia:
+        cambia = falso
+        para i en rango(largo(esperan)):
+            para g en llamadas[i]:
+                si no esperan[i] y esperan[g]:
+                    esperan[i] = verdadero
+                    cambia = verdadero
+    devolver esperan
+
+# Un texto para JSON (con las comillas y las barras escapadas).
+func json_texto(s: texto) -> texto:
+    salida = [34]
+    para b en bytes(s):
+        si b == 34 o b == 92:
+            salida += [92, b]
+        sino si b == 10:
+            salida += [92, 110]
+        sino si b < 32:
+            salida += [92, 117, 48, 48, 48 + b // 16, bytes("0123456789abcdef")[b % 16]]
+        sino:
+            agregar(salida, b)
+    agregar(salida, 34)
+    devolver texto_de_bytes(salida, 0, largo(salida))
+
+# Los nombres de unos tipos, como una lista de JSON.
+func json_tipos(tp: Tipos, lista_tipos: lista[entero], desde: entero, hasta: entero) -> texto:
+    nombres: lista[texto] = []
+    para k en rango(desde, hasta):
+        agregar(nombres, json_texto(tp.nombre[lista_tipos[k]]))
+    devolver "[{unir(nombres, ",")}]"
+
+func json_bool(b: booleano) -> texto:
+    si b:
+        devolver "true"
+    devolver "false"
+
+# La sección `ara.juego`: clases, campos, eventos y externas, para el anfitrión (ver `docs/JUEGOS.md`).
+func descripcion(cp: Comprobador, esperan: lista[booleano]) -> texto:
+    h = cp.h
+    tp = cp.tipos
+    clases: lista[texto] = []
+    para cl en cp.juego.clases:
+        campos: lista[texto] = []
+        para campo en cl.campos:
+            agregar(campos, "{{\"nombre\":{json_texto(campo.nombre)},\"tipo\":{json_texto(tp.nombre[campo.tipo])},\"exportar\":{json_bool(campo.exportado)}}}")
+        eventos: lista[texto] = []
+        para ev en cl.eventos:
+            f = h.funciones[ev.funcion]
+            filtro = "null"
+            si ev.con_filtro:
+                filtro = json_texto(ev.filtro)
+            agregar(eventos, "{{\"evento\":{json_texto(ev.evento)},\"filtro\":{filtro},\"exportacion\":{json_texto(f.nombre)},\"espera\":{json_bool(esperan[ev.funcion])},\"datos\":{json_tipos(tp, f.tipos_locales, 1, f.n_params)}}}")
+        funciones: lista[texto] = []
+        para k en rango(largo(cl.func_nombres)):
+            f = h.funciones[cl.func_indices[k]]
+            agregar(funciones, "{{\"nombre\":{json_texto(cl.func_nombres[k])},\"exportacion\":{json_texto(cl.nombre + ".func." + cl.func_nombres[k])},\"params\":{json_tipos(tp, f.tipos_locales, 1, f.n_params)},\"retorno\":{json_texto(tp.nombre[f.retorno])},\"espera\":{json_bool(esperan[cl.func_indices[k]])}}}")
+        agregar(clases, "{{\"nombre\":{json_texto(cl.nombre)},\"base\":{json_texto(cl.base)},\"campos\":[{unir(campos, ",")}],\"eventos\":[{unir(eventos, ",")}],\"funciones\":[{unir(funciones, ",")}]}}")
+    externas: lista[texto] = []
+    para ext en cp.juego.lista:
+        agregar(externas, "{{\"nombre\":{json_texto(ext.nombre)},\"params\":{json_tipos(tp, ext.params, 0, largo(ext.params))},\"retorno\":{json_texto(tp.nombre[ext.retorno])}}}")
+    devolver "{{\"clases\":[{unir(clases, ",")}],\"externas\":[{unir(externas, ",")}]}}"
+
+# Compila el programa comprobado en `cp` (sin errores). Devuelve los bytes del módulo; se ejecuta junto al
+# runtime `rt`.
+func compilar_wasm(cp: Comprobador, rt: Runtime) -> lista[entero]:
+    h = cp.h
+    e = Emisor(cp, h, cp.tipos, rt, {}, dividir(NOMBRES_LIB, " "), 0, [], 0, {}, [], {}, [], [], [], [], [], [], [], -1, 0, funciones_que_quitan(h, cp.tipos), parametros_prestados(cp), funciones_que_cambian(h, cp.tipos))
+    importaciones = sin_bytes()
+    n_importaciones = 1 + largo(rt.nombres)
+    w_nombre(importaciones, "ara")
+    w_nombre(importaciones, "memory")
+    importaciones += [2, 0, 1]
+    para nombre en rt.nombres:
+        w_nombre(importaciones, "ara")
+        w_nombre(importaciones, nombre)
+        agregar(importaciones, 0)
+        w_u(importaciones, e_firma(e, rt.params[nombre], rt.resultado[nombre]))
+        e.rt_indice[nombre] = largo(e.rt_indice)
+    e.base_funciones = largo(rt.nombres)
+    # Lo que da el anfitrión: las externas y `esperar` (que pausa sin parar el programa), si alguna función lo usa.
+    para ext en cp.juego.lista:
+        params = sin_bytes()
+        para t en ext.params:
+            si tipo_frontera(cp.tipos, t) != 0:
+                agregar(params, tipo_frontera(cp.tipos, t))
+        w_nombre(importaciones, "anfitrion")
+        w_nombre(importaciones, ext.nombre)
+        agregar(importaciones, 0)
+        w_u(importaciones, e_firma(e, params, tipo_frontera(cp.tipos, ext.retorno)))
+        agregar(e.anfitrion, e.base_funciones)
+        e.base_funciones += 1
+        n_importaciones += 1
+    esperan = funciones_que_esperan(h)
+    si contiene(esperan, verdadero):
+        w_nombre(importaciones, "anfitrion")
+        w_nombre(importaciones, "esperar")
+        agregar(importaciones, 0)
+        w_u(importaciones, e_firma(e, [V_F64], 0))
+        e.esperar = e.base_funciones
+        e.base_funciones += 1
+        n_importaciones += 1
+
+    # Globales del programa (`global`), en forma cruda, y los descriptores.
+    para tipo en cp.tipos_globales:
+        e_global(e, V_I64)
+    para enu en cp.enums:
+        agregar(e.desc_enums, e_global(e, V_I64))
+    para est en cp.estructuras:
+        agregar(e.desc_estructuras, e_global(e, V_I64))
+    e.ctx = e_global(e, V_I32)
+
+    funciones = sin_bytes()
+    para f en h.funciones:
+        params = [V_I32]
+        para k en rango(f.n_params):
+            agregar(params, V_I64)
+        w_u(funciones, e_firma(e, params, V_I64))
+    codigo = sin_bytes()
+    para k en rango(largo(h.funciones)):
+        codigo += g_funcion(e, h.funciones[k], k)
+    # `iniciar(ctx)` se genera al final, porque ya se conocen todos los literales.
+    w_u(funciones, e_firma(e, [V_I32], 0))
+    codigo += g_iniciar(e)
+    # Lo que el anfitrión llama de cada clase, con los tipos de la frontera.
+    exportadas: lista[texto] = []
+    para cl en cp.juego.clases:
+        crear = h.funciones[cl.crear]
+        envoltura(e, "{cl.nombre}.crear", cl.crear, [crear.tipos_locales[0]], crear.retorno, falso, exportadas, funciones, codigo)
+        para campo en cl.campos:
+            envoltura(e, "{cl.nombre}.leer.{campo.nombre}", campo.leer, [crear.retorno], campo.tipo, verdadero, exportadas, funciones, codigo)
+            si campo.poner >= 0:
+                envoltura(e, "{cl.nombre}.poner.{campo.nombre}", campo.poner, [crear.retorno, campo.tipo], T_NADA, verdadero, exportadas, funciones, codigo)
+        para ev en cl.eventos:
+            f = h.funciones[ev.funcion]
+            envoltura(e, f.nombre, ev.funcion, parametros_de(f), T_NADA, verdadero, exportadas, funciones, codigo)
+        para k en rango(largo(cl.func_nombres)):
+            f = h.funciones[cl.func_indices[k]]
+            envoltura(e, "{cl.nombre}.func.{cl.func_nombres[k]}", cl.func_indices[k], parametros_de(f), f.retorno, verdadero, exportadas, funciones, codigo)
+        envoltura(e, "{cl.nombre}.soltar", -1, [crear.retorno], T_NADA, falso, exportadas, funciones, codigo)
+    n_funciones = largo(h.funciones) + 1 + largo(exportadas)
+
+    modulo = [0, 97, 115, 109, 1, 0, 0, 0]
+    seccion = sin_bytes()
+    w_u(seccion, e.n_tipos)
+    seccion += e.tipos
+    w_seccion(modulo, 1, seccion)
+    seccion = sin_bytes()
+    w_u(seccion, n_importaciones)
+    seccion += importaciones
+    w_seccion(modulo, 2, seccion)
+    seccion = sin_bytes()
+    w_u(seccion, n_funciones)
+    seccion += funciones
+    w_seccion(modulo, 3, seccion)
+    # Las globales se pueden cambiar y empiezan en cero.
+    seccion = sin_bytes()
+    w_u(seccion, largo(e.globales))
+    para g en e.globales:
+        si g == V_I32:
+            seccion += [V_I32, 1, I_I32_CONST, 0, I_END]
+        sino:
+            seccion += [V_I64, 1, I_I64_CONST, 0, I_END]
+    w_seccion(modulo, 6, seccion)
+    seccion = sin_bytes()
+    w_u(seccion, 2 + largo(exportadas))
+    w_nombre(seccion, "principal")
+    agregar(seccion, 0)
+    w_u(seccion, e.base_funciones + largo(h.funciones) - 1)
+    w_nombre(seccion, "iniciar")
+    agregar(seccion, 0)
+    w_u(seccion, e.base_funciones + largo(h.funciones))
+    para k en rango(largo(exportadas)):
+        w_nombre(seccion, exportadas[k])
+        agregar(seccion, 0)
+        w_u(seccion, e.base_funciones + largo(h.funciones) + 1 + k)
+    w_seccion(modulo, 7, seccion)
+    # Cuántos segmentos de datos hay.
+    seccion = sin_bytes()
+    w_u(seccion, largo(e.datos))
+    w_seccion(modulo, 12, seccion)
+    seccion = sin_bytes()
+    w_u(seccion, n_funciones)
+    seccion += codigo
+    w_seccion(modulo, 10, seccion)
+    seccion = sin_bytes()
+    w_u(seccion, largo(e.datos))
+    para d en e.datos:
+        agregar(seccion, 1)
+        w_u(seccion, largo(d))
+        seccion += d
+    w_seccion(modulo, 11, seccion)
+    # Lo que el anfitrión necesita saber de un juego: clases, campos, eventos y externas.
+    seccion = sin_bytes()
+    w_nombre(seccion, "ara.juego")
+    seccion += bytes(descripcion(cp, esperan))
+    w_seccion(modulo, 0, seccion)
+    devolver modulo

@@ -1,0 +1,20 @@
+# Un diccionario guarda valores bajo una clave (entero o texto) y recuerda el orden en que se añadieron.
+func contar(frase: texto) -> diccionario[texto, entero]:
+    conteo: diccionario[texto, entero] = {}
+    para palabra en dividir(frase, " "):
+        si tiene(conteo, palabra):
+            conteo[palabra] += 1
+        sino:
+            conteo[palabra] = 1
+    devolver conteo
+
+c = contar("a b a c b a")
+imprimir(c, largo(c))
+para palabra en c:
+    imprimir(palabra, "->", c[palabra])
+
+edades = {"ana": 30, "luis": 25}
+edades["marta"] = 41
+quitar(edades, "luis")
+imprimir(claves(edades), valores(edades), tiene(edades, "luis"))
+# imprimir(edades["luis"])    # error: la clave 'luis' no existe en el diccionario

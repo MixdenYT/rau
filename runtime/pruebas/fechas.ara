@@ -1,0 +1,13 @@
+semilla(5)
+para i en rango(4000):
+    s = aleatorio_entre(-62135596800, 253402300799)
+    desfase = aleatorio_entre(-1439, 1439)
+    si s + desfase * 60 < -62135596800 o s + desfase * 60 > 253402300799:
+        desfase = 0
+    imprimir(formatear_fecha(s, "%Y-%m-%d %H:%M:%S día %j, %A (%u) de %B; 100%% ñ"), formatear_fecha_en(s, "%d/%m/%Y %H:%M %z", desfase))
+    a = aleatorio_entre(1, 9999)
+    m = aleatorio_entre(1, 12)
+    d = aleatorio_entre(1, 28)
+    f = crear_fecha(a, m, d, aleatorio_entre(0, 23), aleatorio_entre(0, 59), aleatorio_entre(0, 59))
+    imprimir(a, m, d, f, formatear_fecha(f, "%Y %m %d %j %u"))
+imprimir(crear_fecha(1970, 1, 1, 0, 0, 0), crear_fecha(2000, 2, 29, 23, 59, 59), crear_fecha(1, 1, 1, 0, 0, 0), crear_fecha(9999, 12, 31, 23, 59, 59), crear_fecha(1900, 3, 1, 0, 0, 0), formatear_fecha(0, ""), formatear_fecha(86399, "sin códigos"))

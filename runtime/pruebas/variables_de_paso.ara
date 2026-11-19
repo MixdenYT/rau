@@ -1,0 +1,34 @@
+# Variables de paso que el traductor a código máquina quita: métodos metidos en línea con argumentos constantes
+# (en un bucle), condiciones con `o` y `y`, y `devolver a + b` (la suma ya está en rax).
+estructura Punto:
+    col: entero
+    fila: entero
+
+    func mover(este, dc: entero, df: entero):
+        este.col += dc
+        este.fila += df
+
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+
+func dist(a: entero, b: entero) -> entero:
+    si a > b:
+        devolver a - b
+    devolver b - a
+
+puntos = [Punto(1, 1), Punto(2, 2)]
+para pt en puntos:
+    pt.mover(1, 0)
+    pt.mover(0, -3)
+imprimir(puntos)
+xs = [5, -2, 1200, 7]
+fuera = 0
+dentro = 0
+para i en rango(largo(xs)):
+    si xs[i] < 0 o xs[i] > 1000:
+        fuera += 1
+    si xs[i] >= 0 y xs[i] <= 1000:
+        dentro += dist(xs[i], 3)
+imprimir(fuera, dentro, fib(20))

@@ -1,0 +1,19 @@
+# Sumas, restas y productos que no pueden desbordar (el contador de un `para … en rango(K)` con K constante no pasa de K; restar
+# dos que no son negativos nunca desborda): sin comprobación. Las que sí pueden, la conservan.
+total = 0
+para i en rango(1000):
+    total += (i + 1) * 2 + (i + 2) - (i - 3)
+    j = i + 10
+    total -= j - i
+imprimir(total)
+producto = 0
+para i en rango(1000):
+    producto += i * 3 + (i + 1) * 2
+imprimir(producto)
+para i en rango(3):
+    imprimir(i * 3074457345618258602)
+grande = 9223372036854775800
+x = 0
+para i en rango(10):
+    x = i + grande
+    imprimir(x)

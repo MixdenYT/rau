@@ -1,0 +1,14 @@
+# Recorrer una lista de objetos con textos (como los enemigos o los objetos de un juego): cuentas de referencias.
+estructura P:
+    x: decimal
+    nombre: texto
+ps: lista[P] = []
+para i en rango(2000):
+    agregar(ps, P(i * 1.0, "p"))
+total = 0.0
+n = ""
+para vuelta en rango(2000):
+    para p en ps:
+        total += p.x
+        n = p.nombre
+imprimir(total, n)

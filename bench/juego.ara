@@ -1,0 +1,29 @@
+# Un bucle de juego: métodos pequeños (mover, distancia) llamados en cada vuelta.
+estructura Bola:
+    x: entero
+    y: entero
+    vx: entero
+    vy: entero
+
+func mover(b: Bola):
+    b.x += b.vx
+    b.y += b.vy
+    si b.x < 0 o b.x > 1000:
+        b.vx = -b.vx
+    si b.y < 0 o b.y > 1000:
+        b.vy = -b.vy
+
+func dist(a: entero, b: entero) -> entero:
+    si a > b:
+        devolver a - b
+    devolver b - a
+
+bolas: lista[Bola] = []
+para i en rango(100):
+    agregar(bolas, Bola(i * 7 % 1000, i * 13 % 1000, i % 5 + 1, i % 3 + 1))
+total = 0
+para paso en rango(20000):
+    para b en bolas:
+        mover(b)
+        total += dist(b.x, b.y)
+imprimir(total)

@@ -1,0 +1,31 @@
+# Un campo que se acaba de leer no se vuelve a leer de la memoria poco después (`si b.x < 0 o b.x > 1000`), salvo que
+# algo entre medias pueda cambiarlo: una escritura, una llamada o la variable del objeto.
+estructura B:
+    x: entero
+    y: entero
+
+func tocar(b: B):
+    b.x += 100
+
+bs: lista[B] = []
+para i en rango(6):
+    agregar(bs, B(i * 300 - 200, i))
+dentro = 0
+fuera = 0
+para b en bs:
+    si b.x < 0 o b.x > 1000:
+        fuera += 1
+    sino:
+        dentro += 1
+    v = b.x
+    b.x = v + 1
+    si b.x > 0 y b.x < 600:
+        dentro += 10
+    tocar(b)
+    si b.x > 500:
+        fuera += 10
+imprimir(dentro, fuera, bs[0].x, bs[5].x)
+c = bs[0]
+w = c.x
+c = bs[1]
+imprimir(w, c.x)

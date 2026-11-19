@@ -1,0 +1,4 @@
+total = 1
+para i en rango(1, 100):
+    total = total * i
+    imprimir(i, total)

@@ -1,0 +1,12 @@
+# Un error dentro de una función pequeña llamada en un bucle (copiada en el sitio): el mismo mensaje y la misma
+# posición que sin copiar.
+func siguiente(a: entero) -> entero:
+    b = a * 1000
+    si b < 0:
+        b = 0
+    devolver b
+
+v = 1
+para i en rango(10):
+    v = siguiente(v)
+    imprimir(v)

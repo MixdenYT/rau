@@ -1,0 +1,2134 @@
+# El comprobador de tipos de Ara, escrito en Ara: recorre el árbol de sintaxis, comprueba que todo encaja y
+# lo baja a la HIR (`hir.ara`), con los nombres ya resueltos y cada operación especializada por tipo.
+#
+# Cubre el lenguaje entero de un solo archivo: tipos básicos, listas, diccionarios, estructuras con métodos y
+# constructor, enumeraciones (con datos o sin ellos) y `segun`, constantes, variables globales, funciones,
+# control de flujo, la biblioteca y los módulos. Ante lo que aún no sabe comprobar (`paralelo para` y las clases
+# de los juegos) no inventa nada: deja dicho qué es en `pendiente` y se para.
+#
+# A diferencia del analizador sintáctico, no se detiene en el primer error: los anota todos. Una expresión con
+# error es de tipo `T_ERROR`, y de lo que lo usa ya no se vuelve a informar.
+importar lexico
+importar arbol
+importar sintaxis
+importar tipos
+importar hir
+importar paralelo
+importar juegos
+
+# Lo que hay que saber de una función para llamarla.
+estructura Firma:
+    indice: entero
+    params: lista[entero]
+    retorno: entero
+
+# Una función de la biblioteca que recibe y devuelve tipos fijos.
+estructura FirmaLib:
+    cual: entero
+    params: lista[entero]
+    resultado: entero
+
+# Las funciones de la biblioteca con tipos fijos: nombre, su número en la HIR (LIB_…), el tipo de cada argumento
+# (`-` si no tiene) y el del resultado. Cada tipo es una letra: e(ntero), d(ecimal), t(exto), b(ooleano),
+# n(ada), E (lista de enteros) y T (lista de textos).
+const BIBLIOTECA = "leer_archivo 0 t t|escribir_archivo 1 tt n|agregar_archivo 2 tt n|existe_archivo 3 t b|mayusculas 5 t t|minusculas 6 t t|recortar 7 t t|reemplazar 9 ttt t|dividir 10 tt T|unir 11 Tt t|aleatorio 20 - d|aleatorio_entre 21 ee e|semilla 22 e n|ahora 23 - d|esperar 24 d n|tcp_escuchar 25 e e|tcp_puerto 26 e e|tcp_aceptar 27 e e|tcp_leer 28 e t|tcp_enviar 29 et n|tcp_enviar_archivo 30 et n|tcp_cerrar 31 e n|entorno 32 t t|tamano_archivo 33 t e|modificado_archivo 34 t e|http_obtener 35 t t|crear_fecha 36 eeeeee e|formatear_fecha 37 et t|tcp_enviar_archivo_gzip 38 et n|http_pedir 39 tttt t|formatear_fecha_en 40 ete t|tcp_esperar 41 ee e|bytes 42 t E|texto_de_bytes 43 Eee t|leer_bytes 44 t E|escribir_bytes 45 tE n|es_letra 46 e b|es_alfanumerico 47 e b"
+
+func biblioteca() -> diccionario[texto, FirmaLib]:
+    libs: diccionario[texto, FirmaLib] = {}
+    agregar_biblioteca(libs, BIBLIOTECA)
+    devolver libs
+
+# Añade a `libs` las funciones de `tabla` (escrita como `BIBLIOTECA`).
+func agregar_biblioteca(libs: diccionario[texto, FirmaLib], tabla: texto):
+    # El código de cada letra y su tipo.
+    letras = {101: T_ENTERO, 100: T_DECIMAL, 116: T_TEXTO, 98: T_BOOLEANO, 110: T_NADA, 69: T_LISTA_ENTERO, 84: T_LISTA_TEXTO}
+    para linea en dividir(tabla, "|"):
+        partes = dividir(linea, " ")
+        params = sin_nodos()
+        si partes[2] != "-":
+            para letra en bytes(partes[2]):
+                agregar(params, letras[letra])
+        libs[partes[0]] = FirmaLib(entero(partes[1]), params, letras[bytes(partes[3])[0]])
+
+# Una estructura. Una enumeración con datos también lo es: su primer campo (`variante`, un entero) dice cuál de
+# sus variantes es, y después van los datos de todas (`circulo.radio`...). `variantes` y `usados` dicen qué
+# campos usa cada variante; en una estructura normal están vacías.
+estructura Estr:
+    nombre: texto
+    tipo: entero
+    campos: lista[texto]
+    tipos: lista[entero]
+    # El nombre de cada campo sin su variante (`radio`); solo en una enumeración con datos.
+    datos: lista[texto]
+    variantes: lista[texto]
+    usados: lista[lista[entero]]
+
+# Una enumeración sin datos: en ejecución, cada variante es su posición.
+estructura Enu:
+    nombre: texto
+    tipo: entero
+    variantes: lista[texto]
+
+# Las variables de la función que se está comprobando: su ranura por nombre y el tipo de cada ranura.
+estructura Ambito:
+    locales: diccionario[texto, entero]
+    tipos: lista[entero]
+    retorno: entero
+    bucles: entero
+    es_principal: booleano
+    # Dentro del cuerpo de un `paralelo para`.
+    en_paralelo: booleano
+
+estructura Comprobador:
+    ar: Arbol
+    h: Hir
+    tipos: Tipos
+    firmas: diccionario[texto, Firma]
+    # Constantes ya comprobadas: su valor (que se usa tal cual en cada sitio) y su tipo.
+    const_valor: diccionario[texto, entero]
+    const_tipo: diccionario[texto, entero]
+    integradas: diccionario[texto, booleano]
+    libs: diccionario[texto, FirmaLib]
+    # Las estructuras y las enumeraciones del programa; su número es su posición aquí.
+    estructuras: lista[Estr]
+    enums: lista[Enu]
+    # Variables globales: su número por nombre, y el tipo de cada una.
+    globales: diccionario[texto, entero]
+    tipos_globales: lista[entero]
+    # Los `segun` (por dónde empiezan en el código) que cubren todas las variantes sin `sino`.
+    exhaustivos: diccionario[entero, booleano]
+    # Estructuras con constructor propio (`crear`): la función que crea el objeto y se lo pasa.
+    constructores: diccionario[texto, entero]
+    # Cada `paralelo para` (dónde está su cabecera) con las funciones a las que llama: se comprueban al final, con
+    # todas las funciones ya bajadas.
+    paralelos_ini: lista[entero]
+    paralelos_fin: lista[entero]
+    paralelos_llamadas: lista[lista[entero]]
+    # Lo de los juegos: externas y clases de script.
+    juego: Juego
+    errores: lista[Diagnostico]
+    # El tipo de la última expresión comprobada: `c_expr` devuelve el nodo y deja aquí su tipo.
+    t: entero
+    # Lo que dejan `c_indice` y `c_campo` además de lo que devuelven: el índice (o el número del campo) y el tipo
+    # del contenedor. Si el campo es una propiedad de un objeto del anfitrión, `prop` es la externa que la lee (y
+    # la siguiente, la que la cambia); si no, -1.
+    aux: entero
+    contenedor: entero
+    prop: entero
+    # Lo primero que este comprobador aún no sabe comprobar, si lo ha encontrado.
+    pendiente: texto
+
+func comprobador_nuevo(ar: Arbol) -> Comprobador:
+    nombres = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico"
+    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "")
+    para n en dividir(nombres, " "):
+        c.integradas[n] = verdadero
+    devolver c
+
+func ambito_nuevo(retorno: entero, es_principal: booleano) -> Ambito:
+    devolver Ambito({}, [], retorno, 0, es_principal, falso)
+
+# Crea una variable y devuelve su ranura.
+func declarar(amb: Ambito, nombre: texto, t: entero) -> entero:
+    ranura = largo(amb.tipos)
+    agregar(amb.tipos, t)
+    amb.locales[nombre] = ranura
+    devolver ranura
+
+# ---------- Nombres ----------
+
+# La estructura (o enumeración con datos) que se llama así, o -1.
+func estr_de(c: Comprobador, nombre: texto) -> entero:
+    si tiene(c.tipos.por_nombre, nombre):
+        devolver c.tipos.estr[c.tipos.por_nombre[nombre]]
+    devolver -1
+
+# La enumeración sin datos que se llama así, o -1.
+func enum_de(c: Comprobador, nombre: texto) -> entero:
+    si tiene(c.tipos.por_nombre, nombre):
+        devolver c.tipos.enu[c.tipos.por_nombre[nombre]]
+    devolver -1
+
+func posicion_de(xs: lista[texto], x: texto) -> entero:
+    para i en rango(largo(xs)):
+        si xs[i] == x:
+            devolver i
+    devolver -1
+
+# ¿Es el nombre de una función o de un tipo integrados? Nada del programa se puede llamar así.
+func es_integrado(c: Comprobador, nombre: texto) -> booleano:
+    devolver tiene(c.integradas, nombre) o nombre == "booleano" o nombre == "lista" o nombre == "diccionario" o nombre == "nada"
+
+# Si `e` es el nombre de un módulo importado (y no una variable que lo tape), lo devuelve; si no, "".
+func nombre_de_modulo(c: Comprobador, e: entero, amb: Ambito) -> texto:
+    si c.ar.tipo[e] != Nodo.n_var:
+        devolver ""
+    m = c.ar.textos[c.ar.a[e]]
+    si tiene(c.tipos.modulos, m) y no tiene(amb.locales, m) y no tiene(c.const_valor, m) y no tiene(c.globales, m):
+        devolver m
+    devolver ""
+
+# Si `e` es `Nombre` (sin una variable que lo tape) o `modulo.Nombre`, devuelve el nombre; si no, "".
+func nombre_de_tipo(c: Comprobador, e: entero, amb: Ambito) -> texto:
+    ar = c.ar
+    si ar.tipo[e] == Nodo.n_var y no tiene(amb.locales, ar.textos[ar.a[e]]):
+        devolver ar.textos[ar.a[e]]
+    si ar.tipo[e] == Nodo.n_campo:
+        modulo = nombre_de_modulo(c, ar.a[e], amb)
+        si modulo != "" y contiene(c.tipos.modulos[modulo], texto_de_nodo(ar, ar.b[e])):
+            devolver texto_de_nodo(ar, ar.b[e])
+    devolver ""
+
+# Si `e` nombra una enumeración sin datos, cuál es; si no, -1.
+func es_enumeracion(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    devolver enum_de(c, nombre_de_tipo(c, e, amb))
+
+# Como `es_enumeracion`, para una enumeración con datos (que se guarda como estructura).
+func es_enum_datos(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    i = estr_de(c, nombre_de_tipo(c, e, amb))
+    si i >= 0 y largo(c.estructuras[i].variantes) > 0:
+        devolver i
+    devolver -1
+
+# ---------- Errores ----------
+
+func informar(c: Comprobador, mensaje: texto, ini: entero, fin: entero, etiqueta: texto, nota: texto):
+    agregar(c.errores, Diagnostico(verdadero, mensaje, ini, fin, etiqueta, nota))
+
+# Un error que señala el nodo `n` del árbol.
+func informar_en(c: Comprobador, mensaje: texto, n: entero, etiqueta: texto, nota: texto):
+    informar(c, mensaje, c.ar.ini[n], c.ar.fin[n], etiqueta, nota)
+
+# Lo que devuelve una expresión con error: un valor cualquiera, de tipo `T_ERROR`.
+func c_error(c: Comprobador) -> entero:
+    c.t = T_ERROR
+    devolver hn(c.h, H.h_entero, 0, 0, 0, 0)
+
+# Deja dicho que el programa usa algo que este comprobador aún no sabe comprobar.
+func c_pendiente(c: Comprobador, que: texto) -> entero:
+    si c.pendiente == "":
+        c.pendiente = que
+    devolver c_error(c)
+
+func nombre_tipo(c: Comprobador, t: entero) -> texto:
+    devolver c.tipos.nombre[t]
+
+# ---------- Tipos ----------
+
+# El tipo que nombra una anotación, o `T_ERROR` (con el error anotado) si no existe.
+func tipo_anot(c: Comprobador, n: entero) -> entero:
+    nombre = texto_de_nodo(c.ar, n)
+    t = buscar_tipo(c.tipos, nombre)
+    si t >= 0:
+        devolver t
+    informar_en(c, "tipo desconocido `{nombre}`", n, "este tipo no existe", "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)")
+    devolver T_ERROR
+
+# ¿Vale un valor de tipo `de` donde se espera `a`? La única conversión automática es de entero a decimal.
+func encaja(tp: Tipos, de: entero, a: entero) -> booleano:
+    si de == a o de == T_ERROR o a == T_ERROR o (de == T_ENTERO y a == T_DECIMAL):
+        devolver verdadero
+    # Un objeto del anfitrión vale donde se pide uno de un tipo que extiende.
+    devolver tp.base[de] != -1 y tp.base[a] != -1 y es_subtipo(tp, de, a)
+
+func a_decimal(c: Comprobador, h: entero) -> entero:
+    devolver hn(c.h, H.h_a_decimal, h, T_ENTERO, 0, 0)
+
+# Convierte `h` a decimal si es un entero y hace falta un decimal.
+func ajustar(c: Comprobador, h: entero, de: entero, a: entero) -> entero:
+    si de == T_ENTERO y a == T_DECIMAL:
+        devolver a_decimal(c, h)
+    devolver h
+
+# ¿Se pueden comparar con `==` dos valores de este tipo? Los números, textos, booleanos y variantes, y las listas
+# y estructuras hechas de ellos; los diccionarios no. Una estructura que ya se está mirando (porque se contiene
+# a sí misma a través de una lista) no cambia la respuesta.
+func comparable(c: Comprobador, t: entero, vistas: lista[entero]) -> booleano:
+    si (t >= T_ENTERO y t <= T_BOOLEANO) o c.tipos.enu[t] >= 0 o c.tipos.base[t] != -1:
+        devolver verdadero
+    i = c.tipos.estr[t]
+    si i >= 0:
+        si contiene(vistas, i):
+            devolver verdadero
+        agregar(vistas, i)
+        para campo en c.estructuras[i].tipos:
+            si no comparable(c, campo, vistas):
+                devolver falso
+        devolver verdadero
+    devolver es_lista(c.tipos, t) y comparable(c, c.tipos.elemento[t], vistas)
+
+# El valor con el que empieza un campo que nadie ha rellenado: `0`, `0.0`, `""`, `falso`, la primera variante, o
+# una lista o un diccionario vacíos nuevos. Una estructura queda sin valor: se lee una ranura oculta que nadie
+# asigna, y que se añade a `ranuras` (los tipos de las variables de la función).
+func valor_inicial(c: Comprobador, t: entero, ranuras: lista[entero]) -> entero:
+    si t == T_DECIMAL:
+        devolver h_decimal_de(c.h, 0.0)
+    si t == T_TEXTO:
+        devolver h_texto_de(c.h, "")
+    si t == T_BOOLEANO:
+        devolver hn(c.h, H.h_bool, 0, 0, 0, 0)
+    si t == T_ENTERO o t == T_ERROR o c.tipos.enu[t] >= 0:
+        devolver hn(c.h, H.h_entero, 0, 0, 0, 0)
+    si c.tipos.clave[t] >= 0:
+        devolver hn(c.h, H.h_dic, 0, t, 0, 0)
+    si es_lista(c.tipos, t):
+        devolver hn(c.h, H.h_crear_lista, 0, t, 0, 0)
+    agregar(ranuras, t)
+    devolver hn(c.h, H.h_local, largo(ranuras) - 1, 0, 0, 0)
+
+# Las variantes se imprimen y se convierten a texto con su nombre; el resto de valores queda igual.
+func a_texto_si_enum(c: Comprobador, h: entero, t: entero) -> entero:
+    si c.tipos.enu[t] >= 0:
+        devolver hn(c.h, H.h_enum_a_texto, h, c.tipos.enu[t], 0, 0)
+    devolver h
+
+func tipos_incompatibles(c: Comprobador, de: entero, a: entero, n: entero, contexto: texto):
+    informar_en(c, "tipos incompatibles", n, "se esperaba {nombre_tipo(c, a)}, pero esto es {nombre_tipo(c, de)}", contexto)
+
+# ---------- Expresiones ----------
+
+func c_condicion(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    h = c_expr(c, e, amb)
+    si c.t != T_BOOLEANO y c.t != T_ERROR:
+        informar_en(c, "la condición debe ser booleano", e, "esto es {nombre_tipo(c, c.t)}", "Ara no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `x != 0`")
+    devolver h
+
+func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    n = c.ar.textos[c.ar.a[e]]
+    # Dentro de una clase, un campo o una propiedad del tipo base (si no hay una variable local que se llame así).
+    si c.juego.actual != "":
+        de_clase = nombre_de_clase(c, e, amb)
+        si de_clase >= 0:
+            devolver de_clase
+    si tiene(amb.locales, n):
+        ranura = amb.locales[n]
+        c.t = amb.tipos[ranura]
+        devolver hn(c.h, H.h_local, ranura, 0, 0, 0)
+    si tiene(c.const_valor, n):
+        c.t = c.const_tipo[n]
+        devolver c.const_valor[n]
+    si tiene(c.globales, n):
+        c.t = c.tipos_globales[c.globales[n]]
+        devolver hn(c.h, H.h_global, c.globales[n], c.t, 0, 0)
+    si n == "PI" o n == "E":
+        c.t = T_DECIMAL
+        si n == "PI":
+            devolver h_decimal_de(c.h, 3.141592653589793)
+        devolver h_decimal_de(c.h, 2.718281828459045)
+    nota = ""
+    si enum_de(c, n) >= 0:
+        nota = "`{n}` es una enumeración; para usar una variante escribe `{n}.variante`"
+    sino si tiene(c.firmas, n):
+        nota = "`{n}` es una función; para llamarla escribe `{n}(...)`"
+    sino si tiene(c.tipos.modulos, n):
+        nota = "`{n}` es un módulo; para usar algo de él escribe `{n}.nombre`"
+    sino si no amb.es_principal:
+        nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
+    informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
+    devolver c_error(c)
+
+# Comprueba el único argumento de una integrada como `texto(x)`. Deja su tipo en `c.t`.
+func un_argumento(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> entero:
+    args = c.ar.b[e]
+    si c.ar.listas[args] != 1:
+        informar_en(c, "`{nombre}` espera 1 argumento, pero recibe {c.ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    h = c_expr(c, c.ar.listas[args + 1], amb)
+    si c.t == T_NADA:
+        informar_en(c, "`{nombre}` no acepta `nada`", c.ar.listas[args + 1], "esta expresión no produce ningún valor", "")
+    devolver h
+
+# Las funciones matemáticas: `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo` y `redondear`.
+func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    args = ar.b[e]
+    n = 1
+    si nombre == "potencia" o nombre == "minimo" o nombre == "maximo":
+        n = 2
+    si ar.listas[args] != n:
+        informar_en(c, "`{nombre}` espera {n} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    hs = sin_nodos()
+    ts = sin_nodos()
+    para k en rango(args + 1, args + 1 + n):
+        agregar(hs, c_expr(c, ar.listas[k], amb))
+        agregar(ts, c.t)
+    bien = verdadero
+    enteros = verdadero
+    para k en rango(n):
+        si no es_numero(ts[k]) y ts[k] != T_ERROR:
+            informar_en(c, "`{nombre}` solo funciona con números", ar.listas[args + 1 + k], "esto es {nombre_tipo(c, ts[k])}", "")
+            bien = falso
+        si ts[k] == T_ERROR:
+            bien = falso
+        si ts[k] != T_ENTERO:
+            enteros = falso
+    si no bien:
+        devolver c_error(c)
+    m = M_REDONDEAR
+    si nombre == "abs":
+        m = M_ABS_DECIMAL
+        si enteros:
+            m = M_ABS_ENTERO
+    sino si nombre == "raiz":
+        m = M_RAIZ
+    sino si nombre == "potencia":
+        m = M_POT_DECIMAL
+        si enteros:
+            m = M_POT_ENTERO
+    sino si nombre == "minimo":
+        m = M_MIN_DECIMAL
+        si enteros:
+            m = M_MIN_ENTERO
+    sino si nombre == "maximo":
+        m = M_MAX_DECIMAL
+        si enteros:
+            m = M_MAX_ENTERO
+    sino si nombre == "piso":
+        m = M_PISO
+    sino si nombre == "techo":
+        m = M_TECHO
+    # Redondear un entero no cambia nada.
+    si enteros y (m == M_PISO o m == M_TECHO o m == M_REDONDEAR):
+        c.t = T_ENTERO
+        devolver hs[0]
+    con_enteros = m == M_ABS_ENTERO o m == M_POT_ENTERO o m == M_MIN_ENTERO o m == M_MAX_ENTERO
+    para k en rango(n):
+        si no con_enteros y ts[k] == T_ENTERO:
+            hs[k] = a_decimal(c, hs[k])
+    c.t = T_DECIMAL
+    si con_enteros o m == M_PISO o m == M_TECHO o m == M_REDONDEAR:
+        c.t = T_ENTERO
+    devolver hp(c.h, H.h_mat, m, h_lista(c.h, hs), 0, 0, ar.ini[e], ar.fin[e])
+
+# Comprueba los argumentos de una llamada contra `params` (desde el parámetro `primero`) y los añade a `hs`.
+func c_argumentos(c: Comprobador, nombre: texto, args: entero, params: lista[entero], primero: entero, hs: lista[entero], amb: Ambito):
+    ar = c.ar
+    para k en rango(ar.listas[args]):
+        a = ar.listas[args + 1 + k]
+        esperado = params[primero + k]
+        h = c_expr_esperado(c, a, amb, esperado)
+        si no encaja(c.tipos, c.t, esperado):
+            tipos_incompatibles(c, c.t, esperado, a, "el argumento {k + 1} de `{nombre}` es de tipo {nombre_tipo(c, esperado)}")
+        agregar(hs, ajustar(c, h, c.t, esperado))
+
+func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    nombre = texto_de_nodo(ar, ar.a[e])
+    args = ar.b[e]
+    n_args = ar.listas[args]
+    si nombre == "imprimir":
+        hs = sin_nodos()
+        para k en rango(args + 1, args + 1 + n_args):
+            h = c_expr(c, ar.listas[k], amb)
+            si c.t == T_NADA:
+                informar_en(c, "no se puede imprimir `nada`", ar.listas[k], "esta expresión no produce ningún valor", "")
+            comprobar_imprimible(c, c.t, ar.listas[k])
+            agregar(hs, a_texto_si_enum(c, h, c.t))
+        c.t = T_NADA
+        devolver hn(c.h, H.h_imprimir, h_lista(c.h, hs), 0, 0, 0)
+    si nombre == "texto":
+        h = un_argumento(c, "texto", e, amb)
+        t = c.t
+        comprobar_imprimible(c, t, e)
+        c.t = T_TEXTO
+        si c.tipos.enu[t] >= 0:
+            devolver a_texto_si_enum(c, h, t)
+        devolver hn(c.h, H.h_a_texto, h, 0, 0, 0)
+    si nombre == "entero" o nombre == "decimal":
+        h = un_argumento(c, nombre, e, amb)
+        t = c.t
+        si t == T_ERROR o t == T_NADA:
+            devolver c_error(c)
+        # `entero(variante)` da la posición de la variante.
+        si t > T_BOOLEANO y no (nombre == "entero" y c.tipos.enu[t] >= 0):
+            informar_en(c, "`{nombre}` no puede convertir un valor de tipo {nombre_tipo(c, t)}", ar.listas[args + 1], "solo se convierten números, textos y booleanos", "")
+            devolver c_error(c)
+        si nombre == "entero":
+            c.t = T_ENTERO
+            devolver hp(c.h, H.h_a_entero, h, t, 0, 0, ar.ini[e], ar.fin[e])
+        c.t = T_DECIMAL
+        devolver hp(c.h, H.h_a_decimal, h, t, 0, 0, ar.ini[e], ar.fin[e])
+    si nombre == "largo":
+        h = un_argumento(c, "largo", e, amb)
+        t = c.t
+        si t == T_ERROR:
+            devolver c_error(c)
+        si t == T_TEXTO:
+            c.t = T_ENTERO
+            devolver hp(c.h, H.h_lib, LIB_LARGO_TEXTO, h_lista(c.h, [h]), T_ENTERO, 0, ar.ini[e], ar.fin[e])
+        si es_lista(c.tipos, t) o c.tipos.clave[t] >= 0:
+            c.t = T_ENTERO
+            devolver hn(c.h, H.h_largo, h, 0, 0, 0)
+        informar_en(c, "`largo` solo funciona con textos, listas y diccionarios", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+        devolver c_error(c)
+    si nombre == "agregar":
+        si n_args != 2:
+            informar_en(c, "`agregar` espera 2 argumentos (la lista y el valor), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            devolver c_error(c)
+        h = c_expr(c, ar.listas[args + 1], amb)
+        t = c.t
+        elem = c.tipos.elemento[t]
+        valor = c_expr_esperado(c, ar.listas[args + 2], amb, elem)
+        si elem < 0:
+            si t != T_ERROR:
+                informar_en(c, "`agregar` necesita una lista como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            devolver c_error(c)
+        si no encaja(c.tipos, c.t, elem):
+            tipos_incompatibles(c, c.t, elem, ar.listas[args + 2], "la lista guarda valores de tipo {nombre_tipo(c, elem)}")
+        valor = ajustar(c, valor, c.t, elem)
+        c.t = T_NADA
+        devolver hn(c.h, H.h_agregar, h, valor, 0, 0)
+    si nombre == "ordenar" o nombre == "invertir" o nombre == "sacar":
+        h = un_argumento(c, nombre, e, amb)
+        t = c.t
+        si t == T_ERROR:
+            devolver c_error(c)
+        elem = c.tipos.elemento[t]
+        si elem < 0:
+            informar_en(c, "`{nombre}` necesita una lista", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            devolver c_error(c)
+        si nombre == "ordenar" y (elem < T_ENTERO o elem > T_BOOLEANO):
+            informar_en(c, "no se puede ordenar una lista de {nombre_tipo(c, elem)}", ar.listas[args + 1], "solo se ordenan números, textos y booleanos", "")
+            devolver c_error(c)
+        cual = LIB_SACAR
+        c.t = elem
+        si nombre == "ordenar":
+            cual = LIB_ORDENAR
+            c.t = T_NADA
+        sino si nombre == "invertir":
+            cual = LIB_INVERTIR
+            c.t = T_NADA
+        devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), c.t, 0, ar.ini[e], ar.fin[e])
+    si nombre == "contiene":
+        si n_args != 2:
+            informar_en(c, "`contiene` espera 2 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            devolver c_error(c)
+        h = c_expr(c, ar.listas[args + 1], amb)
+        t = c.t
+        si t == T_ERROR:
+            c_expr(c, ar.listas[args + 2], amb)
+            devolver c_error(c)
+        # En un texto se busca otro texto; en una lista, un valor del tipo de sus elementos.
+        cual = LIB_CONTIENE_TEXTO
+        esperado = T_TEXTO
+        si t != T_TEXTO:
+            cual = LIB_CONTIENE_LISTA
+            esperado = c.tipos.elemento[t]
+            si esperado < 0 o ((esperado < T_ENTERO o esperado > T_BOOLEANO) y c.tipos.enu[esperado] < 0):
+                informar_en(c, "`contiene` busca en un texto o en una lista de números, textos, booleanos o variantes", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                devolver c_error(c)
+        valor = c_expr_esperado(c, ar.listas[args + 2], amb, esperado)
+        si no encaja(c.tipos, c.t, esperado):
+            tipos_incompatibles(c, c.t, esperado, ar.listas[args + 2], "aquí se busca un valor de tipo {nombre_tipo(c, esperado)}")
+        valor = ajustar(c, valor, c.t, esperado)
+        c.t = T_BOOLEANO
+        devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h, valor]), T_BOOLEANO, 0, ar.ini[e], ar.fin[e])
+    si nombre == "claves" o nombre == "valores":
+        h = un_argumento(c, nombre, e, amb)
+        t = c.t
+        si t == T_ERROR:
+            devolver c_error(c)
+        si c.tipos.clave[t] < 0:
+            informar_en(c, "`{nombre}` necesita un diccionario", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            devolver c_error(c)
+        cual = LIB_VALORES
+        elem = c.tipos.valor[t]
+        si nombre == "claves":
+            cual = LIB_CLAVES
+            elem = c.tipos.clave[t]
+        c.t = tipo_lista_de(c.tipos, elem)
+        si c.t < 0:
+            informar_en(c, "no se puede hacer una lista de valores {nombre_tipo(c, elem)}", ar.listas[args + 1], "tipo no permitido en listas", "")
+            devolver c_error(c)
+        devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), c.t, 0, ar.ini[e], ar.fin[e])
+    si nombre == "tiene" o nombre == "quitar":
+        si n_args != 2:
+            informar_en(c, "`{nombre}` espera 2 argumentos (el diccionario y la clave), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            devolver c_error(c)
+        h = c_expr(c, ar.listas[args + 1], amb)
+        t = c.t
+        esperado = c.tipos.clave[t]
+        si esperado < 0:
+            si t != T_ERROR:
+                informar_en(c, "`{nombre}` necesita un diccionario como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            devolver c_error(c)
+        valor = c_expr_esperado(c, ar.listas[args + 2], amb, esperado)
+        si no encaja(c.tipos, c.t, esperado):
+            tipos_incompatibles(c, c.t, esperado, ar.listas[args + 2], "las claves de este diccionario son de tipo {nombre_tipo(c, esperado)}")
+        valor = ajustar(c, valor, c.t, esperado)
+        cual = LIB_QUITAR
+        c.t = T_NADA
+        si nombre == "tiene":
+            cual = LIB_TIENE
+            c.t = T_BOOLEANO
+        devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h, valor]), c.t, 0, ar.ini[e], ar.fin[e])
+    si tiene(c.libs, nombre):
+        lib = c.libs[nombre]
+        si n_args != largo(lib.params):
+            informar_en(c, "`{nombre}` espera {largo(lib.params)} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            devolver c_error(c)
+        hs = sin_nodos()
+        para k en rango(n_args):
+            a = ar.listas[args + 1 + k]
+            esperado = lib.params[k]
+            h = c_expr_esperado(c, a, amb, esperado)
+            si no encaja(c.tipos, c.t, esperado):
+                tipos_incompatibles(c, c.t, esperado, a, "el argumento {k + 1} de `{nombre}` debe ser {nombre_tipo(c, esperado)}")
+            agregar(hs, ajustar(c, h, c.t, esperado))
+        c.t = lib.resultado
+        devolver hp(c.h, H.h_lib, lib.cual, h_lista(c.h, hs), lib.resultado, 0, ar.ini[e], ar.fin[e])
+    si nombre == "leer":
+        si n_args > 1:
+            informar_en(c, "`leer` espera como máximo 1 argumento (el mensaje), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            devolver c_error(c)
+        mensaje = 0
+        si n_args == 0:
+            mensaje = h_texto_de(c.h, "")
+        sino:
+            mensaje = c_expr(c, ar.listas[args + 1], amb)
+            si c.t != T_TEXTO y c.t != T_ERROR:
+                informar_en(c, "el mensaje de `leer` debe ser un texto", ar.listas[args + 1], "esto es {nombre_tipo(c, c.t)}", "")
+        c.t = T_TEXTO
+        devolver hp(c.h, H.h_leer, mensaje, 0, 0, 0, ar.ini[e], ar.fin[e])
+    si nombre == "abs" o nombre == "raiz" o nombre == "piso" o nombre == "techo" o nombre == "redondear" o nombre == "potencia" o nombre == "minimo" o nombre == "maximo":
+        devolver c_matematica(c, nombre, e, amb)
+    si nombre == "rango":
+        informar_en(c, "`rango` solo se puede usar en un bucle `para`", e, "aquí no", "ejemplo: `para i en rango(10):`")
+        devolver c_error(c)
+    # Una externa o, dentro de una clase, una función de la clase o un método del tipo base.
+    h = llamada_de_juego(c, nombre, e, amb)
+    si h >= 0:
+        devolver h
+    si contiene(c.juego.clases_de_script, nombre):
+        c_descartar(c, args, amb)
+        informar_en(c, "`{nombre}` es una clase de script: sus objetos los crea el anfitrión", ar.a[e], "no se puede crear así", "el anfitrión crea un objeto de la clase para cada nodo que la usa")
+        devolver c_error(c)
+    i_estr = estr_de(c, nombre)
+    si i_estr >= 0 y largo(c.estructuras[i_estr].variantes) > 0:
+        para k en rango(args + 1, args + 1 + n_args):
+            c_expr(c, ar.listas[k], amb)
+        informar_en(c, "`{nombre}` es una enumeración: se crea con una de sus variantes", ar.a[e], "no se puede crear así", "por ejemplo: `{nombre}.{c.estructuras[i_estr].variantes[0]}`")
+        devolver c_error(c)
+    hs = sin_nodos()
+    # Una estructura con constructor propio: `Nombre(...)` recibe los argumentos de `crear`, sin `este`.
+    si tiene(c.constructores, nombre):
+        crear = c.firmas["{nombre}.crear"]
+        si n_args != largo(crear.params) - 1:
+            informar_en(c, "`{nombre}` espera {largo(crear.params) - 1} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "`{nombre}` tiene constructor propio: recibe los argumentos de `crear`, sin `este`")
+            devolver c_error(c)
+        c_argumentos(c, nombre, args, crear.params, 1, hs, amb)
+        c.t = c.estructuras[i_estr].tipo
+        devolver hn(c.h, H.h_llamar, c.constructores[nombre], h_lista(c.h, hs), 0, 0)
+    # Una estructura sin constructor se crea con todos sus campos, en orden.
+    si i_estr >= 0:
+        est = c.estructuras[i_estr]
+        si n_args != largo(est.campos):
+            campos = unir(est.campos, ", ")
+            informar_en(c, "`{nombre}` tiene {largo(est.campos)} campo(s) ({campos}), pero recibe {n_args} valor(es)", e, "número de valores incorrecto", "se crea con todos sus campos, en orden: `{nombre}({campos})`")
+            devolver c_error(c)
+        para k en rango(n_args):
+            a = ar.listas[args + 1 + k]
+            esperado = est.tipos[k]
+            h = c_expr_esperado(c, a, amb, esperado)
+            si no encaja(c.tipos, c.t, esperado):
+                tipos_incompatibles(c, c.t, esperado, a, "el campo `{est.campos[k]}` de `{nombre}` es de tipo {nombre_tipo(c, esperado)}")
+            agregar(hs, ajustar(c, h, c.t, esperado))
+        c.t = est.tipo
+        devolver hn(c.h, H.h_nueva, i_estr, h_lista(c.h, hs), est.tipo, 0)
+    si no tiene(c.firmas, nombre):
+        informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", "")
+        devolver c_error(c)
+    firma = c.firmas[nombre]
+    si n_args != largo(firma.params):
+        informar_en(c, "`{nombre}` espera {largo(firma.params)} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    c_argumentos(c, nombre, args, firma.params, 0, hs, amb)
+    c.t = firma.retorno
+    devolver hn(c.h, H.h_llamar, firma.indice, h_lista(c.h, hs), 0, 0)
+
+# Cómo se escribe cada operador binario (en el orden de OP_…).
+func simbolo_op(op: entero) -> texto:
+    devolver ["+", "-", "*", "/", "//", "%", "==", "!=", "<", "<=", ">", ">=", "y", "o"][op]
+
+# Elige la operación concreta según los tipos. Es lo que Python tiene que hacer en cada ejecución; Ara lo hace
+# una sola vez, al compilar.
+# `ini` y `fin` son la parte del código que ocupa la operación.
+func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb: entero, ini: entero, fin: entero) -> entero:
+    numeros = es_numero(ta) y es_numero(tb)
+    si op <= OP_MODULO:
+        si ta == T_TEXTO y tb == T_TEXTO y op == OP_SUMA:
+            c.t = T_TEXTO
+            devolver hp(c.h, H.h_binaria, G_CONCATENAR, 0, a, b, ini, fin)
+        si op == OP_SUMA y ta == tb y es_lista(c.tipos, ta):
+            c.t = ta
+            devolver hp(c.h, H.h_concat_lista, ta, 0, a, b, ini, fin)
+        # `/` siempre da decimal, igual que en Python 3.
+        si ta == T_ENTERO y tb == T_ENTERO y op != OP_DIV:
+            c.t = T_ENTERO
+            devolver hp(c.h, H.h_binaria, G_ARIT_ENTERO, op, a, b, ini, fin)
+        si numeros:
+            c.t = T_DECIMAL
+            devolver hp(c.h, H.h_binaria, G_ARIT_DECIMAL, op, ajustar(c, a, ta, T_DECIMAL), ajustar(c, b, tb, T_DECIMAL), ini, fin)
+    sino:
+        # Las comparaciones van en el mismo orden en el árbol (OP_IGUAL…) y en la HIR (C_IGUAL…).
+        cmp = op - OP_IGUAL
+        grupo = -1
+        si ta == T_ENTERO y tb == T_ENTERO:
+            grupo = G_CMP_ENTERO
+        sino si numeros:
+            grupo = G_CMP_DECIMAL
+        sino si ta == T_TEXTO y tb == T_TEXTO:
+            grupo = G_CMP_TEXTO
+        sino si ta == T_BOOLEANO y tb == T_BOOLEANO y cmp <= C_DISTINTO:
+            grupo = G_CMP_BOOLEANO
+        si grupo >= 0:
+            c.t = T_BOOLEANO
+            si grupo == G_CMP_DECIMAL:
+                devolver hp(c.h, H.h_binaria, grupo, cmp, ajustar(c, a, ta, T_DECIMAL), ajustar(c, b, tb, T_DECIMAL), ini, fin)
+            devolver hp(c.h, H.h_binaria, grupo, cmp, a, b, ini, fin)
+        # Dos listas o dos objetos del mismo tipo se comparan por su contenido, a fondo.
+        si cmp <= C_DISTINTO y ta == tb y (es_lista(c.tipos, ta) o c.tipos.estr[ta] >= 0) y comparable(c, ta, sin_nodos()):
+            c.t = T_BOOLEANO
+            devolver hp(c.h, H.h_cmp_profundo, cmp, ta, a, b, ini, fin)
+        # Dos variantes de la misma enumeración son dos enteros, y dos objetos del anfitrión, dos manejadores.
+        externos = c.tipos.base[ta] != -1 y c.tipos.base[tb] != -1 y (es_subtipo(c.tipos, ta, tb) o es_subtipo(c.tipos, tb, ta))
+        si cmp <= C_DISTINTO y ((ta == tb y c.tipos.enu[ta] >= 0) o externos):
+            c.t = T_BOOLEANO
+            devolver hp(c.h, H.h_binaria, G_CMP_ENTERO, cmp, a, b, ini, fin)
+    nota = ""
+    si op == OP_SUMA y (ta == T_TEXTO o tb == T_TEXTO):
+        nota = "inserta el valor dentro del texto, por ejemplo: `\"edad: {{edad}}\"`"
+    sino si (op == OP_IGUAL o op == OP_DISTINTO) y ta == tb y (es_lista(c.tipos, ta) o c.tipos.estr[ta] >= 0 o c.tipos.clave[ta] >= 0):
+        nota = "los diccionarios no se comparan con `==`, ni las listas o estructuras que los contienen"
+    informar(c, "no se puede usar `{simbolo_op(op)}` entre {nombre_tipo(c, ta)} y {nombre_tipo(c, tb)}", ini, fin, "tipos incompatibles", nota)
+    devolver c_error(c)
+
+func lista_vacia(ar: Arbol, e: entero) -> booleano:
+    devolver ar.tipo[e] == Nodo.n_lista y ar.listas[ar.a[e]] == 0
+
+# Una lista `[a, b, c]`. La vacía `[]` toma el tipo que se espera en ese sitio (`esperado`, o -1 si no se sabe).
+func c_lista_literal(c: Comprobador, e: entero, amb: Ambito, esperado: entero) -> entero:
+    ar = c.ar
+    l = ar.a[e]
+    n = ar.listas[l]
+    si esperado >= 0 y no es_lista(c.tipos, esperado):
+        esperado = -1
+    si n == 0:
+        si esperado < 0:
+            informar_en(c, "no se puede saber el tipo de una lista vacía", e, "falta el tipo de sus elementos", "indícalo al guardarla, por ejemplo: `numeros: lista[entero] = []`")
+            devolver c_error(c)
+        c.t = esperado
+        devolver hn(c.h, H.h_crear_lista, 0, esperado, 0, 0)
+    esperado_elem = -1
+    si esperado >= 0:
+        esperado_elem = c.tipos.elemento[esperado]
+    # Sin tipo esperado, un `[]` o `{{}}` dentro de la lista toma el de los demás elementos (`[[1], []]`). Se miran
+    # al final porque no tienen efectos: el orden de evaluación de lo demás no cambia.
+    hs = sin_nodos()
+    ts = sin_nodos()
+    guia = esperado_elem
+    para k en rango(l + 1, l + 1 + n):
+        x = ar.listas[k]
+        vacio = lista_vacia(ar, x) o (ar.tipo[x] == Nodo.n_dic y ar.listas[ar.a[x]] == 0)
+        si esperado_elem >= 0 o no vacio:
+            agregar(hs, c_expr_esperado(c, x, amb, esperado_elem))
+            agregar(ts, c.t)
+            si guia < 0 y c.t != T_ERROR:
+                guia = c.t
+        sino:
+            agregar(hs, -1)
+            agregar(ts, T_ERROR)
+    hay_error = falso
+    para k en rango(n):
+        si hs[k] < 0:
+            hs[k] = c_expr_esperado(c, ar.listas[l + 1 + k], amb, guia)
+            ts[k] = c.t
+        si ts[k] == T_ERROR:
+            hay_error = verdadero
+    si hay_error:
+        devolver c_error(c)
+    # Tipo de los elementos: el esperado, o el del primero (con enteros y decimales mezclados gana decimal).
+    elem = ts[0]
+    si esperado >= 0:
+        elem = esperado_elem
+    sino si elem == T_ENTERO y contiene(ts, T_DECIMAL):
+        elem = T_DECIMAL
+    tipo = tipo_lista_de(c.tipos, elem)
+    si tipo < 0:
+        informar_en(c, "una lista no puede contener valores de tipo {nombre_tipo(c, elem)}", ar.listas[l + 1], "tipo no permitido en listas", "los elementos pueden ser entero, decimal, texto, booleano, una estructura u otra lista")
+        devolver c_error(c)
+    para k en rango(n):
+        si no encaja(c.tipos, ts[k], elem):
+            tipos_incompatibles(c, ts[k], elem, ar.listas[l + 1 + k], "los elementos de esta lista son de tipo {nombre_tipo(c, elem)}")
+        hs[k] = ajustar(c, hs[k], ts[k], elem)
+    c.t = tipo
+    devolver hn(c.h, H.h_crear_lista, h_lista(c.h, hs), tipo, 0, 0)
+
+# Un diccionario `{clave: valor, ...}`. El vacío `{}` toma el tipo que se espera en ese sitio.
+func c_dic_literal(c: Comprobador, e: entero, amb: Ambito, esperado: entero) -> entero:
+    ar = c.ar
+    l = ar.a[e]
+    n = ar.listas[l] // 2
+    si esperado >= 0 y c.tipos.clave[esperado] < 0:
+        esperado = -1
+    si n == 0:
+        si esperado < 0:
+            informar_en(c, "no se puede saber el tipo de un diccionario vacío", e, "falta el tipo de sus claves y valores", "indícalo al guardarlo, por ejemplo: `edades: diccionario[texto, entero] = {{}}`")
+            devolver c_error(c)
+        c.t = esperado
+        devolver hn(c.h, H.h_dic, 0, esperado, 0, 0)
+    tk = -1
+    tv = -1
+    si esperado >= 0:
+        tk = c.tipos.clave[esperado]
+        tv = c.tipos.valor[esperado]
+    # Claves y valores, alternados.
+    hs = sin_nodos()
+    ts = sin_nodos()
+    hay_error = falso
+    para k en rango(l + 1, l + 1 + 2 * n):
+        si (k - l) % 2 == 1:
+            agregar(hs, c_expr_esperado(c, ar.listas[k], amb, tk))
+        sino:
+            agregar(hs, c_expr_esperado(c, ar.listas[k], amb, tv))
+        agregar(ts, c.t)
+        si c.t == T_ERROR:
+            hay_error = verdadero
+    si hay_error:
+        devolver c_error(c)
+    # Tipos: los esperados, o los del primer par (con enteros y decimales mezclados en los valores gana decimal).
+    si esperado < 0:
+        tk = ts[0]
+        tv = ts[1]
+        si tv == T_ENTERO:
+            para k en rango(n):
+                si ts[2 * k + 1] == T_DECIMAL:
+                    tv = T_DECIMAL
+    tipo = tipo_dic_de(c.tipos, tk, tv)
+    si tipo < 0:
+        informar_en(c, "un diccionario no puede tener claves {nombre_tipo(c, tk)} con valores {nombre_tipo(c, tv)}", e, "tipos no permitidos", "las claves son entero o texto; los valores pueden ser entero, decimal, texto, booleano, listas, estructuras u otros diccionarios")
+        devolver c_error(c)
+    para k en rango(2 * n):
+        x = ar.listas[l + 1 + k]
+        si k % 2 == 0:
+            si no encaja(c.tipos, ts[k], tk):
+                tipos_incompatibles(c, ts[k], tk, x, "las claves de este diccionario son de tipo {nombre_tipo(c, tk)}")
+            hs[k] = ajustar(c, hs[k], ts[k], tk)
+        sino:
+            si no encaja(c.tipos, ts[k], tv):
+                tipos_incompatibles(c, ts[k], tv, x, "los valores de este diccionario son de tipo {nombre_tipo(c, tv)}")
+            hs[k] = ajustar(c, hs[k], ts[k], tv)
+    c.t = tipo
+    devolver hn(c.h, H.h_dic, h_lista(c.h, hs), tipo, 0, 0)
+
+# Como `c_expr`, pero una lista o un diccionario vacíos toman el tipo que se espera en ese sitio (`esperado`, o
+# -1 si no se sabe).
+func c_expr_esperado(c: Comprobador, e: entero, amb: Ambito, esperado: entero) -> entero:
+    si c.ar.tipo[e] == Nodo.n_lista:
+        devolver c_lista_literal(c, e, amb, esperado)
+    si c.ar.tipo[e] == Nodo.n_dic:
+        devolver c_dic_literal(c, e, amb, esperado)
+    devolver c_expr(c, e, amb)
+
+# Comprueba `objeto.campo`. Devuelve el objeto, o -1 si hay un error; el número del campo queda en `c.aux`, el
+# tipo del objeto en `c.contenedor` y el del campo en `c.t`.
+func c_campo(c: Comprobador, obj: entero, nombre_n: entero, amb: Ambito) -> entero:
+    ho = c_expr(c, obj, amb)
+    to = c.t
+    c.prop = -1
+    si to == T_ERROR:
+        devolver -1
+    si c.tipos.base[to] != -1:
+        leer = propiedad_externa(c, to, nombre_n)
+        si leer < 0:
+            devolver -1
+        c.prop = leer
+        c.contenedor = to
+        devolver ho
+    si c.tipos.estr[to] < 0:
+        informar_en(c, "solo las estructuras tienen campos, y esto es {nombre_tipo(c, to)}", obj, "no tiene campos", "")
+        devolver -1
+    est = c.estructuras[c.tipos.estr[to]]
+    si largo(est.variantes) > 0:
+        informar_en(c, "`{est.nombre}` es una enumeración: sus datos no se leen con `.`", nombre_n, "no tiene campos", "usa `segun`, por ejemplo `caso {est.nombre}.{est.variantes[0]}(...):`")
+        devolver -1
+    nombre = texto_de_nodo(c.ar, nombre_n)
+    i = posicion_de(est.campos, nombre)
+    si i < 0:
+        informar_en(c, "la estructura `{est.nombre}` no tiene el campo `{nombre}`", nombre_n, "campo desconocido", "sus campos son: {unir(est.campos, ", ")}")
+        devolver -1
+    c.aux = i
+    c.contenedor = to
+    c.t = est.tipos[i]
+    devolver ho
+
+# Comprueba todos los argumentos sin usarlos: la llamada ya tiene un error, pero ellos pueden tener los suyos.
+func c_descartar(c: Comprobador, args: entero, amb: Ambito):
+    si args >= 0:
+        para k en rango(args + 1, args + 1 + c.ar.listas[args]):
+            c_expr(c, c.ar.listas[k], amb)
+
+# `Forma.punto` (`args` = -1) o `Forma.circulo(2.0)`: un objeto con el número de la variante, sus datos y los de
+# las demás variantes a su valor inicial.
+func c_variante(c: Comprobador, i_estr: entero, v_n: entero, args: entero, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    est = c.estructuras[i_estr]
+    v = texto_de_nodo(ar, v_n)
+    i = posicion_de(est.variantes, v)
+    si i < 0:
+        c_descartar(c, args, amb)
+        informar_en(c, "la enumeración `{est.nombre}` no tiene la variante `{v}`", v_n, "variante desconocida", "sus variantes son: {unir(est.variantes, ", ")}")
+        devolver c_error(c)
+    usados = est.usados[i]
+    n_args = 0
+    si args >= 0:
+        n_args = ar.listas[args]
+    si n_args != largo(usados) o (args >= 0 y largo(usados) == 0):
+        c_descartar(c, args, amb)
+        si largo(usados) == 0:
+            informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", e, "quita los paréntesis", "")
+        sino:
+            datos = datos_de(est, i)
+            informar_en(c, "la variante `{est.nombre}.{v}` lleva {largo(usados)} dato(s) ({datos}), pero recibe {n_args}", e, "número de datos incorrecto", "se crea así: `{est.nombre}.{v}({datos})`")
+        devolver c_error(c)
+    valores = sin_nodos()
+    para campo en est.campos:
+        agregar(valores, -1)
+    valores[0] = hn(c.h, H.h_entero, i, 0, 0, 0)
+    para k en rango(n_args):
+        a = ar.listas[args + 1 + k]
+        campo_k = usados[k]
+        tc = est.tipos[campo_k]
+        h = c_expr_esperado(c, a, amb, tc)
+        si no encaja(c.tipos, c.t, tc):
+            tipos_incompatibles(c, c.t, tc, a, "el dato `{est.datos[campo_k]}` de `{est.nombre}.{v}` es de tipo {nombre_tipo(c, tc)}")
+        valores[campo_k] = ajustar(c, h, c.t, tc)
+    para k en rango(largo(valores)):
+        si valores[k] < 0:
+            valores[k] = valor_inicial(c, est.tipos[k], amb.tipos)
+    c.t = est.tipo
+    devolver hn(c.h, H.h_nueva, i_estr, h_lista(c.h, valores), est.tipo, 0)
+
+# Los nombres de los datos de la variante `i`, separados por comas.
+func datos_de(est: Estr, i: entero) -> texto:
+    nombres: lista[texto] = []
+    para campo en est.usados[i]:
+        agregar(nombres, est.datos[campo])
+    devolver unir(nombres, ", ")
+
+# Si `e` (un `a.b` o un `a.b(...)`) es `modulo.nombre`, lo comprueba como si se hubiera escrito el nombre solo
+# y devuelve su nodo; si no lo es, devuelve -1.
+func c_calificada(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    modulo = nombre_de_modulo(c, ar.a[e], amb)
+    si modulo == "":
+        devolver -1
+    nombre_n = ar.b[e]
+    nombre = texto_de_nodo(ar, nombre_n)
+    si no contiene(c.tipos.modulos[modulo], nombre):
+        informar_en(c, "el módulo `{modulo}` no tiene `{nombre}`", nombre_n, "no existe en ese módulo", "")
+        devolver c_error(c)
+    si ar.tipo[e] == Nodo.n_metodo:
+        devolver c_expr(c, nodo(ar, Nodo.n_llamada, ar.ini[e], ar.fin[e], nombre_n, ar.c[e], 0, 0), amb)
+    # Una variable local con el mismo nombre no tapa a la constante o a la global del módulo.
+    si tiene(c.const_valor, nombre):
+        c.t = c.const_tipo[nombre]
+        devolver c.const_valor[nombre]
+    si tiene(c.globales, nombre):
+        c.t = c.tipos_globales[c.globales[nombre]]
+        devolver hn(c.h, H.h_global, c.globales[nombre], c.t, 0, 0)
+    devolver c_expr(c, nodo(ar, Nodo.n_var, ar.ini[e], ar.fin[e], ar.a[nombre_n], 0, 0, 0), amb)
+
+# `objeto.campo`, `Enumeracion.variante` o `modulo.nombre`.
+func c_leer_campo(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    obj = ar.a[e]
+    nombre_n = ar.b[e]
+    h = c_calificada(c, e, amb)
+    si h >= 0:
+        devolver h
+    i_estr = es_enum_datos(c, obj, amb)
+    si i_estr >= 0:
+        devolver c_variante(c, i_estr, nombre_n, -1, e, amb)
+    i_enum = es_enumeracion(c, obj, amb)
+    si i_enum >= 0:
+        enu = c.enums[i_enum]
+        nombre = texto_de_nodo(ar, nombre_n)
+        i = posicion_de(enu.variantes, nombre)
+        si i < 0:
+            informar_en(c, "la enumeración `{enu.nombre}` no tiene la variante `{nombre}`", nombre_n, "variante desconocida", "sus variantes son: {unir(enu.variantes, ", ")}")
+            devolver c_error(c)
+        c.t = enu.tipo
+        devolver hn(c.h, H.h_entero, i, 0, 0, 0)
+    ho = c_campo(c, obj, nombre_n, amb)
+    si ho < 0:
+        devolver c_error(c)
+    si c.prop >= 0:
+        devolver hp(c.h, H.h_externa, c.prop, h_lista(c.h, [ho]), c.t, 0, ar.ini[e], ar.fin[e])
+    devolver hp(c.h, H.h_campo, ho, c.aux, c.t, 0, ar.ini[e], ar.fin[e])
+
+# `objeto.metodo(args)`, `Enumeracion.variante(datos)` o `modulo.funcion(args)`.
+func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    objeto = ar.a[e]
+    nombre_n = ar.b[e]
+    args = ar.c[e]
+    h = c_calificada(c, e, amb)
+    si h >= 0:
+        devolver h
+    i_estr = es_enum_datos(c, objeto, amb)
+    si i_estr >= 0:
+        devolver c_variante(c, i_estr, nombre_n, args, e, amb)
+    ho = c_expr(c, objeto, amb)
+    to = c.t
+    si to == T_ERROR:
+        c_descartar(c, args, amb)
+        devolver c_error(c)
+    si c.tipos.base[to] != -1:
+        devolver metodo_externo(c, ho, to, e, amb)
+    si c.tipos.estr[to] < 0:
+        informar_en(c, "solo las estructuras tienen métodos, y esto es {nombre_tipo(c, to)}", objeto, "no tiene métodos", "")
+        devolver c_error(c)
+    est = c.estructuras[c.tipos.estr[to]]
+    nombre = texto_de_nodo(ar, nombre_n)
+    si largo(est.variantes) > 0:
+        c_descartar(c, args, amb)
+        informar_en(c, "`{est.nombre}` es una enumeración y no tiene métodos", nombre_n, "método desconocido", "escribe una función que reciba el valor y use `segun`")
+        devolver c_error(c)
+    completo = "{est.nombre}.{nombre}"
+    si no tiene(c.firmas, completo):
+        nota = ""
+        si contiene(est.campos, nombre):
+            nota = "`{nombre}` es un campo, no un método: escribe `.{nombre}` sin paréntesis"
+        informar_en(c, "la estructura `{est.nombre}` no tiene el método `{nombre}`", nombre_n, "método desconocido", nota)
+        devolver c_error(c)
+    firma = c.firmas[completo]
+    si ar.listas[args] + 1 != largo(firma.params):
+        informar_en(c, "`{nombre}` espera {largo(firma.params) - 1} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    hs = [ho]
+    c_argumentos(c, nombre, args, firma.params, 1, hs, amb)
+    c.t = firma.retorno
+    devolver hn(c.h, H.h_llamar, firma.indice, h_lista(c.h, hs), 0, 0)
+
+# Comprueba `lista[indice]` o `diccionario[clave]`. Devuelve el contenedor, o -1 si hay un error; el índice
+# queda en `c.aux`, el tipo del contenedor en `c.contenedor` y el de sus elementos en `c.t`.
+func c_indice(c: Comprobador, l: entero, i: entero, amb: Ambito) -> entero:
+    hl = c_expr(c, l, amb)
+    tl = c.t
+    hi = c_expr(c, i, amb)
+    ti = c.t
+    si tl == T_ERROR o ti == T_ERROR:
+        devolver -1
+    tk = c.tipos.clave[tl]
+    si tk >= 0:
+        si no encaja(c.tipos, ti, tk):
+            tipos_incompatibles(c, ti, tk, i, "las claves de este diccionario son de tipo {nombre_tipo(c, tk)}")
+        c.aux = ajustar(c, hi, ti, tk)
+        c.contenedor = tl
+        c.t = c.tipos.valor[tl]
+        devolver hl
+    si no es_lista(c.tipos, tl):
+        informar_en(c, "no se puede indexar un valor de tipo {nombre_tipo(c, tl)}", l, "esto no es una lista", "")
+        devolver -1
+    si ti != T_ENTERO:
+        informar_en(c, "el índice de una lista debe ser entero", i, "esto es {nombre_tipo(c, ti)}", "")
+        devolver -1
+    c.aux = hi
+    c.contenedor = tl
+    c.t = c.tipos.elemento[tl]
+    devolver hl
+
+# Comprueba la expresión `e` del árbol y devuelve su nodo en la HIR; su tipo queda en `c.t`.
+func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    segun ar.tipo[e]:
+        caso Nodo.n_entero:
+            c.t = T_ENTERO
+            devolver hn(c.h, H.h_entero, ar.a[e], 0, 0, 0)
+        caso Nodo.n_decimal:
+            c.t = T_DECIMAL
+            devolver h_decimal_de(c.h, ar.decimales[ar.a[e]])
+        caso Nodo.n_texto:
+            c.t = T_TEXTO
+            devolver h_texto_de(c.h, ar.textos[ar.a[e]])
+        caso Nodo.n_bool:
+            c.t = T_BOOLEANO
+            devolver hn(c.h, H.h_bool, ar.a[e], 0, 0, 0)
+        caso Nodo.n_var:
+            devolver c_var(c, e, amb)
+        caso Nodo.n_llamada:
+            devolver c_llamada(c, e, amb)
+        caso Nodo.n_unaria:
+            h = c_expr(c, ar.b[e], amb)
+            t = c.t
+            si t == T_ERROR:
+                devolver c_error(c)
+            si ar.a[e] == UN_NEG y t == T_ENTERO:
+                devolver hp(c.h, H.h_neg_entero, h, 0, 0, 0, ar.ini[e], ar.fin[e])
+            si ar.a[e] == UN_NEG y t == T_DECIMAL:
+                devolver hn(c.h, H.h_neg_decimal, h, 0, 0, 0)
+            si ar.a[e] == UN_NO y t == T_BOOLEANO:
+                devolver hn(c.h, H.h_no, h, 0, 0, 0)
+            simbolo = "no"
+            si ar.a[e] == UN_NEG:
+                simbolo = "-"
+            informar_en(c, "no se puede aplicar `{simbolo}` a un valor {nombre_tipo(c, t)}", e, "operación no válida", "")
+            devolver c_error(c)
+        caso Nodo.n_binaria:
+            op = ar.a[e]
+            si op == OP_Y o op == OP_O:
+                ha = c_condicion(c, ar.b[e], amb)
+                hb = c_condicion(c, ar.c[e], amb)
+                c.t = T_BOOLEANO
+                si op == OP_Y:
+                    devolver hn(c.h, H.h_y, ha, hb, 0, 0)
+                devolver hn(c.h, H.h_o, ha, hb, 0, 0)
+            izq = ar.b[e]
+            der = ar.c[e]
+            ta = T_ERROR
+            tb = T_ERROR
+            # `lista == []` o `lista + []`: la lista vacía toma el tipo de la otra.
+            con_listas = op == OP_IGUAL o op == OP_DISTINTO o op == OP_SUMA
+            si con_listas y lista_vacia(ar, izq) y no lista_vacia(ar, der):
+                hb = c_expr(c, der, amb)
+                tb = c.t
+                ha = c_expr_esperado(c, izq, amb, tb)
+                ta = c.t
+            sino:
+                ha = c_expr(c, izq, amb)
+                ta = c.t
+                esperado = -1
+                si con_listas y lista_vacia(ar, der) y no lista_vacia(ar, izq):
+                    esperado = ta
+                hb = c_expr_esperado(c, der, amb, esperado)
+                tb = c.t
+            si ta == T_ERROR o tb == T_ERROR:
+                devolver c_error(c)
+            devolver c_binaria(c, op, ha, ta, hb, tb, ar.ini[e], ar.fin[e])
+        caso Nodo.n_lista:
+            devolver c_lista_literal(c, e, amb, -1)
+        caso Nodo.n_dic:
+            devolver c_dic_literal(c, e, amb, -1)
+        caso Nodo.n_indice:
+            hl = c_indice(c, ar.a[e], ar.b[e], amb)
+            si hl < 0:
+                devolver c_error(c)
+            devolver hp(c.h, H.h_indice, hl, c.aux, c.t, 0, ar.ini[e], ar.fin[e])
+        caso Nodo.n_campo:
+            devolver c_leer_campo(c, e, amb)
+        caso Nodo.n_metodo:
+            devolver c_metodo(c, e, amb)
+        sino:
+            devolver c_pendiente(c, "una expresión desconocida")
+
+# ---------- Sentencias ----------
+
+# Comprueba las sentencias de un bloque del árbol y devuelve las de la HIR.
+func c_sentencias(c: Comprobador, l: entero, amb: Ambito) -> lista[entero]:
+    cuerpo = sin_nodos()
+    para k en rango(l + 1, l + 1 + c.ar.listas[l]):
+        s = c_sentencia(c, c.ar.listas[k], amb)
+        si s >= 0:
+            agregar(cuerpo, s)
+    devolver cuerpo
+
+# Comprueba un bloque del árbol (una lista de sentencias) y devuelve el de la HIR.
+func c_bloque(c: Comprobador, l: entero, amb: Ambito) -> entero:
+    devolver h_lista(c.h, c_sentencias(c, l, amb))
+
+func c_asignar(c: Comprobador, s: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    nombre_n = ar.a[s]
+    nombre = texto_de_nodo(ar, nombre_n)
+    tipo = ar.b[s]
+    valor = ar.c[s]
+    # `x += v` es azúcar de `x = x + v`.
+    si ar.d[s] >= 0:
+        variable = nodo(ar, Nodo.n_var, ar.ini[nombre_n], ar.fin[nombre_n], ar.a[nombre_n], 0, 0, 0)
+        valor = nodo(ar, Nodo.n_binaria, ar.ini[nombre_n], ar.fin[valor], ar.d[s], variable, valor, 0)
+    # Dentro de una clase, un campo o una propiedad del tipo base (si no hay una variable local con ese nombre).
+    si tipo < 0:
+        de_clase = asignar_de_clase(c, nombre_n, valor, amb)
+        si de_clase != -2:
+            devolver de_clase
+    existe = tiene(amb.locales, nombre)
+    si no existe y tiene(c.const_valor, nombre):
+        informar_en(c, "`{nombre}` es una constante y no se puede cambiar", nombre_n, "no se puede asignar", "si necesitas un valor que cambie, usa una variable con otro nombre")
+        devolver -1
+    # Una variable local tapa a la global; si no hay local, `x = ...` cambia la global.
+    es_global = no existe y tiene(c.globales, nombre)
+    # Una lista vacía toma el tipo de la variable, o el que se declara.
+    esperado = -1
+    si existe:
+        esperado = amb.tipos[amb.locales[nombre]]
+    sino si es_global:
+        esperado = c.tipos_globales[c.globales[nombre]]
+    sino si tipo >= 0:
+        esperado = buscar_tipo(c.tipos, texto_de_nodo(ar, tipo))
+    h = c_expr_esperado(c, valor, amb, esperado)
+    t_valor = c.t
+    # `a += b` entre listas no crea otra lista: añade a `a` los elementos de `b`.
+    si ar.d[s] >= 0 y c.h.tipo[h] == H.h_concat_lista:
+        devolver hn(c.h, H.h_expr, hn(c.h, H.h_extender, c.h.c[h], c.h.d[h], 0, 0), 0, 0, 0)
+    si existe:
+        ranura = amb.locales[nombre]
+        t_var = amb.tipos[ranura]
+        si tipo >= 0:
+            informar_en(c, "la variable `{nombre}` ya existe", tipo, "no se puede volver a declarar con otro tipo", "para cambiar su valor escribe `{nombre} = ...`")
+        si no encaja(c.tipos, t_valor, t_var):
+            tipos_incompatibles(c, t_valor, t_var, valor, "la variable `{nombre}` es de tipo {nombre_tipo(c, t_var)} y no puede cambiar de tipo")
+        devolver hn(c.h, H.h_asignar, ranura, ajustar(c, h, t_valor, t_var), 0, 0)
+    si es_global:
+        t_var = c.tipos_globales[c.globales[nombre]]
+        si tipo >= 0:
+            informar_en(c, "la variable global `{nombre}` ya existe", tipo, "no se puede volver a declarar con otro tipo", "para cambiar su valor escribe `{nombre} = ...`")
+        si no encaja(c.tipos, t_valor, t_var):
+            tipos_incompatibles(c, t_valor, t_var, valor, "la variable `{nombre}` es de tipo {nombre_tipo(c, t_var)} y no puede cambiar de tipo")
+        devolver hn(c.h, H.h_asignar_global, c.globales[nombre], t_var, ajustar(c, h, t_valor, t_var), 0)
+    t = t_valor
+    si tipo >= 0:
+        t = tipo_anot(c, tipo)
+        si no encaja(c.tipos, t_valor, t):
+            tipos_incompatibles(c, t_valor, t, valor, "`{nombre}` se declaró como {nombre_tipo(c, t)}")
+        h = ajustar(c, h, t_valor, t)
+    si t == T_NADA:
+        informar_en(c, "no se puede guardar `nada` en una variable", valor, "esta expresión no produce ningún valor", "")
+    devolver hn(c.h, H.h_asignar, declarar(amb, nombre, t), h, 0, 0)
+
+# El nombre de cada ranura de la función, para los mensajes.
+func nombres_de(amb: Ambito) -> diccionario[entero, texto]:
+    nombres: diccionario[entero, texto] = {}
+    para n en amb.locales:
+        nombres[amb.locales[n]] = n
+    devolver nombres
+
+# `paralelo para i en rango(a, b):`. El cuerpo se comprueba como el de un `para` y se le exige lo que explica
+# `paralelo.ara`. Sus variables (también `i`) son solo suyas: no se ven después del bucle.
+func c_paralelo(c: Comprobador, s: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    recorrido = ar.b[s]
+    limites = 0
+    si ar.tipo[recorrido] == Nodo.n_llamada y texto_de_nodo(ar, ar.a[recorrido]) == "rango":
+        limites = ar.listas[ar.b[recorrido]]
+    si limites != 1 y limites != 2:
+        informar_en(c, "`paralelo para` solo recorre `rango(...)`", recorrido, "aquí va `rango(n)` o `rango(a, b)`", "para recorrer una lista: `paralelo para i en rango(largo(lista)):` y dentro `lista[i]`")
+        devolver -1
+    desde = hn(c.h, H.h_entero, 0, 0, 0, 0)
+    hasta = -1
+    args = ar.b[recorrido]
+    para k en rango(args + 1, args + 1 + limites):
+        h = c_expr(c, ar.listas[k], amb)
+        si c.t != T_ENTERO y c.t != T_ERROR:
+            informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "")
+        si hasta >= 0:
+            desde = hasta
+        hasta = h
+    si amb.en_paralelo:
+        informar(c, "un bucle paralelo no puede ir dentro de otro", ar.ini[s], ar.fin[recorrido], "ya está dentro de un `paralelo para`", "deja `paralelo` solo en el bucle de fuera")
+        devolver -1
+    fuera = largo(amb.tipos)
+    variable = texto_de_nodo(ar, ar.a[s])
+    tapada = -1
+    si tiene(amb.locales, variable):
+        tapada = amb.locales[variable]
+    r_var = declarar(amb, variable, T_ENTERO)
+    amb.bucles += 1
+    amb.en_paralelo = verdadero
+    escritas = sin_nodos()
+    # Cada lectura `lista[…]` del cuerpo: la lista, si el índice es la variable del bucle y la sentencia.
+    lecturas = sin_nodos()
+    llamadas = sin_nodos()
+    con_valor: lista[booleano] = []
+    cuerpo = sin_nodos()
+    l = ar.c[s]
+    para j en rango(l + 1, l + 1 + ar.listas[l]):
+        sentencia = ar.listas[j]
+        h = c_sentencia(c, sentencia, amb)
+        si h < 0:
+            continuar
+        control = Control(c.h, c.tipos, fuera, r_var, falso, nombres_de(amb), escritas, [], [], con_valor)
+        motivo = k_sentencia(control, h, amb.tipos, 0)
+        si motivo != "":
+            informar_en(c, "en un bucle paralelo, {motivo}", sentencia, "no vale en un `paralelo para`", "en un `paralelo para` las vueltas se reparten entre los núcleos, así que ninguna puede depender de otra; si esto te hace falta, usa un `para` normal")
+        con_valor = control.con_valor
+        para i en rango(largo(control.lecturas) // 2):
+            lecturas += [control.lecturas[2 * i], control.lecturas[2 * i + 1], sentencia]
+        llamadas += control.llamadas
+        agregar(cuerpo, h)
+    amb.bucles -= 1
+    amb.en_paralelo = falso
+    # Leer otra posición de una lista en la que otra vuelta puede estar escribiendo daría resultados distintos cada
+    # vez.
+    nombres = nombres_de(amb)
+    leidas = sin_nodos()
+    para i en rango(largo(lecturas) // 3):
+        lista = lecturas[3 * i]
+        si no contiene(escritas, lista):
+            si no contiene(leidas, lista):
+                agregar(leidas, lista)
+        sino si lecturas[3 * i + 1] == 0:
+            informar_en(c, "en un bucle paralelo, de `{nombres[lista]}` solo se puede leer `{nombres[lista]}[{variable}]`, porque el bucle escribe en ella", lecturas[3 * i + 2], "lee otra posición", "otra vuelta puede estar cambiando esa posición a la vez; lee de una lista y escribe en otra distinta (por ejemplo, `nueva[{variable}] = …`)")
+    ordenar(leidas)
+    agregar(c.paralelos_ini, ar.ini[s])
+    agregar(c.paralelos_fin, ar.fin[recorrido])
+    agregar(c.paralelos_llamadas, llamadas)
+    # Las variables del bucle dejan de verse; si su variable tapaba a otra, vuelve la de antes.
+    para n en claves(amb.locales):
+        si amb.locales[n] >= fuera:
+            quitar(amb.locales, n)
+    si tapada >= 0:
+        amb.locales[variable] = tapada
+    bucle = hn(c.h, H.h_para_rango, r_var, desde, hasta, h_lista(c.h, cuerpo))
+    devolver hn(c.h, H.h_paralelo, h_lista(c.h, [bucle]), h_lista(c.h, escritas), h_lista(c.h, leidas), 0)
+
+func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    si ar.d[s] == 1:
+        devolver c_paralelo(c, s, amb)
+    recorrido = ar.b[s]
+    desde = -1
+    hasta = -1
+    lista = -1
+    t_lista = T_ERROR
+    si ar.tipo[recorrido] == Nodo.n_llamada y texto_de_nodo(ar, ar.a[recorrido]) == "rango":
+        args = ar.b[recorrido]
+        n = ar.listas[args]
+        si n == 1 o n == 2:
+            para k en rango(args + 1, args + 1 + n):
+                h = c_expr(c, ar.listas[k], amb)
+                si c.t != T_ENTERO y c.t != T_ERROR:
+                    informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "")
+                desde = hasta
+                hasta = h
+            si n == 1:
+                desde = hn(c.h, H.h_entero, 0, 0, 0, 0)
+        sino:
+            informar_en(c, "`rango` espera 1 o 2 argumentos, pero recibe {n}", recorrido, "número de argumentos incorrecto", "ejemplos: `rango(10)` o `rango(2, 10)`")
+    sino:
+        h = c_expr(c, recorrido, amb)
+        si es_lista(c.tipos, c.t):
+            lista = h
+            t_lista = c.t
+        sino si c.tipos.clave[c.t] >= 0:
+            # Sobre un diccionario se recorren sus claves (una copia, así se puede modificar dentro del bucle).
+            t_lista = tipo_lista_de(c.tipos, c.tipos.clave[c.t])
+            lista = hp(c.h, H.h_lib, LIB_CLAVES, h_lista(c.h, [h]), t_lista, 0, ar.ini[recorrido], ar.fin[recorrido])
+        sino si c.t != T_ERROR:
+            informar_en(c, "`para` solo funciona con `rango(...)`, una lista o un diccionario", recorrido, "esto es {nombre_tipo(c, c.t)}", "ejemplos: `para i en rango(10):` o `para x en numeros:`")
+    tipo_var = T_ENTERO
+    si lista >= 0:
+        tipo_var = c.tipos.elemento[t_lista]
+    variable = texto_de_nodo(ar, ar.a[s])
+    ranura = 0
+    si tiene(amb.locales, variable):
+        ranura = amb.locales[variable]
+        t = amb.tipos[ranura]
+        si t != tipo_var y t != T_ERROR:
+            informar_en(c, "la variable `{variable}` es de tipo {nombre_tipo(c, t)}", ar.a[s], "la variable de `para` debe ser {nombre_tipo(c, tipo_var)}", "")
+    sino:
+        ranura = declarar(amb, variable, tipo_var)
+    amb.bucles += 1
+    cuerpo = c_bloque(c, ar.c[s], amb)
+    amb.bucles -= 1
+    # La lista se guarda en una variable oculta mientras dura el bucle.
+    si lista >= 0:
+        oculta = declarar(amb, "%para{largo(amb.tipos)}", t_lista)
+        guardar = hn(c.h, H.h_asignar, oculta, lista, 0, 0)
+        devolver hn(c.h, H.h_bloque, h_lista(c.h, [guardar, hn(c.h, H.h_para_lista, ranura, oculta, cuerpo, 0)]), 0, 0, 0)
+    si hasta < 0:
+        devolver -1
+    devolver hn(c.h, H.h_para_rango, ranura, desde, hasta, cuerpo)
+
+# `lista[i] = valor`, `diccionario[clave] = valor` y lo mismo con `+=`.
+func c_asignar_indice(c: Comprobador, s: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    destino = ar.a[s]
+    valor = ar.c[s]
+    hl = c_indice(c, ar.a[destino], ar.b[destino], amb)
+    hi = c.aux
+    t_lista = c.contenedor
+    elem = c.t
+    # Una lista o un diccionario vacíos toman el tipo de lo que guarda el contenedor (`d[k] = []`).
+    esperado = -1
+    si hl >= 0:
+        esperado = elem
+    hv = c_expr_esperado(c, valor, amb, esperado)
+    tv = c.t
+    si hl < 0 o tv == T_ERROR:
+        devolver -1
+    ini = ar.ini[destino]
+    fin = ar.fin[destino]
+    tk = T_ENTERO
+    que = "la lista"
+    si c.tipos.clave[t_lista] >= 0:
+        tk = c.tipos.clave[t_lista]
+        que = "el diccionario"
+    si ar.b[s] < 0:
+        si no encaja(c.tipos, tv, elem):
+            tipos_incompatibles(c, tv, elem, valor, "{que} guarda valores de tipo {nombre_tipo(c, elem)}")
+        devolver hp(c.h, H.h_asignar_indice, hl, hi, ajustar(c, hv, tv, elem), 0, ini, fin)
+    # `a[i] += v`: la lista y el índice se calculan una sola vez, en variables ocultas. Si ya son una variable y
+    # otra (o un número) no hacen falta: nada de lo que se calcula entremedias puede cambiarlas.
+    directo = tk == T_ENTERO y c.h.tipo[hl] == H.h_local y (c.h.tipo[hi] == H.h_local o c.h.tipo[hi] == H.h_entero)
+    previas = sin_nodos()
+    si no directo:
+        r_lista = declarar(amb, "%lista{largo(amb.tipos)}", t_lista)
+        r_indice = declarar(amb, "%indice{largo(amb.tipos)}", tk)
+        agregar(previas, hn(c.h, H.h_asignar, r_lista, hl, 0, 0))
+        agregar(previas, hn(c.h, H.h_asignar, r_indice, hi, 0, 0))
+        hl = hn(c.h, H.h_local, r_lista, 0, 0, 0)
+        hi = hn(c.h, H.h_local, r_indice, 0, 0, 0)
+    actual = hp(c.h, H.h_indice, hl, hi, elem, 0, ini, fin)
+    nuevo = c_binaria(c, ar.b[s], actual, elem, hv, tv, ini, ar.fin[valor])
+    tn = c.t
+    si tn == T_ERROR:
+        devolver -1
+    cambio = 0
+    si c.h.tipo[nuevo] == H.h_concat_lista:
+        cambio = hn(c.h, H.h_expr, hn(c.h, H.h_extender, c.h.c[nuevo], c.h.d[nuevo], 0, 0), 0, 0, 0)
+    sino:
+        si no encaja(c.tipos, tn, elem):
+            tipos_incompatibles(c, tn, elem, valor, "{que} guarda valores de tipo {nombre_tipo(c, elem)}")
+        cambio = hp(c.h, H.h_asignar_indice, hl, hi, ajustar(c, nuevo, tn, elem), 0, ini, fin)
+    si directo:
+        devolver cambio
+    agregar(previas, cambio)
+    devolver hn(c.h, H.h_bloque, h_lista(c.h, previas), 0, 0, 0)
+
+# `objeto.campo = valor` y `objeto.campo += valor`.
+func c_asignar_campo(c: Comprobador, s: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    destino = ar.a[s]
+    valor = ar.c[s]
+    nombre = texto_de_nodo(ar, ar.b[destino])
+    # `modulo.global = valor`
+    modulo = nombre_de_modulo(c, ar.a[destino], amb)
+    si modulo != "":
+        si no contiene(c.tipos.modulos[modulo], nombre) o no (tiene(c.globales, nombre) o tiene(c.const_valor, nombre)):
+            informar_en(c, "`{modulo}.{nombre}` no es una variable global", destino, "solo se pueden asignar las variables `global` de un módulo", "")
+            devolver -1
+        devolver c_sentencia(c, nodo(ar, Nodo.n_asignar, ar.ini[s], ar.fin[s], ar.b[destino], -1, valor, ar.b[s]), amb)
+    ho = c_campo(c, ar.a[destino], ar.b[destino], amb)
+    indice = c.aux
+    to = c.contenedor
+    tc = c.t
+    prop = c.prop
+    # Una lista vacía toma el tipo del campo.
+    esperado = -1
+    si ho >= 0:
+        esperado = tc
+    hv = c_expr_esperado(c, valor, amb, esperado)
+    tv = c.t
+    si ho < 0 o tv == T_ERROR:
+        devolver -1
+    ini = ar.ini[destino]
+    fin = ar.fin[destino]
+    si prop >= 0:
+        # `n.x = v` o `n.x += v` sobre un objeto del anfitrión: el objeto se calcula una sola vez.
+        guardado = declarar(amb, "%objeto{largo(amb.tipos)}", to)
+        nuevo_p = hv
+        si ar.b[s] >= 0:
+            lee = hp(c.h, H.h_externa, prop, h_lista(c.h, [hn(c.h, H.h_local, guardado, 0, 0, 0)]), tc, 0, ini, fin)
+            nuevo_p = c_binaria(c, ar.b[s], lee, tc, hv, tv, ini, ar.fin[valor])
+            tv = c.t
+            si tv == T_ERROR:
+                devolver -1
+        si no encaja(c.tipos, tv, tc):
+            tipos_incompatibles(c, tv, tc, valor, "la propiedad `{nombre}` es de tipo {nombre_tipo(c, tc)}")
+        pone = hp(c.h, H.h_externa, prop + 1, h_lista(c.h, [hn(c.h, H.h_local, guardado, 0, 0, 0), ajustar(c, nuevo_p, tv, tc)]), T_NADA, 0, ini, fin)
+        devolver hn(c.h, H.h_bloque, h_lista(c.h, [hn(c.h, H.h_asignar, guardado, ho, 0, 0), hn(c.h, H.h_expr, pone, 0, 0, 0)]), 0, 0, 0)
+    si ar.b[s] < 0:
+        si no encaja(c.tipos, tv, tc):
+            tipos_incompatibles(c, tv, tc, valor, "el campo `{nombre}` es de tipo {nombre_tipo(c, tc)}")
+        devolver hp(c.h, H.h_asignar_campo, ho, indice, ajustar(c, hv, tv, tc), tc, ini, fin)
+    # `p.x += v`: el objeto se calcula una sola vez, en una variable oculta. Si ya es una variable no hace falta:
+    # nada de lo que se calcula entremedias puede cambiarla, y así no se cuenta otra referencia.
+    previa = -1
+    si c.h.tipo[ho] != H.h_local:
+        oculta = declarar(amb, "%objeto{largo(amb.tipos)}", to)
+        previa = hn(c.h, H.h_asignar, oculta, ho, 0, 0)
+        ho = hn(c.h, H.h_local, oculta, 0, 0, 0)
+    actual = hp(c.h, H.h_campo, ho, indice, tc, 0, ini, fin)
+    nuevo = c_binaria(c, ar.b[s], actual, tc, hv, tv, ini, ar.fin[valor])
+    tn = c.t
+    si tn == T_ERROR:
+        devolver -1
+    cambio = 0
+    si c.h.tipo[nuevo] == H.h_concat_lista:
+        cambio = hn(c.h, H.h_expr, hn(c.h, H.h_extender, c.h.c[nuevo], c.h.d[nuevo], 0, 0), 0, 0, 0)
+    sino:
+        si no encaja(c.tipos, tn, tc):
+            tipos_incompatibles(c, tn, tc, valor, "el campo `{nombre}` es de tipo {nombre_tipo(c, tc)}")
+        cambio = hp(c.h, H.h_asignar_campo, ho, indice, ajustar(c, nuevo, tn, tc), tc, ini, fin)
+    si previa < 0:
+        devolver cambio
+    devolver hn(c.h, H.h_bloque, h_lista(c.h, [previa, cambio]), 0, 0, 0)
+
+# Las variantes que ningún `caso` cubre, con el nombre de su enumeración delante.
+func faltantes(nombre: texto, variantes: lista[texto], cubiertas: lista[booleano]) -> lista[texto]:
+    faltan: lista[texto] = []
+    para i en rango(largo(variantes)):
+        si no cubiertas[i]:
+            agregar(faltan, "{nombre}.{variantes[i]}")
+    devolver faltan
+
+# Encadena los casos como `si`s anidados, del último al primero; `resto` es lo que queda si ninguno se cumple.
+func anidar(c: Comprobador, condiciones: lista[entero], cuerpos: lista[lista[entero]], resto: lista[entero]) -> lista[entero]:
+    k = largo(condiciones) - 1
+    mientras k >= 0:
+        resto = [hn(c.h, H.h_si, condiciones[k], h_lista(c.h, cuerpos[k]), h_lista(c.h, resto), 0)]
+        k -= 1
+    devolver resto
+
+# `segun` sobre una enumeración con datos (ya guardada en la `ranura` oculta). Cada patrón es `Forma.punto` o
+# `Forma.circulo(r)`: el segundo comprueba la variante y guarda sus datos en variables nuevas (`_` ignora uno);
+# `Forma.circulo` sin paréntesis también vale y no toma los datos. Hay que cubrir todas las variantes o tener
+# `sino`.
+func c_segun_datos(c: Comprobador, s: entero, i_estr: entero, ranura: entero, amb: Ambito) -> lista[entero]:
+    ar = c.ar
+    est = c.estructuras[i_estr]
+    sujeto = ar.a[s]
+    casos = ar.b[s]
+    variante = hp(c.h, H.h_campo, hn(c.h, H.h_local, ranura, 0, 0, 0), 0, T_ENTERO, 0, ar.ini[sujeto], ar.fin[sujeto])
+    cubiertas: lista[booleano] = []
+    para v en est.variantes:
+        agregar(cubiertas, falso)
+    condiciones = sin_nodos()
+    cuerpos: lista[lista[entero]] = []
+    para k en rango(ar.listas[casos] // 2):
+        patrones = ar.listas[casos + 1 + 2 * k]
+        cond = -1
+        # Los datos que toma el caso: el nodo con el nombre de la variable y el campo del que sale.
+        enlaces = sin_nodos()
+        para j en rango(patrones + 1, patrones + 1 + ar.listas[patrones]):
+            p = ar.listas[j]
+            obj = p
+            v_n = p
+            v = ""
+            args = -1
+            si ar.tipo[p] == Nodo.n_campo o ar.tipo[p] == Nodo.n_metodo:
+                obj = ar.a[p]
+                v_n = ar.b[p]
+                v = texto_de_nodo(ar, v_n)
+                si ar.tipo[p] == Nodo.n_metodo:
+                    args = ar.c[p]
+            si es_enum_datos(c, obj, amb) != i_estr:
+                informar_en(c, "en un `segun` sobre `{est.nombre}` cada caso es una de sus variantes", p, "patrón no válido", "por ejemplo: `caso {est.nombre}.{est.variantes[0]}:`")
+                continuar
+            i = posicion_de(est.variantes, v)
+            si i < 0:
+                informar_en(c, "la enumeración `{est.nombre}` no tiene la variante `{v}`", v_n, "variante desconocida", "sus variantes son: {unir(est.variantes, ", ")}")
+                continuar
+            si cubiertas[i]:
+                informar_en(c, "la variante `{est.nombre}.{v}` ya tiene un caso", p, "caso repetido", "")
+            cubiertas[i] = verdadero
+            es_i = hn(c.h, H.h_binaria, G_CMP_ENTERO, C_IGUAL, variante, hn(c.h, H.h_entero, i, 0, 0, 0))
+            si cond < 0:
+                cond = es_i
+            sino:
+                cond = hn(c.h, H.h_o, cond, es_i, 0, 0)
+            si args < 0:
+                continuar
+            usados = est.usados[i]
+            si ar.listas[patrones] > 1:
+                informar_en(c, "un caso con varias variantes no puede tomar sus datos", p, "quita los paréntesis", "escribe un `caso` aparte para cada variante cuyos datos necesites")
+            sino si ar.listas[args] != largo(usados):
+                si largo(usados) == 0:
+                    informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", p, "quita los paréntesis", "")
+                sino:
+                    informar_en(c, "la variante `{est.nombre}.{v}` lleva {largo(usados)} dato(s) ({datos_de(est, i)}), pero el patrón nombra {ar.listas[args]}", p, "número de datos incorrecto", "usa `_` para los datos que no necesites")
+            sino:
+                para d en rango(largo(usados)):
+                    a = ar.listas[args + 1 + d]
+                    si ar.tipo[a] != Nodo.n_var:
+                        informar_en(c, "en un patrón solo van nombres de variables (o `_`)", a, "aquí se esperaba un nombre", "por ejemplo: `caso {est.nombre}.{v}(x):` y después compara `x` dentro del caso")
+                    sino si ar.textos[ar.a[a]] != "_":
+                        agregar(enlaces, a)
+                        agregar(enlaces, usados[d])
+        # Los datos se copian a sus variables al entrar en el caso.
+        cuerpo = sin_nodos()
+        para d en rango(largo(enlaces) // 2):
+            a = enlaces[2 * d]
+            campo = enlaces[2 * d + 1]
+            n = ar.textos[ar.a[a]]
+            tc = est.tipos[campo]
+            dato = hn(c.h, H.h_campo, hn(c.h, H.h_local, ranura, 0, 0, 0), campo, tc, 0)
+            si no tiene(amb.locales, n):
+                agregar(cuerpo, hn(c.h, H.h_asignar, declarar(amb, n, tc), dato, 0, 0))
+            sino si amb.tipos[amb.locales[n]] == tc:
+                agregar(cuerpo, hn(c.h, H.h_asignar, amb.locales[n], dato, 0, 0))
+            sino:
+                informar_en(c, "la variable `{n}` ya existe y es de tipo {nombre_tipo(c, amb.tipos[amb.locales[n]])}", a, "aquí sería {nombre_tipo(c, tc)}", "elige otro nombre para el dato")
+        cuerpo += c_sentencias(c, ar.listas[casos + 2 + 2 * k], amb)
+        si cond < 0:
+            cond = hn(c.h, H.h_bool, 0, 0, 0, 0)
+        agregar(condiciones, cond)
+        agregar(cuerpos, cuerpo)
+    resto = sin_nodos()
+    si ar.c[s] >= 0:
+        resto = c_sentencias(c, ar.c[s], amb)
+    sino:
+        faltan = faltantes(est.nombre, est.variantes, cubiertas)
+        si largo(faltan) > 0:
+            informar_en(c, "el `segun` no cubre todas las variantes", sujeto, "faltan: {unir(faltan, ", ")}", "añade un `caso` para cada una, o un `sino:` final")
+        sino:
+            # Todas cubiertas: la última rama no necesita condición, y así el `segun` cuenta como completo.
+            c.exhaustivos[ar.ini[s]] = verdadero
+            si largo(cuerpos) > 0:
+                resto = sacar(cuerpos)
+                sacar(condiciones)
+    devolver anidar(c, condiciones, cuerpos, resto)
+
+# `segun x:` guarda `x` en una variable oculta y encadena `si oculta == patrón`. Con una enumeración exige
+# cubrir todas las variantes (o un `sino`) y avisa de los casos repetidos.
+func c_segun(c: Comprobador, s: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    sujeto = ar.a[s]
+    casos = ar.b[s]
+    hs = c_expr(c, sujeto, amb)
+    ts = c.t
+    nombre = "segun#{largo(amb.tipos)}"
+    ranura = 0
+    si ts == T_ERROR:
+        ranura = declarar(amb, nombre, T_ENTERO)
+    sino:
+        ranura = declarar(amb, nombre, ts)
+    guardar = hn(c.h, H.h_asignar, ranura, hs, 0, 0)
+    i_estr = c.tipos.estr[ts]
+    si i_estr >= 0 y largo(c.estructuras[i_estr].variantes) > 0:
+        devolver hn(c.h, H.h_bloque, h_lista(c.h, [guardar] + c_segun_datos(c, s, i_estr, ranura, amb)), 0, 0, 0)
+    oculta = nodo(ar, Nodo.n_var, ar.ini[sujeto], ar.fin[sujeto], texto_en(ar, nombre), 0, 0, 0)
+    i_enum = c.tipos.enu[ts]
+    nombre_enum = ""
+    variantes: lista[texto] = []
+    cubiertas: lista[booleano] = []
+    si i_enum >= 0:
+        nombre_enum = c.enums[i_enum].nombre
+        variantes = c.enums[i_enum].variantes
+        para v en variantes:
+            agregar(cubiertas, falso)
+    condiciones = sin_nodos()
+    cuerpos: lista[lista[entero]] = []
+    para k en rango(ar.listas[casos] // 2):
+        patrones = ar.listas[casos + 1 + 2 * k]
+        cond = -1
+        para j en rango(patrones + 1, patrones + 1 + ar.listas[patrones]):
+            p = ar.listas[j]
+            si i_enum >= 0 y ar.tipo[p] == Nodo.n_campo:
+                obj = ar.a[p]
+                i = posicion_de(variantes, texto_de_nodo(ar, ar.b[p]))
+                si i >= 0 y es_enumeracion(c, obj, amb) == i_enum:
+                    si cubiertas[i]:
+                        informar_en(c, "la variante `{nombre_enum}.{variantes[i]}` ya tiene un caso", p, "caso repetido", "")
+                    cubiertas[i] = verdadero
+            igual = nodo(ar, Nodo.n_binaria, ar.ini[p], ar.fin[p], OP_IGUAL, oculta, p, 0)
+            si cond < 0:
+                cond = igual
+            sino:
+                cond = nodo(ar, Nodo.n_binaria, ar.ini[cond], ar.fin[p], OP_O, cond, igual, 0)
+        si ts == T_ERROR:
+            agregar(condiciones, hn(c.h, H.h_bool, 0, 0, 0, 0))
+        sino:
+            agregar(condiciones, c_condicion(c, cond, amb))
+        agregar(cuerpos, c_sentencias(c, ar.listas[casos + 2 + 2 * k], amb))
+    resto = sin_nodos()
+    si ar.c[s] >= 0:
+        resto = c_sentencias(c, ar.c[s], amb)
+    sino si i_enum >= 0:
+        faltan = faltantes(nombre_enum, variantes, cubiertas)
+        si largo(faltan) > 0:
+            informar_en(c, "el `segun` no cubre todas las variantes", sujeto, "faltan: {unir(faltan, ", ")}", "añade un `caso` para cada una, o un `sino:` final")
+        sino:
+            # Todas cubiertas: la última rama no necesita condición, y así el `segun` cuenta como completo.
+            c.exhaustivos[ar.ini[s]] = verdadero
+            si largo(cuerpos) > 0:
+                resto = sacar(cuerpos)
+                sacar(condiciones)
+    si ts == T_ERROR:
+        devolver -1
+    devolver hn(c.h, H.h_bloque, h_lista(c.h, [guardar] + anidar(c, condiciones, cuerpos, resto)), 0, 0, 0)
+
+# Comprueba una sentencia y devuelve su nodo en la HIR, o -1 si no deja nada (`pasar`, o un error).
+func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    segun ar.tipo[s]:
+        caso Nodo.n_pasar:
+            devolver -1
+        caso Nodo.n_expr:
+            devolver hn(c.h, H.h_expr, c_expr(c, ar.a[s], amb), 0, 0, 0)
+        caso Nodo.n_asignar:
+            devolver c_asignar(c, s, amb)
+        caso Nodo.n_si:
+            resto = 0
+            si ar.b[s] >= 0:
+                resto = c_bloque(c, ar.b[s], amb)
+            ramas = ar.a[s]
+            condiciones = sin_nodos()
+            cuerpos = sin_nodos()
+            para k en rango(ar.listas[ramas] // 2):
+                agregar(condiciones, c_condicion(c, ar.listas[ramas + 1 + 2 * k], amb))
+                agregar(cuerpos, c_bloque(c, ar.listas[ramas + 2 + 2 * k], amb))
+            # `si / sino si / sino` se convierte en `si`s anidados, del último al primero.
+            anidado = 0
+            k = largo(condiciones) - 1
+            mientras k >= 0:
+                anidado = hn(c.h, H.h_si, condiciones[k], cuerpos[k], resto, 0)
+                resto = h_lista(c.h, [anidado])
+                k -= 1
+            devolver anidado
+        caso Nodo.n_mientras:
+            condicion = c_condicion(c, ar.a[s], amb)
+            amb.bucles += 1
+            cuerpo = c_bloque(c, ar.b[s], amb)
+            amb.bucles -= 1
+            devolver hn(c.h, H.h_mientras, condicion, cuerpo, 0, 0)
+        caso Nodo.n_para:
+            devolver c_para(c, s, amb)
+        caso Nodo.n_devolver:
+            si amb.es_principal:
+                informar_en(c, "`devolver` solo se puede usar dentro de una función", s, "fuera de cualquier función", "")
+                devolver -1
+            r = amb.retorno
+            si ar.a[s] < 0:
+                si r != T_NADA y r != T_ERROR:
+                    informar_en(c, "se esperaba devolver un valor de tipo {nombre_tipo(c, r)}", s, "falta el valor", "")
+                devolver hn(c.h, H.h_devolver, -1, 0, 0, 0)
+            h = c_expr_esperado(c, ar.a[s], amb, r)
+            t = c.t
+            si r == T_NADA:
+                informar_en(c, "esta función no declara un valor de retorno", ar.a[s], "valor inesperado", "declara el tipo de retorno, por ejemplo: `func nombre(...) -> entero:`")
+            si no encaja(c.tipos, t, r):
+                tipos_incompatibles(c, t, r, ar.a[s], "la función devuelve {nombre_tipo(c, r)}")
+            devolver hn(c.h, H.h_devolver, ajustar(c, h, t, r), 0, 0, 0)
+        caso Nodo.n_romper, Nodo.n_continuar:
+            si amb.bucles == 0:
+                palabra = "continuar"
+                si ar.tipo[s] == Nodo.n_romper:
+                    palabra = "romper"
+                informar_en(c, "`{palabra}` fuera de un bucle", s, "solo vale dentro de `mientras` o `para`", "")
+            si ar.tipo[s] == Nodo.n_romper:
+                devolver hn(c.h, H.h_romper, 0, 0, 0, 0)
+            devolver hn(c.h, H.h_continuar, 0, 0, 0, 0)
+        caso Nodo.n_segun:
+            devolver c_segun(c, s, amb)
+        caso Nodo.n_asignar_campo:
+            devolver c_asignar_campo(c, s, amb)
+        caso Nodo.n_asignar_indice:
+            devolver c_asignar_indice(c, s, amb)
+        sino:
+            c_pendiente(c, "una sentencia desconocida")
+            devolver -1
+
+# ---------- Declaraciones ----------
+
+# ¿Todas las rutas de este bloque terminan en `devolver`?
+func siempre_devuelve(c: Comprobador, l: entero) -> booleano:
+    ar = c.ar
+    para k en rango(l + 1, l + 1 + ar.listas[l]):
+        s = ar.listas[k]
+        si ar.tipo[s] == Nodo.n_devolver:
+            devolver verdadero
+        si ar.tipo[s] == Nodo.n_si y ar.b[s] >= 0:
+            todas = siempre_devuelve(c, ar.b[s])
+            ramas = ar.a[s]
+            para j en rango(ar.listas[ramas] // 2):
+                si no siempre_devuelve(c, ar.listas[ramas + 2 + 2 * j]):
+                    todas = falso
+            si todas:
+                devolver verdadero
+        si ar.tipo[s] == Nodo.n_segun:
+            # Sin `sino`, solo si cubre todas las variantes de una enumeración.
+            todas = tiene(c.exhaustivos, ar.ini[s])
+            si ar.c[s] >= 0:
+                todas = siempre_devuelve(c, ar.c[s])
+            casos = ar.b[s]
+            para j en rango(ar.listas[casos] // 2):
+                si no siempre_devuelve(c, ar.listas[casos + 2 + 2 * j]):
+                    todas = falso
+            si todas:
+                devolver verdadero
+    devolver falso
+
+# La parte de `e` que impide que sea el valor de una constante, o -1 si vale: solo caben literales, operaciones
+# entre ellos, variantes y constantes ya definidas.
+func no_constante(c: Comprobador, e: entero) -> entero:
+    ar = c.ar
+    segun ar.tipo[e]:
+        caso Nodo.n_entero, Nodo.n_decimal, Nodo.n_texto, Nodo.n_bool:
+            devolver -1
+        caso Nodo.n_var:
+            si tiene(c.const_valor, ar.textos[ar.a[e]]):
+                devolver -1
+            devolver e
+        caso Nodo.n_campo:
+            obj = ar.a[e]
+            si ar.tipo[obj] == Nodo.n_var y enum_de(c, ar.textos[ar.a[obj]]) >= 0:
+                devolver -1
+            devolver e
+        caso Nodo.n_unaria:
+            devolver no_constante(c, ar.b[e])
+        caso Nodo.n_binaria:
+            izquierda = no_constante(c, ar.b[e])
+            si izquierda >= 0:
+                devolver izquierda
+            devolver no_constante(c, ar.c[e])
+        caso Nodo.n_llamada:
+            # Los textos con `{{...}}` se convierten en llamadas a `texto(...)`.
+            si texto_de_nodo(ar, ar.a[e]) != "texto":
+                devolver e
+            args = ar.b[e]
+            para k en rango(args + 1, args + 1 + ar.listas[args]):
+                r = no_constante(c, ar.listas[k])
+                si r >= 0:
+                    devolver r
+            devolver -1
+        sino:
+            devolver e
+
+# Comprueba una constante y la guarda; su valor se usa tal cual en cada sitio donde aparezca.
+func c_constante(c: Comprobador, k: entero):
+    ar = c.ar
+    nombre = texto_de_nodo(ar, ar.a[k])
+    si es_integrado(c, nombre):
+        informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "")
+        devolver
+    si tiene(c.const_valor, nombre) o estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0:
+        informar_en(c, "`{nombre}` ya está definido", ar.a[k], "nombre repetido", "")
+        devolver
+    variable = no_constante(c, ar.c[k])
+    si variable >= 0:
+        informar_en(c, "el valor de una constante no puede depender de esto", variable, "no es un valor fijo", "usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`")
+        devolver
+    h = c_expr(c, ar.c[k], ambito_nuevo(T_NADA, verdadero))
+    t = c.t
+    si ar.b[k] >= 0:
+        declarado = tipo_anot(c, ar.b[k])
+        si no encaja(c.tipos, t, declarado):
+            tipos_incompatibles(c, t, declarado, ar.c[k], "`{nombre}` se declaró como {nombre_tipo(c, declarado)}")
+        h = ajustar(c, h, t, declarado)
+        t = declarado
+    si t != T_ERROR:
+        c.const_valor[nombre] = h
+        c.const_tipo[nombre] = t
+
+# Comprueba la función número `i` del programa (el nodo `f` del árbol) y la añade a la HIR.
+func c_funcion(c: Comprobador, i: entero, f: entero):
+    ar = c.ar
+    nombre = texto_de_nodo(ar, ar.a[f])
+    params = ar.b[f]
+    n = ar.listas[params]
+    tipos_params = sin_nodos()
+    retorno = T_ERROR
+    # Una función repetida (ya se informó de ella) no comparte la firma de la original.
+    si tiene(c.firmas, nombre) y c.firmas[nombre].indice == i:
+        tipos_params = c.firmas[nombre].params
+        retorno = c.firmas[nombre].retorno
+    sino:
+        para k en rango(n):
+            agregar(tipos_params, T_ERROR)
+    # Las funciones de una clase de script ven sus campos y lo del tipo base sin prefijo.
+    si contiene(c.juego.clases_de_script, antes_del_punto(nombre)):
+        c.juego.actual = antes_del_punto(nombre)
+    amb = ambito_nuevo(retorno, falso)
+    para k en rango(n):
+        p = ar.listas[params + 1 + k]
+        nombre_p = ar.textos[ar.a[p]]
+        si tiene(amb.locales, nombre_p):
+            informar_en(c, "el parámetro `{nombre_p}` está repetido", p, "nombre repetido", "")
+        declarar(amb, nombre_p, tipos_params[k])
+    cuerpo = c_bloque(c, ar.d[f], amb)
+    si retorno != T_NADA y retorno != T_ERROR y no siempre_devuelve(c, ar.d[f]):
+        informar_en(c, "la función `{nombre}` puede terminar sin devolver un valor", ar.a[f], "debe devolver {nombre_tipo(c, retorno)} en todos los caminos", "añade un `devolver ...` al final de la función")
+    agregar(c.h.funciones, FuncionH(nombre, ar.ini[ar.a[f]], ar.fin[ar.a[f]], n, amb.tipos, retorno, cuerpo))
+    c.juego.actual = ""
+
+# Comprueba una variable global y devuelve la sentencia que le da su valor inicial (o -1 si tiene un error).
+func c_global(c: Comprobador, k: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    nombre = texto_de_nodo(ar, ar.a[k])
+    si es_integrado(c, nombre):
+        informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "")
+        devolver -1
+    si tiene(c.globales, nombre) o tiene(c.const_valor, nombre) o estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o tiene(c.firmas, nombre):
+        informar_en(c, "`{nombre}` ya está definido", ar.a[k], "nombre repetido", "")
+        devolver -1
+    esperado = -1
+    si ar.b[k] >= 0:
+        esperado = buscar_tipo(c.tipos, texto_de_nodo(ar, ar.b[k]))
+    h = c_expr_esperado(c, ar.c[k], amb, esperado)
+    t = c.t
+    si ar.b[k] >= 0:
+        declarado = tipo_anot(c, ar.b[k])
+        si no encaja(c.tipos, t, declarado):
+            tipos_incompatibles(c, t, declarado, ar.c[k], "`{nombre}` se declaró como {nombre_tipo(c, declarado)}")
+        h = ajustar(c, h, t, declarado)
+        t = declarado
+    si t == T_NADA:
+        informar_en(c, "no se puede guardar `nada` en una variable", ar.c[k], "esta expresión no produce ningún valor", "")
+    si t == T_NADA o t == T_ERROR:
+        devolver -1
+    c.globales[nombre] = largo(c.tipos_globales)
+    agregar(c.tipos_globales, t)
+    devolver hn(c.h, H.h_asignar_global, c.globales[nombre], t, h, 1)
+
+# La función que hay detrás de `Nombre(...)` cuando la estructura tiene `crear` (el nodo `m`): recibe los
+# argumentos de `crear`, crea el objeto con cada campo a su valor inicial, llama a `crear(objeto, ...)` y
+# devuelve el objeto.
+func c_constructor(c: Comprobador, nombre: texto, m: entero):
+    est = c.estructuras[estr_de(c, nombre)]
+    crear = c.firmas["{nombre}.crear"]
+    n_params = largo(crear.params) - 1
+    ranuras = sin_nodos()
+    args = sin_nodos()
+    para k en rango(n_params):
+        agregar(ranuras, crear.params[k + 1])
+    objeto = hn(c.h, H.h_local, n_params, 0, 0, 0)
+    agregar(ranuras, est.tipo)
+    agregar(args, objeto)
+    para k en rango(n_params):
+        agregar(args, hn(c.h, H.h_local, k, 0, 0, 0))
+    iniciales = sin_nodos()
+    para t en est.tipos:
+        agregar(iniciales, valor_inicial(c, t, ranuras))
+    crea = hn(c.h, H.h_asignar, n_params, hn(c.h, H.h_nueva, estr_de(c, nombre), h_lista(c.h, iniciales), est.tipo, 0), 0, 0)
+    llama = hn(c.h, H.h_expr, hn(c.h, H.h_llamar, crear.indice, h_lista(c.h, args), 0, 0), 0, 0, 0)
+    agregar(c.h.funciones, FuncionH("{nombre}.crear", c.ar.ini[c.ar.a[m]], c.ar.fin[c.ar.a[m]], n_params, ranuras, est.tipo, h_lista(c.h, [crea, llama, hn(c.h, H.h_devolver, objeto, 0, 0, 0)])))
+
+# ¿Se llega a la estructura `buscada` desde `actual` siguiendo campos que son estructuras (no listas)?
+func se_contiene(c: Comprobador, actual: entero, buscada: entero, visitadas: lista[entero]) -> booleano:
+    para t en c.estructuras[actual].tipos:
+        n = c.tipos.estr[t]
+        si n == buscada:
+            devolver verdadero
+        si n >= 0 y no contiene(visitadas, n):
+            agregar(visitadas, n)
+            si se_contiene(c, n, buscada, visitadas):
+                devolver verdadero
+    devolver falso
+
+# Registra las enumeraciones y las estructuras del programa, con sus campos. Devuelve las estructuras aceptadas.
+func c_tipos_propios(c: Comprobador, prog: Programa) -> lista[entero]:
+    ar = c.ar
+    # Enumeraciones: antes que todo lo demás (las estructuras pueden usarlas como tipo de campo). Las que llevan
+    # datos se guardan como estructuras, junto a ellas.
+    con_datos = sin_nodos()
+    para e en prog.enumeraciones:
+        nombre = texto_de_nodo(ar, ar.a[e])
+        si es_integrado(c, nombre):
+            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "")
+            continuar
+        si enum_de(c, nombre) >= 0:
+            informar_en(c, "la enumeración `{nombre}` ya está definida", ar.a[e], "nombre repetido", "")
+            continuar
+        l = ar.b[e]
+        lleva_datos = falso
+        para k en rango(ar.listas[l] // 2):
+            si ar.listas[ar.listas[l + 2 + 2 * k]] > 0:
+                lleva_datos = verdadero
+        si lleva_datos:
+            agregar(con_datos, e)
+            continuar
+        variantes: lista[texto] = []
+        para k en rango(ar.listas[l] // 2):
+            v = ar.listas[l + 1 + 2 * k]
+            si contiene(variantes, texto_de_nodo(ar, v)):
+                informar_en(c, "la variante `{texto_de_nodo(ar, v)}` está repetida", v, "nombre repetido", "")
+            sino:
+                agregar(variantes, texto_de_nodo(ar, v))
+        t = tipo_nuevo(c.tipos, nombre)
+        c.tipos.enu[t] = largo(c.enums)
+        agregar(c.enums, Enu(nombre, t, variantes))
+    registrar_tipos_externos(c, prog)
+    # Estructuras: primero los nombres (se pueden usar antes de definirse) y luego los tipos de los campos.
+    aceptadas = sin_nodos()
+    para e en prog.estructuras:
+        nombre = texto_de_nodo(ar, ar.a[e])
+        si es_integrado(c, nombre):
+            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "")
+        sino si estr_de(c, nombre) >= 0:
+            informar_en(c, "la estructura `{nombre}` ya está definida", ar.a[e], "nombre repetido", "")
+        sino si enum_de(c, nombre) >= 0:
+            informar_en(c, "`{nombre}` ya es el nombre de una enumeración", ar.a[e], "nombre repetido", "")
+        sino:
+            t = tipo_nuevo(c.tipos, nombre)
+            c.tipos.estr[t] = largo(c.estructuras)
+            agregar(c.estructuras, Estr(nombre, t, [], [], [], [], []))
+            agregar(aceptadas, e)
+    ricas = sin_nodos()
+    para e en con_datos:
+        nombre = texto_de_nodo(ar, ar.a[e])
+        si enum_de(c, nombre) >= 0 o estr_de(c, nombre) >= largo(aceptadas):
+            informar_en(c, "la enumeración `{nombre}` ya está definida", ar.a[e], "nombre repetido", "")
+        sino si estr_de(c, nombre) >= 0:
+            informar_en(c, "`{nombre}` ya es el nombre de una estructura", ar.a[e], "nombre repetido", "")
+        sino:
+            t = tipo_nuevo(c.tipos, nombre)
+            c.tipos.estr[t] = largo(c.estructuras)
+            agregar(c.estructuras, Estr(nombre, t, [], [], [], [], []))
+            agregar(ricas, e)
+    registrar_clases(c, prog)
+    para e en aceptadas:
+        est = c.estructuras[estr_de(c, texto_de_nodo(ar, ar.a[e]))]
+        l = ar.b[e]
+        para k en rango(l + 1, l + 1 + ar.listas[l]):
+            p = ar.listas[k]
+            si contiene(est.campos, ar.textos[ar.a[p]]):
+                informar_en(c, "el campo `{ar.textos[ar.a[p]]}` está repetido", p, "nombre repetido", "")
+                continuar
+            t = tipo_anot(c, ar.b[p])
+            agregar(est.campos, ar.textos[ar.a[p]])
+            agregar(est.tipos, t)
+    para e en ricas:
+        # Primero el número de la variante; después, los datos de todas las variantes, llamados `variante.dato`.
+        est = c.estructuras[estr_de(c, texto_de_nodo(ar, ar.a[e]))]
+        agregar(est.campos, "variante")
+        agregar(est.datos, "variante")
+        agregar(est.tipos, T_ENTERO)
+        l = ar.b[e]
+        para k en rango(ar.listas[l] // 2):
+            v = ar.listas[l + 1 + 2 * k]
+            nv = texto_de_nodo(ar, v)
+            si contiene(est.variantes, nv):
+                informar_en(c, "la variante `{nv}` está repetida", v, "nombre repetido", "")
+                continuar
+            usados = sin_nodos()
+            vistos: lista[texto] = []
+            datos = ar.listas[l + 2 + 2 * k]
+            para j en rango(datos + 1, datos + 1 + ar.listas[datos]):
+                d = ar.listas[j]
+                nd = ar.textos[ar.a[d]]
+                si contiene(vistos, nd):
+                    informar_en(c, "el dato `{nd}` está repetido", d, "nombre repetido", "")
+                    continuar
+                agregar(vistos, nd)
+                t = tipo_anot(c, ar.b[d])
+                agregar(usados, largo(est.campos))
+                agregar(est.campos, "{nv}.{nd}")
+                agregar(est.datos, nd)
+                agregar(est.tipos, t)
+            agregar(est.variantes, nv)
+            agregar(est.usados, usados)
+    para e en ricas:
+        nombre = texto_de_nodo(ar, ar.a[e])
+        si se_contiene(c, estr_de(c, nombre), estr_de(c, nombre), sin_nodos()):
+            informar_en(c, "la enumeración `{nombre}` se contiene a sí misma", ar.a[e], "no se podría crear nunca", "una variante no puede llevar dentro otro valor de `{nombre}`; usa una lista, por ejemplo `hijos: lista[{nombre}]`")
+    para e en aceptadas:
+        nombre = texto_de_nodo(ar, ar.a[e])
+        si se_contiene(c, estr_de(c, nombre), estr_de(c, nombre), sin_nodos()):
+            informar_en(c, "la estructura `{nombre}` se contiene a sí misma", ar.a[e], "no se podría crear nunca", "un objeto no puede tener dentro otro de su mismo tipo; usa una lista, por ejemplo `hijos: lista[{nombre}]`")
+    registrar_externas(c, prog)
+    devolver aceptadas
+
+# Comprueba un programa entero. Si no deja errores en `c.errores` ni nada en `c.pendiente`, la HIR queda en
+# `c.h`: sus funciones en orden y, la última, el código de nivel superior.
+func comprobar(c: Comprobador, prog: Programa):
+    ar = c.ar
+    para k en rango(largo(prog.modulos)):
+        si no tiene(c.tipos.modulos, prog.modulos[k]):
+            c.tipos.modulos[prog.modulos[k]] = []
+        c.tipos.modulos[prog.modulos[k]] += prog.miembros[k]
+    aceptadas = c_tipos_propios(c, prog)
+    # Constantes, en orden: cada una puede usar las anteriores.
+    para k en prog.constantes:
+        c_constante(c, k)
+    # Firmas primero: las funciones y los métodos se pueden llamar antes de definirse. De cada método se apunta
+    # de qué estructura es.
+    todas = sin_nodos()
+    duenos: lista[texto] = []
+    para f en prog.funciones:
+        agregar(todas, f)
+        agregar(duenos, "")
+    para e en prog.estructuras:
+        l = ar.c[e]
+        para k en rango(l + 1, l + 1 + ar.listas[l]):
+            agregar(todas, ar.listas[k])
+            agregar(duenos, texto_de_nodo(ar, ar.a[e]))
+    # Las funciones de las clases de script (su `este` lo pone el compilador).
+    para e en prog.clases:
+        l = ar.listas[ar.c[e] + 3]
+        para k en rango(l + 1, l + 1 + ar.listas[l]):
+            agregar(todas, ar.listas[k])
+            agregar(duenos, "")
+    para i en rango(largo(todas)):
+        f = todas[i]
+        nombre = texto_de_nodo(ar, ar.a[f])
+        si tiene(c.integradas, nombre):
+            informar_en(c, "`{nombre}` es una función integrada", ar.a[f], "elige otro nombre", "")
+            continuar
+        si estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o tiene(c.const_valor, nombre):
+            informar_en(c, "`{nombre}` ya es el nombre de una estructura, enumeración o constante", ar.a[f], "elige otro nombre", "")
+            continuar
+        si tiene(c.firmas, nombre):
+            informar_en(c, "la función `{nombre}` ya está definida", ar.a[f], "nombre repetido", "")
+            continuar
+        params = ar.b[f]
+        tipos_params = sin_nodos()
+        para k en rango(params + 1, params + 1 + ar.listas[params]):
+            agregar(tipos_params, tipo_anot(c, ar.b[ar.listas[k]]))
+        retorno = T_NADA
+        si ar.c[f] >= 0:
+            retorno = tipo_anot(c, ar.c[f])
+        # Un método se llama con `objeto.metodo(...)`: lo primero que recibe es el objeto.
+        si estr_de(c, duenos[i]) >= 0 y (largo(tipos_params) == 0 o tipos_params[0] != c.estructuras[estr_de(c, duenos[i])].tipo):
+            informar_en(c, "el método `{nombre}` debe recibir el objeto como primer parámetro", ar.a[f], "falta `este`", "escríbelo así: `func nombre(este, ...)`")
+            continuar
+        c.firmas[nombre] = Firma(i, tipos_params, retorno)
+    # Constructores propios: si una estructura tiene un método `crear`, `Nombre(...)` llama a una función que
+    # crea el objeto con los campos a su valor inicial y le aplica `crear`.
+    ctor_nombres: lista[texto] = []
+    ctor_metodos = sin_nodos()
+    para e en aceptadas:
+        nombre = texto_de_nodo(ar, ar.a[e])
+        si no tiene(c.firmas, "{nombre}.crear"):
+            continuar
+        m = -1
+        l = ar.c[e]
+        para k en rango(l + 1, l + 1 + ar.listas[l]):
+            si m < 0 y texto_de_nodo(ar, ar.a[ar.listas[k]]) == "{nombre}.crear":
+                m = ar.listas[k]
+        si m < 0:
+            continuar
+        retorno = c.firmas["{nombre}.crear"].retorno
+        si retorno != T_NADA y retorno != T_ERROR:
+            donde = ar.a[m]
+            si ar.c[m] >= 0:
+                donde = ar.c[m]
+            informar_en(c, "el constructor `crear` no devuelve nada", donde, "quita el tipo de retorno", "`crear` prepara el objeto en `este`; `{nombre}(...)` lo devuelve solo")
+        c.constructores[nombre] = largo(todas) + largo(ctor_nombres)
+        agregar(ctor_nombres, nombre)
+        agregar(ctor_metodos, m)
+    # Globales: reciben su valor al principio del programa, antes de que las vea ninguna función.
+    amb = ambito_nuevo(T_NADA, verdadero)
+    cuerpo = sin_nodos()
+    para g en prog.globales:
+        s = c_global(c, g, amb)
+        si s >= 0:
+            agregar(cuerpo, s)
+    # Las clases van antes que los cuerpos: sus campos toman el tipo de su valor inicial, y las funciones de la
+    # clase los necesitan.
+    de_clases = c_clases(c, prog, largo(todas) + largo(ctor_nombres))
+    para i en rango(largo(todas)):
+        c_funcion(c, i, todas[i])
+    para k en rango(largo(ctor_nombres)):
+        c_constructor(c, ctor_nombres[k], ctor_metodos[k])
+    c.h.funciones += de_clases
+    # El código de nivel superior es una función más, la última. Al acabar suelta las globales.
+    para s en prog.sentencias:
+        h = c_sentencia(c, s, amb)
+        si h >= 0:
+            agregar(cuerpo, h)
+    para i en rango(largo(c.tipos_globales)):
+        si es_contado(c.tipos, c.tipos_globales[i]):
+            agregar(cuerpo, hn(c.h, H.h_soltar_global, i, c.tipos_globales[i], 0, 0))
+    agregar(c.h.funciones, FuncionH("<principal>", 0, 0, 0, amb.tipos, T_NADA, h_lista(c.h, cuerpo)))
+    # Las funciones a las que llama un bucle paralelo tampoco pueden hacer más que cuentas con números.
+    si largo(c.paralelos_ini) > 0:
+        puras = funciones_puras(c.h, c.tipos)
+        para k en rango(largo(c.paralelos_ini)):
+            para f en c.paralelos_llamadas[k]:
+                si no puras[f]:
+                    nombre = c.h.funciones[f].nombre
+                    informar(c, "este bucle paralelo llama a `{nombre}`, que hace algo más que cuentas con números", c.paralelos_ini[k], c.paralelos_fin[k], "no se puede repartir entre hilos", "`{nombre}` (o una función a la que llama) usa textos, listas, objetos o variables globales, o imprime; desde un bucle paralelo solo se llama a funciones que reciben números, calculan y devuelven un número")
+                    romper

@@ -1,0 +1,61 @@
+# Variables que se escriben con un campo o un elemento y solo se usan dentro de un bucle: no cuentan referencias si
+# nada del bucle puede soltar lo que leen. Y los casos en que sí deben contar (o se perdería lo que leen).
+estructura Enemigo:
+    nombre: texto
+    pos: lista[entero]
+
+func crear(i: entero) -> Enemigo:
+    devolver Enemigo("e{i}", [i, i + 1])
+
+func quitar_ultimo(l: lista[Enemigo]):
+    sacar(l)
+
+enemigos: lista[Enemigo] = []
+para i en rango(6):
+    agregar(enemigos, crear(i))
+
+# Prestadas: de un elemento, de un campo de lo prestado, y guardadas en otra lista (ahí sí cuentan).
+nombres: lista[texto] = []
+total = 0
+para vuelta en rango(3):
+    para i en rango(largo(enemigos)):
+        e = enemigos[i]
+        n = e.nombre
+        p = e.pos
+        total += p[0] + largo(n)
+        si vuelta == 2:
+            agregar(nombres, n)
+imprimir(total, nombres)
+
+# El bucle cambia el campo que se lee: debe contar.
+para i en rango(largo(enemigos)):
+    eb = enemigos[i]
+    viejo = eb.nombre
+    eb.nombre = "otro"
+    imprimir(viejo, eb.nombre)
+
+# El bucle cambia elementos de la lista: debe contar.
+para i en rango(2):
+    x = enemigos[0]
+    enemigos[0] = crear(100 + i)
+    imprimir(x.nombre, enemigos[0].nombre)
+
+# La variable de donde sale cambia (y era suya): debe contar.
+para i en rango(3):
+    d = crear(i)
+    t = d.nombre
+    d = crear(50)
+    imprimir(t, d.nombre)
+
+# Una función del bucle quita elementos: debe contar.
+para i en rango(2):
+    ultimo_e = enemigos[largo(enemigos) - 1]
+    quitar_ultimo(enemigos)
+    imprimir(ultimo_e.nombre, largo(enemigos))
+
+# Leída después del bucle: debe contar.
+ultimo = ""
+para e2 en enemigos:
+    ultimo = e2.nombre
+enemigos = []
+imprimir(ultimo)

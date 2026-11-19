@@ -1,0 +1,45 @@
+# Funciones pequeñas llamadas en un bucle (el código máquina propio las copia en el sitio): parámetros, variables que
+# se leen antes de escribirlas en cada llamada, textos (cuentas de referencias), sin resultado, y una que llama a otra.
+estructura Punto:
+    x: entero
+    y: entero
+
+func dist(a: entero, b: entero) -> entero:
+    si a > b:
+        devolver a - b
+    devolver b - a
+
+func signo(v: entero) -> entero:
+    s = 0
+    si v > 0:
+        s = 1
+    sino si v < 0:
+        s = -1
+    devolver s
+
+func nombre(i: entero) -> texto:
+    si i % 2 == 0:
+        devolver "par"
+    devolver "impar"
+
+func empujar(p: Punto, d: entero):
+    p.x += d
+
+func doble_dist(a: entero, b: entero) -> entero:
+    devolver dist(a, b) * 2
+
+func ultimo(l: lista[entero]) -> entero:
+    devolver l[largo(l) - 1]
+
+total = 0
+signos = 0
+textos = ""
+p = Punto(0, 0)
+l = [5]
+para i en rango(10):
+    total += dist(i * 3, 10) + doble_dist(i, 4)
+    signos += signo(i - 5)
+    textos = textos + nombre(i)
+    empujar(p, i)
+    agregar(l, ultimo(l) + i)
+imprimir(total, signos, textos, p.x, l)

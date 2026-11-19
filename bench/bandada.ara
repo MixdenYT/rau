@@ -1,0 +1,42 @@
+# Una bandada como en un juego: una estructura con listas en sus campos y un método que las recorre
+# (cada pájaro mira a todos los demás). Los aleatorios son un generador propio, para que Python dé lo mismo.
+estructura Bandada:
+    xs: lista[decimal]
+    ys: lista[decimal]
+    vx: lista[decimal]
+    vy: lista[decimal]
+
+    func paso(este):
+        n = largo(este.xs)
+        para i en rango(n):
+            cx = 0.0
+            cy = 0.0
+            vecinos = 0
+            para j en rango(n):
+                dx = este.xs[j] - este.xs[i]
+                dy = este.ys[j] - este.ys[i]
+                si dx * dx + dy * dy < 2500.0:
+                    cx = cx + dx
+                    cy = cy + dy
+                    vecinos += 1
+            si vecinos > 0:
+                este.vx[i] = este.vx[i] + cx / vecinos * 0.01
+                este.vy[i] = este.vy[i] + cy / vecinos * 0.01
+            este.xs[i] = este.xs[i] + este.vx[i]
+            este.ys[i] = este.ys[i] + este.vy[i]
+
+b = Bandada([], [], [], [])
+g = 12345
+para k en rango(400):
+    g = (g * 1103515245 + 12345) % 2147483648
+    agregar(b.xs, g % 800)
+    g = (g * 1103515245 + 12345) % 2147483648
+    agregar(b.ys, g % 600)
+    agregar(b.vx, 0.0)
+    agregar(b.vy, 0.0)
+para paso en rango(60):
+    b.paso()
+total = 0.0
+para x en b.xs:
+    total += x
+imprimir(redondear(total))

@@ -1,0 +1,31 @@
+func probar(s: texto):
+    imprimir("[" + recortar(s) + "]", largo(s), largo(recortar(s)), contiene(s, "ñ"), contiene(s, ""), bytes(s))
+    imprimir(dividir(s, " "), dividir(s, "a"), unir(dividir(s, "a"), "<>"), reemplazar(s, "a", "AA"), reemplazar(s, "", "-"))
+
+probar("  hola, año nuevo  ")
+probar("")
+probar("a")
+probar("aaa")
+probar("\t\n x \r\n")
+probar("  日本語 テキスト  ")
+probar("😀 emoji 😀")
+imprimir(dividir("a,b,,c,", ","), dividir(",", ","), dividir("abc", "abc"), dividir("abc", "abcd"))
+imprimir(reemplazar("aaaa", "aa", "b"), reemplazar("hola", "xyz", "q"), reemplazar("hola", "hola", ""))
+imprimir(texto_de_bytes([104, 111, 108, 97, 195, 177], 0, 6), texto_de_bytes([104, 111], 1, 1) == "", "a" + texto(1) + texto(2.5) + texto(verdadero))
+imprimir("abc" < "abd", "abc" < "ab", "" < "a", "ñ" > "z", "abcdefghijk" == "abcdefghijk", "abcdefghijk" == "abcdefghijx", "abcdefghi" < "abcdefghj")
+imprimir(entero("12"), entero("+7"), entero("-0"), entero("9223372036854775807"), entero("  -9223372036854775808\n"))
+s = ""
+para i en rango(3000):
+    s = s + "ab"
+    si i % 1000 == 0:
+        t = s
+        s = s + "!"
+imprimir(largo(s), contiene(s, "b!a"), largo(dividir(s, "!")))
+partes: lista[texto] = []
+para i en rango(500):
+    agregar(partes, texto(i * 7919 % 1000))
+ordenar(partes)
+imprimir(unir(partes, ","))
+invertir(partes)
+imprimir(partes[0], partes[499], contiene(partes, "999"), contiene(partes, "x"), sacar(partes), largo(partes))
+imprimir(texto_de_bytes([255], 0, 1))

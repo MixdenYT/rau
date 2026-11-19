@@ -1,0 +1,23 @@
+# Contar divisores de muchos números: cada vuelta es independiente.
+func divisores(n: entero) -> entero:
+    total = 0
+    d = 1
+    mientras d * d <= n:
+        si n % d == 0:
+            total += 1
+            si d * d != n:
+                total += 1
+        d += 1
+    devolver total
+
+n = 300000
+cuenta: lista[entero] = []
+para i en rango(n):
+    agregar(cuenta, 0)
+paralelo para i en rango(n):
+    cuenta[i] = divisores(i + 1)
+mejor = 0
+para i en rango(n):
+    si cuenta[i] > cuenta[mejor]:
+        mejor = i
+imprimir(mejor + 1, cuenta[mejor])

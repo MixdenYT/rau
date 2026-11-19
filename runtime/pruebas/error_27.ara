@@ -1,0 +1,1 @@
+imprimir(formatear_fecha(0, "%ñ"))

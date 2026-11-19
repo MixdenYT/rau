@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+authors = ["Mixden"]
+repository = "https://github.com/MixdenYT/ara"
+
+[workspace.dependencies]
+ara_sintaxis = { path = "crates/ara_sintaxis" }
+ara_semantica = { path = "crates/ara_semantica" }
+ara_interprete = { path = "crates/ara_interprete" }
+ara_runtime = { path = "crates/ara_runtime" }
+ara_wasm = { path = "crates/ara_wasm" }
+ara_web = { path = "crates/ara_web" }
+ara_lsp = { path = "crates/ara_lsp" }
+ara_paquetes = { path = "crates/ara_paquetes" }
+ariadne = "0.6"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+
+# Runtime de WebAssembly para la web: lo más pequeño posible (se descarga en cada visita).
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,11 @@
+func cuadrado(x: entero) -> entero:
+    devolver x * x
+
+func es_par(n: entero) -> booleano:
+    devolver n % 2 == 0
+
+total = 0
+para i en rango(100000000):
+    si es_par(i):
+        total += cuadrado(i % 1000)
+imprimir(total)

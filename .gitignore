@@ -1,0 +1,8 @@
+/target
+*.swp
+.DS_Store
+.idea/
+.vscode/
+ara_ejemplo.txt
+.ara/
+web/sitio/

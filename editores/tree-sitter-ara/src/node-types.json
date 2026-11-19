@@ -1,0 +1,2476 @@
+[
+  {
+    "type": "acceso",
+    "named": true,
+    "fields": {
+      "campo": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "asignacion",
+    "named": true,
+    "fields": {
+      "destino": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "acceso",
+            "named": true
+          },
+          {
+            "type": "binaria",
+            "named": true
+          },
+          {
+            "type": "booleano",
+            "named": true
+          },
+          {
+            "type": "decimal",
+            "named": true
+          },
+          {
+            "type": "diccionario",
+            "named": true
+          },
+          {
+            "type": "entero",
+            "named": true
+          },
+          {
+            "type": "identificador",
+            "named": true
+          },
+          {
+            "type": "indice",
+            "named": true
+          },
+          {
+            "type": "lista",
+            "named": true
+          },
+          {
+            "type": "llamada",
+            "named": true
+          },
+          {
+            "type": "parentesis",
+            "named": true
+          },
+          {
+            "type": "texto",
+            "named": true
+          },
+          {
+            "type": "unaria",
+            "named": true
+          }
+        ]
+      },
+      "operador": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "*=",
+            "named": false
+          },
+          {
+            "type": "+=",
+            "named": false
+          },
+          {
+            "type": "-=",
+            "named": false
+          },
+          {
+            "type": "/=",
+            "named": false
+          },
+          {
+            "type": "=",
+            "named": false
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "binaria",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "bloque",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "asignacion",
+          "named": true
+        },
+        {
+          "type": "continuar",
+          "named": true
+        },
+        {
+          "type": "declaracion",
+          "named": true
+        },
+        {
+          "type": "devolver",
+          "named": true
+        },
+        {
+          "type": "expresion",
+          "named": true
+        },
+        {
+          "type": "mientras",
+          "named": true
+        },
+        {
+          "type": "para",
+          "named": true
+        },
+        {
+          "type": "pasar",
+          "named": true
+        },
+        {
+          "type": "romper",
+          "named": true
+        },
+        {
+          "type": "segun",
+          "named": true
+        },
+        {
+          "type": "si",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "booleano",
+    "named": true,
+    "fields": {}
+  },
+  {
+    "type": "campo",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "tipo",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "campo_de_clase",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "tipo",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "caso",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "bloque",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "clase",
+    "named": true,
+    "fields": {
+      "base": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      },
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "campo_de_clase",
+          "named": true
+        },
+        {
+          "type": "cuando",
+          "named": true
+        },
+        {
+          "type": "funcion",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "constante",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "tipo",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "cuando",
+    "named": true,
+    "fields": {
+      "evento": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "bloque",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "declaracion",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "tipo",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "devolver",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "diccionario",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "enumeracion",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "variante",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "estructura",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "campo",
+          "named": true
+        },
+        {
+          "type": "funcion",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "expresion",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "externa",
+    "named": true,
+    "fields": {
+      "base": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      },
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          },
+          {
+            "type": "nombre_externo",
+            "named": true
+          }
+        ]
+      },
+      "retorno": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "tipo",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "parametro",
+          "named": true
+        },
+        {
+          "type": "tipo",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "funcion",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      },
+      "retorno": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "tipo",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "bloque",
+          "named": true
+        },
+        {
+          "type": "parametro",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "global",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "tipo",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "importar",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "ruta_de_modulo",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "indice",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "interpolacion",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "lista",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "llamada",
+    "named": true,
+    "fields": {
+      "funcion": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "acceso",
+            "named": true
+          },
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "mientras",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "bloque",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "nombre_externo",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identificador",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "para",
+    "named": true,
+    "fields": {
+      "variable": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "bloque",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "parametro",
+    "named": true,
+    "fields": {
+      "nombre": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identificador",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "tipo",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "parentesis",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "programa",
+    "named": true,
+    "root": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "asignacion",
+          "named": true
+        },
+        {
+          "type": "clase",
+          "named": true
+        },
+        {
+          "type": "constante",
+          "named": true
+        },
+        {
+          "type": "continuar",
+          "named": true
+        },
+        {
+          "type": "declaracion",
+          "named": true
+        },
+        {
+          "type": "devolver",
+          "named": true
+        },
+        {
+          "type": "enumeracion",
+          "named": true
+        },
+        {
+          "type": "estructura",
+          "named": true
+        },
+        {
+          "type": "expresion",
+          "named": true
+        },
+        {
+          "type": "externa",
+          "named": true
+        },
+        {
+          "type": "funcion",
+          "named": true
+        },
+        {
+          "type": "global",
+          "named": true
+        },
+        {
+          "type": "importar",
+          "named": true
+        },
+        {
+          "type": "mientras",
+          "named": true
+        },
+        {
+          "type": "para",
+          "named": true
+        },
+        {
+          "type": "pasar",
+          "named": true
+        },
+        {
+          "type": "romper",
+          "named": true
+        },
+        {
+          "type": "segun",
+          "named": true
+        },
+        {
+          "type": "si",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "ruta_de_modulo",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identificador",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "segun",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "caso",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "sino",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "si",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "bloque",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "sino",
+          "named": true
+        },
+        {
+          "type": "sino_si",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "sino",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "bloque",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "sino_si",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "bloque",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "texto",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "contenido",
+          "named": true
+        },
+        {
+          "type": "escape",
+          "named": true
+        },
+        {
+          "type": "interpolacion",
+          "named": true
+        },
+        {
+          "type": "llave_literal",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "tipo",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "tipo",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "unaria",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "acceso",
+          "named": true
+        },
+        {
+          "type": "binaria",
+          "named": true
+        },
+        {
+          "type": "booleano",
+          "named": true
+        },
+        {
+          "type": "decimal",
+          "named": true
+        },
+        {
+          "type": "diccionario",
+          "named": true
+        },
+        {
+          "type": "entero",
+          "named": true
+        },
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "indice",
+          "named": true
+        },
+        {
+          "type": "lista",
+          "named": true
+        },
+        {
+          "type": "llamada",
+          "named": true
+        },
+        {
+          "type": "parentesis",
+          "named": true
+        },
+        {
+          "type": "texto",
+          "named": true
+        },
+        {
+          "type": "unaria",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "variante",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "identificador",
+          "named": true
+        },
+        {
+          "type": "parametro",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "!=",
+    "named": false
+  },
+  {
+    "type": "\"",
+    "named": false
+  },
+  {
+    "type": "%",
+    "named": false
+  },
+  {
+    "type": "'",
+    "named": false
+  },
+  {
+    "type": "(",
+    "named": false
+  },
+  {
+    "type": ")",
+    "named": false
+  },
+  {
+    "type": "*",
+    "named": false
+  },
+  {
+    "type": "*=",
+    "named": false
+  },
+  {
+    "type": "+",
+    "named": false
+  },
+  {
+    "type": "+=",
+    "named": false
+  },
+  {
+    "type": ",",
+    "named": false
+  },
+  {
+    "type": "-",
+    "named": false
+  },
+  {
+    "type": "-=",
+    "named": false
+  },
+  {
+    "type": "->",
+    "named": false
+  },
+  {
+    "type": ".",
+    "named": false
+  },
+  {
+    "type": "/",
+    "named": false
+  },
+  {
+    "type": "//",
+    "named": false
+  },
+  {
+    "type": "/=",
+    "named": false
+  },
+  {
+    "type": ":",
+    "named": false
+  },
+  {
+    "type": "<",
+    "named": false
+  },
+  {
+    "type": "<=",
+    "named": false
+  },
+  {
+    "type": "=",
+    "named": false
+  },
+  {
+    "type": "==",
+    "named": false
+  },
+  {
+    "type": ">",
+    "named": false
+  },
+  {
+    "type": ">=",
+    "named": false
+  },
+  {
+    "type": "[",
+    "named": false
+  },
+  {
+    "type": "]",
+    "named": false
+  },
+  {
+    "type": "caso",
+    "named": false
+  },
+  {
+    "type": "clase",
+    "named": false
+  },
+  {
+    "type": "comentario",
+    "named": true,
+    "extra": true
+  },
+  {
+    "type": "const",
+    "named": false
+  },
+  {
+    "type": "contenido",
+    "named": true
+  },
+  {
+    "type": "continuar",
+    "named": true
+  },
+  {
+    "type": "cuando",
+    "named": false
+  },
+  {
+    "type": "decimal",
+    "named": true
+  },
+  {
+    "type": "devolver",
+    "named": false
+  },
+  {
+    "type": "diccionario",
+    "named": false
+  },
+  {
+    "type": "en",
+    "named": false
+  },
+  {
+    "type": "entero",
+    "named": true
+  },
+  {
+    "type": "enumeracion",
+    "named": false
+  },
+  {
+    "type": "escape",
+    "named": true
+  },
+  {
+    "type": "estructura",
+    "named": false
+  },
+  {
+    "type": "evento",
+    "named": false
+  },
+  {
+    "type": "exportar",
+    "named": false
+  },
+  {
+    "type": "externa",
+    "named": false
+  },
+  {
+    "type": "extiende",
+    "named": false
+  },
+  {
+    "type": "falso",
+    "named": false
+  },
+  {
+    "type": "func",
+    "named": false
+  },
+  {
+    "type": "global",
+    "named": false
+  },
+  {
+    "type": "identificador",
+    "named": true
+  },
+  {
+    "type": "importar",
+    "named": false
+  },
+  {
+    "type": "lista",
+    "named": false
+  },
+  {
+    "type": "llave_literal",
+    "named": true
+  },
+  {
+    "type": "mientras",
+    "named": false
+  },
+  {
+    "type": "no",
+    "named": false
+  },
+  {
+    "type": "o",
+    "named": false
+  },
+  {
+    "type": "para",
+    "named": false
+  },
+  {
+    "type": "pasar",
+    "named": true
+  },
+  {
+    "type": "propiedad",
+    "named": false
+  },
+  {
+    "type": "romper",
+    "named": true
+  },
+  {
+    "type": "segun",
+    "named": false
+  },
+  {
+    "type": "si",
+    "named": false
+  },
+  {
+    "type": "sino",
+    "named": false
+  },
+  {
+    "type": "tipo",
+    "named": false
+  },
+  {
+    "type": "verdadero",
+    "named": false
+  },
+  {
+    "type": "y",
+    "named": false
+  },
+  {
+    "type": "{",
+    "named": false
+  },
+  {
+    "type": "}",
+    "named": false
+  }
+]

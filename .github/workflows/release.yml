@@ -1,0 +1,69 @@
+name: Publicar
+
+# Al subir una etiqueta `v*` (por ejemplo `v0.3.0`) compila `ara` para cada sistema
+# y adjunta los binarios a la publicación de GitHub.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  binarios:
+    name: ${{ matrix.nombre }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: linux-x86_64, os: ubuntu-latest, exe: ara, ext: tar.gz }
+          - { nombre: macos-arm64, os: macos-14, exe: ara, ext: tar.gz }
+          - { nombre: macos-x86_64, os: macos-13, exe: ara, ext: tar.gz }
+          - { nombre: windows-x86_64, os: windows-latest, exe: ara.exe, ext: zip }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - name: Probar
+        run: cargo test --release --locked
+      - name: Empaquetar
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME:-dev}"
+          carpeta="ara-${version}-${{ matrix.nombre }}"
+          mkdir "$carpeta"
+          cp "target/release/${{ matrix.exe }}" README.md LICENSE "$carpeta"/
+          cp -r docs ejemplos "$carpeta"/
+          if [ "${{ matrix.ext }}" = "zip" ]; then
+            7z a "$carpeta.zip" "$carpeta" > /dev/null
+          else
+            tar czf "$carpeta.tar.gz" "$carpeta"
+          fi
+          echo "PAQUETE=$carpeta.${{ matrix.ext }}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.nombre }}
+          path: ${{ env.PAQUETE }}
+
+  publicar:
+    name: Publicar en GitHub
+    needs: binarios
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: paquetes
+          merge-multiple: true
+      - name: Sumas de comprobación
+        run: cd paquetes && sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: paquetes/*
+          generate_release_notes: true

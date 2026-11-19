@@ -1,0 +1,11 @@
+# Diccionario de textos a enteros: insertar, leer y quitar.
+d: diccionario[texto, entero] = {}
+total = 0
+para vuelta en rango(20):
+    para i en rango(20000):
+        d["clave{i}"] = i
+    para i en rango(20000):
+        total += d["clave{i}"]
+    para i en rango(20000):
+        quitar(d, "clave{i}")
+imprimir(total, largo(d))

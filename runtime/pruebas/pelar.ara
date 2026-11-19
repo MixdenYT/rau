@@ -1,0 +1,67 @@
+# Bucles pelados: las comprobaciones que no cambian en el bucle (`xs[i]` dentro de un bucle de j) se hacen solo en
+# la primera vuelta, que va delante del bucle.
+xs = [3.0, 1.0, 4.0, 1.0, 5.0, 9.0, 2.0, 6.0]
+ys = [2.0, 7.0, 1.0, 8.0, 2.0, 8.0, 1.0, 8.0]
+n = largo(xs)
+total = 0.0
+para i en rango(n):
+    cerca = 0
+    para j en rango(n):
+        dx = xs[j] - xs[i]
+        dy = ys[j] - ys[i]
+        si dx * dx + dy * dy < 20.0:
+            cerca += 1
+            total = total + dx
+    imprimir(i, cerca)
+imprimir(total)
+# Con `continuar` antes de la comprobación (no se puede quitar: la primera vuelta puede no llegar a ella).
+cuenta = 0
+para i en rango(4):
+    para j en rango(6):
+        si j % 2 == 0:
+            continuar
+        si xs[i] > 2.0:
+            cuenta += 1
+imprimir(cuenta)
+# Sin vueltas: la comprobación de un índice malo no salta.
+malo = 100
+para j en rango(0):
+    imprimir(xs[malo])
+vacia: lista[decimal] = []
+para i en rango(3):
+    para j en rango(largo(vacia)):
+        imprimir(xs[malo + i])
+imprimir("sin vueltas, sin error")
+# Con `romper` en la primera vuelta: tampoco.
+para j en rango(5):
+    si j == 0:
+        romper
+    imprimir(xs[malo])
+imprimir("romper antes")
+# Las variables de una vuelta se leen bien detrás (la última se usa fuera: no se cambia).
+ultimo = 0.0
+para i en rango(3):
+    para j en rango(n):
+        d = xs[j] + ys[i]
+        ultimo = d
+imprimir(ultimo)
+# En una función, con un campo de lista.
+estructura Nube:
+    puntos: lista[entero]
+
+func pares(nube: Nube, k: entero) -> entero:
+    r = 0
+    para i en rango(largo(nube.puntos)):
+        para j en rango(k):
+            si nube.puntos[i] + j > 3:
+                r += nube.puntos[i] * j
+    devolver r
+imprimir(pares(Nube([1, 2, 3, 4]), 5), pares(Nube([]), 5), pares(Nube([7]), 0))
+# El error de un índice malo que no cambia: en la primera vuelta, y detrás del de j si los dos fallan.
+func primero(l: lista[entero], i: entero) -> entero:
+    s = 0
+    para j en rango(3):
+        s += l[j] + l[i]
+    devolver s
+imprimir(primero([1, 2, 3], 2))
+imprimir(primero([], 7))

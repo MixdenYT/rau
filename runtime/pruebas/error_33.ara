@@ -1,0 +1,1 @@
+imprimir(tcp_esperar(1, -1))

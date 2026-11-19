@@ -1,0 +1,1 @@
+imprimir(formatear_fecha(253402300800, "%Y"))

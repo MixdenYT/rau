@@ -1,0 +1,33 @@
+# Todo el runtime, salvo de dónde salen los archivos y la entrada (`sin_sistema.ara` o `con_sistema.ara`).
+importar memoria
+importar textos
+importar contexto
+importar listas
+importar objetos
+importar diccionarios
+importar numeros
+importar decimales
+importar potencias
+importar biblioteca
+importar unicode
+importar fechas
+importar red
+importar archivos
+
+# Un contexto nuevo para ejecutar un programa. Vive hasta el final (cada ejecución crea el suyo).
+func ara_wasm_ctx() -> entero:
+    ctx = reservar(64)
+    llenar_memoria(ctx, 0, 64)
+    vacia = lista_sin_contar(ELEM_ENTERO, 0, INMORTAL)
+    # En la lista vacía compartida no cabe nada: el código generado solo añade él mismo cuando hay sitio, así que
+    # nunca escribe en ella.
+    poner32(vacia + L_CAPACIDAD, 0)
+    poner64(ctx + CTX_VACIA, vacia)
+    devolver ctx
+
+func iniciar():
+    iniciar_memoria()
+    cifras = reservar(24)
+    tira_mensaje = tira_nueva()
+    tira_temporal = tira_nueva()
+    iniciar_decimales()

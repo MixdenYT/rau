@@ -1,0 +1,17 @@
+bandada 208088726
+criba 245321247
+fib 158645671
+inline 1100039771
+juego 82615758
+objetos 44638210
+pi 40057523
+primos 131015856
+textos 299453215
+memoria_campos 115285773
+memoria_dic 993165728
+memoria_listas_cortas 18039767
+memoria_locales 92541195
+memoria_marcador 1016731083
+memoria_oleadas 494343034
+memoria_paralelo 2002289299
+memoria_vectores 5978501

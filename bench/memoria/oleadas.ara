@@ -1,0 +1,15 @@
+# Crear y destruir oleadas de objetos con textos y listas dentro.
+estructura Enemigo:
+    x: decimal
+    vida: entero
+    nombre: texto
+    botin: lista[entero]
+
+total = 0
+para oleada en rango(300):
+    es: lista[Enemigo] = []
+    para i en rango(2000):
+        agregar(es, Enemigo(i * 1.0, 100, "orco {i % 7}", [i, i + 1]))
+    para e en es:
+        total += e.vida + e.botin[1]
+imprimir(total)

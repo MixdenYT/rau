@@ -1,0 +1,49 @@
+# Todos los caracteres de Unicode: cuáles son letras y números, y sus mayúsculas y minúsculas.
+
+# Los bytes en UTF-8 del carácter de código `c`.
+func en_utf8(c: entero, salida: lista[entero]):
+    si c < 128:
+        agregar(salida, c)
+    sino si c < 2048:
+        agregar(salida, 192 + c // 64)
+        agregar(salida, 128 + c % 64)
+    sino si c < 65536:
+        agregar(salida, 224 + c // 4096)
+        agregar(salida, 128 + c // 64 % 64)
+        agregar(salida, 128 + c % 64)
+    sino:
+        agregar(salida, 240 + c // 262144)
+        agregar(salida, 128 + c // 4096 % 64)
+        agregar(salida, 128 + c // 64 % 64)
+        agregar(salida, 128 + c % 64)
+
+# Mezcla en `h` los bytes de `s`.
+func mezclar(h: entero, s: texto) -> entero:
+    para b en bytes(s):
+        h = (h * 31 + b) % 1000000007
+    devolver h
+
+letras = 0
+alfanumericos = 0
+mayus = 7
+minus = 7
+sigmas = 7
+para tramo en rango(1114112 // 4096):
+    para c en rango(tramo * 4096, tramo * 4096 + 4096):
+        si c >= 55296 y c <= 57343:
+            continuar
+        si es_letra(c):
+            letras += 1
+        si es_alfanumerico(c):
+            alfanumericos += 1
+        b: lista[entero] = []
+        en_utf8(c, b)
+        s = texto_de_bytes(b, 0, largo(b))
+        mayus = mezclar(mayus, mayusculas(s))
+        minus = mezclar(minus, minusculas(s))
+        # La sigma, con este carácter antes, después y a los dos lados.
+        sigmas = mezclar(sigmas, minusculas(s + "Σ" + "|aΣ" + s + "|aΣ" + s + "b|" + s + s + "Σ" + s))
+    si tramo % 16 == 0:
+        imprimir(tramo, letras, alfanumericos, mayus, minus, sigmas)
+imprimir(letras, alfanumericos, mayus, minus, sigmas, es_letra(-1), es_letra(55296), es_alfanumerico(1114112), es_letra(1114111))
+imprimir(mayusculas("straße ﬁn ŉ año ǆ"), minusculas("ÀÉÎ İstanbul ΟΔΟΣ ΌΣΟΣ Σ ΑΣ. ΑΣ’Β"), mayusculas(""), minusculas(""), mayusculas("ya EN MAYÚSCULAS 123"))

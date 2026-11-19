@@ -1,0 +1,37 @@
+# Cuentas con decimales cuyo resultado va a una variable que vive en un registro (el código máquina propio las hace
+# en ese registro), y comparar con cero (lo de antes de cada división): 0.0, -0.0, un «no es un número».
+func cuentas(n: entero) -> decimal:
+    x = 1.5
+    w = 2.0
+    z = 0.0
+    signo = 1.0
+    para i en rango(n):
+        x = x + w
+        x = w + x
+        x = 100.0 - x
+        w = w * 1.5
+        z = x * w
+        z = z / w
+        signo = -signo
+        x = x - z * 0.5
+        si w > 1000.0:
+            w = w / 512.0
+    devolver x + w + z + signo
+
+func ceros(v: decimal) -> entero:
+    r = 0
+    si v == 0.0:
+        r += 1
+    si v != 0.0:
+        r += 10
+    si 0.0 == v:
+        r += 100
+    devolver r
+
+imprimir(cuentas(1), cuentas(7), cuentas(40))
+menos_cero = 0.0 * -1.0
+grande = 1e308 * 10.0
+nan = grande - grande
+imprimir(ceros(0.0), ceros(menos_cero), ceros(2.5), ceros(nan), ceros(grande))
+imprimir(abs(-2.5) + abs(menos_cero), 1.0 / grande)
+imprimir(3.0 / menos_cero)

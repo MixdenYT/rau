@@ -1,0 +1,8 @@
+# `a += b` y `c -= b` dentro de un bucle (con a en un registro fijo), hasta que desborda.
+a = 0
+c = 0
+paso = 1000000000000000000
+para i en rango(20):
+    a += paso
+    c -= i * 3
+    imprimir(i, a, c)

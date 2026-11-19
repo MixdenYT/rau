@@ -1,0 +1,8 @@
+# Dividir entre una variable que vale cero.
+func cero() -> entero:
+    devolver 0
+
+a = 10
+b = cero()
+imprimir(a // 3)
+imprimir(a % b)

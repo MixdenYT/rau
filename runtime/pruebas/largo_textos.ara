@@ -1,0 +1,10 @@
+# `largo` de textos de todas las longitudes (el runtime cuenta de 8 en 8 bytes y el resto de uno en uno), con
+# caracteres de 1 a 4 bytes en cualquier posición.
+para s en ["", "a", "ñandú", "abcdefgh", "abcdefghi", "€€€€€€€€€", "日本語のテキストです。", "😀a😀b😀c😀d", "Puntos: 123 vidas: 2", "ññññññññññññññññ"]:
+    imprimir(largo(s))
+total = 0
+s = ""
+para i en rango(40):
+    s = s + ["a", "ñ", "€", "😀"][i % 4]
+    total += largo(s) * (i + 1)
+imprimir(total, largo(s))

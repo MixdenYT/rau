@@ -1,0 +1,30 @@
+# Divisiones y restos entre variables (el código máquina corrige el resultado de idiv), con todos los signos.
+semilla(5)
+extremos = [0, 1, -1, 2, -2, 3, -3, 7, -7, 9223372036854775807, -9223372036854775807 - 1, 9223372036854775806, -9223372036854775807, 1000000006, -1000000001]
+divisores = [1, -1, 2, -2, 3, -3, 7, -7, 10, -10, 1000, -1000, 9223372036854775807, -9223372036854775807 - 1, 4611686018427387904, -4611686018427387904]
+suma = 0
+para i en rango(40000):
+    n = aleatorio_entre(-9223372036854775807 - 1, 9223372036854775807)
+    d = aleatorio_entre(-9223372036854775807 - 1, 9223372036854775807)
+    si i < largo(extremos) * largo(divisores):
+        n = extremos[i // largo(divisores)]
+        d = divisores[i % largo(divisores)]
+    sino si i % 3 == 0:
+        n = aleatorio_entre(-100000, 100000)
+        d = aleatorio_entre(-300, 300)
+    sino si i % 3 == 1:
+        d = aleatorio_entre(-4000000000, 4000000000)
+    si d == 0 o (d == -1 y n == -9223372036854775807 - 1):
+        continuar
+    q = n // d
+    r = n % d
+    # Siempre n = q × d + r, con r del signo de d (o cero) y más pequeño que d.
+    si r != 0 y (r < 0) != (d < 0):
+        imprimir("mal signo", n, d, q, r)
+    # Con el dividendo constante.
+    q2 = 1000000007 // d + -9223372036854775807 // d
+    r2 = 1000000007 % d % 1013 + -7 % d % 1013
+    suma = (suma + q % 1000003 + r % 1000003 + q2 % 1009 + r2 % 1013) % 1000000007
+    si i < 300:
+        imprimir(n, d, q, r, q2, r2)
+imprimir(suma)

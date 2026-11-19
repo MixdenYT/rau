@@ -1,0 +1,7 @@
+# Dividir por una variable que llega a cero restándole (no es de las que nunca bajan de 1): el error, en su sitio.
+d = 4
+x = 0
+mientras verdadero:
+    x += 100 // d
+    imprimir(x)
+    d -= 1

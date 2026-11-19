@@ -1,0 +1,27 @@
+# Un bucle paralelo: cada vuelta calcula por su cuenta y deja el resultado en su posición de la lista.
+# Las vueltas se reparten entre los núcleos y el resultado es siempre el mismo que con un `para` normal.
+func divisores(n: entero) -> entero:
+    total = 0
+    d = 1
+    mientras d * d <= n:
+        si n % d == 0:
+            total += 1
+            si d * d != n:
+                total += 1
+        d += 1
+    devolver total
+
+n = 20000
+cuenta: lista[entero] = []
+para i en rango(n):
+    agregar(cuenta, 0)
+
+paralelo para i en rango(n):
+    cuenta[i] = divisores(i + 1)
+
+# Buscar el mejor es cosa de un bucle normal: cada vuelta depende de la anterior.
+mejor = 0
+para i en rango(n):
+    si cuenta[i] > cuenta[mejor]:
+        mejor = i
+imprimir("El número hasta {n} con más divisores es {mejor + 1}: tiene {cuenta[mejor]}")

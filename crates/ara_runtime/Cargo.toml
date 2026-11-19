@@ -1,0 +1,27 @@
+[package]
+name = "ara_runtime"
+description = "Runtime de Ara: textos, listas, diccionarios y objetos con conteo de referencias, y la biblioteca estándar. Lo usan el JIT y los programas compilados a WebAssembly"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+# `cdylib` solo se usa al compilar para WebAssembly (`herramientas/runtime-wasm.sh`).
+crate-type = ["rlib", "cdylib"]
+
+[features]
+# Solo para WebAssembly: las mayúsculas y minúsculas y el paso entre decimales y textos los hace el anfitrión
+# (JavaScript ya los trae), así el runtime no lleva las tablas de Unicode ni las de los decimales y pesa mucho menos.
+# El anfitrión tiene que dar `anfitrion.__ara_convertir` y `anfitrion.__ara_a_decimal` (ver `wasm.rs`).
+ligero = []
+# Solo para WebAssembly: los archivos y la entrada (`leer_archivo`, `escribir_bytes`, `leer`...) los da el anfitrión
+# con `anfitrion.__ara_sistema` (ver `wasm.rs`). Es para anfitriones que tienen archivos, como Node: así un programa
+# de consola (el propio compilador de Ara, `compilador/`) funciona compilado a WebAssembly. Sin esto, en WebAssembly
+# esas funciones fallan con «no hay archivos ni red», y el runtime no le pide nada más al anfitrión.
+sistema = []
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }

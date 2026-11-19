@@ -1,0 +1,579 @@
+# Vuelca tokens y árboles como texto, para comparar con lo que da el compilador escrito en Rust
+# (`crates/ara_interprete/tests/autoalojado.rs` escribe lo mismo a partir de sus tokens y de su árbol).
+# Los textos se vuelcan como la lista de sus bytes: así da igual lo que lleven dentro.
+importar lexico
+importar arbol
+importar tipos
+importar hir
+importar comprobar
+
+func volcar_tokens(t: Tokens, sangria: texto):
+    para i en rango(largo(t.tipo)):
+        linea = "{sangria}{t.ini[i]}..{t.fin[i]} {t.tipo[i]}"
+        segun t.tipo[i]:
+            caso Tok.t_entero:
+                imprimir("{linea} {t.a[i]}")
+            caso Tok.t_decimal:
+                imprimir("{linea} {t.decimales[t.a[i]]}")
+            caso Tok.t_texto, Tok.t_ident:
+                imprimir("{linea} {bytes(t.textos[t.a[i]])}")
+            caso Tok.t_interpolado:
+                imprimir(linea)
+                para k en rango(t.a[i], t.a[i] + t.b[i]):
+                    si t.partes_expr[k]:
+                        imprimir("{sangria}  expresion")
+                        volcar_tokens(t.subs[t.partes_valor[k]], sangria + "    ")
+                    sino:
+                        imprimir("{sangria}  literal {bytes(t.textos[t.partes_valor[k]])}")
+            sino:
+                imprimir(linea)
+
+func volcar_error(d: Diagnostico):
+    imprimir("error {d.ini}..{d.fin} {bytes(d.mensaje)} {bytes(d.etiqueta)} {bytes(d.nota)}")
+
+# ---------- Árbol ----------
+# Cada función añade a `s` los trozos de texto de un nodo; al final se juntan en una línea.
+
+func tramo(ar: Arbol, n: entero) -> texto:
+    devolver "{ar.ini[n]}..{ar.fin[n]}"
+
+func v_nombre(ar: Arbol, n: entero, s: lista[texto]):
+    si n < 0:
+        agregar(s, "-")
+    sino:
+        agregar(s, "\"{ar.textos[ar.a[n]]}\"@{tramo(ar, n)}")
+
+func v_tipo(ar: Arbol, n: entero, s: lista[texto]):
+    si n < 0:
+        agregar(s, "-")
+    sino:
+        agregar(s, "(tipo \"{ar.textos[ar.a[n]]}\" {tramo(ar, n)})")
+
+func v_param(ar: Arbol, n: entero, s: lista[texto]):
+    agregar(s, "(param \"{ar.textos[ar.a[n]]}\" {tramo(ar, n)} ")
+    v_tipo(ar, ar.b[n], s)
+    agregar(s, ")")
+
+func v_params(ar: Arbol, l: entero, s: lista[texto]):
+    agregar(s, "[")
+    para k en rango(l + 1, l + 1 + ar.listas[l]):
+        si k > l + 1:
+            agregar(s, " ")
+        v_param(ar, ar.listas[k], s)
+    agregar(s, "]")
+
+func v_exprs(ar: Arbol, l: entero, s: lista[texto]):
+    agregar(s, "[")
+    para k en rango(l + 1, l + 1 + ar.listas[l]):
+        si k > l + 1:
+            agregar(s, " ")
+        v_expr(ar, ar.listas[k], s)
+    agregar(s, "]")
+
+# Un bloque de sentencias, o `-` si no lo hay (`l` es -1).
+func v_bloque(ar: Arbol, l: entero, s: lista[texto]):
+    si l < 0:
+        agregar(s, "-")
+        devolver
+    agregar(s, "[")
+    para k en rango(l + 1, l + 1 + ar.listas[l]):
+        si k > l + 1:
+            agregar(s, " ")
+        v_sent(ar, ar.listas[k], s)
+    agregar(s, "]")
+
+func v_funcs(ar: Arbol, l: entero, s: lista[texto]):
+    agregar(s, "[")
+    para k en rango(l + 1, l + 1 + ar.listas[l]):
+        si k > l + 1:
+            agregar(s, " ")
+        v_func(ar, ar.listas[k], s)
+    agregar(s, "]")
+
+func v_expr(ar: Arbol, n: entero, s: lista[texto]):
+    final = " {tramo(ar, n)})"
+    segun ar.tipo[n]:
+        caso Nodo.n_entero:
+            agregar(s, "(entero {ar.a[n]}")
+        caso Nodo.n_decimal:
+            agregar(s, "(decimal {ar.decimales[ar.a[n]]}")
+        caso Nodo.n_texto:
+            agregar(s, "(texto {bytes(ar.textos[ar.a[n]])}")
+        caso Nodo.n_bool:
+            agregar(s, "(bool {ar.a[n]}")
+        caso Nodo.n_var:
+            agregar(s, "(var \"{ar.textos[ar.a[n]]}\"")
+        caso Nodo.n_llamada:
+            agregar(s, "(llamada ")
+            v_nombre(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_exprs(ar, ar.b[n], s)
+        caso Nodo.n_campo:
+            agregar(s, "(campo ")
+            v_expr(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_nombre(ar, ar.b[n], s)
+        caso Nodo.n_metodo:
+            agregar(s, "(metodo ")
+            v_expr(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_nombre(ar, ar.b[n], s)
+            agregar(s, " ")
+            v_exprs(ar, ar.c[n], s)
+        caso Nodo.n_lista:
+            agregar(s, "(lista ")
+            v_exprs(ar, ar.a[n], s)
+        caso Nodo.n_dic:
+            agregar(s, "(dic ")
+            v_exprs(ar, ar.a[n], s)
+        caso Nodo.n_indice:
+            agregar(s, "(indice ")
+            v_expr(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_expr(ar, ar.b[n], s)
+        caso Nodo.n_binaria:
+            agregar(s, "(binaria {ar.a[n]} ")
+            v_expr(ar, ar.b[n], s)
+            agregar(s, " ")
+            v_expr(ar, ar.c[n], s)
+        caso Nodo.n_unaria:
+            agregar(s, "(unaria {ar.a[n]} ")
+            v_expr(ar, ar.b[n], s)
+        sino:
+            agregar(s, "(no es una expresión")
+    agregar(s, final)
+
+func v_sent(ar: Arbol, n: entero, s: lista[texto]):
+    final = " {tramo(ar, n)})"
+    segun ar.tipo[n]:
+        caso Nodo.n_asignar_campo, Nodo.n_asignar_indice:
+            si ar.tipo[n] == Nodo.n_asignar_campo:
+                agregar(s, "(asignar_campo {ar.b[n]} ")
+            sino:
+                agregar(s, "(asignar_indice {ar.b[n]} ")
+            v_expr(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_expr(ar, ar.c[n], s)
+        caso Nodo.n_asignar:
+            agregar(s, "(asignar ")
+            v_nombre(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_tipo(ar, ar.b[n], s)
+            agregar(s, " {ar.d[n]} ")
+            v_expr(ar, ar.c[n], s)
+        caso Nodo.n_expr:
+            agregar(s, "(expr ")
+            v_expr(ar, ar.a[n], s)
+        caso Nodo.n_si:
+            agregar(s, "(si [")
+            l = ar.a[n]
+            para k en rango(l + 1, l + 1 + ar.listas[l]):
+                si k > l + 1:
+                    agregar(s, " ")
+                # Van por parejas: condición y bloque.
+                si (k - l) % 2 == 1:
+                    v_expr(ar, ar.listas[k], s)
+                sino:
+                    v_bloque(ar, ar.listas[k], s)
+            agregar(s, "] ")
+            v_bloque(ar, ar.b[n], s)
+        caso Nodo.n_segun:
+            agregar(s, "(segun ")
+            v_expr(ar, ar.a[n], s)
+            agregar(s, " [")
+            l = ar.b[n]
+            para k en rango(l + 1, l + 1 + ar.listas[l]):
+                si k > l + 1:
+                    agregar(s, " ")
+                # Van por parejas: patrones y bloque.
+                si (k - l) % 2 == 1:
+                    v_exprs(ar, ar.listas[k], s)
+                sino:
+                    v_bloque(ar, ar.listas[k], s)
+            agregar(s, "] ")
+            v_bloque(ar, ar.c[n], s)
+        caso Nodo.n_mientras:
+            agregar(s, "(mientras ")
+            v_expr(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_bloque(ar, ar.b[n], s)
+        caso Nodo.n_para:
+            agregar(s, "(para ")
+            v_nombre(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_expr(ar, ar.b[n], s)
+            agregar(s, " ")
+            v_bloque(ar, ar.c[n], s)
+            agregar(s, " {ar.d[n]}")
+        caso Nodo.n_devolver:
+            agregar(s, "(devolver ")
+            si ar.a[n] < 0:
+                agregar(s, "-")
+            sino:
+                v_expr(ar, ar.a[n], s)
+        caso Nodo.n_romper:
+            agregar(s, "(romper")
+        caso Nodo.n_continuar:
+            agregar(s, "(continuar")
+        caso Nodo.n_pasar:
+            agregar(s, "(pasar")
+        sino:
+            agregar(s, "(no es una sentencia")
+    agregar(s, final)
+
+func v_func(ar: Arbol, n: entero, s: lista[texto]):
+    agregar(s, "(func ")
+    v_nombre(ar, ar.a[n], s)
+    agregar(s, " ")
+    v_params(ar, ar.b[n], s)
+    agregar(s, " ")
+    v_tipo(ar, ar.c[n], s)
+    agregar(s, " ")
+    v_bloque(ar, ar.d[n], s)
+    agregar(s, ")")
+
+# Una declaración del nivel superior.
+func v_declaracion(ar: Arbol, n: entero, s: lista[texto]):
+    segun ar.tipo[n]:
+        caso Nodo.n_importar:
+            agregar(s, "(importar \"{ar.textos[ar.a[n]]}\" \"{ar.textos[ar.b[n]]}\" {tramo(ar, n)})")
+        caso Nodo.n_const:
+            agregar(s, "(const ")
+            v_nombre(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_tipo(ar, ar.b[n], s)
+            agregar(s, " ")
+            v_expr(ar, ar.c[n], s)
+            agregar(s, ")")
+        caso Nodo.n_estructura:
+            agregar(s, "(estructura ")
+            v_nombre(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_params(ar, ar.b[n], s)
+            agregar(s, " ")
+            v_funcs(ar, ar.c[n], s)
+            agregar(s, ")")
+        caso Nodo.n_enumeracion:
+            agregar(s, "(enumeracion ")
+            v_nombre(ar, ar.a[n], s)
+            agregar(s, " [")
+            l = ar.b[n]
+            para k en rango(l + 1, l + 1 + ar.listas[l]):
+                si k > l + 1:
+                    agregar(s, " ")
+                # Van por parejas: variante y sus datos.
+                si (k - l) % 2 == 1:
+                    v_nombre(ar, ar.listas[k], s)
+                sino:
+                    v_params(ar, ar.listas[k], s)
+            agregar(s, "])")
+        caso Nodo.n_func:
+            v_func(ar, n, s)
+        caso Nodo.n_externa:
+            agregar(s, "(externa ")
+            v_nombre(ar, ar.a[n], s)
+            agregar(s, " {ar.b[n]} ")
+            si ar.b[n] == EXT_TIPO:
+                v_nombre(ar, ar.c[n], s)
+            sino si ar.b[n] == EXT_FUNC:
+                v_params(ar, ar.c[n], s)
+                agregar(s, " ")
+                v_tipo(ar, ar.d[n], s)
+            sino si ar.b[n] == EXT_PROPIEDAD:
+                v_tipo(ar, ar.c[n], s)
+            sino:
+                v_params(ar, ar.c[n], s)
+            agregar(s, ")")
+        caso Nodo.n_clase:
+            agregar(s, "(clase ")
+            v_nombre(ar, ar.a[n], s)
+            agregar(s, " ")
+            v_nombre(ar, ar.b[n], s)
+            partes = ar.c[n]
+            agregar(s, " [")
+            l = ar.listas[partes + 1]
+            para k en rango(l + 1, l + 1 + ar.listas[l]):
+                si k > l + 1:
+                    agregar(s, " ")
+                c = ar.listas[k]
+                agregar(s, "(campo_clase \"{ar.textos[ar.a[c]]}\" {tramo(ar, c)} {ar.b[c]} ")
+                v_tipo(ar, ar.c[c], s)
+                agregar(s, " ")
+                v_expr(ar, ar.d[c], s)
+                agregar(s, ")")
+            agregar(s, "] [")
+            l = ar.listas[partes + 2]
+            para k en rango(l + 1, l + 1 + ar.listas[l]):
+                si k > l + 1:
+                    agregar(s, " ")
+                c = ar.listas[k]
+                agregar(s, "(cuando ")
+                v_nombre(ar, ar.a[c], s)
+                agregar(s, " ")
+                v_exprs(ar, ar.b[c], s)
+                agregar(s, " ")
+                v_bloque(ar, ar.c[c], s)
+                agregar(s, ")")
+            agregar(s, "] ")
+            v_funcs(ar, ar.listas[partes + 3], s)
+            agregar(s, ")")
+        sino:
+            v_sent(ar, n, s)
+
+func volcar_grupo(ar: Arbol, titulo: texto, nodos: lista[entero]):
+    para n en nodos:
+        s = [titulo]
+        v_declaracion(ar, n, s)
+        imprimir(unir(s, ""))
+
+func volcar_programa(ar: Arbol, prog: Programa):
+    volcar_grupo(ar, "", prog.importaciones)
+    volcar_grupo(ar, "", prog.constantes)
+    volcar_grupo(ar, "global ", prog.globales)
+    volcar_grupo(ar, "", prog.estructuras)
+    volcar_grupo(ar, "", prog.enumeraciones)
+    volcar_grupo(ar, "", prog.funciones)
+    volcar_grupo(ar, "", prog.externas)
+    volcar_grupo(ar, "", prog.clases)
+    volcar_grupo(ar, "", prog.sentencias)
+
+# ---------- HIR ----------
+
+func tramo_h(h: Hir, n: entero) -> texto:
+    devolver "{h.ini[n]}..{h.fin[n]}"
+
+func vh_exprs(h: Hir, tp: Tipos, l: entero, s: lista[texto]):
+    agregar(s, "[")
+    para k en rango(l + 1, l + 1 + h.listas[l]):
+        si k > l + 1:
+            agregar(s, " ")
+        vh_expr(h, tp, h.listas[k], s)
+    agregar(s, "]")
+
+func vh_bloque(h: Hir, tp: Tipos, l: entero, s: lista[texto]):
+    agregar(s, "[")
+    para k en rango(l + 1, l + 1 + h.listas[l]):
+        si k > l + 1:
+            agregar(s, " ")
+        vh_sent(h, tp, h.listas[k], s)
+    agregar(s, "]")
+
+# `(nombre E)` o, con `final`, `(nombre E final)`.
+func vh_uno(h: Hir, tp: Tipos, nombre: texto, e: entero, final: texto, s: lista[texto]):
+    agregar(s, "({nombre} ")
+    vh_expr(h, tp, e, s)
+    agregar(s, "{final})")
+
+# `(nombre A B)` o, con `final`, `(nombre A B final)`.
+func vh_dos(h: Hir, tp: Tipos, nombre: texto, a: entero, b: entero, final: texto, s: lista[texto]):
+    agregar(s, "({nombre} ")
+    vh_expr(h, tp, a, s)
+    agregar(s, " ")
+    vh_expr(h, tp, b, s)
+    agregar(s, "{final})")
+
+func vh_expr(h: Hir, tp: Tipos, n: entero, s: lista[texto]):
+    segun h.tipo[n]:
+        caso H.h_entero:
+            agregar(s, "(entero {h.a[n]})")
+        caso H.h_decimal:
+            agregar(s, "(decimal {h.decimales[h.a[n]]})")
+        caso H.h_texto:
+            agregar(s, "(texto {bytes(h.textos[h.a[n]])})")
+        caso H.h_bool:
+            agregar(s, "(bool {h.a[n]})")
+        caso H.h_local:
+            agregar(s, "(local {h.a[n]})")
+        caso H.h_llamar:
+            agregar(s, "(llamar {h.a[n]} ")
+            vh_exprs(h, tp, h.b[n], s)
+            agregar(s, ")")
+        caso H.h_imprimir:
+            agregar(s, "(imprimir ")
+            vh_exprs(h, tp, h.a[n], s)
+            agregar(s, ")")
+        caso H.h_a_texto:
+            vh_uno(h, tp, "a_texto", h.a[n], "", s)
+        caso H.h_mat:
+            agregar(s, "(mat {h.a[n]} ")
+            vh_exprs(h, tp, h.b[n], s)
+            agregar(s, " {tramo_h(h, n)})")
+        caso H.h_lib:
+            agregar(s, "(lib {h.a[n]} ")
+            vh_exprs(h, tp, h.b[n], s)
+            agregar(s, " {tp.nombre[h.c[n]]} {tramo_h(h, n)})")
+        caso H.h_leer:
+            vh_uno(h, tp, "leer", h.a[n], " {tramo_h(h, n)}", s)
+        caso H.h_a_entero:
+            vh_uno(h, tp, "a_entero", h.a[n], " {tp.nombre[h.b[n]]} {tramo_h(h, n)}", s)
+        caso H.h_a_decimal:
+            vh_uno(h, tp, "a_decimal", h.a[n], " {tp.nombre[h.b[n]]} {tramo_h(h, n)}", s)
+        caso H.h_binaria:
+            vh_dos(h, tp, "binaria {h.a[n]} {h.b[n]}", h.c[n], h.d[n], " {tramo_h(h, n)}", s)
+        caso H.h_neg_entero:
+            vh_uno(h, tp, "neg_entero", h.a[n], " {tramo_h(h, n)}", s)
+        caso H.h_neg_decimal:
+            vh_uno(h, tp, "neg_decimal", h.a[n], "", s)
+        caso H.h_no:
+            vh_uno(h, tp, "no", h.a[n], "", s)
+        caso H.h_y, H.h_o:
+            nombre = "o"
+            si h.tipo[n] == H.h_y:
+                nombre = "y"
+            vh_dos(h, tp, nombre, h.a[n], h.b[n], "", s)
+        caso H.h_crear_lista:
+            agregar(s, "(lista ")
+            vh_exprs(h, tp, h.a[n], s)
+            agregar(s, " {tp.nombre[h.b[n]]})")
+        caso H.h_indice:
+            vh_dos(h, tp, "indice", h.a[n], h.b[n], " {tp.nombre[h.c[n]]} {tramo_h(h, n)}", s)
+        caso H.h_largo:
+            vh_uno(h, tp, "largo", h.a[n], "", s)
+        caso H.h_agregar:
+            vh_dos(h, tp, "agregar", h.a[n], h.b[n], "", s)
+        caso H.h_extender:
+            vh_dos(h, tp, "extender", h.a[n], h.b[n], "", s)
+        caso H.h_cmp_profundo:
+            vh_dos(h, tp, "cmp_profundo {h.a[n]} {tp.nombre[h.b[n]]}", h.c[n], h.d[n], " {tramo_h(h, n)}", s)
+        caso H.h_externa:
+            agregar(s, "(externa {h.a[n]} ")
+            vh_exprs(h, tp, h.b[n], s)
+            agregar(s, " {tp.nombre[h.c[n]]} {tramo_h(h, n)})")
+        caso H.h_global:
+            agregar(s, "(global {h.a[n]} {tp.nombre[h.b[n]]})")
+        caso H.h_nueva:
+            agregar(s, "(nueva {h.a[n]} ")
+            vh_exprs(h, tp, h.b[n], s)
+            agregar(s, " {tp.nombre[h.c[n]]})")
+        caso H.h_campo:
+            vh_uno(h, tp, "campo", h.a[n], " {h.b[n]} {tp.nombre[h.c[n]]} {tramo_h(h, n)}", s)
+        caso H.h_enum_a_texto:
+            vh_uno(h, tp, "enum_a_texto", h.a[n], " {h.b[n]}", s)
+        caso H.h_dic:
+            agregar(s, "(dic ")
+            vh_exprs(h, tp, h.a[n], s)
+            agregar(s, " {tp.nombre[h.b[n]]})")
+        caso H.h_concat_lista:
+            vh_dos(h, tp, "concat_lista {tp.nombre[h.a[n]]}", h.c[n], h.d[n], " {tramo_h(h, n)}", s)
+        sino:
+            agregar(s, "(?)")
+
+func vh_sent(h: Hir, tp: Tipos, n: entero, s: lista[texto]):
+    segun h.tipo[n]:
+        caso H.h_asignar:
+            vh_uno(h, tp, "asignar {h.a[n]}", h.b[n], "", s)
+        caso H.h_expr:
+            vh_uno(h, tp, "expr", h.a[n], "", s)
+        caso H.h_si:
+            agregar(s, "(si ")
+            vh_expr(h, tp, h.a[n], s)
+            agregar(s, " ")
+            vh_bloque(h, tp, h.b[n], s)
+            agregar(s, " ")
+            vh_bloque(h, tp, h.c[n], s)
+            agregar(s, ")")
+        caso H.h_mientras:
+            agregar(s, "(mientras ")
+            vh_expr(h, tp, h.a[n], s)
+            agregar(s, " ")
+            vh_bloque(h, tp, h.b[n], s)
+            agregar(s, ")")
+        caso H.h_paralelo:
+            bucle = h.listas[h.a[n] + 1]
+            agregar(s, "(paralelo {h.a[bucle]} ")
+            vh_expr(h, tp, h.b[bucle], s)
+            agregar(s, " ")
+            vh_expr(h, tp, h.c[bucle], s)
+            agregar(s, " ")
+            vh_bloque(h, tp, h.d[bucle], s)
+            agregar(s, " {h_elementos(h, h.b[n])} {h_elementos(h, h.c[n])})")
+        caso H.h_para_rango:
+            agregar(s, "(para_rango {h.a[n]} ")
+            vh_expr(h, tp, h.b[n], s)
+            agregar(s, " ")
+            vh_expr(h, tp, h.c[n], s)
+            agregar(s, " ")
+            vh_bloque(h, tp, h.d[n], s)
+            agregar(s, ")")
+        caso H.h_bloque:
+            agregar(s, "(bloque ")
+            vh_bloque(h, tp, h.a[n], s)
+            agregar(s, ")")
+        caso H.h_devolver:
+            si h.a[n] < 0:
+                agregar(s, "(devolver -)")
+            sino:
+                vh_uno(h, tp, "devolver", h.a[n], "", s)
+        caso H.h_para_lista:
+            agregar(s, "(para_lista {h.a[n]} {h.b[n]} ")
+            vh_bloque(h, tp, h.c[n], s)
+            agregar(s, ")")
+        caso H.h_asignar_indice:
+            agregar(s, "(asignar_indice ")
+            vh_expr(h, tp, h.a[n], s)
+            agregar(s, " ")
+            vh_expr(h, tp, h.b[n], s)
+            agregar(s, " ")
+            vh_expr(h, tp, h.c[n], s)
+            agregar(s, " {tramo_h(h, n)})")
+        caso H.h_asignar_campo:
+            vh_dos(h, tp, "asignar_campo", h.a[n], h.c[n], " {h.b[n]} {tp.nombre[h.d[n]]} {tramo_h(h, n)}", s)
+        caso H.h_asignar_global:
+            vh_uno(h, tp, "asignar_global {h.a[n]} {tp.nombre[h.b[n]]}", h.c[n], " {h.d[n]}", s)
+        caso H.h_soltar_global:
+            agregar(s, "(soltar_global {h.a[n]} {tp.nombre[h.b[n]]})")
+        caso H.h_romper:
+            agregar(s, "(romper)")
+        caso H.h_continuar:
+            agregar(s, "(continuar)")
+        sino:
+            agregar(s, "(?)")
+
+# El programa comprobado: sus estructuras, enumeraciones y variables globales, y cada función con su cabecera y,
+# debajo, una línea por sentencia. Al final, cuál es la principal.
+func volcar_comprobado(c: Comprobador):
+    h = c.h
+    tp = c.tipos
+    para est en c.estructuras:
+        campos: lista[texto] = []
+        para k en rango(largo(est.campos)):
+            agregar(campos, "{est.campos[k]}:{tp.nombre[est.tipos[k]]}")
+        variantes: lista[texto] = []
+        para k en rango(largo(est.variantes)):
+            agregar(variantes, "{est.variantes[k]}:{est.usados[k]}")
+        imprimir("estructura \"{est.nombre}\" [{unir(campos, " ")}] [{unir(variantes, " ")}]")
+    para enu en c.enums:
+        imprimir("enumeracion \"{enu.nombre}\" [{unir(enu.variantes, " ")}]")
+    globales: lista[texto] = []
+    para t en c.tipos_globales:
+        agregar(globales, tp.nombre[t])
+    imprimir("globales [{unir(globales, " ")}]")
+    para ext en c.juego.lista:
+        params: lista[texto] = []
+        para t en ext.params:
+            agregar(params, tp.nombre[t])
+        imprimir("externa \"{ext.nombre}\" [{unir(params, " ")}] {tp.nombre[ext.retorno]}")
+    para cl en c.juego.clases:
+        campos_cl: lista[texto] = []
+        para campo en cl.campos:
+            agregar(campos_cl, "{campo.nombre}:{tp.nombre[campo.tipo]}:{entero(campo.exportado)}:{campo.leer}:{campo.poner}")
+        eventos: lista[texto] = []
+        para ev en cl.eventos:
+            filtro = "-"
+            si ev.con_filtro:
+                filtro = texto(bytes(ev.filtro))
+            agregar(eventos, "{ev.evento}:{filtro}:{ev.funcion}")
+        llamables: lista[texto] = []
+        para k en rango(largo(cl.func_nombres)):
+            agregar(llamables, "{cl.func_nombres[k]}:{cl.func_indices[k]}")
+        imprimir("clase \"{cl.nombre}\" \"{cl.base}\" {cl.estr} {cl.crear} [{unir(campos_cl, " ")}] [{unir(eventos, " ")}] [{unir(llamables, " ")}]")
+    para f en h.funciones:
+        locales: lista[texto] = []
+        para t en f.tipos_locales:
+            agregar(locales, tp.nombre[t])
+        imprimir("func \"{f.nombre}\" {f.ini}..{f.fin} {f.n_params} [{unir(locales, " ")}] {tp.nombre[f.retorno]}")
+        para k en rango(f.cuerpo + 1, f.cuerpo + 1 + h.listas[f.cuerpo]):
+            s: lista[texto] = []
+            vh_sent(h, tp, h.listas[k], s)
+            imprimir("  {unir(s, "")}")
+    imprimir("principal {largo(h.funciones) - 1}")

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pruebas:
+    name: Pruebas (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - run: cargo test
+      - name: Ejecutar los ejemplos
+        shell: bash
+        run: |
+          for f in ejemplos/*.ara; do
+            [ "$f" = "ejemplos/errores.ara" ] && continue
+            echo "== $f" && ./target/release/ara "$f"
+          done
+      - name: Comprobar el formato de los ejemplos
+        shell: bash
+        run: |
+          for f in ejemplos/*.ara ejemplos/modulos/*.ara; do
+            [ "$f" = "ejemplos/errores.ara" ] && continue
+            ./target/release/ara formato "$f" --comprobar
+          done
+      - name: Compilar a ejecutable
+        shell: bash
+        run: |
+          ./target/release/ara compilar ejemplos/hola.ara -o hola_compilado
+          ./hola_compilado
+          # Un programa con módulos lleva todos sus archivos dentro del ejecutable
+          ./target/release/ara compilar ejemplos/importar.ara -o importar_compilado
+          mkdir sin_modulos && mv importar_compilado sin_modulos/ && ./sin_modulos/importar_compilado
+
+  tree-sitter:
+    name: Gramática tree-sitter
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editores/tree-sitter-ara
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx tree-sitter generate
+      - name: El parser generado está al día
+        run: git diff --exit-code -- src/parser.c src/grammar.json src/node-types.json
+        working-directory: .
+      - run: npx tree-sitter test
+      - name: Todos los ejemplos se analizan sin errores
+        run: |
+          for f in ../../ejemplos/*.ara ../../ejemplos/modulos/*.ara ../../bench/*.ara; do
+            if npx tree-sitter parse "$f" | grep -q 'ERROR\|MISSING'; then echo "error de sintaxis en $f"; exit 1; fi
+          done

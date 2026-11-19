@@ -1,0 +1,33 @@
+semilla(42)
+m = 1.0
+para i en rango(330):
+    a = aleatorio()
+    imprimir(m, 1.0 / m, a * m, a / m, -a * m, texto(a) + "|", [a, m])
+    m = m * 10.0
+m = 1.0
+para i en rango(1100):
+    imprimir(m, 1.0 / m, m * 3.0, m - 1.0, 1.0 / m * 3.0)
+    m = m * 2.0
+para i en rango(400):
+    a = aleatorio()
+    imprimir(a, a * 100.0, a * 1000000.0, a * 0.0001, raiz(a), 1.0 / (a + 0.001), decimal(i) / 7.0, decimal(i) * 0.1)
+imprimir(0.1 + 0.2, 1.0 / 3.0, 2.0 / 3.0, 100.0, 1e16, 1e15, 123456789012345680.0, 0.0001, 0.00001, 5e-324, 1.7976931348623157e308)
+imprimir(piso(2.7), techo(2.1), redondear(2.5), redondear(3.5), redondear(-2.5), piso(-0.5), entero(3.99), decimal(7), abs(-2.5))
+imprimir(decimal("3.25"), decimal(" -1e3 "), decimal(".5"), decimal("5."), decimal("1E-2"), decimal("inf"), decimal("-Infinity"), decimal("0.1"), decimal("123456.789e3"))
+imprimir(raiz(2.0), raiz(0.0), minimo(1.5, 2.5), maximo(1.5, 2.5), 7.0 // 2.0, 7.5 % 2.0, -7.5 % 2.0)
+iguales = 0
+m = 1.0
+para i en rango(600):
+    a = aleatorio() * m
+    si decimal(texto(a)) == a y decimal(texto(1.0 / (a + 1e-300))) == 1.0 / (a + 1e-300):
+        iguales += 1
+    si i % 2 == 0:
+        m = m * 10.0
+    si i == 300:
+        m = 1e-300
+imprimir(iguales)
+imprimir(decimal("1.7976931348623157e308"), decimal("1.7976931348623159e308"), decimal("4.9e-324"), decimal("2.4e-324"), decimal("2.5e-324"), decimal("1e400"), decimal("1e-400"), decimal("-0.0"))
+imprimir(decimal("9007199254740993"), decimal("9007199254740992.5"), decimal("9007199254740993.000000000000000000000000000000000000000001"), decimal("0.1000000000000000055511151231257827021181583404541015625"))
+imprimir(decimal("8.98846567431158e307"), decimal("2.2250738585072014e-308"), decimal("2.2250738585072011e-308"), decimal("123456789012345678901234567890"), decimal("0.000000000000000000000000000000123456789012345678901234567890e10"))
+imprimir(decimal("000000.000001e6"), decimal("1e22"), decimal("1e23"), decimal("123456789012345e-22"), decimal("1234567890123456e22"), decimal("4503599627370496.5"), decimal("4503599627370497.5"))
+imprimir(piso(1e300))

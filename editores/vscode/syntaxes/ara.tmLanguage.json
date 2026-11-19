@@ -1,0 +1,197 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Ara",
+  "scopeName": "source.ara",
+  "patterns": [
+    {
+      "include": "#comentario"
+    },
+    {
+      "include": "#definiciones"
+    },
+    {
+      "include": "#texto-doble"
+    },
+    {
+      "include": "#texto-simple"
+    },
+    {
+      "include": "#numero"
+    },
+    {
+      "include": "#palabras"
+    },
+    {
+      "include": "#integradas"
+    },
+    {
+      "include": "#tipos"
+    },
+    {
+      "include": "#operadores"
+    },
+    {
+      "include": "#llamada"
+    }
+  ],
+  "repository": {
+    "comentario": {
+      "name": "comment.line.number-sign.ara",
+      "match": "#.*$"
+    },
+    "definiciones": {
+      "patterns": [
+        {
+          "match": "\\b(func)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.function.ara"
+            },
+            "2": {
+              "name": "entity.name.function.ara"
+            }
+          }
+        },
+        {
+          "match": "\\b(estructura|enumeracion|clase)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.type.ara"
+            },
+            "2": {
+              "name": "entity.name.type.ara"
+            }
+          }
+        },
+        {
+          "match": "\\b(const|global)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.variable.ara"
+            },
+            "2": {
+              "name": "variable.other.constant.ara"
+            }
+          }
+        }
+      ]
+    },
+    "texto-doble": {
+      "name": "string.quoted.double.ara",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "include": "#contenido-texto"
+        }
+      ]
+    },
+    "texto-simple": {
+      "name": "string.quoted.single.ara",
+      "begin": "'",
+      "end": "'",
+      "patterns": [
+        {
+          "include": "#contenido-texto"
+        }
+      ]
+    },
+    "contenido-texto": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.ara",
+          "match": "\\\\."
+        },
+        {
+          "name": "constant.character.escape.ara",
+          "match": "\\{\\{|\\}\\}"
+        },
+        {
+          "name": "meta.interpolation.ara",
+          "begin": "\\{",
+          "end": "\\}",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.begin.ara"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.end.ara"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#numero"
+            },
+            {
+              "include": "#palabras"
+            },
+            {
+              "include": "#integradas"
+            },
+            {
+              "include": "#operadores"
+            }
+          ]
+        }
+      ]
+    },
+    "numero": {
+      "name": "constant.numeric.ara",
+      "match": "\\b\\d+(\\.\\d+)?([eE][+-]?\\d+)?\\b"
+    },
+    "palabras": {
+      "patterns": [
+        {
+          "name": "keyword.control.ara",
+          "match": "\\b(si|sino|segun|caso|mientras|para|en|romper|continuar|devolver|pasar|cuando|paralelo(?=\\s+para\\b))\\b"
+        },
+        {
+          "name": "keyword.other.ara",
+          "match": "\\b(func|estructura|enumeracion|const|global|importar|externa|clase|extiende|exportar)\\b"
+        },
+        {
+          "name": "constant.language.ara",
+          "match": "\\b(verdadero|falso|PI|E)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.ara",
+          "match": "\\b(y|o|no)\\b"
+        }
+      ]
+    },
+    "tipos": {
+      "name": "support.type.ara",
+      "match": "\\b(entero|decimal|texto|booleano|lista|diccionario|nada)\\b"
+    },
+    "integradas": {
+      "name": "support.function.builtin.ara",
+      "match": "\\b(imprimir|texto|entero|decimal|rango|largo|agregar|leer|abs|raiz|potencia|minimo|maximo|piso|techo|redondear|leer_archivo|escribir_archivo|agregar_archivo|existe_archivo|mayusculas|minusculas|recortar|contiene|reemplazar|dividir|unir|ordenar|invertir|sacar|claves|valores|tiene|quitar|aleatorio|aleatorio_entre|semilla|ahora|esperar|tcp_escuchar|tcp_puerto|tcp_aceptar|tcp_leer|tcp_enviar|tcp_enviar_archivo|tcp_cerrar|entorno|tamano_archivo|modificado_archivo|http_obtener|crear_fecha|formatear_fecha|tcp_enviar_archivo_gzip|http_pedir|formatear_fecha_en|tcp_esperar|bytes|texto_de_bytes|leer_bytes|escribir_bytes|es_letra|es_alfanumerico)\\b(?=\\s*\\()"
+    },
+    "operadores": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.ara",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.assignment.ara",
+          "match": "(\\+|-|\\*|/)=|=(?!=)"
+        },
+        {
+          "name": "keyword.operator.comparison.ara",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.arithmetic.ara",
+          "match": "//|\\+|-|\\*|/|%"
+        }
+      ]
+    },
+    "llamada": {
+      "name": "entity.name.function.call.ara",
+      "match": "\\b[\\p{L}_][\\p{L}\\p{N}_]*(?=\\s*\\()"
+    }
+  }
+}

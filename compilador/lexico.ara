@@ -1,0 +1,520 @@
+# El analizador léxico de Ara, escrito en Ara: convierte el texto de un programa en tokens y, como Python,
+# transforma la sangría en tokens `t_sangria` y `t_desangria` con una pila de niveles.
+#
+# Trabaja sobre los bytes del texto (UTF-8), así que todas las posiciones son bytes, y guarda los tokens en
+# listas paralelas (una por dato) en vez de en un objeto por token: no reserva memoria por cada uno.
+
+enumeracion Tok:
+    t_entero
+    t_decimal
+    t_texto
+    t_interpolado
+    t_ident
+    t_importar
+    t_const
+    t_global
+    t_func
+    t_estructura
+    t_enumeracion
+    t_externa
+    t_clase
+    t_extiende
+    t_cuando
+    t_exportar
+    t_segun
+    t_caso
+    t_devolver
+    t_si
+    t_sino
+    t_mientras
+    t_para
+    t_en
+    t_romper
+    t_continuar
+    t_pasar
+    t_verdadero
+    t_falso
+    t_y
+    t_o
+    t_no
+    t_paren_izq
+    t_paren_der
+    t_corchete_izq
+    t_corchete_der
+    t_llave_izq
+    t_llave_der
+    t_coma
+    t_punto
+    t_dos_puntos
+    t_flecha
+    t_mas
+    t_menos
+    t_por
+    t_entre
+    t_entre_entero
+    t_modulo
+    t_igual
+    t_mas_igual
+    t_menos_igual
+    t_por_igual
+    t_entre_igual
+    t_igual_igual
+    t_distinto
+    t_menor
+    t_menor_igual
+    t_mayor
+    t_mayor_igual
+    t_nueva_linea
+    t_sangria
+    t_desangria
+    t_fin
+
+# Un error con su posición en el código (en bytes). `hay` dice si ya se encontró uno: solo cuenta el primero.
+estructura Diagnostico:
+    hay: booleano
+    mensaje: texto
+    ini: entero
+    fin: entero
+    etiqueta: texto
+    nota: texto
+
+# Los tokens de un archivo (o de una expresión `{…}` dentro de un texto). El token `i` es del tipo `tipo[i]`
+# y ocupa los bytes de `ini[i]` a `fin[i]`. Lo que lleva dentro va en `a` y `b`:
+#
+# - un entero: su valor en `a`;
+# - un decimal: en `a`, su posición en `decimales`;
+# - un texto o un identificador: en `a`, su posición en `textos`;
+# - un texto interpolado: sus partes son las `b` que empiezan en la posición `a` de `partes_expr` y `partes_valor`.
+#   Una parte es un trozo de texto (posición en `textos`) o una expresión (posición en `subs`, con sus tokens).
+estructura Tokens:
+    tipo: lista[Tok]
+    ini: lista[entero]
+    fin: lista[entero]
+    a: lista[entero]
+    b: lista[entero]
+    textos: lista[texto]
+    decimales: lista[decimal]
+    partes_expr: lista[booleano]
+    partes_valor: lista[entero]
+    subs: lista[Tokens]
+
+# Lo que hace falta para tokenizar un archivo: sus bytes, las palabras reservadas y dónde dejar el error.
+estructura Lexico:
+    cs: lista[entero]
+    reservadas: diccionario[texto, Tok]
+    err: Diagnostico
+
+func diagnostico_nuevo() -> Diagnostico:
+    devolver Diagnostico(falso, "", 0, 0, "", "")
+
+func tokens_nuevos() -> Tokens:
+    devolver Tokens([], [], [], [], [], [], [], [], [], [])
+
+# Lo necesario para tokenizar `fuente`; el error, si lo hay, quedará en `err`.
+func lexico_nuevo(fuente: texto, err: Diagnostico) -> Lexico:
+    reservadas = {
+        "importar": Tok.t_importar, "const": Tok.t_const, "global": Tok.t_global, "func": Tok.t_func,
+        "estructura": Tok.t_estructura, "enumeracion": Tok.t_enumeracion, "externa": Tok.t_externa,
+        "clase": Tok.t_clase, "extiende": Tok.t_extiende, "cuando": Tok.t_cuando, "exportar": Tok.t_exportar,
+        "segun": Tok.t_segun, "caso": Tok.t_caso, "devolver": Tok.t_devolver, "si": Tok.t_si, "sino": Tok.t_sino,
+        "mientras": Tok.t_mientras, "para": Tok.t_para, "en": Tok.t_en, "romper": Tok.t_romper,
+        "continuar": Tok.t_continuar, "pasar": Tok.t_pasar, "verdadero": Tok.t_verdadero, "falso": Tok.t_falso,
+        "y": Tok.t_y, "o": Tok.t_o, "no": Tok.t_no
+    }
+    devolver Lexico(bytes(fuente), reservadas, err)
+
+# Anota un error (si es el primero) y devuelve `falso`, para escribir `devolver fallar(…)`.
+func fallar(d: Diagnostico, mensaje: texto, ini: entero, fin: entero, etiqueta: texto, nota: texto) -> booleano:
+    si no d.hay:
+        d.hay = verdadero
+        d.mensaje = mensaje
+        d.ini = ini
+        d.fin = fin
+        d.etiqueta = etiqueta
+        d.nota = nota
+    devolver falso
+
+func meter(t: Tokens, tipo: Tok, ini: entero, fin: entero, a: entero, b: entero):
+    agregar(t.tipo, tipo)
+    agregar(t.ini, ini)
+    agregar(t.fin, fin)
+    agregar(t.a, a)
+    agregar(t.b, b)
+
+# Guarda un texto en la tabla de `t` y devuelve su posición.
+func guardar_texto(t: Tokens, s: texto) -> entero:
+    agregar(t.textos, s)
+    devolver largo(t.textos) - 1
+
+func sin_bytes() -> lista[entero]:
+    vacia: lista[entero] = []
+    devolver vacia
+
+# ---------- Caracteres ----------
+
+# Cuántos bytes ocupa en UTF-8 el carácter que empieza por el byte `b`.
+func ancho_de(b: entero) -> entero:
+    si b < 128:
+        devolver 1
+    si b < 224:
+        devolver 2
+    si b < 240:
+        devolver 3
+    devolver 4
+
+# El código Unicode del carácter que empieza en la posición `i` (el texto es UTF-8 válido).
+func codigo_en(cs: lista[entero], i: entero) -> entero:
+    b = cs[i]
+    si b < 128:
+        devolver b
+    si b < 224:
+        devolver (b - 192) * 64 + cs[i + 1] - 128
+    si b < 240:
+        devolver ((b - 224) * 64 + cs[i + 1] - 128) * 64 + cs[i + 2] - 128
+    devolver (((b - 240) * 64 + cs[i + 1] - 128) * 64 + cs[i + 2] - 128) * 64 + cs[i + 3] - 128
+
+func es_cifra(b: entero) -> booleano:
+    devolver b >= 48 y b <= 57
+
+# ¿Puede empezar un nombre por este carácter? Lo habitual (ASCII) se decide aquí, sin llamar a nadie.
+func empieza_nombre(codigo: entero) -> booleano:
+    si codigo < 128:
+        devolver (codigo >= 97 y codigo <= 122) o (codigo >= 65 y codigo <= 90) o codigo == 95
+    devolver es_letra(codigo)
+
+func sigue_nombre(codigo: entero) -> booleano:
+    si codigo < 128:
+        devolver (codigo >= 97 y codigo <= 122) o (codigo >= 65 y codigo <= 90) o codigo == 95 o es_cifra(codigo)
+    devolver es_alfanumerico(codigo)
+
+# Los espacios en blanco de Unicode (lo que se quita al principio de una expresión `{ … }`).
+func es_espacio(codigo: entero) -> booleano:
+    si codigo < 128:
+        devolver codigo == 32 o (codigo >= 9 y codigo <= 13)
+    si codigo >= 8192 y codigo <= 8202:
+        devolver verdadero
+    devolver codigo == 133 o codigo == 160 o codigo == 5760 o codigo == 8232 o codigo == 8233 o codigo == 8239 o codigo == 8287 o codigo == 12288
+
+# ---------- Tokens ----------
+
+func acaba_en_fin_de_linea(t: Tokens) -> booleano:
+    n = largo(t.tipo)
+    devolver n == 0 o t.tipo[n - 1] == Tok.t_nueva_linea
+
+# Un número que empieza en `ini`: devuelve dónde acaba, o -1 si no cabe (el error queda anotado).
+func numero(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
+    cs = lx.cs
+    i = ini
+    mientras i < hasta y (es_cifra(cs[i]) o cs[i] == 95):
+        i += 1
+    con_decimales = falso
+    si i + 1 < hasta y cs[i] == 46 y es_cifra(cs[i + 1]):
+        con_decimales = verdadero
+        i += 1
+        mientras i < hasta y (es_cifra(cs[i]) o cs[i] == 95):
+            i += 1
+    # Exponente: `1e18`, `2.5E-3`. Sin cifras detrás, la `e` no forma parte del número.
+    si i < hasta y (cs[i] == 101 o cs[i] == 69):
+        j = i + 1
+        si j < hasta y (cs[j] == 43 o cs[j] == 45):
+            j += 1
+        si j < hasta y es_cifra(cs[j]):
+            mientras j < hasta y es_cifra(cs[j]):
+                j += 1
+            i = j
+            con_decimales = verdadero
+    si con_decimales:
+        limpio = sin_bytes()
+        para k en rango(ini, i):
+            si cs[k] != 95:
+                agregar(limpio, cs[k])
+        x = decimal(texto_de_bytes(limpio, 0, largo(limpio)))
+        # Un infinito por cero no da cero.
+        si x * 0.0 != 0.0:
+            fallar(lx.err, "número demasiado grande", ini, i, "no cabe en un decimal de 64 bits", "")
+            devolver -1
+        agregar(toks.decimales, x)
+        meter(toks, Tok.t_decimal, ini, i, largo(toks.decimales) - 1, 0)
+        devolver i
+    valor = 0
+    para k en rango(ini, i):
+        si cs[k] != 95:
+            cifra = cs[k] - 48
+            si valor > (9223372036854775807 - cifra) // 10:
+                fallar(lx.err, "número demasiado grande", ini, i, "no cabe en un entero de 64 bits", "")
+                devolver -1
+            valor = valor * 10 + cifra
+    meter(toks, Tok.t_entero, ini, i, valor, 0)
+    devolver i
+
+# Los tokens de la expresión que va entre las llaves de un texto: los bytes de `a` a `b`.
+func tokenizar_interpolacion(lx: Lexico, a: entero, b: entero, llave_ini: entero, llave_fin: entero, sub: Tokens) -> booleano:
+    cs = lx.cs
+    i = a
+    mientras i < b y es_espacio(codigo_en(cs, i)):
+        i += ancho_de(cs[i])
+    si i >= b:
+        devolver fallar(lx.err, "expresión vacía dentro del texto", llave_ini, llave_fin, "aquí falta una expresión", "para escribir una llave literal usa `{{{{` o `}}}}`")
+    devolver tokenizar(lx, i, b, sub)
+
+# Un texto que empieza (con su comilla) en `ini`: devuelve dónde acaba, o -1 si hay un error.
+func cadena(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
+    cs = lx.cs
+    comilla = cs[ini]
+    i = ini + 1
+    s = sin_bytes()
+    primera = largo(toks.partes_expr)
+    mientras verdadero:
+        si i >= hasta o cs[i] == 10:
+            fallar(lx.err, "texto sin cerrar", ini, minimo(i, hasta), "falta la comilla de cierre " + texto_de_bytes([comilla], 0, 1), "")
+            devolver -1
+        ch = cs[i]
+        si ch == comilla:
+            i += 1
+            romper
+        sig = 0
+        si i + 1 < hasta:
+            sig = cs[i + 1]
+        # Dos llaves seguidas son una llave literal; `{expresión}` se interpola.
+        si (ch == 123 o ch == 125) y sig == ch:
+            agregar(s, ch)
+            i += 2
+            continuar
+        si ch == 125:
+            fallar(lx.err, "llave `}}` sin pareja", i, i + 1, "no hay ninguna `{{` abierta", "para escribir una llave literal usa `}}}}`")
+            devolver -1
+        si ch == 123:
+            abre = i
+            i += 1
+            profundidad = 1
+            # La comilla del texto anidado en el que estamos, o 0 si no estamos en ninguno.
+            dentro = 0
+            mientras profundidad > 0:
+                si i >= hasta o cs[i] == 10:
+                    fallar(lx.err, "falta cerrar la llave `{{` del texto", abre, abre + 1, "esta llave no se cierra", "para escribir una llave literal usa `{{{{`")
+                    devolver -1
+                x = cs[i]
+                si dentro != 0:
+                    si x == 92:
+                        # Dentro de un texto anidado, salta el carácter escapado.
+                        i += 1
+                    sino si x == dentro:
+                        dentro = 0
+                sino si x == 34 o x == 39:
+                    dentro = x
+                sino si x == 123:
+                    profundidad += 1
+                sino si x == 125:
+                    profundidad -= 1
+                i += 1
+            si largo(s) > 0:
+                agregar(toks.partes_expr, falso)
+                agregar(toks.partes_valor, guardar_texto(toks, texto_de_bytes(s, 0, largo(s))))
+                s = sin_bytes()
+            sub = tokens_nuevos()
+            si no tokenizar_interpolacion(lx, abre + 1, i - 1, abre, i, sub):
+                devolver -1
+            agregar(toks.subs, sub)
+            agregar(toks.partes_expr, verdadero)
+            agregar(toks.partes_valor, largo(toks.subs) - 1)
+            continuar
+        si ch == 92 y i + 1 < hasta y cs[i + 1] != 10:
+            esc = cs[i + 1]
+            valor = -1
+            si esc == 110:
+                valor = 10
+            sino si esc == 116:
+                valor = 9
+            sino si esc == 114:
+                valor = 13
+            sino si esc == 92 o esc == 34 o esc == 39:
+                valor = esc
+            sino si esc == 48:
+                valor = 0
+            si valor < 0:
+                fin_esc = i + 1 + ancho_de(esc)
+                fallar(lx.err, "secuencia de escape desconocida `\\" + texto_de_bytes(cs, i + 1, fin_esc) + "`", i, fin_esc, "no es una secuencia válida", "las secuencias válidas son \\n \\t \\r \\\\ \\\" \\' \\0")
+                devolver -1
+            agregar(s, valor)
+            i += 2
+            continuar
+        agregar(s, ch)
+        i += 1
+    si largo(toks.partes_expr) == primera:
+        meter(toks, Tok.t_texto, ini, i, guardar_texto(toks, texto_de_bytes(s, 0, largo(s))), 0)
+    sino:
+        si largo(s) > 0:
+            agregar(toks.partes_expr, falso)
+            agregar(toks.partes_valor, guardar_texto(toks, texto_de_bytes(s, 0, largo(s))))
+        meter(toks, Tok.t_interpolado, ini, i, primera, largo(toks.partes_expr) - primera)
+    devolver i
+
+# Un símbolo que empieza en `i`: devuelve cuántos bytes ocupa, o 0 si no es ninguno. Deja el token en `toks`.
+func simbolo(cs: lista[entero], i: entero, hasta: entero, toks: Tokens) -> entero:
+    c = cs[i]
+    sig = 0
+    si i + 1 < hasta:
+        sig = cs[i + 1]
+    tipo = Tok.t_fin
+    n = 1
+    si sig == 61 y (c == 61 o c == 33 o c == 60 o c == 62 o c == 43 o c == 45 o c == 42 o c == 47):
+        n = 2
+        si c == 61:
+            tipo = Tok.t_igual_igual
+        sino si c == 33:
+            tipo = Tok.t_distinto
+        sino si c == 60:
+            tipo = Tok.t_menor_igual
+        sino si c == 62:
+            tipo = Tok.t_mayor_igual
+        sino si c == 43:
+            tipo = Tok.t_mas_igual
+        sino si c == 45:
+            tipo = Tok.t_menos_igual
+        sino si c == 42:
+            tipo = Tok.t_por_igual
+        sino:
+            tipo = Tok.t_entre_igual
+    sino si c == 45 y sig == 62:
+        n = 2
+        tipo = Tok.t_flecha
+    sino si c == 47 y sig == 47:
+        n = 2
+        tipo = Tok.t_entre_entero
+    sino si c == 40:
+        tipo = Tok.t_paren_izq
+    sino si c == 41:
+        tipo = Tok.t_paren_der
+    sino si c == 44:
+        tipo = Tok.t_coma
+    sino si c == 91:
+        tipo = Tok.t_corchete_izq
+    sino si c == 93:
+        tipo = Tok.t_corchete_der
+    sino si c == 123:
+        tipo = Tok.t_llave_izq
+    sino si c == 125:
+        tipo = Tok.t_llave_der
+    sino si c == 46:
+        tipo = Tok.t_punto
+    sino si c == 58:
+        tipo = Tok.t_dos_puntos
+    sino si c == 43:
+        tipo = Tok.t_mas
+    sino si c == 45:
+        tipo = Tok.t_menos
+    sino si c == 42:
+        tipo = Tok.t_por
+    sino si c == 47:
+        tipo = Tok.t_entre
+    sino si c == 37:
+        tipo = Tok.t_modulo
+    sino si c == 61:
+        tipo = Tok.t_igual
+    sino si c == 60:
+        tipo = Tok.t_menor
+    sino si c == 62:
+        tipo = Tok.t_mayor
+    sino:
+        devolver 0
+    meter(toks, tipo, i, i + n, 0, 0)
+    devolver n
+
+# Convierte en tokens los bytes de `desde` a `hasta` y los añade a `toks`. Si hay un error, lo deja en
+# `lx.err` y devuelve `falso`.
+func tokenizar(lx: Lexico, desde: entero, hasta: entero, toks: Tokens) -> booleano:
+    cs = lx.cs
+    # Niveles de sangría abiertos.
+    pila = [0]
+    # Dentro de (), [] y {} los saltos de línea no cuentan.
+    parens = 0
+    inicio_linea = verdadero
+    i = desde
+    mientras i < hasta:
+        si inicio_linea y parens == 0:
+            ini_linea = i
+            ancho = 0
+            mientras i < hasta y (cs[i] == 32 o cs[i] == 9):
+                si cs[i] == 9:
+                    ancho += 4 - ancho % 4
+                sino:
+                    ancho += 1
+                i += 1
+            si i >= hasta:
+                romper
+            # Las líneas vacías o solo con comentario no afectan a la sangría.
+            si cs[i] == 35:
+                mientras i < hasta y cs[i] != 10:
+                    i += 1
+                i += 1
+                continuar
+            si cs[i] == 10 o cs[i] == 13:
+                i += 1
+                continuar
+            si ancho > pila[largo(pila) - 1]:
+                agregar(pila, ancho)
+                meter(toks, Tok.t_sangria, ini_linea, i, 0, 0)
+            sino:
+                mientras ancho < pila[largo(pila) - 1]:
+                    sacar(pila)
+                    meter(toks, Tok.t_desangria, ini_linea, i, 0, 0)
+                si ancho != pila[largo(pila) - 1]:
+                    devolver fallar(lx.err, "sangría inconsistente", ini_linea, i, "este nivel de sangría no coincide con ningún bloque anterior", "usa siempre la misma cantidad de espacios por nivel (se recomiendan 4)")
+            inicio_linea = falso
+
+        c = cs[i]
+        si c == 32 o c == 9 o c == 13:
+            i += 1
+        sino si c == 35:
+            mientras i < hasta y cs[i] != 10:
+                i += 1
+        sino si c == 10:
+            si parens == 0:
+                si no acaba_en_fin_de_linea(toks):
+                    meter(toks, Tok.t_nueva_linea, i, i + 1, 0, 0)
+                inicio_linea = verdadero
+            i += 1
+        sino si es_cifra(c):
+            i = numero(lx, i, hasta, toks)
+            si i < 0:
+                devolver falso
+        sino si c == 34 o c == 39:
+            i = cadena(lx, i, hasta, toks)
+            si i < 0:
+                devolver falso
+        sino:
+            codigo = c
+            si c >= 128:
+                codigo = codigo_en(cs, i)
+            si empieza_nombre(codigo):
+                ini = i
+                mientras i < hasta:
+                    sig = cs[i]
+                    si sig >= 128:
+                        sig = codigo_en(cs, i)
+                    si no sigue_nombre(sig):
+                        romper
+                    i += ancho_de(cs[i])
+                palabra = texto_de_bytes(cs, ini, i)
+                si tiene(lx.reservadas, palabra):
+                    meter(toks, lx.reservadas[palabra], ini, i, 0, 0)
+                sino:
+                    meter(toks, Tok.t_ident, ini, i, guardar_texto(toks, palabra), 0)
+            sino:
+                n = simbolo(cs, i, hasta, toks)
+                si n == 0:
+                    fin_c = i + ancho_de(c)
+                    devolver fallar(lx.err, "carácter inesperado `" + texto_de_bytes(cs, i, fin_c) + "`", i, fin_c, "Ara no reconoce este símbolo", "")
+                si c == 40 o c == 91 o c == 123:
+                    parens += 1
+                sino si (c == 41 o c == 93 o c == 125) y parens > 0:
+                    parens -= 1
+                i += n
+
+    si no acaba_en_fin_de_linea(toks):
+        meter(toks, Tok.t_nueva_linea, hasta, hasta, 0, 0)
+    mientras largo(pila) > 1:
+        sacar(pila)
+        meter(toks, Tok.t_desangria, hasta, hasta, 0, 0)
+    meter(toks, Tok.t_fin, hasta, hasta, 0, 0)
+    devolver verdadero
