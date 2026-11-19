@@ -504,6 +504,10 @@ estructura Traduccion:
     # El último `imul r, x, k` con k de 2, 3, 4, 5, 8 o 9 ([dónde empieza, dónde acaba, r, x, k]; o vacía): si justo
     # detrás se le suma una constante sin comprobar, las dos son un `lea` (ver `sumar_al_producto`).
     ultima_mul: lista[entero]
+    # Las variables que no son negativas a partir de un sitio (ver `guardas_no_negativas`): de dónde (la posición en el
+    # código), cuál; y dónde deja de valer (el final del bloque de la comprobación), cuál.
+    guardas: diccionario[entero, entero]
+    revocar: diccionario[entero, entero]
 
 # Dónde estaba cada cosa en un momento de la traducción.
 estructura Copia:
@@ -1683,7 +1687,12 @@ func dividir_por_constante(t: Traduccion, d: entero, positivo: booleano):
     rn = en_registro(t, k, 0, 2)
     # mov rax, M; imul rn (rdx:rax = rax × rn); [add rdx, rn]; sar rdx, s; shr rn, 63; add rdx, rn
     x_mov_imm(c, 0, magico[0])
-    c += [72 + rn // 8, 247, 232 + rn % 8]
+    # (Si n no es negativo y M tampoco, la mitad alta del producto es la misma sin signo: `mul`, que en Windows ARM
+    # emulado es más barato que `imul`.)
+    si positivo y magico[0] >= 0:
+        c += [72 + rn // 8, 247, 224 + rn % 8]
+    sino:
+        c += [72 + rn // 8, 247, 232 + rn % 8]
     si magico[0] < 0:
         x_rr(c, 1, 3, 2, rn)
     si magico[1] > 0:
@@ -2725,6 +2734,11 @@ func variables_constantes(m: ModuloW, ini: entero, fin: entero, np: entero, a_ce
             mas_uno += [i, otra]
         sino si otra != i:
             depende += [i, otra]
+    # Los restos entre una constante positiva no son negativos (ver `restos_positivos`; antes de leerlos, 0).
+    si m.numero == 1:
+        restos = restos_positivos(m, ini, fin, np, es_constante, constante)
+        para x en claves(restos):
+            no_negativa[x] = verdadero
     # (La que se puede leer antes de escribirla vale 0 al principio.)
     para i en rango(np, largo(es_constante)):
         si a_cero[i - np]:
@@ -3655,6 +3669,10 @@ func cotas(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero, a_cero: 
         # (Con un paso de más de 1, del principio al límite tiene que haber justo pasos enteros: si no, se pasaría.)
         si limite[c] >= 0 y veces[c] == 2 + protegidas[c] y sumas_uno[c] == 1 + protegidas[c] y no a_cero[c - np] y entrada[c] >= 0 y paso[c] >= 1 y (paso[c] == 1 o (limite[c] >= entrada[c] y (limite[c] - entrada[c]) % paso[c] == 0)):
             cota[c] = maximo(limite[c], entrada[c])
+    # Los restos entre una constante: de 0 a d - 1.
+    restos = restos_positivos(m, ini, fin, np, es_constante, constante)
+    para x en claves(restos):
+        cota[x] = restos[x] - 1
     # Lo demás, de lo que se sabe (unas pocas vueltas: copias de copias).
     para vuelta en rango(4):
         para x en rango(np, n):
@@ -3673,6 +3691,144 @@ func cotas(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero, a_cero: 
                     sino si forma[x] == 3 y (cb == 0 o ca <= ENTERO_MAXIMO_N // cb):
                         cota[x] = ca * cb
     devolver cota
+
+# Las variables que son el resto de Ara (`a % d`, que redondea hacia abajo) entre una constante d ≥ 1, escritas una
+# sola vez, tal como lo escribe `generar.ara`:
+#     q = a div_s d; r = a - q * d; c = (r != 0) y ((r xor d) < 0); x = select(r + d, r, c)
+# (con d en una variable que es una constante). De cada una, d: vale de 0 a d - 1 (`inline`: `i % 1000`, y su
+# cuadrado ya no puede desbordar).
+func restos_positivos(m: ModuloW, ini: entero, fin: entero, np: entero, es_constante: lista[booleano], constante: lista[entero]) -> diccionario[entero, entero]:
+    res: diccionario[entero, entero] = {}
+    # (Sin ninguna división, ni se miran las instrucciones.)
+    hay = falso
+    para p en rango(ini, fin):
+        si m.b[p] == 127:
+            hay = verdadero
+            romper
+    si no hay:
+        devolver res
+    ins = instrucciones_de(m.b, ini, fin)
+    escrituras: diccionario[entero, entero] = {}
+    para y2 en ins:
+        si y2[0] == 33 o y2[0] == 34:
+            v = argumento_de(y2)
+            si tiene(escrituras, v):
+                escrituras[v] += 1
+            sino:
+                escrituras[v] = 1
+    para j en rango(largo(ins) - 26):
+        si ins[j + 2] != [127] o ins[j + 25] != [27] o ins[j + 26][0] != 33 o ins[j + 1][0] != 32:
+            continuar
+        d = argumento_de(ins[j + 1])
+        si d < np o d >= largo(es_constante) o no es_constante[d] o constante[d] < 1 o ins[j][0] != 32:
+            continuar
+        a = argumento_de(ins[j])
+        si ins[j + 3][0] != 33 o ins[j + 9][0] != 33 o ins[j + 19][0] != 33:
+            continuar
+        q = argumento_de(ins[j + 3])
+        r = argumento_de(ins[j + 9])
+        c = argumento_de(ins[j + 19])
+        patron = [get_de(a), get_de(d), [127], set_de(q), get_de(a), get_de(q), get_de(d), [126], [125], set_de(r), get_de(r), [66, 0], [82], get_de(r), get_de(d), [133], [66, 0], [83], [113], set_de(c), get_de(r), get_de(d), [124], get_de(r), get_de(c), [27]]
+        igual = verdadero
+        para p en rango(26):
+            si ins[j + p] != patron[p]:
+                igual = falso
+                romper
+        resto = argumento_de(ins[j + 26])
+        si igual y resto >= np y escrituras[resto] == 1 y escrituras[q] == 1 y escrituras[r] == 1 y escrituras[c] == 1:
+            res[resto] = constante[d]
+    devolver res
+
+# Las comprobaciones que dejan pasar solo valores no negativos: `si x < K: … (sale)` con K ≥ 0 (una constante o una
+# variable que lo es), cuyo cuerpo acaba saliendo de su bloque (`br` a uno de fuera, `return` o `unreachable`), sin
+# `sino`, y con x escrita a lo sumo una vez en la función (y antes) o un parámetro que no se escribe: detrás de su
+# `end` y hasta el final del bloque en que está, x ≥ K ≥ 0 (`fib`: `si n < 2: devolver n`, y `n - 1` y `n - 2` ya no
+# pueden desbordar). Las guarda en `t.guardas` (dónde empieza a valer: tras el `end`) y `t.revocar` (el `end` del
+# bloque de fuera).
+func guardas_no_negativas(t: Traduccion, ini: entero, fin: entero, n: entero):
+    b = t.m.b
+    # Las instrucciones con su posición, y cuántas veces se escribe cada variable.
+    pos = sin_bytes()
+    ins: lista[lista[entero]] = []
+    escrituras = sin_bytes()
+    para k en rango(n):
+        agregar(escrituras, 0)
+    l = Lector(b, ini)
+    mientras l.pos < fin:
+        agregar(pos, l.pos)
+        desde = l.pos
+        op = b[l.pos]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino:
+            saltar_instruccion(l, op)
+        uno = sin_bytes()
+        para q en rango(desde, l.pos):
+            agregar(uno, b[q])
+        agregar(ins, uno)
+        si (op == 33 o op == 34) y argumento_de(uno) < n:
+            escrituras[argumento_de(uno)] += 1
+    agregar(pos, fin)
+    abiertos = sin_bytes()
+    para j en rango(largo(ins)):
+        op = ins[j][0]
+        si op == 2 o op == 3 o op == 4:
+            agregar(abiertos, j)
+        sino si op == 11 y largo(abiertos) > 0:
+            sacar(abiertos)
+        si op != 4 o ins[j][1] != 64 o j < 5 o largo(abiertos) < 2:
+            continuar
+        # get x; (get K | i64.const K); i64.lt_s; [set c; get c;] if
+        lt = j - 1
+        si ins[j - 1][0] == 32 y ins[j - 2][0] == 33 y argumento_de(ins[j - 1]) == argumento_de(ins[j - 2]):
+            lt = j - 3
+        si ins[lt] != [83] o ins[lt - 2][0] != 32:
+            continuar
+        x = argumento_de(ins[lt - 2])
+        kk = ins[lt - 1]
+        cota_k = -1
+        si kk[0] == 66 y largo(kk) <= 10 y kk[largo(kk) - 1] < 64:
+            cota_k = l_u(Lector(kk, 1))
+        sino si kk[0] == 32 y t.es_constante[argumento_de(kk)] y t.constante[argumento_de(kk)] >= 0:
+            cota_k = t.constante[argumento_de(kk)]
+        si cota_k < 0 o x >= n:
+            continuar
+        si t.no_negativa[x]:
+            continuar
+        si x < t.np:
+            si escrituras[x] != 0:
+                continuar
+        sino si escrituras[x] != 1 o t.a_cero[x - t.np]:
+            continuar
+        sino:
+            # (Su escritura, antes de la comprobación.)
+            antes = falso
+            para q en rango(j):
+                si ins[q][0] == 33 y argumento_de(ins[q]) == x:
+                    antes = verdadero
+            si no antes:
+                continuar
+        fin_si = fin_de_bloque(ins, j)
+        ultima = ins[fin_si - 1]
+        sale = ultima == [15] o ultima == [0] o (ultima[0] == 12 y argumento_de(ultima) >= 1)
+        sin_sino = verdadero
+        para q en rango(j + 1, fin_si):
+            si ins[q] == [5] y fin_de_bloque(ins, j) == fin_si:
+                # (Un `sino` del propio `si`: con él, el cuerpo no es lo único que sale.)
+                prof = 0
+                para r en rango(j + 1, q):
+                    si ins[r][0] == 2 o ins[r][0] == 3 o ins[r][0] == 4:
+                        prof += 1
+                    sino si ins[r][0] == 11:
+                        prof -= 1
+                si prof == 0:
+                    sin_sino = falso
+        si no sale o no sin_sino:
+            continuar
+        fuera = fin_de_bloque(ins, abiertos[largo(abiertos) - 2])
+        t.guardas[pos[fin_si + 1]] = x
+        t.revocar[pos[fuera]] = x
 
 # Lo más que puede valer x (no negativa): su cota, o ella misma si es una constante que no es negativa; o -1.
 func cota_o_constante(cota: lista[entero], es_constante: lista[booleano], constante: lista[entero], x: entero) -> entero:
@@ -3717,8 +3873,12 @@ func operacion_comprobada(t: Traduccion, l: Lector, op: entero) -> booleano:
         operar(t, 1, 3, 0)
         si segura:
             sumar_al_producto(t, antes)
+            copia_y_suma_a_lea(t, antes)
     sino:
+        antes = largo(t.c)
         operar(t, 1, 43, 5)
+        si segura:
+            copia_y_suma_a_lea(t, antes)
     asignar_local(t, vars[2], verdadero)
     # jo: desbordó.
     empujar(t, EN_BANDERAS, 0)
@@ -3726,6 +3886,44 @@ func operacion_comprobada(t: Traduccion, l: Lector, op: entero) -> booleano:
     si segura:
         sin_comprobar(t, l)
     devolver verdadero
+
+# Si lo último escrito (desde `antes`) es `mov r, x; add r, k` (o `sub`) y no hace falta mirar si desbordó: un solo
+# `lea r, [x + k]` (`fib(n - 1)`).
+func copia_y_suma_a_lea(t: Traduccion, antes: entero):
+    c = t.c
+    n = largo(c) - antes
+    si n != 7 y n != 10:
+        devolver
+    # mov r, x: REX.W (+R, +B) 8B, modrm 11 r x
+    si c[antes] < 72 o c[antes] > 79 o c[antes + 1] != 139 o c[antes + 2] < 192:
+        devolver
+    r = (c[antes + 2] - 192) // 8 % 8 + (c[antes] - 72) // 4 % 2 * 8
+    x = (c[antes + 2] - 192) % 8 + (c[antes] - 72) % 2 * 8
+    # add/sub r, imm8 (REX.W 83 /0 o /5 ib) o imm32 (81)
+    p = antes + 3
+    si c[p] != 72 + r // 8 o (c[p + 1] != 131 y c[p + 1] != 129) o (n == 7 y c[p + 1] != 131) o (n == 10 y c[p + 1] != 129):
+        devolver
+    grupo = (c[p + 2] - 192) // 8
+    si c[p + 2] < 192 o (c[p + 2] - 192) % 8 != r % 8 o (grupo != 0 y grupo != 5):
+        devolver
+    v = 0
+    si n == 7:
+        v = c[p + 3]
+        si v >= 128:
+            v -= 256
+    sino:
+        v = c[p + 3] + c[p + 4] * 256 + c[p + 5] * 65536 + c[p + 6] * 16777216
+        si v >= 2147483648:
+            v -= 4294967296
+    si grupo == 5:
+        v = -v
+    mientras largo(c) > antes:
+        sacar(c)
+    # lea r, [x + disp32] (con SIB si la base es rsp o r12)
+    c += [72 + r // 8 * 4 + x // 8, 141, 128 + r % 8 * 8 + x % 8]
+    si x % 8 == 4:
+        agregar(c, 36)
+    n32(c, v)
 
 # Si lo último escrito (desde `antes`) es `add r, constante` justo detrás de `imul r, x, k` (`t.ultima_mul`), sin
 # nada en medio, y no hace falta mirar si desbordó: las dos pasan a ser `lea r, [x * k + constante]` (con k de 3, 5
@@ -6758,7 +6956,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     envueltas: lista[booleano] = []
     # Los registros para lo demás: los que no pueden ser fijos (una función no tiene por qué devolverlos como
     # estaban); rax, rcx y rdx, los últimos.
-    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [])
+    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {})
     para k en rango(16):
         agregar(t.reg_de, LIBRE)
     para k en rango(np + nl):
@@ -6899,7 +7097,22 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     muertos = 0
     # Las condiciones de x86 para ==, !=, < y > con signo y sin él, <= y >= igual.
     condiciones = [4, 5, 12, 2, 15, 7, 14, 6, 13, 3]
+    si m.numero == 1:
+        guardas_no_negativas(t, l.pos, fin, np + nl)
     mientras l.pos < fin:
+        # (Y la variable de la que es copia, si lo es: sus lecturas se traducen como lecturas de esa.)
+        si tiene(t.guardas, l.pos):
+            x = t.guardas[l.pos]
+            t.no_negativa[x] = verdadero
+            si t.copia_de[x] >= 0 y no t.no_negativa[t.copia_de[x]]:
+                t.no_negativa[t.copia_de[x]] = verdadero
+                t.revocar[-1 - l.pos] = t.copia_de[x]
+        si tiene(t.revocar, l.pos):
+            x = t.revocar[l.pos]
+            t.no_negativa[x] = falso
+            para clave en claves(t.revocar):
+                si clave < 0 y t.revocar[clave] == t.copia_de[x]:
+                    t.no_negativa[t.copia_de[x]] = falso
         si l.pos == t.fin_cabecera:
             # Aquí empieza el cuerpo del bucle que se puede dar la vuelta.
             t.fin_cabecera = -1
