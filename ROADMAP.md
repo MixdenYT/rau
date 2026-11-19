@@ -169,7 +169,8 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
   - [x] Decimoquinta tanda (`bandada` y `pi`): bucles pelados (las comprobaciones que no cambian, solo en la primera vuelta), constantes de las comparaciones en registros, el último parámetro constante en todas las llamadas como constante, y cotas de productos y sumas de dos variables. `bandada` de 1,7× a 1,3× las instrucciones de Rust; `pi` de 1,7× a 1,4×. Lo que más queda en `pi`: Rust desenrolla de 2 en 2 (el signo alterno se vuelve dos constantes) y lleva `2 * i + 1` como su propio contador; en `bandada`, las comprobaciones de `xs[j]` y `ys[j]` (j < n = largo(xs), pero no se sabe que el largo no cambió)
   - [x] Decimosexta tanda: decimales leídos directo al registro de su destino y `k * i + c` en un `lea`: `bandada` de 1,3× a 1,2× las instrucciones de Rust, `pi` de 1,4× a 1,3×. Lo que más queda en `bandada`: un valor que no cabe en los registros fijos dentro del bucle (el reparto es por función, no por bucle) y las comprobaciones de `xs[j]`
   - [x] Decimoséptima tanda: bucles de contador que lo usan, desenrollados de 2 en 2 (`pi` de 1,3× a 1,1× las instrucciones de Rust; `memoria/locales`, un 2,6 % menos)
-  - [ ] Windows x64, y ARM64 y x86 de 32 bits en Linux y en Windows
+  - [x] Windows x64: PE propio con `kernel32.dll`; pasa la misma batería que en Linux (los programas de prueba y el compilador que se traduce a sí mismo igual byte a byte, como `.exe`)
+  - [ ] ARM64, y x86 de 32 bits en Linux y en Windows
 
 ## 🟡 Fase 7 — Lanzamiento 1.0
 

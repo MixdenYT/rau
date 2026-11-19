@@ -9,7 +9,7 @@ Ara empezó escrito en Rust (`crates/`), porque un lenguaje nuevo no puede compi
 | 3a | Comprobador de tipos (`comprobar.ara`, `tipos.ara`, `hir.ara`, `paralelo.ara`, `juegos.ara`) y carga de módulos (`modulos.ara`) | hecho: comprueba el lenguaje entero (también `paralelo para` y las clases de los juegos) y se comprueba a sí mismo |
 | 3b | Optimizador (`optimizar.ara`) y generador de WebAssembly (`generar.ara`, `wasm.ara`) | hecho: **el compilador se compila a sí mismo**, el módulo es idéntico byte a byte al que saca el de Rust y, ejecutado, se vuelve a compilar igual. Falta cargar un proyecto de juego entero (varios archivos sin programa principal), que es como compila Falcon |
 | 4 | El runtime (textos, listas, diccionarios, memoria) en Ara: `nucleo.ara` compila el Ara de bajo nivel en el que está escrito, y el runtime está en [`runtime/`](../runtime/README.md) | hecho: sus 113 funciones. Hace lo mismo que el de Rust en todos los programas del repositorio y en sus pruebas, y **el compilador, compilado por sí mismo, corre sobre él y vuelve a compilarse igual**. Ya es el que va con los programas (`ara wasm`); falta probarlo dentro de Falcon y retirar el de Rust |
-| 5 | Código máquina propio (x86-64 y ARM64), sin Cranelift: `nativo.ara` traduce el programa y el runtime (dos módulos de WebAssembly) a un ejecutable | en marcha: ejecutables de Linux para x86-64 que hacen lo mismo que en WebAssembly en todos los programas de prueba. **El compilador, traducido a código máquina por sí mismo, se vuelve a traducir igual byte a byte** y compila más rápido que con el JIT de Cranelift. Faltan Windows, macOS y ARM64 |
+| 5 | Código máquina propio (x86-64 y ARM64), sin Cranelift: `nativo.ara` traduce el programa y el runtime (dos módulos de WebAssembly) a un ejecutable | en marcha: ejecutables de Linux y de Windows para x86-64 que hacen lo mismo que en WebAssembly en todos los programas de prueba. **El compilador, traducido a código máquina por sí mismo, se vuelve a traducir igual byte a byte** y compila más rápido que con el JIT de Cranelift (en Linux y en Windows). Faltan macOS y ARM64 |
 
 ## Qué hay
 
@@ -73,13 +73,18 @@ Diferencia conocida: en el mensaje «se esperaba …, pero se encontró `1e+30`�
 
 ## Código máquina propio
 
-`nativo.ara` convierte un programa ya compilado a WebAssembly, junto con el runtime, en un ejecutable de Linux para x86-64 que no necesita nada más:
+`nativo.ara` convierte un programa ya compilado a WebAssembly, junto con el runtime, en un ejecutable para x86-64 que no necesita nada más: de Windows si la ruta acaba en `.exe`, si no de Linux.
 
 ```
 R=crates/ara_wasm/runtime/ara_runtime.wasm
 printf "runtime $R\nwasm ejemplos/hola.ara hola.wasm\nnativo hola.wasm $R hola\n" | ara compilador/ara.ara
 chmod +x hola && ./hola
+# En Windows (Git Bash; las rutas de las órdenes, en la forma de Windows):
+printf "runtime $R\nwasm ejemplos/hola.ara hola.wasm\nnativo hola.wasm $R hola.exe\n" | ara compilador/ara.ara
+./hola.exe
 ```
+
+El de Windows es un PE escrito sin enlazador, con tres secciones: las importaciones de `kernel32.dll`, los datos y el código (aparte y sin escribir en él: en Windows ARM el x64 se traduce al vuelo, y escribir junto al código obliga a traducirlo otra vez; `inline` iba 7 veces más lento). Se carga en direcciones fijas, así que el código es el mismo que en Linux salvo las llamadas al sistema: donde allí hay `syscall`, aquí se llama a una función que hace lo mismo con `kernel32.dll` (`herramientas/sistema_windows_x64.asm`; se ensambla y se copia en `nativo.ara` con `node herramientas/sistema-windows.mjs`). A la consola escribe y lee en UTF-16 (los acentos salen bien sin cambiar la página de códigos) y de la entrada quita los `\r`.
 
 Con el runtime de consola (`ara_runtime_sistema.wasm`) el ejecutable lee y escribe archivos y la entrada: así el propio compilador es un ejecutable, que se traduce a sí mismo igual byte a byte (`cargo test -p ara_interprete --test autoalojado el_compilador_en_codigo`).
 

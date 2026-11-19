@@ -41,6 +41,36 @@ Medido el 17 nov 2026 (Linux x86-64, rustc 1.97, el mejor de 15). La máquina ti
 
 Media geométrica de las instrucciones: Ara ejecuta 1,32× las de Rust (1,23× contra Rust con comprobaciones de desbordamiento); al hacer la primera comparación eran 3,0×. Con las variables prestadas de campos, `objetos` pasó de 6,6× a 2,6×; sacando de los bucles las cuentas de decimales que no cambian y desenrollando los bucles cortos de vueltas fijas, `vectores` de 7,5× a 1,0×: x e y van juntas en un registro y se suman con una instrucción (`addpd`, como Rust), y el bucle hace 16 vueltas en cada una (en tiempo ya iban parejos: la suma de decimales tarda 4 ciclos y cada vuelta espera a la anterior). Donde más se aleja es donde Rust no reserva memoria (estructuras por valor en `juego`, `vectores`), en las comprobaciones que Ara hace siempre (desbordamiento, profundidad de las llamadas y errores en `fib`) y en las listas con comprobación de índice (`criba`). Con textos, diccionarios, divisiones y objetos que se crean y se sueltan, Ara va igual o mejor.
 
+### En Windows
+
+`bench/contra-rust.sh` también va en Git Bash, con ejecutables `.exe` (`ARA` es el `ara` que se usa y
+`RUST_TARGET`, el objetivo de rustc):
+
+    ARA=target/x86_64-pc-windows-msvc/release/ara.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
+
+Medido el 19 nov 2026 en Windows 11 ARM64 (Snapdragon X Plus), los dos en x64 emulado (Prism), el mejor de 7, en ms.
+Unos 70 ms de cada medida son el arranque de un proceso emulado, así que los programas cortos salen parejos:
+
+| | Ara | Rust | Rust con comprobaciones | Ara / Rust |
+| --- | --- | --- | --- | --- |
+| `bandada` | 92 | 82 | 80 | 1,1× |
+| `criba` | 132 | 97 | 97 | 1,4× |
+| `fib` | 89 | 78 | 87 | 1,1× |
+| `inline` | 187 | 102 | 144 | 1,8× |
+| `juego` | 78 | 75 | 76 | 1,0× |
+| `objetos` | 72 | 75 | 75 | 1,0× |
+| `pi` | 74 | 77 | 76 | 1,0× |
+| `primos` | 82 | 80 | 80 | 1,0× |
+| `textos` | 92 | 149 | 149 | 0,6× |
+| `memoria/campos` | 80 | 79 | 78 | 1,0× |
+| `memoria/dic` | 149 | 240 | 243 | 0,6× |
+| `memoria/listas_cortas` | 71 | 75 | 75 | 0,9× |
+| `memoria/locales` | 85 | 85 | 87 | 1,0× |
+| `memoria/marcador` | 145 | 210 | 209 | 0,7× |
+| `memoria/oleadas` | 105 | 248 | 253 | 0,4× |
+| `memoria/paralelo` | 279 | 210 | 219 | 1,3× |
+| `memoria/vectores` | 73 | 75 | 75 | 1,0× |
+
 ## Sin ruido
 
 Los tiempos de reloj bailan en una máquina compartida (otros procesos, frecuencia, caché fría) y en los programas

@@ -1,8 +1,9 @@
-# Código máquina propio: de WebAssembly a un ejecutable de Linux para x86-64, sin Cranelift ni ningún otro
-# generador ajeno.
+# Código máquina propio: de WebAssembly a un ejecutable para x86-64 (de Linux o de Windows), sin Cranelift ni
+# ningún otro generador ajeno.
 #
 # Recibe los dos módulos que ya salen de este compilador (el programa, de `generar.ara`, y el runtime, de
-# `nucleo.ara`), los enlaza y escribe un ejecutable ELF que no necesita nada más: ni Node, ni Rust.
+# `nucleo.ara`), los enlaza y escribe un ejecutable (ELF, o PE en Windows: ver `ejecutable_windows`) que no necesita nada más: ni
+# Node, ni Rust.
 #
 # Cómo es el código:
 #   - los valores de la pila de WebAssembly van en registros mientras se puede (ver «Registros», más abajo): solo
@@ -16,11 +17,11 @@
 #     desplazamiento nunca se sale, así que no hay que comprobar nada. Crecer es apuntar más páginas;
 #   - las globales y los datos van en el propio ejecutable, antes del código, en direcciones fijas;
 #   - lo que da el anfitrión (`escribir`, `ahora` y los archivos y la entrada de `__ara_sistema`) son llamadas al
-#     sistema.
+#     sistema (en Windows, llamadas a una función que hace lo mismo con kernel32.dll: ver `al_sistema`).
 #
 # shortcut: solo las variables más usadas tienen registro propio (hasta 7 enteras, compartidos si sus vidas no se
 # pisan, y 6 decimales); lo que no cambia dentro de un bucle solo sale de él si el bucle no llama a nada ni escribe en
-# la memoria; falta además Windows (x64) y ARM64 y x86 en Linux y Windows.
+# la memoria; falta además ARM64, y x86 en Linux y Windows.
 importar lexico
 importar wasm
 
