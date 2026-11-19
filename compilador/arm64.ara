@@ -634,6 +634,26 @@ func a64_unaria(t: T64, base: entero, tipo_d: entero):
 
 # ---------- Memoria ----------
 
+# Lee o escribe (`base`: la instrucción con desplazamiento sin signo y sin registros; `tam`: los bytes) el registro
+# `d` en la dirección de WebAssembly de arriba de la pila más `desp`: sin desplazamiento, [x28, w a, uxtw]; si cabe,
+# [x16, #desp] con x16 = x28 + a; si no, como `a64_direccion`.
+func a64_acceso(t: T64, desp: entero, tam: entero, base: entero, d: entero):
+    k = largo(t.que) - 1
+    c = t.c
+    si t.que[k] != P_CONST y desp == 0:
+        r = a64_fuente(t, k, R_PASO)
+        a64_soltar(t)
+        ins(c, base - 14661632 + r * 65536 + R_MEMORIA * 32 + d)
+        devolver
+    si t.que[k] != P_CONST y desp % tam == 0 y desp // tam < 4096:
+        r = a64_fuente(t, k, R_PASO)
+        a64_soltar(t)
+        ins(c, 2334146560 + r * 65536 + R_MEMORIA * 32 + R_PASO)
+        ins(c, base + (desp // tam) * 1024 + R_PASO * 32 + d)
+        devolver
+    a = a64_direccion(t, desp)
+    ins(c, base + a * 32 + d)
+
 # La dirección de WebAssembly de arriba de la pila (más `desp`), en un registro de la máquina: x16 = x28 + a + desp.
 func a64_direccion(t: T64, desp: entero) -> entero:
     k = largo(t.que) - 1
@@ -661,7 +681,6 @@ func a64_cargar(t: T64, l: Lector, tam: entero, signo: booleano, decimal: boolea
     l_u(l)
     desp = l_u(l)
     k = largo(t.que) - 1
-    a = a64_direccion(t, desp)
     tipo = 0
     si decimal:
         tipo = 1
@@ -687,7 +706,7 @@ func a64_cargar(t: T64, l: Lector, tam: entero, signo: booleano, decimal: boolea
             base = 968884224
     sino:
         base = 960495616
-    ins(t.c, base + a * 32 + d)
+    a64_acceso(t, desp, tam, base, d)
     a64_fijar(t, k, tipo, d)
 
 # Escribir en la memoria: `tam` bytes; `decimal` si es un f64.
@@ -704,7 +723,6 @@ func a64_guardar(t: T64, l: Lector, tam: entero, decimal: booleano):
         a64_mov(t.c, R_PASO2, R_PASO, verdadero)
         v = R_PASO2
     a64_soltar(t)
-    a = a64_direccion(t, desp)
     base = 0
     si decimal:
         base = 4244635648
@@ -716,7 +734,7 @@ func a64_guardar(t: T64, l: Lector, tam: entero, decimal: booleano):
         base = 2030043136
     sino:
         base = 956301312
-    ins(t.c, base + a * 32 + v)
+    a64_acceso(t, desp, tam, base, v)
 
 
 # ---------- Llamadas ----------
@@ -955,7 +973,9 @@ func a64_temporales(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero)
     ultima = sin_bytes()
     tramo = sin_bytes()
     buena: lista[booleano] = []
+    tras_llamada: lista[booleano] = []
     para k en rango(n):
+        agregar(tras_llamada, falso)
         agregar(primera, -1)
         agregar(ultima, -1)
         agregar(tramo, -1)
@@ -968,12 +988,23 @@ func a64_temporales(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero)
         x = ins[i]
         op = x[0]
         si op == 4 y a64_si_frio(ins, i):
-            # Un `si` frío (sale y no vuelve): no corta el tramo; lo que usa no puede ser temporal.
+            # Un `si` frío (sale y no vuelve): no corta el tramo y sus llamadas no cuentan. Leer dentro un temporal del
+            # tramo es usarlo ahí; escribir, no (no es temporal).
+            # (Lo que lee tras una de sus llamadas necesita un registro que se conserve.)
             f = fin_de_bloque(ins, i)
+            llamada_vista = falso
             para j en rango(i + 1, f):
                 y2 = ins[j]
+                si y2[0] == 16 o y2[0] == 64 o y2[0] == 252:
+                    llamada_vista = verdadero
                 si y2[0] >= 32 y y2[0] <= 34 y argumento_de(y2) < n:
-                    buena[argumento_de(y2)] = falso
+                    v = argumento_de(y2)
+                    si y2[0] != 32 o primera[v] < 0 o tramo[v] != tr:
+                        buena[v] = falso
+                    sino:
+                        ultima[v] = j
+                        si llamada_vista:
+                            tras_llamada[v] = verdadero
             i = f + 1
             continuar
         si op == 2 o op == 3 o op == 4 o op == 5 o op == 11 o op == 12 o op == 13 o op == 14 o op == 15 o op == 0:
@@ -995,7 +1026,7 @@ func a64_temporales(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero)
     res: lista[lista[entero]] = []
     para v en rango(n):
         si buena[v] y primera[v] >= 0:
-            hay = 0
+            hay = entero(tras_llamada[v])
             para q en llamadas:
                 si q > primera[v] y q < ultima[v]:
                     hay = 1
@@ -1021,6 +1052,62 @@ func a64_si_frio(ins: lista[lista[entero]], i: entero) -> booleano:
             devolver falso
     u = ins[f - 1]
     devolver u == [15] o u == [0] o (u[0] == 12 y argumento_de(u) >= 1)
+
+# De cada variable, de qué instrucción a cuál vive (-1, -1 si no se usa): de su primer uso al último (desde el principio
+# si es un parámetro o se puede leer antes de escribirla), y si se usa dentro de un bucle y fuera, o lo cruza, el
+# bucle entero (vuelve a su principio).
+func a64_intervalos(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero, a_cero: lista[booleano]) -> lista[lista[entero]]:
+    ins = instrucciones_de(m.b, ini, fin)
+    bucles = sin_bytes()
+    vida: lista[lista[entero]] = []
+    para v en rango(n):
+        si v < np o a_cero[v - np]:
+            agregar(vida, [0, 0])
+        sino:
+            agregar(vida, [-1, -1])
+    para i en rango(largo(ins)):
+        x = ins[i]
+        si x[0] == 3:
+            bucles += [i, fin_de_bloque(ins, i)]
+        sino si x[0] >= 32 y x[0] <= 34 y argumento_de(x) < n:
+            v = argumento_de(x)
+            si vida[v][0] < 0:
+                vida[v] = [i, i]
+            sino:
+                vida[v] = [vida[v][0], i]
+    cambia = verdadero
+    mientras cambia:
+        cambia = falso
+        para v en rango(n):
+            p = vida[v]
+            si p[0] < 0:
+                continuar
+            para k en rango(largo(bucles) // 2):
+                a = bucles[2 * k]
+                b = bucles[2 * k + 1]
+                si p[0] <= b y p[1] >= a y (p[0] > a o p[1] < b):
+                    p = [minimo(p[0], a), maximo(p[1], b)]
+                    vida[v] = p
+                    cambia = verdadero
+    devolver vida
+
+# Da a v el primer registro de `candidatos` (los decimales, + 100) libre de `a` a `b` (y lo apunta en `ocupado`:
+# pares de inicio y fin). Los que se conservan en las llamadas se guardan al entrar.
+func a64_dar_registro(t: T64, v: entero, candidatos: lista[entero], a: entero, b: entero, ocupado: diccionario[entero, lista[entero]]):
+    para r en candidatos:
+        si no tiene(ocupado, r):
+            ocupado[r] = sin_bytes()
+        libre = verdadero
+        usados = ocupado[r]
+        para k en rango(largo(usados) // 2):
+            si usados[2 * k] <= b y usados[2 * k + 1] >= a:
+                libre = falso
+        si libre:
+            ocupado[r] = usados + [a, b]
+            t.casa[v] = r % 100
+            si (r >= 19 o r >= 108) y no a64_contiene(t.guardados, r):
+                agregar(t.guardados, r)
+            devolver
 
 func a64_contiene(l: lista[entero], v: entero) -> booleano:
     para x en l:
@@ -1099,40 +1186,33 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
             orden[b] = orden[b - 1]
             b -= 1
         orden[b] = x
-    nx = 0
-    nd = 0
+    # Cada registro se reparte entre variables que no viven a la vez (`a64_intervalos`): las más usadas primero; luego
+    # las temporales, por orden de aparición: sin llamadas por medio, también x0…x8 y d2…d7.
+    a_cero = variables_a_cero(m, l.pos, fin, np, nv - np)
+    vida = a64_intervalos(m, l.pos, fin, np, nv, a_cero)
+    ocupado: diccionario[entero, lista[entero]] = {}
     para v en orden:
-        si tipo_var[v] == 1 y nd < 8:
-            t.casa[v] = libres_d[nd]
-            agregar(t.guardados, 100 + libres_d[nd])
-            nd += 1
-        sino si tipo_var[v] == 0 y nx < 8:
-            t.casa[v] = libres_x[nx]
-            agregar(t.guardados, libres_x[nx])
-            nx += 1
-    # Las temporales, por orden de aparición, en registros que se reparten: sin llamadas por medio, x0…x8 y d2…d7;
-    # con llamadas, los que se conservan y no se han dado (que entonces se guardan).
-    ocupado_hasta: diccionario[entero, entero] = {}
+        candidatos = sin_bytes()
+        para r en rango(8):
+            si tipo_var[v] == 1:
+                agregar(candidatos, libres_d[r] + 100)
+            sino:
+                agregar(candidatos, libres_x[r])
+        a64_dar_registro(t, v, candidatos, vida[v][0], vida[v][1], ocupado)
     para v en rango(nv):
         si largo(temporales[v]) == 3:
-            ini_v = temporales[v][0]
             candidatos = sin_bytes()
             si tipo_var[v] == 1:
                 si temporales[v][2] == 0:
                     candidatos = [2, 3, 4, 5, 6, 7]
-                para r en rango(nd, 8):
+                para r en rango(8):
                     agregar(candidatos, libres_d[r] + 100)
             sino:
                 si temporales[v][2] == 0:
                     candidatos = [0, 1, 2, 3, 4, 5, 6, 7, 8]
-                para r en rango(nx, 8):
+                para r en rango(8):
                     agregar(candidatos, libres_x[r])
-            para r en candidatos:
-                si t.casa[v] < 0 y (no tiene(ocupado_hasta, r) o ocupado_hasta[r] < ini_v):
-                    ocupado_hasta[r] = temporales[v][1]
-                    t.casa[v] = r % 100
-                    si (r >= 19 o r >= 108) y no a64_contiene(t.guardados, r):
-                        agregar(t.guardados, r)
+            a64_dar_registro(t, v, candidatos, temporales[v][0], temporales[v][1], ocupado)
     # El marco: [sp] los argumentos de más de las llamadas, los registros guardados, las variables sin registro y los
     # huecos de la pila.
     salida = 8 * maximo(0, a64_argumentos_de_mas(t, l.pos, fin))
@@ -1176,8 +1256,8 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
                         a64_mov(c, t.casa[v], R_PASO, verdadero)
                 sino:
                     a64_str_sp(c, R_PASO, t.hueco_var[v], falso)
-        sino si largo(temporales[v]) == 3:
-            # (Las temporales se escriben antes de leerlas.)
+        sino si largo(temporales[v]) == 3 o (t.casa[v] >= 0 y no a_cero[v - np]):
+            # (Se escriben antes de leerlas; y su registro puede ser aún el de otra.)
             pasar
         sino si t.casa[v] >= 0:
             si tipo_var[v] == 1:
@@ -1403,6 +1483,8 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
                 a64_fijar(t, k, 0, d)
         sino si op == 32 y a64_si_imposible(t, l):
             pasar
+        sino si op == 32 y a64_indice(t, l):
+            pasar
         sino si op == 32:
             v = l_u(l)
             a64_empujar(t, P_VAR, v, t.tipo_var[v])
@@ -1561,6 +1643,9 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             k = largo(t.que) - 1
             si t.que[k] == P_CONST:
                 t.dato[k] = t.dato[k] % 4294967296
+            sino si a64_direccion_despues(m.b, l.pos):
+                # (Va a ser la dirección de un acceso, que solo mira los 32 bits de abajo: no hace falta cortarla.)
+                pasar
             sino:
                 r = a64_fuente(t, k, R_PASO)
                 a64_soltar(t)
@@ -1767,6 +1852,36 @@ func a64_no_desborda(t: T64, op: entero, a: entero, b: entero) -> booleano:
     si op == 126:
         devolver mb == 0 o ma <= ENTERO_MAXIMO_N // mb
     devolver ma <= ENTERO_MAXIMO_N - mb
+
+# El índice de una lista (ver `indice_de_lista` en `nativo.ara`): `ti = a + n si a < 0, si no a` y luego
+# `si ti >= n (sin signo)`. Con a que nunca es negativa: ti = a y la comparación es cmp a, n (queda para el `si`).
+func a64_indice(t: T64, l: Lector) -> booleano:
+    vars = [-1, -1, -1]
+    fin = coincide(t.m, l.pos, [-1, 32, -2, 124, 32, -1, 32, -1, 66, 0, 83, 27, 33, -3, 32, -3, 32, -2, 90, 4, 64], vars)
+    si fin < 0 o no t.no_negativa[a64_raiz(t, vars[0])]:
+        devolver falso
+    para v en vars:
+        si t.tipo_var[v] == 1:
+            devolver falso
+    a64_empujar(t, P_VAR, vars[0], 0)
+    a64_poner_variable(t, vars[2])
+    a64_empujar(t, P_VAR, vars[0], 0)
+    a64_empujar(t, P_VAR, vars[1], 0)
+    a64_comparar(t, C_HS, verdadero)
+    l.pos = fin - 2
+    devolver verdadero
+
+# ¿Lo de arriba de la pila es la dirección de lo que viene: una lectura de la memoria, o una escritura tras leer una
+# variable o una constante?
+func a64_direccion_despues(b: lista[entero], pos: entero) -> booleano:
+    op = b[pos]
+    si op >= 40 y op <= 53:
+        devolver verdadero
+    si op != 32 y op != 65 y op != 66:
+        devolver falso
+    l = Lector(b, pos + 1)
+    l_s(l)
+    devolver b[l.pos] >= 54 y b[l.pos] <= 62
 
 func a64_si_imposible(t: T64, l: Lector) -> booleano:
     vars = [-1, -1]
