@@ -174,7 +174,9 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
   - [x] Vigésima tanda: la condición abajo también en bucles cuya cabecera multiplica con comprobación (`mientras d * d <= n`) y la división de 32 bits sin salto detrás: el bucle de `memoria/paralelo`, de 18 a 16 instrucciones por vuelta, las mismas que Rust
   - [x] Listas compactas: las de booleanos, un byte por elemento, en los dos generadores, los dos runtimes, el JIT y el código máquina (`criba`: de 40 MB a 5 MB, 140 → 116 ms en Windows; Rust, 106). Además, las tablas de Unicode del runtime en Ara, regeneradas con el Rust de ahora (las de su biblioteca estándar cambiaron)
   - [x] Windows x64: PE propio con `kernel32.dll`; pasa la misma batería que en Linux (los programas de prueba y el compilador que se traduce a sí mismo igual byte a byte, como `.exe`)
-  - [ ] ARM64, y x86 de 32 bits en Linux y en Windows
+  - [x] ARM64 en Windows (`compilador/arm64.ara`): mismas pasadas sobre el WebAssembly que x86-64, la pila de WebAssembly en registros según la profundidad, las variables más usadas en registros que se conservan, comparaciones en las banderas, el anfitrión en ensamblador (`herramientas/sistema_windows_arm64.asm`) imitando las llamadas de Linux ARM64 y código que no depende de dónde se cargue. Pasa la batería: los programas de prueba y el compilador que se traduce a sí mismo igual byte a byte
+  - [ ] Optimizar ARM64 (lo que ya hace x86-64: registros fijos de bucle, cabecera abajo, comprobaciones que no hacen falta, `lea`/`madd`…): hoy, de 0,9× a 3,2× Rust ARM64
+  - [ ] Linux ARM64 (ELF, con `svc #0` en vez de la llamada al anfitrión) y x86 de 32 bits
 
 ## 🟡 Fase 7 — Lanzamiento 1.0
 

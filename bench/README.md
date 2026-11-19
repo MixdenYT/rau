@@ -71,6 +71,16 @@ Unos 70 ms de cada medida son el arranque de un proceso emulado, así que los pr
 | `memoria/paralelo` | 282 | 210 | 221 | 1,3× |
 | `memoria/vectores` | 74 | 76 | 77 | 1,0× |
 
+### ARM64
+
+Con `ORDEN=arm64` (y sin `RUST_TARGET`), Ara en ARM64 nativo (`compilador/arm64.ara`) contra Rust ARM64:
+
+    ARA=target/x86_64-pc-windows-msvc/release/ara.exe ORDEN=arm64 sh bench/contra-rust.sh
+
+La primera versión (19 nov 2026, sin optimizar todavía): `objetos`, `textos`, `listas_cortas`, `vectores` 0,9×; `pi`,
+`oleadas` 1,0×; `locales` 1,1×; `primos`, `dic`, `marcador` 1,2×; `juego` 1,3×; `fib`, `campos` 1,5×; `bandada`,
+`criba` 1,6×; `inline` 2,6×; `paralelo` 3,2×.
+
 ## Sin ruido
 
 Los tiempos de reloj bailan en una máquina compartida (otros procesos, frecuencia, caché fría) y en los programas

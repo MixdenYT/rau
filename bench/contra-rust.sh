@@ -12,6 +12,9 @@
 # `RUST_TARGET`, el objetivo de rustc: en Windows ARM64, con x86_64-pc-windows-msvc los dos van emulados.
 #
 #     ARA=target/x86_64-pc-windows-msvc/release/ara.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
+#
+# Con `ORDEN=arm64`, Ara traduce a ARM64 (`compilador/arm64.ara`): contra Rust para ARM64 (sin `RUST_TARGET` en un
+# equipo ARM64).
 set -e
 cd "$(dirname "$0")/.."
 command -v rustc >/dev/null || { echo "falta rustc"; exit 2; }
@@ -34,7 +37,7 @@ for f in bench/*.ara bench/memoria/*.ara; do
     [ -f "bench/rust/$n.rs" ] || continue
     "$ARA" wasm "$f" -o "$T/w_$n" >/dev/null
     ordenes="$ordenes
-nativo $T/w_$n/programa.wasm $R $T/ara_$n$EXE"
+${ORDEN:-nativo} $T/w_$n/programa.wasm $R $T/ara_$n$EXE"
     nombres="$nombres $n"
     rustc ${RUST_TARGET:+--target "$RUST_TARGET"} -C opt-level=3 -o "$T/rust_$n$EXE" "bench/rust/$n.rs"
     rustc ${RUST_TARGET:+--target "$RUST_TARGET"} -C opt-level=3 -C overflow-checks=on -o "$T/rustc_$n$EXE" "bench/rust/$n.rs"
