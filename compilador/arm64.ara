@@ -33,6 +33,7 @@ const C_NE = 1
 const C_HS = 2
 const C_LO = 3
 const C_MI = 4
+const C_VS = 6
 const C_LS = 9
 const C_HI = 8
 const C_GE = 10
@@ -400,14 +401,36 @@ func a64_guardar_pila(t: T64, hasta: entero):
             r = a64_fuente(t, k, paso)
             a64_str_sp(t.c, r, hueco_pila(t, k), t.tipo[k] == 1)
             t.que[k] = P_HUECO
-        sino si q == P_VAR y t.casa[t.dato[k]] < 0:
-            # (Una variable en memoria puede cambiar si la llamada… no: nadie más la toca. Se deja.)
-            pasar
+        sino si q == P_VAR y a64_cambia_en_llamada(t, t.dato[k]):
+            # (Una temporal en un registro que la llamada puede cambiar.)
+            a64_a_su_sitio(t, k)
+            si t.que[k] == P_REG:
+                r = r_pila(t, k)
+                a64_str_sp(t.c, r, hueco_pila(t, k), t.tipo[k] == 1)
+                t.que[k] = P_HUECO
+
+# ¿Está v en un registro que cambia una llamada (x0…x8, d2…d7)?
+func a64_cambia_en_llamada(t: T64, v: entero) -> booleano:
+    r = t.casa[v]
+    si r < 0:
+        devolver falso
+    si t.tipo_var[v] == 1:
+        devolver r < 8
+    devolver r <= 8
 
 # Antes de cambiar la variable v: las entradas que la leen sin haberla leído aún, a su sitio (con el valor de antes).
+# Si la entrada k de la pila lee el registro de v: v misma u otra variable (un temporal) que comparte su registro.
+func a64_lee_registro_de(t: T64, k: entero, v: entero) -> booleano:
+    si t.que[k] != P_VAR:
+        devolver falso
+    w = t.dato[k]
+    si w == v:
+        devolver verdadero
+    devolver t.casa[v] >= 0 y t.casa[w] == t.casa[v] y (t.tipo_var[w] == 1) == (t.tipo_var[v] == 1)
+
 func a64_antes_de_cambiar(t: T64, v: entero):
     para k en rango(largo(t.que)):
-        si t.que[k] == P_VAR y t.dato[k] == v:
+        si a64_lee_registro_de(t, k, v):
             a64_a_su_sitio(t, k)
 
 # Dónde dejar el resultado de una cuenta que irá en la entrada k (de tipo `tipo`): su registro o uno de paso.
@@ -419,6 +442,25 @@ func a64_destino(t: T64, k: entero, tipo: entero) -> entero:
     si k < 7:
         devolver 9 + k
     devolver R_PASO
+
+# Si lo siguiente es `local.set v` con v en un registro (del mismo tipo) que nada de la pila lee aún: ese registro (el
+# resultado va directo ahí y el `set` sobra); si no, -1.
+func a64_destino_variable(t: T64, l: Lector, tipo: entero) -> entero:
+    si t.m.b[l.pos] != 33:
+        devolver -1
+    s = Lector(t.m.b, l.pos + 1)
+    v = l_u(s)
+    si t.casa[v] < 0 o t.tipo_var[v] != tipo:
+        devolver -1
+    para k en rango(largo(t.que)):
+        si a64_lee_registro_de(t, k, v):
+            devolver -1
+    devolver t.casa[v]
+
+# Tras dejar el resultado en el registro de su variable (`a64_destino_variable`): se salta el `local.set`.
+func a64_saltar_set(l: Lector):
+    l.pos += 1
+    l_u(l)
 
 # Apunta que el resultado de la entrada k (de tipo `tipo`) está en `r` (lo que dio `a64_destino`).
 func a64_fijar(t: T64, k: entero, tipo: entero, r: entero):
@@ -450,18 +492,23 @@ func a64_poner_variable(t: T64, v: entero):
 # ---------- Cuentas ----------
 
 # Una operación entera de dos entradas (las de arriba): d = a <op> b, en 32 o 64 bits.
-func a64_binaria(t: T64, base: entero, w64: booleano):
+func a64_binaria(t: T64, l: Lector, base: entero, w64: booleano):
     k = largo(t.que) - 2
     rb = a64_fuente(t, k + 1, R_PASO2)
     ra = a64_fuente(t, k, R_PASO)
     a64_soltar(t)
     a64_soltar(t)
+    dv = a64_destino_variable(t, l, 0)
+    si dv >= 0:
+        a64_rrr(t.c, base, dv, ra, rb, w64)
+        a64_saltar_set(l)
+        devolver
     d = a64_destino(t, k, 0)
     a64_rrr(t.c, base, d, ra, rb, w64)
     a64_fijar(t, k, 0, d)
 
 # add/sub con una constante pequeña a la derecha: add/sub d, a, #imm.
-func a64_suma_constante(t: T64, resta: booleano, w64: booleano) -> booleano:
+func a64_suma_constante(t: T64, l: Lector, resta: booleano, w64: booleano) -> booleano:
     k = largo(t.que) - 2
     si t.que[k + 1] != P_CONST:
         devolver falso
@@ -482,6 +529,11 @@ func a64_suma_constante(t: T64, resta: booleano, w64: booleano) -> booleano:
     base = 2432696320
     si resta:
         base = 3506438144
+    dv = a64_destino_variable(t, l, 0)
+    si dv >= 0:
+        a64_imm(t.c, base, dv, ra, v, w64)
+        a64_saltar_set(l)
+        devolver verdadero
     a64_imm(t.c, base, d, ra, v, w64)
     a64_fijar(t, k, 0, d)
     devolver verdadero
@@ -651,6 +703,10 @@ func a64_llamar(t: T64, a: entero, n: entero, res: entero):
     c = t.c
     base = largo(t.que) - n
     a64_guardar_pila(t, base)
+    # (Un argumento en x0…x8 se pisaría al poner los demás: antes, a su sitio.)
+    para k en rango(base, largo(t.que)):
+        si t.que[k] == P_VAR y a64_cambia_en_llamada(t, t.dato[k]):
+            a64_a_su_sitio(t, k)
     # Los argumentos: los 8 primeros en x0…x7 (los decimales, sus bits); el resto, en la pila (abajo del marco).
     para j en rango(n):
         k = base + j
@@ -845,6 +901,87 @@ func a64_usos(m: ModuloW, ini: entero, fin: entero, n: entero) -> lista[entero]:
             saltar_instruccion(l, op)
     devolver usos
 
+# Las variables temporales: todo lo que se hace con ellas está en un mismo tramo de código seguido (sin bloques, saltos
+# ni etiquetas por medio) y empieza por escribirlas. De cada variable: -1 si no lo es; si lo es, [primera, última,
+# hay llamada] (por el número de instrucción). Así pueden ir en registros que se reparten entre ellas.
+func a64_temporales(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero) -> lista[lista[entero]]:
+    primera = sin_bytes()
+    ultima = sin_bytes()
+    tramo = sin_bytes()
+    buena: lista[booleano] = []
+    para k en rango(n):
+        agregar(primera, -1)
+        agregar(ultima, -1)
+        agregar(tramo, -1)
+        agregar(buena, k >= np)
+    llamadas = sin_bytes()
+    ins = instrucciones_de(m.b, ini, fin)
+    tr = 0
+    i = 0
+    mientras i < largo(ins):
+        x = ins[i]
+        op = x[0]
+        si op == 4 y a64_si_frio(ins, i):
+            # Un `si` frío (sale y no vuelve): no corta el tramo; lo que usa no puede ser temporal.
+            f = fin_de_bloque(ins, i)
+            para j en rango(i + 1, f):
+                y2 = ins[j]
+                si y2[0] >= 32 y y2[0] <= 34 y argumento_de(y2) < n:
+                    buena[argumento_de(y2)] = falso
+            i = f + 1
+            continuar
+        si op == 2 o op == 3 o op == 4 o op == 5 o op == 11 o op == 12 o op == 13 o op == 14 o op == 15 o op == 0:
+            tr += 1
+        sino si op >= 32 y op <= 34:
+            v = argumento_de(x)
+            si v < n:
+                si primera[v] < 0:
+                    primera[v] = i
+                    tramo[v] = tr
+                    si op == 32:
+                        buena[v] = falso
+                si tramo[v] != tr:
+                    buena[v] = falso
+                ultima[v] = i
+        sino si op == 16 o op == 64 o op == 252:
+            agregar(llamadas, i)
+        i += 1
+    res: lista[lista[entero]] = []
+    para v en rango(n):
+        si buena[v] y primera[v] >= 0:
+            hay = 0
+            para q en llamadas:
+                si q > primera[v] y q < ultima[v]:
+                    hay = 1
+            agregar(res, [primera[v], ultima[v], hay])
+        sino:
+            agregar(res, [-1])
+    devolver res
+
+# ¿Es el `si` de `ins[i]` frío: sin resultado ni `sino`, y acaba saliendo de él (`br` a un bloque de fuera,
+# `return` o `unreachable`)?
+func a64_si_frio(ins: lista[lista[entero]], i: entero) -> booleano:
+    si ins[i][1] != 64:
+        devolver falso
+    f = fin_de_bloque(ins, i)
+    prof = 0
+    para j en rango(i + 1, f):
+        op = ins[j][0]
+        si op == 2 o op == 3 o op == 4:
+            prof += 1
+        sino si op == 11:
+            prof -= 1
+        sino si op == 5 y prof == 0:
+            devolver falso
+    u = ins[f - 1]
+    devolver u == [15] o u == [0] o (u[0] == 12 y argumento_de(u) >= 1)
+
+func a64_contiene(l: lista[entero], v: entero) -> booleano:
+    para x en l:
+        si x == v:
+            devolver verdadero
+    devolver falso
+
 # Lo más que pasa por la pila de la máquina en una llamada de esta función (argumentos de más de 8).
 func a64_argumentos_de_mas(t: T64, ini: entero, fin: entero) -> entero:
     m = t.m
@@ -892,9 +1029,10 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     para v en rango(nv):
         agregar(t.casa, -1)
         agregar(t.hueco_var, -1)
+    temporales = a64_temporales(m, l.pos, fin, np, nv)
     orden: lista[entero] = []
     para v en rango(nv):
-        si usos[v] > 0 o v < np:
+        si (usos[v] > 0 o v < np) y largo(temporales[v]) == 1:
             agregar(orden, v)
     # (Las más usadas primero: ordenación por inserción, son pocas.)
     para a en rango(1, largo(orden)):
@@ -915,6 +1053,29 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
             t.casa[v] = libres_x[nx]
             agregar(t.guardados, libres_x[nx])
             nx += 1
+    # Las temporales, por orden de aparición, en registros que se reparten: sin llamadas por medio, x0…x8 y d2…d7;
+    # con llamadas, los que se conservan y no se han dado (que entonces se guardan).
+    ocupado_hasta: diccionario[entero, entero] = {}
+    para v en rango(nv):
+        si largo(temporales[v]) == 3:
+            ini_v = temporales[v][0]
+            candidatos = sin_bytes()
+            si tipo_var[v] == 1:
+                si temporales[v][2] == 0:
+                    candidatos = [2, 3, 4, 5, 6, 7]
+                para r en rango(nd, 8):
+                    agregar(candidatos, libres_d[r] + 100)
+            sino:
+                si temporales[v][2] == 0:
+                    candidatos = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+                para r en rango(nx, 8):
+                    agregar(candidatos, libres_x[r])
+            para r en candidatos:
+                si t.casa[v] < 0 y (no tiene(ocupado_hasta, r) o ocupado_hasta[r] < ini_v):
+                    ocupado_hasta[r] = temporales[v][1]
+                    t.casa[v] = r % 100
+                    si (r >= 19 o r >= 108) y no a64_contiene(t.guardados, r):
+                        agregar(t.guardados, r)
     # El marco: [sp] los argumentos de más de las llamadas, los registros guardados, las variables sin registro y los
     # huecos de la pila.
     salida = 8 * maximo(0, a64_argumentos_de_mas(t, l.pos, fin))
@@ -958,6 +1119,9 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
                         a64_mov(c, t.casa[v], R_PASO, verdadero)
                 sino:
                     a64_str_sp(c, R_PASO, t.hueco_var[v], falso)
+        sino si largo(temporales[v]) == 3:
+            # (Las temporales se escriben antes de leerlas.)
+            pasar
         sino si t.casa[v] >= 0:
             si tipo_var[v] == 1:
                 # movi d, #0 (fmov d, xzr)
@@ -1224,7 +1388,11 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
                 a64_concretar_cc(t)
         sino si op >= 103 y op <= 138:
             a64_concretar_cc(t)
-            a64_entera(t, op)
+            si (op == 124 o op == 125 o op == 126) y a64_comprobada(t, l, op):
+                continuar
+            si op == 127 y a64_resto_de_ara(t, l):
+                continuar
+            a64_entera(t, l, op)
         sino si op >= 153 y op <= 163:
             a64_concretar_cc(t)
             si op <= 159:
@@ -1303,8 +1471,118 @@ func a64_concretar_cc_debajo(t: T64):
                 a64_str_sp(t.c, d, hueco_pila(t, k), falso)
                 t.que[k] = P_HUECO
 
+# Una suma, resta o multiplicación de i64 seguida de la comprobación de desbordamiento que escribe `generar.ara` (los
+# patrones de `operacion_comprobada`): la cuenta pone la bandera (adds/subs: V; mul con smulh: la mitad alta no es el
+# signo de la baja), el resultado va a su variable y arriba queda la comprobación en las banderas, que consume el `si`
+# del error. Devuelve si lo hizo.
+func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
+    patron = [33, -3, 32, -1, 32, -3, 133, 32, -2, 32, -3, 133, 131, 66, 0, 83]
+    si op == 125:
+        patron = [33, -3, 32, -1, 32, -2, 133, 32, -1, 32, -3, 133, 131, 66, 0, 83]
+    sino si op == 126:
+        patron = patron_de_multiplicar()
+    vars = [-1, -1, -1, -1]
+    fin = coincide(t.m, l.pos, patron, vars)
+    k = largo(t.que) - 2
+    si fin < 0 o k < 0 o k >= 7:
+        devolver falso
+    para j en rango(2):
+        si t.que[k + j] != P_VAR o t.dato[k + j] != vars[j]:
+            devolver falso
+    r = vars[2]
+    si r == vars[0] o r == vars[1] o t.tipo_var[r] == 1:
+        devolver falso
+    c = t.c
+    rb = a64_fuente(t, k + 1, R_PASO2)
+    ra = a64_fuente(t, k, R_PASO)
+    a64_soltar(t)
+    a64_soltar(t)
+    d = 9 + k
+    # (Si r tiene registro y nada de la pila la lee: el resultado, directo ahí.)
+    si t.casa[r] >= 0:
+        libre = verdadero
+        para j en rango(largo(t.que)):
+            si a64_lee_registro_de(t, j, r):
+                libre = falso
+        si libre y t.casa[r] != ra y t.casa[r] != rb:
+            d = t.casa[r]
+    cond = C_VS
+    si op == 124:
+        # adds d, a, b
+        ins(c, 2868903936 + rb * 65536 + ra * 32 + d)
+    sino si op == 125:
+        # subs d, a, b
+        ins(c, 3942645760 + rb * 65536 + ra * 32 + d)
+    sino:
+        # smulh h, a, b; mul d, a, b; cmp h, d, asr #63 (desborda si no es igual)
+        h = R_PASO
+        si ra == R_PASO o rb == R_PASO:
+            h = R_PASO2
+        si (ra == R_PASO o rb == R_PASO) y (ra == R_PASO2 o rb == R_PASO2):
+            ins(c, 2600500224 + rb * 65536 + ra * 32 + d)
+            ins(c, 2604694528 + rb * 65536 + ra * 32 + R_PASO)
+            h = R_PASO
+        sino:
+            ins(c, 2604694528 + rb * 65536 + ra * 32 + h)
+            ins(c, 2600500224 + rb * 65536 + ra * 32 + d)
+        ins(c, 3951034368 + 63 * 1024 + d * 65536 + h * 32 + 31)
+        cond = C_NE
+    si d != 9 + k:
+        # (Ya está en el registro de r: `a64_comprobada` lo eligió así.)
+        pasar
+    sino:
+        a64_fijar(t, k, 0, d)
+        a64_poner_variable(t, r)
+    a64_empujar(t, P_CC, cond, 0)
+    l.pos = fin
+    devolver verdadero
+
+# El resto de Ara (`a % b`, que redondea hacia abajo), como lo escribe `generar.ara` (ver `restos_positivos`):
+#     q = a div_s b; r = a - q * b; c = (r != 0) y ((r xor b) < 0); x = select(r + b, r, c)
+# En ARM64: sdiv q, a, b; msub r, q, b, a; eor t, r, b; cmp r, #0; ccmp t, #0, #0, ne; add t, r, b; csel x, t, r, lt.
+# (q, r y c son temporales que no se leen en ningún otro sitio.)
+func a64_resto_de_ara(t: T64, l: Lector) -> booleano:
+    patron = [33, -3, 32, -1, 32, -3, 32, -2, 126, 125, 33, -4, 32, -4, 66, 0, 82, 32, -4, 32, -2, 133, 66, 0, 83, 113, 33, -5, 32, -4, 32, -2, 124, 32, -4, 32, -5, 27, 33, -6]
+    vars = [-1, -1, -1, -1, -1, -1]
+    fin = coincide(t.m, l.pos, patron, vars)
+    k = largo(t.que) - 2
+    si fin < 0 o k < 0 o k >= 7:
+        devolver falso
+    para j en rango(2):
+        si t.que[k + j] != P_VAR o t.dato[k + j] != vars[j]:
+            devolver falso
+    x = vars[5]
+    si t.tipo_var[x] == 1 o x == vars[0] o x == vars[1]:
+        devolver falso
+    c = t.c
+    rb = a64_fuente(t, k + 1, R_PASO2)
+    ra = a64_fuente(t, k, R_PASO)
+    a64_soltar(t)
+    a64_soltar(t)
+    d = 9 + k
+    si d == ra o d == rb:
+        devolver falso
+    # sdiv d, a, b; msub d, d, b, a (d = r)
+    ins(c, 2596277248 + rb * 65536 + ra * 32 + d)
+    ins(c, 2600501248 + rb * 65536 + ra * 1024 + d * 32 + d)
+    # eor x16, d, b (sin pisar a ni b: si alguno es x16, ya no hace falta… salvo b, que se suma después: entonces x17)
+    tmp = R_PASO
+    si rb == R_PASO:
+        tmp = R_PASO2
+    ins(c, 3388997632 + rb * 65536 + d * 32 + tmp)
+    # cmp d, #0; ccmp tmp, #0, #0, ne
+    a64_imm(c, 4043309056, 31, d, 0, verdadero)
+    ins(c, 4198500352 + C_NE * 4096 + tmp * 32)
+    # add tmp, d, b; csel d, tmp, d, lt
+    ins(c, 2332033024 + rb * 65536 + d * 32 + tmp)
+    ins(c, 2592079872 + d * 65536 + C_LT * 4096 + tmp * 32 + d)
+    a64_fijar(t, k, 0, d)
+    a64_poner_variable(t, x)
+    l.pos = fin
+    devolver verdadero
+
 # Las cuentas con enteros (de 103, i32.clz, a 138, i64.rotr).
-func a64_entera(t: T64, op: entero):
+func a64_entera(t: T64, l: Lector, op: entero):
     w64 = op >= 121
     cual = op - 103
     si w64:
@@ -1328,17 +1606,17 @@ func a64_entera(t: T64, op: entero):
         ins(t.c, base_clz + d * 32 + d)
         a64_fijar(t, k, 0, d)
     sino si cual == 3:
-        si no a64_suma_constante(t, falso, w64):
-            a64_binaria(t, 2332033024, w64)
+        si no a64_suma_constante(t, l, falso, w64):
+            a64_binaria(t, l, 2332033024, w64)
     sino si cual == 4:
-        si no a64_suma_constante(t, verdadero, w64):
-            a64_binaria(t, 3405774848, w64)
+        si no a64_suma_constante(t, l, verdadero, w64):
+            a64_binaria(t, l, 3405774848, w64)
     sino si cual == 5:
-        a64_binaria(t, 2600500224, w64)
+        a64_binaria(t, l, 2600500224, w64)
     sino si cual == 6:
-        a64_binaria(t, 2596277248, w64)
+        a64_binaria(t, l, 2596277248, w64)
     sino si cual == 7:
-        a64_binaria(t, 2596276224, w64)
+        a64_binaria(t, l, 2596276224, w64)
     sino si cual == 8 o cual == 9:
         # rem: q = a / b; d = a - q * b (msub d, q, b, a)
         k = largo(t.que) - 2
@@ -1364,19 +1642,19 @@ func a64_entera(t: T64, op: entero):
         ins(t.c, base_msub + rb * 65536 + ra * 1024 + q * 32 + d)
         a64_fijar(t, k, 0, d)
     sino si cual == 10:
-        a64_binaria(t, 2315255808, w64)
+        a64_binaria(t, l, 2315255808, w64)
     sino si cual == 11:
-        a64_binaria(t, 2852126720, w64)
+        a64_binaria(t, l, 2852126720, w64)
     sino si cual == 12:
-        a64_binaria(t, 3388997632, w64)
+        a64_binaria(t, l, 3388997632, w64)
     sino si cual == 13:
-        a64_binaria(t, 2596282368, w64)
+        a64_binaria(t, l, 2596282368, w64)
     sino si cual == 14:
-        a64_binaria(t, 2596284416, w64)
+        a64_binaria(t, l, 2596284416, w64)
     sino si cual == 15:
-        a64_binaria(t, 2596283392, w64)
+        a64_binaria(t, l, 2596283392, w64)
     sino si cual == 17:
-        a64_binaria(t, 2596285440, w64)
+        a64_binaria(t, l, 2596285440, w64)
     sino:
         agregar(t.nat.errores, "arm64: la instrucción {op}")
 
