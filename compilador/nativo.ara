@@ -2150,6 +2150,11 @@ func llamada_push(t: Traduccion, a: entero):
             x_sse_marco(c, 242, 17, r, d_local(t, t.xmm_local[r]))
         sino si t.xmm_local[r] >= 0:
             soltar_xmm_local(t, t.xmm_local[r])
+    # (Una lista de booleanos es compacta, un byte por elemento: esa, al runtime. cmp dword [l + 16], 3; je llamar)
+    x_memoria(c, 0, 131, 7, rl, 16)
+    agregar(c, 3)
+    c += [15, 132, 0, 0, 0, 0]
+    a_compacta = largo(c) - 4
     x_memoria(c, 0, 139, n, rl, 4)
     x_memoria(c, 0, 59, n, rl, 8)
     c += [15, 132, 0, 0, 0, 0]
@@ -2164,6 +2169,7 @@ func llamada_push(t: Traduccion, a: entero):
     c += [233, 0, 0, 0, 0]
     a_fin = largo(c) - 4
     parchear(c, a_llamar, largo(c))
+    parchear(c, a_compacta, largo(c))
     si usa_registros(t.nat, a):
         # l a rsi y x a rdi, sin pisar uno con otro.
         si rl == 7 y rx == 6:
@@ -4900,6 +4906,19 @@ func direccion_de_elemento(t: Traduccion, l: Lector) -> booleano:
         vars = [-1, -1, -1]
         fin = coincide(t.m, l.pos, patron, vars)
         datos_arriba = verdadero
+    # Las listas de booleanos son compactas (un byte por elemento): `datos + i`, sin desplazar.
+    escala = 3
+    si fin < 0:
+        patron = [-1, 32, -2, 124, 33, -3, 32, -3, 167]
+        vars = [-1, -1, -1]
+        fin = coincide(t.m, l.pos, patron, vars)
+        datos_arriba = falso
+        escala = 0
+    si fin < 0 y largo(t.v_que) > 0:
+        patron = [-2, 124, 33, -3, 32, -3, 167]
+        vars = [-1, -1, -1]
+        fin = coincide(t.m, l.pos, patron, vars)
+        datos_arriba = verdadero
     si fin < 0:
         devolver falso
     d = vars[2]
@@ -4921,7 +4940,7 @@ func direccion_de_elemento(t: Traduccion, l: Lector) -> booleano:
     ra = leer_registro(t, arriba - 1, -1)
     ri = leer_registro(t, arriba, ra)
     r = tomar(t, ra, ri)
-    x_lea32(t.c, r, ra, ri, 3, 0)
+    x_lea32(t.c, r, ra, ri, escala, 0)
     soltar(t)
     soltar(t)
     empujar(t, EN_REG, r)
@@ -5187,7 +5206,7 @@ func bucle_quieto(ins: lista[lista[entero]], k: entero, e: entero, escritas: dic
             prof -= 1
         sino si op == 33 o op == 34:
             escritas[argumento_de(ins[j])] = verdadero
-        sino si op == 55 o op == 57:
+        sino si op == 55 o op == 57 o op == 60:
             # (Ver `escritura_inofensiva`: luego no se saca ningún campo de un objeto.)
             escritas[-1] = verdadero
         sino si op == 54 y desplazamiento_de(ins[j]) == 0:
@@ -6487,10 +6506,12 @@ func vale_la_pena_sacar(b: lista[entero], ini: entero, fin: entero, sueltan: dic
 # Las escrituras en la memoria que no cambian el largo ni los datos de ninguna lista (lo que se saca de los bucles
 # además de los campos): las de 64 bits (un elemento de una lista, un campo de un objeto: van en bloques que no son
 # la cabecera de ninguna lista, y la cabecera solo la tocan el runtime y `agregar`, con escrituras de 32 bits) y las
-# de 32 bits en el desplazamiento 0 (la cuenta de referencias). Con las de 64 bits, en cambio, no se sacan campos.
+# de 32 bits en el desplazamiento 0 (la cuenta de referencias). Con las de 64 bits (y las de un byte), en cambio, no
+# se sacan campos.
 func escritura_inofensiva(b: lista[entero], pos: entero) -> booleano:
     op = b[pos]
-    si op == 55 o op == 57:
+    # (60, `i64.store8`: un elemento de una lista de booleanos, que son compactas.)
+    si op == 55 o op == 57 o op == 60:
         devolver verdadero
     si op != 54:
         devolver falso

@@ -649,9 +649,33 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.b.seal_block(b_ok);
     }
 
-    /// Dirección del elemento `i` de la lista `l`, comprobando los límites. Los índices
+    /// Lo que se desplaza el índice para llegar a un elemento: las listas de booleanos son compactas (un byte por
+    /// elemento); las demás, de ranuras de 8 bytes.
+    fn escala(elem: Tipo) -> i64 {
+        if matches!(elem, Tipo::Booleano) { 0 } else { 3 }
+    }
+
+    /// Lee el elemento (en crudo, de 64 bits) que hay en `dir`.
+    fn cargar_elemento(&mut self, dir: Value, elem: Tipo) -> Value {
+        if matches!(elem, Tipo::Booleano) {
+            self.b.ins().uload8(types::I64, MemFlags::trusted(), dir, 0)
+        } else {
+            self.b.ins().load(types::I64, MemFlags::trusted(), dir, 0)
+        }
+    }
+
+    /// Escribe el elemento (en crudo) en `dir`.
+    fn guardar_elemento(&mut self, crudo: Value, dir: Value, elem: Tipo) {
+        if matches!(elem, Tipo::Booleano) {
+            self.b.ins().istore8(MemFlags::trusted(), crudo, dir, 0);
+        } else {
+            self.b.ins().store(MemFlags::trusted(), crudo, dir, 0);
+        }
+    }
+
+    /// Dirección del elemento `i` de la lista `l` (de elementos `elem`), comprobando los límites. Los índices
     /// negativos cuentan desde el final, como en Python.
-    fn direccion_elemento(&mut self, l: Value, i: Value, pos: Pos) -> Value {
+    fn direccion_elemento(&mut self, l: Value, i: Value, elem: Tipo, pos: Pos) -> Value {
         let largo = self.b.ins().load(types::I64, MemFlags::trusted(), l, soporte::OFF_LEN);
         let negativo = self.b.ins().icmp_imm(IntCC::SignedLessThan, i, 0);
         let desde_el_final = self.b.ins().iadd(i, largo);
@@ -669,7 +693,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.b.switch_to_block(b_ok);
         self.b.seal_block(b_ok);
         let datos = self.b.ins().load(types::I64, MemFlags::trusted(), l, soporte::OFF_DATOS);
-        let desplazamiento = self.b.ins().ishl_imm(idx, 3);
+        let desplazamiento = self.b.ins().ishl_imm(idx, Self::escala(elem));
         self.b.ins().iadd(datos, desplazamiento)
     }
 
@@ -794,14 +818,14 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     if propia { self.soltar(lv, tl); }
                     return;
                 }
-                let dir = self.direccion_elemento(lv, iv, *pos);
+                let dir = self.direccion_elemento(lv, iv, elem, *pos);
                 let crudo = self.a_crudo(vv, elem);
                 if elem.es_contado() {
                     let viejo = self.b.ins().load(types::I64, MemFlags::trusted(), dir, 0);
                     self.b.ins().store(MemFlags::trusted(), crudo, dir, 0);
                     self.soltar(viejo, elem);
                 } else {
-                    self.b.ins().store(MemFlags::trusted(), crudo, dir, 0);
+                    self.guardar_elemento(crudo, dir, elem);
                 }
                 if propia { let t = self.tipo(lista); self.soltar(lv, t); }
             }
@@ -822,9 +846,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 self.b.seal_block(b_cuerpo);
                 self.terminado = false;
                 let datos = self.b.ins().load(types::I64, MemFlags::trusted(), l, soporte::OFF_DATOS);
-                let desplazamiento = self.b.ins().ishl_imm(i, 3);
+                let desplazamiento = self.b.ins().ishl_imm(i, Self::escala(elem));
                 let dir = self.b.ins().iadd(datos, desplazamiento);
-                let crudo = self.b.ins().load(types::I64, MemFlags::trusted(), dir, 0);
+                let crudo = self.cargar_elemento(dir, elem);
                 let v = self.desde_crudo(crudo, elem);
                 let var = self.vars[*var as usize];
                 if elem.es_contado() {
@@ -1133,8 +1157,8 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     self.propagar_error(*pos);
                     r
                 } else {
-                    let dir = self.direccion_elemento(lv, iv, *pos);
-                    self.b.ins().load(types::I64, MemFlags::trusted(), dir, 0)
+                    let dir = self.direccion_elemento(lv, iv, *elem, *pos);
+                    self.cargar_elemento(dir, *elem)
                 };
                 let v = self.desde_crudo(crudo, *elem);
                 // El texto leído es una referencia propia: se cuenta antes de soltar la lista.
@@ -1167,9 +1191,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 self.b.switch_to_block(b_rapido);
                 self.b.seal_block(b_rapido);
                 let datos = self.b.ins().load(types::I64, MemFlags::trusted(), lv, soporte::OFF_DATOS);
-                let desp = self.b.ins().ishl_imm(largo, 3);
+                let desp = self.b.ins().ishl_imm(largo, Self::escala(elem));
                 let dir = self.b.ins().iadd(datos, desp);
-                self.b.ins().store(MemFlags::trusted(), crudo, dir, 0);
+                self.guardar_elemento(crudo, dir, elem);
                 let largo2 = self.b.ins().iadd_imm(largo, 1);
                 self.b.ins().store(MemFlags::trusted(), largo2, lv, soporte::OFF_LEN);
                 self.b.ins().jump(b_fin, &[]);

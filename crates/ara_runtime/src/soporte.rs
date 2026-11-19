@@ -10,6 +10,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use crate::formatear_decimal;
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
 use crate::biblioteca;
@@ -98,7 +99,8 @@ pub const ELEM_LISTA: i64 = 4;
 pub const ELEM_ESTRUCTURA: i64 = 5;
 pub const ELEM_DICCIONARIO: i64 = 6;
 
-/// Una lista de ranuras de 64 bits (enteros, bits de un decimal, 0/1 o punteros a `Texto`).
+/// Una lista de ranuras de 64 bits (enteros, bits de un decimal o punteros a `Texto`), salvo las de booleanos, que
+/// son compactas: un byte por elemento (0/1), y entonces `datos` apunta a bytes (ver `Lista::compacta`).
 /// El código máquina lee `len` y `datos` directamente, así que el orden de los campos es fijo.
 #[repr(C)]
 pub struct Lista {
@@ -122,17 +124,38 @@ impl Lista {
     /// La lista vacía compartida (inmortal) se crea con capacidad 0: el JIT agrega en línea solo cuando hay sitio
     /// (`len < cap`), así que nunca escribe en ella y el caso de error queda siempre en `ara_lista_agregar`.
     fn nueva(elem: i64, capacidad: usize, rc: usize) -> Lista {
+        if elem == ELEM_BOOLEANO {
+            let mut v = ManuallyDrop::new(Vec::<u8>::with_capacity(capacidad));
+            return Lista { rc, len: 0, cap: v.capacity(), datos: v.as_mut_ptr() as *mut u64, elem };
+        }
         let mut v = ManuallyDrop::new(Vec::<u64>::with_capacity(capacidad));
         Lista { rc, len: 0, cap: v.capacity(), datos: v.as_mut_ptr(), elem }
     }
 
-    fn elementos(&self) -> &[u64] {
-        // SAFETY: `datos` apunta a `len` ranuras iniciadas (invariante de `push`).
-        unsafe { std::slice::from_raw_parts(self.datos, self.len) }
+    /// Las listas de booleanos guardan un byte por elemento (`Vec<u8>`); las demás, 8 (`Vec<u64>`).
+    fn compacta(&self) -> bool {
+        self.elem == ELEM_BOOLEANO
+    }
+
+    /// Los elementos, como ranuras de 64 bits (los de una lista compacta, copiados).
+    fn elementos(&self) -> Cow<'_, [u64]> {
+        // SAFETY: `datos` apunta a `len` elementos iniciados (invariante de `push`).
+        if self.compacta() {
+            Cow::Owned(unsafe { std::slice::from_raw_parts(self.datos as *const u8, self.len) }.iter().map(|&b| b as u64).collect())
+        } else {
+            Cow::Borrowed(unsafe { std::slice::from_raw_parts(self.datos, self.len) })
+        }
     }
 
     fn push(&mut self, x: u64) {
-        // SAFETY: (datos, len, cap) vienen de un `Vec<u64>`; se reconstruye, se amplía y se vuelve a desarmar.
+        // SAFETY: (datos, len, cap) vienen de un `Vec<u8>` o un `Vec<u64>` (según `compacta`); se reconstruye, se
+        // amplía y se vuelve a desarmar.
+        if self.compacta() {
+            let mut v = ManuallyDrop::new(unsafe { Vec::from_raw_parts(self.datos as *mut u8, self.len, self.cap) });
+            v.push(x as u8);
+            (self.datos, self.len, self.cap) = (v.as_mut_ptr() as *mut u64, v.len(), v.capacity());
+            return;
+        }
         let mut v = ManuallyDrop::new(unsafe { Vec::from_raw_parts(self.datos, self.len, self.cap) });
         v.push(x);
         (self.datos, self.len, self.cap) = (v.as_mut_ptr(), v.len(), v.capacity());
@@ -142,12 +165,16 @@ impl Lista {
 impl Drop for Lista {
     fn drop(&mut self) {
         if matches!(self.elem, ELEM_TEXTO | ELEM_LISTA | ELEM_ESTRUCTURA) {
-            for &x in self.elementos() {
+            for &x in self.elementos().iter() {
                 soltar_ranura(self.elem, x);
             }
         }
         // SAFETY: ver `push`.
-        drop(unsafe { Vec::from_raw_parts(self.datos, self.len, self.cap) });
+        if self.compacta() {
+            drop(unsafe { Vec::from_raw_parts(self.datos as *mut u8, self.len, self.cap) });
+        } else {
+            drop(unsafe { Vec::from_raw_parts(self.datos, self.len, self.cap) });
+        }
     }
 }
 
@@ -754,7 +781,7 @@ fn valores_iguales(clase: i64, x: u64, y: u64, profundidad: u32) -> Option<bool>
             ELEM_LISTA => {
                 let (a, b) = (&*(x as *const Lista), &*(y as *const Lista));
                 // Con el mismo largo distinto de cero, ninguna es la lista vacía compartida, así que `a.elem` es la clase buena.
-                a.len == b.len && iguales_todos(&mut std::iter::repeat(a.elem), a.elementos(), b.elementos())?
+                a.len == b.len && iguales_todos(&mut std::iter::repeat(a.elem), &a.elementos(), &b.elementos())?
             }
             ELEM_ESTRUCTURA => {
                 let (a, b) = (x as *const Objeto, y as *const Objeto);
@@ -789,7 +816,7 @@ pub extern "C" fn ara_listas_concatenar(a: *mut Lista, b: *mut Lista, clase: i64
     // SAFETY: como en `ara_listas_iguales`, el código generado solo pasa listas vivas.
     let (a, b) = unsafe { (&*a, &*b) };
     let l = ara_lista_nueva(clase, (a.len + b.len) as i64);
-    for &x in a.elementos().iter().chain(b.elementos()) {
+    for &x in a.elementos().iter().chain(b.elementos().iter()) {
         retener_ranura(clase, x);
         unsafe { (*l).push(x) };
     }
@@ -1076,7 +1103,7 @@ pub extern "C" fn ara_lib_leer_bytes(ctx: PCtx, ruta: *mut Texto) -> *mut Lista 
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_lib_escribir_bytes(ctx: PCtx, ruta: *mut Texto, l: *mut Lista) -> u64 {
-    let r = bytes_de_lista(unsafe { &*l }.elementos()).and_then(|b| biblioteca::escribir_bytes(unsafe { leer(ruta) }, &b));
+    let r = bytes_de_lista(&unsafe { &*l }.elementos()).and_then(|b| biblioteca::escribir_bytes(unsafe { leer(ruta) }, &b));
     ara_soltar(ruta);
     o_fallar(ctx, r.map(|()| 0))
 }
@@ -1322,6 +1349,10 @@ pub extern "C" fn ara_lib_ordenar(_ctx: PCtx, l: *mut Lista) -> u64 {
         return 0; // la lista vacía compartida no tiene nada que ordenar
     }
     // SAFETY: `datos` apunta a `len` ranuras iniciadas, y esta lista es la única que las usa ahora.
+    if l.compacta() {
+        unsafe { std::slice::from_raw_parts_mut(l.datos as *mut u8, l.len) }.sort_unstable();
+        return 0;
+    }
     let v = unsafe { std::slice::from_raw_parts_mut(l.datos, l.len) };
     match l.elem {
         ELEM_DECIMAL => v.sort_by(|a, b| f64::from_bits(*a).total_cmp(&f64::from_bits(*b))),
@@ -1337,7 +1368,11 @@ pub extern "C" fn ara_lib_invertir(_ctx: PCtx, l: *mut Lista) -> u64 {
     let l = unsafe { &mut *l };
     if l.rc < RC_INMORTAL {
         // SAFETY: como en `ordenar`.
-        unsafe { std::slice::from_raw_parts_mut(l.datos, l.len) }.reverse();
+        if l.compacta() {
+            unsafe { std::slice::from_raw_parts_mut(l.datos as *mut u8, l.len) }.reverse();
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(l.datos, l.len) }.reverse();
+        }
     }
     0
 }
@@ -1368,6 +1403,9 @@ pub extern "C" fn ara_lib_sacar(ctx: PCtx, l: *mut Lista) -> u64 {
     }
     l.len -= 1;
     // SAFETY: había al menos un elemento iniciado en esa posición.
+    if l.compacta() {
+        return unsafe { *(l.datos as *const u8).add(l.len) } as u64;
+    }
     unsafe { *l.datos.add(l.len) }
 }
 

@@ -407,6 +407,41 @@ func g_guardar_ranura(t: Traductor, dir: entero, desplazamiento: entero, crudo: 
     g_get(t, crudo)
     w_mem(t.c, I_I64_STORE, desplazamiento, 3)
 
+# Las listas de booleanos son compactas: un byte por elemento (0 o 1). Las demás, ranuras de 8 bytes.
+func es_compacta(elem: entero) -> booleano:
+    devolver elem == T_BOOLEANO
+
+# Lee el elemento (en crudo, i64) de una lista de `elem` que está en `dir`.
+func g_cargar_elemento(t: Traductor, dir: entero, elem: entero) -> entero:
+    si es_compacta(elem):
+        g_puntero(t, dir)
+        w_mem(t.c, I_I64_LOAD8_U, 0, 0)
+        devolver g_guardar(t, V_I64)
+    devolver g_cargar_ranura(t, dir, 0)
+
+# Guarda `crudo` en el elemento (aún sin valor) de una lista de `elem` que está en `dir`.
+func g_guardar_elemento(t: Traductor, dir: entero, crudo: entero, elem: entero):
+    si es_compacta(elem):
+        g_puntero(t, dir)
+        g_get(t, crudo)
+        w_mem(t.c, I_I64_STORE8, 0, 0)
+    sino:
+        g_guardar_ranura(t, dir, 0, crudo)
+
+# Guarda `crudo` en el elemento de una lista de `elem` que está en `dir` (soltando lo que había, si era contado).
+func g_cambiar_elemento(t: Traductor, dir: entero, crudo: entero, elem: entero):
+    si es_compacta(elem):
+        g_guardar_elemento(t, dir, crudo, elem)
+    sino:
+        g_cambiar_ranura(t, dir, 0, crudo, elem)
+
+# Lo que se suma a `datos` para llegar al elemento de índice (en la pila) de una lista de `elem`: × 8, o nada si es
+# compacta.
+func g_escalar(t: Traductor, elem: entero):
+    si no es_compacta(elem):
+        w_i64(t.c, 3)
+        g_i(t, I_I64_SHL)
+
 # Error de ejecución si `objeto` (una estructura) es nulo.
 func g_con_valor(t: Traductor, objeto: entero, ini: entero, fin: entero):
     g_get(t, objeto)
@@ -452,7 +487,7 @@ func g_leer_prestado(t: Traductor, e: entero) -> entero:
         devolver g_var(g_prestada_si(t, e, []))
     lista = g_var(g_prestada_si(t, h.a[e], [h.b[e]]))
     indice = g_expr(t, h.b[e])
-    crudo = g_cargar_ranura(t, g_direccion(t, lista, indice, h.ini[e], h.fin[e]), 0)
+    crudo = g_cargar_elemento(t, g_direccion(t, lista, indice, h.c[e], h.ini[e], h.fin[e]), h.c[e])
     devolver g_desde_crudo(t, crudo, h.c[e])
 
 # La variable de lo que devolvieron `g_prestada` o `g_prestada_si`.
@@ -466,9 +501,9 @@ func g_soltar_si(t: Traductor, prestada: entero, tipo: entero):
     si prestada < 0:
         g_soltar(t, -prestada - 1, tipo)
 
-# La dirección (i64) del elemento `i` de la lista `l`, comprobando los límites (los negativos cuentan desde el
-# final).
-func g_direccion(t: Traductor, l: entero, i: entero, ini: entero, fin: entero) -> entero:
+# La dirección (i64) del elemento `i` de la lista `l` (de `elem`), comprobando los límites (los negativos
+# cuentan desde el final).
+func g_direccion(t: Traductor, l: entero, i: entero, elem: entero, ini: entero, fin: entero) -> entero:
     n = g_leer_u32(t, l, OFF_LEN)
     g_get(t, i)
     g_get(t, n)
@@ -490,8 +525,7 @@ func g_direccion(t: Traductor, l: entero, i: entero, ini: entero, fin: entero) -
     datos = g_leer_u32(t, l, OFF_DATOS)
     g_get(t, datos)
     g_get(t, idx)
-    w_i64(t.c, 3)
-    g_i(t, I_I64_SHL)
+    g_escalar(t, elem)
     g_i(t, I_I64_ADD)
     devolver g_guardar(t, V_I64)
 
@@ -639,8 +673,8 @@ func g_sentencia(t: Traductor, s: entero):
                 g_rt(t, "ara_dic_poner", [0, g_var(lista), indice, crudo])
                 g_propagar_error(t, h.ini[s], h.fin[s])
             sino:
-                dir = g_direccion(t, g_var(lista), indice, h.ini[s], h.fin[s])
-                g_cambiar_ranura(t, dir, 0, crudo, elem)
+                dir = g_direccion(t, g_var(lista), indice, elem, h.ini[s], h.fin[s])
+                g_cambiar_elemento(t, dir, crudo, elem)
             g_soltar_si(t, lista, t_lista)
         caso H.h_para_lista:
             elem = t.f.tipos_locales[h.a[s]]
@@ -656,11 +690,10 @@ func g_sentencia(t: Traductor, s: entero):
             datos = g_leer_u32(t, lista, OFF_DATOS)
             g_get(t, datos)
             g_get(t, i)
-            w_i64(t.c, 3)
-            g_i(t, I_I64_SHL)
+            g_escalar(t, elem)
             g_i(t, I_I64_ADD)
             dir = g_guardar(t, V_I64)
-            crudo = g_cargar_ranura(t, dir, 0)
+            crudo = g_cargar_elemento(t, dir, elem)
             valor = g_desde_crudo(t, crudo, elem)
             si t.prestadas[h.a[s]]:
                 # Prestada: el elemento sigue en la lista mientras dura la vuelta.
@@ -893,11 +926,10 @@ func g_agregar(t: Traductor, e: entero) -> entero:
     datos = g_leer_u32(t, lv, OFF_DATOS)
     g_get(t, datos)
     g_get(t, n)
-    w_i64(t.c, 3)
-    g_i(t, I_I64_SHL)
+    g_escalar(t, elem)
     g_i(t, I_I64_ADD)
     dir = g_guardar(t, V_I64)
-    g_guardar_ranura(t, dir, 0, crudo)
+    g_guardar_elemento(t, dir, crudo, elem)
     g_puntero(t, lv)
     g_get(t, n)
     g_i(t, I_I32_WRAP_I64)
@@ -1085,7 +1117,12 @@ func g_expr(t: Traductor, e: entero) -> entero:
                 datos = g_leer_u32(t, lista, OFF_DATOS)
                 para k en rango(n):
                     crudo = g_a_crudo(t, g_expr(t, h.listas[items + 1 + k]), elem)
-                    g_guardar_ranura(t, datos, 8 * k, crudo)
+                    si es_compacta(elem):
+                        g_puntero(t, datos)
+                        g_get(t, crudo)
+                        w_mem(t.c, I_I64_STORE8, k, 0)
+                    sino:
+                        g_guardar_ranura(t, datos, 8 * k, crudo)
                 g_puntero(t, lista)
                 w_i32(t.c, n)
                 w_mem(t.c, I_I32_STORE, OFF_LEN, 2)
@@ -1112,7 +1149,7 @@ func g_expr(t: Traductor, e: entero) -> entero:
                 crudo = g_rt(t, "ara_dic_obtener", [0, g_var(lista), indice])
                 g_propagar_error(t, h.ini[e], h.fin[e])
             sino:
-                crudo = g_cargar_ranura(t, g_direccion(t, g_var(lista), indice, h.ini[e], h.fin[e]), 0)
+                crudo = g_cargar_elemento(t, g_direccion(t, g_var(lista), indice, h.c[e], h.ini[e], h.fin[e]), h.c[e])
             v = g_desde_crudo(t, crudo, h.c[e])
             # El valor leído es una referencia propia: se cuenta antes de soltar la lista.
             g_retener(t, v, h.c[e])

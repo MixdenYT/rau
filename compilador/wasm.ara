@@ -31,6 +31,9 @@ const I_I32_LOAD = 40
 const I_I64_LOAD = 41
 const I_I32_STORE = 54
 const I_I64_STORE = 55
+# Un byte (los elementos de las listas de booleanos, que son compactas).
+const I_I64_LOAD8_U = 49
+const I_I64_STORE8 = 60
 const I_I32_CONST = 65
 const I_I64_CONST = 66
 const I_F64_CONST = 68

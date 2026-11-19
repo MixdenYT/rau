@@ -1,7 +1,8 @@
 # Las listas. Una lista es un bloque con su cuenta de referencias, su largo, cuántos elementos caben y dónde están
 # (4 bytes cada cosa: el código generado los lee él mismo), la clase de sus elementos y cuánto mide el bloque.
-# Cada elemento ocupa una ranura de 8 bytes: un entero, los bits de un decimal, 0 o 1, o la dirección de un texto,
-# una lista o un objeto.
+# Cada elemento ocupa una ranura de 8 bytes: un entero, los bits de un decimal o la dirección de un texto, una lista
+# o un objeto. Las listas de booleanos son compactas: un byte por elemento, 0 o 1 (ver `tam_elemento`); la capacidad
+# cuenta siempre elementos.
 #
 # Los primeros elementos van en el propio bloque, detrás de la cabecera: una lista corta (un literal `[a, b, c]`,
 # lo más habitual) es una sola reserva. Si crece más, sus elementos pasan a un bloque aparte.
@@ -32,6 +33,24 @@ const ELEM_DICCIONARIO = 6
 # mismos la comparación no acabaría nunca.
 const PROFUNDIDAD_COMPARAR = 10000
 
+# Lo que ocupa un elemento de una lista de la clase `elem`: 1 byte si es de booleanos, 8 si no.
+func tam_elemento(elem: entero) -> entero:
+    si elem == ELEM_BOOLEANO:
+        devolver 1
+    devolver 8
+
+# Cuántos elementos de la clase `elem` caben en `bytes`.
+func caben(bytes: entero, elem: entero) -> entero:
+    si elem == ELEM_BOOLEANO:
+        devolver bytes
+    devolver bits_der(bytes, 3)
+
+# El elemento `i` de la lista `l` (en crudo: un byte de una lista compacta, la ranura de las demás).
+func elemento(l: entero, i: entero) -> entero:
+    si leer32(l + L_ELEM) == ELEM_BOOLEANO:
+        devolver leer8(leer32(l + L_DATOS) + i)
+    devolver leer64(leer32(l + L_DATOS) + i * 8)
+
 # Suelta la referencia que guarda una ranura de la clase `elem`.
 func soltar_ranura(elem: entero, x: entero):
     si elem == ELEM_TEXTO:
@@ -59,11 +78,11 @@ func lista_sin_contar(elem: entero, capacidad: entero, cuenta: entero) -> entero
     dentro = capacidad
     si capacidad > DENTRO_MAXIMO:
         dentro = 0
-    tamano = bits_y(L_DENTRO + dentro * 8 + 15, -16)
+    tamano = bits_y(L_DENTRO + dentro * tam_elemento(elem) + 15, -16)
     l = reservar(tamano)
     # La cuenta y, a cero, el largo.
     poner64(l, cuenta)
-    poner32(l + L_CAPACIDAD, bits_der(tamano - L_DENTRO, 3))
+    poner32(l + L_CAPACIDAD, caben(tamano - L_DENTRO, elem))
     poner32(l + L_DATOS, l + L_DENTRO)
     poner32(l + L_ELEM, elem)
     poner32(l + L_BLOQUE, tamano)
@@ -73,30 +92,32 @@ func lista_sin_contar(elem: entero, capacidad: entero, cuenta: entero) -> entero
 
 # Pasa los elementos a un bloque aparte donde caben al menos `minima`.
 func lista_ampliar(l: entero, minima: entero):
-    tamano = tamano_de(minima * 8)
+    elem = leer32(l + L_ELEM)
+    t = tam_elemento(elem)
+    tamano = tamano_de(minima * t)
     viejos = leer32(l + L_DATOS)
-    antes = leer32(l + L_CAPACIDAD) * 8
+    antes = leer32(l + L_CAPACIDAD) * t
     # Si sus datos son el último bloque que se repartió, crece ahí mismo, sin copiar (lo normal con una lista grande
     # que se va llenando).
     si viejos != l + L_DENTRO y viejos + antes == sin_usar:
         si viejos + tamano > tope:
             crecer(viejos + tamano - tope)
         sin_usar = viejos + tamano
-        poner32(l + L_CAPACIDAD, bits_der(tamano, 3))
+        poner32(l + L_CAPACIDAD, caben(tamano, elem))
         devolver
     datos = reservar(tamano)
-    copiar(datos, viejos, leer32(l + L_LARGO) * 8)
+    copiar(datos, viejos, leer32(l + L_LARGO) * t)
     si viejos != l + L_DENTRO:
-        liberar(viejos, leer32(l + L_CAPACIDAD) * 8)
+        liberar(viejos, antes)
     poner32(l + L_DATOS, datos)
-    poner32(l + L_CAPACIDAD, bits_der(tamano, 3))
+    poner32(l + L_CAPACIDAD, caben(tamano, elem))
 
 func ara_lista_nueva(elem: entero, capacidad: entero) -> entero:
     vivos += 1
     si capacidad > DENTRO_MAXIMO:
         devolver lista_sin_contar(elem, capacidad, 1)
     # Lo de siempre (una lista corta, con los elementos dentro), aquí mismo: una llamada menos.
-    tamano = bits_y(L_DENTRO + capacidad * 8 + 15, -16)
+    tamano = bits_y(L_DENTRO + capacidad * tam_elemento(elem) + 15, -16)
     # (Lo de `reservar` cuando hay un bloque libre de esa clase, aquí mismo: una lista corta es de las pequeñas.)
     cabeza = libres + bits_der(tamano - 1, 4) * 4
     l = leer32(cabeza)
@@ -105,7 +126,7 @@ func ara_lista_nueva(elem: entero, capacidad: entero) -> entero:
     sino:
         l = reservar_nuevo(tamano)
     poner64(l, 1)
-    poner32(l + L_CAPACIDAD, bits_der(tamano - L_DENTRO, 3))
+    poner32(l + L_CAPACIDAD, caben(tamano - L_DENTRO, elem))
     poner32(l + L_DATOS, l + L_DENTRO)
     poner32(l + L_ELEM, elem)
     poner32(l + L_BLOQUE, tamano)
@@ -116,7 +137,10 @@ func ara_lista_push(l: entero, x: entero):
     n = leer32(l + L_LARGO)
     si n == leer32(l + L_CAPACIDAD):
         lista_ampliar(l, maximo(n * 2, 4))
-    poner64(leer32(l + L_DATOS) + n * 8, x)
+    si leer32(l + L_ELEM) == ELEM_BOOLEANO:
+        poner8(leer32(l + L_DATOS) + n, x)
+    sino:
+        poner64(leer32(l + L_DATOS) + n * 8, x)
     poner32(l + L_LARGO, n + 1)
 
 func lista_sin_crear() -> entero:
@@ -148,7 +172,7 @@ func ara_lista_soltar(l: entero):
         soltar_elementos_aparte(elem, leer32(l + L_DATOS), leer32(l + L_LARGO))
     datos = leer32(l + L_DATOS)
     si datos != l + L_DENTRO:
-        liberar(datos, leer32(l + L_CAPACIDAD) * 8)
+        liberar(datos, leer32(l + L_CAPACIDAD) * tam_elemento(elem))
     liberar(l, leer32(l + L_BLOQUE))
     vivos -= 1
 
@@ -169,8 +193,9 @@ func lista_copiar(destino: entero, origen: entero, n: entero, elem: entero):
     largo_antes = leer32(destino + L_LARGO)
     si largo_antes + n > leer32(destino + L_CAPACIDAD):
         lista_ampliar(destino, maximo(largo_antes + n, largo_antes * 2))
-    nuevos = leer32(destino + L_DATOS) + largo_antes * 8
-    copiar(nuevos, leer32(origen + L_DATOS), n * 8)
+    t = tam_elemento(elem)
+    nuevos = leer32(destino + L_DATOS) + largo_antes * t
+    copiar(nuevos, leer32(origen + L_DATOS), n * t)
     poner32(destino + L_LARGO, largo_antes + n)
     si elem == ELEM_TEXTO o elem == ELEM_LISTA o elem == ELEM_ESTRUCTURA o elem == ELEM_DICCIONARIO:
         para i en rango(n):
@@ -235,7 +260,7 @@ func escribir_lista(t: entero, l: entero):
     para i en rango(leer32(l + L_LARGO)):
         si i > 0:
             tira_dato(t, dato(", "))
-        escribir_valor(t, leer32(l + L_ELEM), leer64(leer32(l + L_DATOS) + i * 8))
+        escribir_valor(t, leer32(l + L_ELEM), elemento(l, i))
     tira_byte(t, 93)
 
 # Convierte la lista a texto y la consume.
@@ -267,7 +292,7 @@ func ranuras_iguales(elem: entero, x: entero, z: entero, profundidad: entero) ->
         # Con el mismo largo distinto de cero, ninguna es la lista vacía compartida: su clase es la buena.
         de_dentro = leer32(x + L_ELEM)
         para i en rango(n):
-            r = ranuras_iguales(de_dentro, leer64(leer32(x + L_DATOS) + i * 8), leer64(leer32(z + L_DATOS) + i * 8), profundidad + 1)
+            r = ranuras_iguales(de_dentro, elemento(x, i), elemento(z, i), profundidad + 1)
             si r != 1:
                 devolver r
         devolver 1

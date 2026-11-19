@@ -226,13 +226,31 @@ func ordenar_tramo(datos: entero, temporal: entero, desde: entero, hasta: entero
 
 func ara_lib_ordenar(ctx: entero, l: entero) -> entero:
     n = leer32(l + L_LARGO)
-    si n > 1:
+    si n > 1 y leer32(l + L_ELEM) == ELEM_BOOLEANO:
+        # Compacta: tantos 0 como falsos y luego los 1.
+        datos = leer32(l + L_DATOS)
+        unos = 0
+        para i en rango(n):
+            unos += leer8(datos + i)
+        para i en rango(n):
+            poner8(datos + i, entero(i >= n - unos))
+    sino si n > 1:
         temporal = reservar(n * 4)
         ordenar_tramo(leer32(l + L_DATOS), temporal, 0, n, leer32(l + L_ELEM))
         liberar(temporal, n * 4)
     devolver 0
 
 func ara_lib_invertir(ctx: entero, l: entero) -> entero:
+    si leer32(l + L_ELEM) == ELEM_BOOLEANO:
+        i = leer32(l + L_DATOS)
+        j = i + leer32(l + L_LARGO) - 1
+        mientras i < j:
+            x = leer8(i)
+            poner8(i, leer8(j))
+            poner8(j, x)
+            i += 1
+            j -= 1
+        devolver 0
     i = leer32(l + L_DATOS)
     j = i + leer32(l + L_LARGO) * 8 - 8
     mientras i < j:
@@ -248,7 +266,7 @@ func ara_lib_contiene_lista(ctx: entero, l: entero, x: entero) -> entero:
     elem = leer32(l + L_ELEM)
     hay = falso
     para i en rango(leer32(l + L_LARGO)):
-        z = leer64(leer32(l + L_DATOS) + i * 8)
+        z = elemento(l, i)
         si elem == ELEM_TEXTO:
             hay = comparar_textos(z, x) == 0
         sino si elem == ELEM_DECIMAL:
@@ -268,7 +286,7 @@ func ara_lib_sacar(ctx: entero, l: entero) -> entero:
         fallar(ctx, dato("no se puede sacar un elemento de una lista vacía"))
         devolver 0
     poner32(l + L_LARGO, n - 1)
-    devolver leer64(leer32(l + L_DATOS) + n * 8 - 8)
+    devolver elemento(l, n - 1)
 
 # ---------- Azar y tiempo ----------
 

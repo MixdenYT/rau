@@ -1757,8 +1757,8 @@ impl<'a, 'b> Traductor<'a, 'b> {
             Expr::Indice(lista, indice, elem, pos) => {
                 let (lv, _) = self.expr_prestada_si(lista, &[indice]);
                 let iv = self.expr(indice);
-                let dir = self.direccion_elemento(lv, iv, *pos);
-                let crudo = self.cargar_ranura(dir, 0);
+                let dir = self.direccion_elemento(lv, iv, *elem, *pos);
+                let crudo = self.cargar_elemento(dir, *elem);
                 self.desde_crudo(crudo, *elem)
             }
             _ => self.expr_prestada_si(e, &[]).0,
@@ -1777,8 +1777,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.cerrar();
     }
 
-    /// Dirección (i64) del elemento `i` de la lista `l`, comprobando los límites (los negativos cuentan desde el final).
-    fn direccion_elemento(&mut self, l: u32, i: u32, pos: Pos) -> u32 {
+    /// Dirección (i64) del elemento `i` de la lista `l` (de `elem`), comprobando los límites (los negativos cuentan
+    /// desde el final).
+    fn direccion_elemento(&mut self, l: u32, i: u32, elem: Tipo, pos: Pos) -> u32 {
         let largo = self.leer_u32(l, OFF_LEN);
         // idx = i < 0 ? i + largo : i
         self.i(I::LocalGet(i));
@@ -1802,10 +1803,56 @@ impl<'a, 'b> Traductor<'a, 'b> {
         let datos = self.leer_u32(l, OFF_DATOS);
         self.i(I::LocalGet(datos));
         self.i(I::LocalGet(idx));
-        self.i(I::I64Const(3));
-        self.i(I::I64Shl);
+        self.escalar(elem);
         self.i(I::I64Add);
         self.guardar(ValType::I64)
+    }
+
+    /// Las listas de booleanos son compactas: un byte por elemento (0 o 1). Las demás, ranuras de 8 bytes.
+    fn compacta(elem: Tipo) -> bool {
+        matches!(elem, Tipo::Booleano)
+    }
+
+    /// Lo que se suma a `datos` para llegar al elemento de índice (en la pila): × 8, o nada si la lista es compacta.
+    fn escalar(&mut self, elem: Tipo) {
+        if !Self::compacta(elem) {
+            self.i(I::I64Const(3));
+            self.i(I::I64Shl);
+        }
+    }
+
+    /// Lee el elemento (en crudo, i64) de una lista de `elem` que está en `dir`.
+    fn cargar_elemento(&mut self, dir: u32, elem: Tipo) -> u32 {
+        if Self::compacta(elem) {
+            self.puntero(dir);
+            self.i(I::I64Load8U(mem(0, 0)));
+            return self.guardar(ValType::I64);
+        }
+        self.cargar_ranura(dir, 0)
+    }
+
+    /// Guarda `crudo` en el elemento (aún sin valor) de una lista de `elem` que está en `dir`.
+    fn guardar_elemento(&mut self, dir: u32, crudo: u32, elem: Tipo) {
+        if Self::compacta(elem) {
+            self.puntero(dir);
+            self.i(I::LocalGet(crudo));
+            self.i(I::I64Store8(mem(0, 0)));
+        } else {
+            self.guardar_ranura(dir, 0, crudo);
+        }
+    }
+
+    /// Guarda `crudo` en el elemento de una lista de `elem` que está en `dir` (soltando lo que había, si era contado).
+    fn cambiar_elemento(&mut self, dir: u32, crudo: u32, elem: Tipo) {
+        if Self::compacta(elem) {
+            self.guardar_elemento(dir, crudo, elem);
+        } else if elem.es_contado() {
+            let viejo = self.cargar_ranura(dir, 0);
+            self.guardar_ranura(dir, 0, crudo);
+            self.soltar(viejo, elem);
+        } else {
+            self.guardar_ranura(dir, 0, crudo);
+        }
     }
 
     fn cargar_ranura(&mut self, dir: u32, off: u64) -> u32 {
@@ -1914,14 +1961,8 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     self.rt("ara_dic_poner", &[0, lv, iv, crudo]);
                     self.propagar_error(*pos);
                 } else {
-                    let dir = self.direccion_elemento(lv, iv, *pos);
-                    if elem.es_contado() {
-                        let viejo = self.cargar_ranura(dir, 0);
-                        self.guardar_ranura(dir, 0, crudo);
-                        self.soltar(viejo, elem);
-                    } else {
-                        self.guardar_ranura(dir, 0, crudo);
-                    }
+                    let dir = self.direccion_elemento(lv, iv, elem, *pos);
+                    self.cambiar_elemento(dir, crudo, elem);
                 }
                 if propia {
                     self.soltar(lv, tl);
@@ -1941,11 +1982,10 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 let datos = self.leer_u32(l, OFF_DATOS);
                 self.i(I::LocalGet(datos));
                 self.i(I::LocalGet(i));
-                self.i(I::I64Const(3));
-                self.i(I::I64Shl);
+                self.escalar(elem);
                 self.i(I::I64Add);
                 let dir = self.guardar(ValType::I64);
-                let crudo = self.cargar_ranura(dir, 0);
+                let crudo = self.cargar_elemento(dir, elem);
                 let v = self.desde_crudo(crudo, elem);
                 if self.prestadas[*var as usize] {
                     // Prestada: el elemento sigue en la lista mientras dura la vuelta.
@@ -2331,7 +2371,13 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     for (k, it) in items.iter().enumerate() {
                         let v = self.expr(it);
                         let crudo = self.a_crudo(v, elem);
-                        self.guardar_ranura(datos, 8 * k as u64, crudo);
+                        if Self::compacta(elem) {
+                            self.puntero(datos);
+                            self.i(I::LocalGet(crudo));
+                            self.i(I::I64Store8(mem(k as u64, 0)));
+                        } else {
+                            self.guardar_ranura(datos, 8 * k as u64, crudo);
+                        }
                     }
                     self.puntero(l);
                     self.i(I::I32Const(items.len() as i32));
@@ -2359,8 +2405,8 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     self.propagar_error(*pos);
                     r
                 } else {
-                    let dir = self.direccion_elemento(lv, iv, *pos);
-                    self.cargar_ranura(dir, 0)
+                    let dir = self.direccion_elemento(lv, iv, *elem, *pos);
+                    self.cargar_elemento(dir, *elem)
                 };
                 let v = self.desde_crudo(crudo, *elem);
                 // El valor leído es una referencia propia: se cuenta antes de soltar la lista.
@@ -2400,11 +2446,10 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 let datos = self.leer_u32(lv, OFF_DATOS);
                 self.i(I::LocalGet(datos));
                 self.i(I::LocalGet(largo));
-                self.i(I::I64Const(3));
-                self.i(I::I64Shl);
+                self.escalar(elem);
                 self.i(I::I64Add);
                 let dir = self.guardar(ValType::I64);
-                self.guardar_ranura(dir, 0, crudo);
+                self.guardar_elemento(dir, crudo, elem);
                 self.puntero(lv);
                 self.i(I::LocalGet(largo));
                 self.i(I::I32WrapI64);

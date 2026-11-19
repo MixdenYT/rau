@@ -79,6 +79,10 @@ Sirve para guardar y cargar la partida, y para «cocinar» un nivel: se construy
 
 Para compilar el runtime hace falta el objetivo `wasm32-unknown-unknown` (`rustup target add wasm32-unknown-unknown`). Donde no se pueda instalar, basta con las fuentes de la biblioteca estándar (`rust-src`) y `ARA_BUILD_STD=1 herramientas/runtime-wasm.sh`.
 
+### Listas compactas de booleanos
+
+Los elementos de una lista ocupan una ranura de 8 bytes (un entero, los bits de un decimal o la dirección de un texto, una lista, un diccionario o un objeto), salvo los de una `lista[booleano]`, que ocupan **un byte** (0 o 1): el tipo de los elementos se sabe al compilar, así que el código generado (`i64.load8_u` e `i64.store8` y la dirección `datos + i`, sin desplazar) no comprueba nada al ejecutarse. La capacidad cuenta elementos. Lo hacen igual los dos generadores (`generar.ara` y `ara_wasm`), los dos runtimes (el de Rust según `Lista::compacta` y el de Ara según `tam_elemento`), el JIT y el código máquina propio. Una criba de 5 millones pasa de 40 MB a 5 MB.
+
 ### Cuentas de referencias sin llamar al runtime
 
 El código generado no llama al runtime para contar referencias: `rc += 1` y `rc -= 1` van en línea (la cuenta es el primer campo de textos, listas, diccionarios y objetos, `soporte::OFF_RC`), y solo se llama a `ara_*_soltar` cuando la cuenta llega a cero, para liberar. Además, leer `objeto.campo` (también `a.b.c`) para indexarlo, medirlo, agregar o compararlo no cuenta ninguna referencia si nada de lo que se evalúa mientras se usa puede cambiar ese campo (`Expr::sin_efectos`: sin llamadas, externas ni funciones de la biblioteca). El JIT hace lo mismo. En una bandada (campos que son listas recorridos en un bucle) va unas 4 veces más rápido.
