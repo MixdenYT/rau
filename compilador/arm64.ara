@@ -310,6 +310,16 @@ estructura T64:
     copia_de: lista[entero]
     no_negativa: lista[booleano]
     positiva: lista[booleano]
+    # De cada bloque abierto que es un bucle con la condición de salida al principio (`a64_cabecera`): dónde empieza y
+    # dónde está su `br_if` (en el WebAssembly) y dónde empieza el cuerpo (en el código); si no, -1.
+    # Lo más que vale cada variable que no es negativa (ver `cotas` en `nativo.ara`; se calcula al necesitarla).
+    cota: lista[entero]
+    ini: entero
+    fin: entero
+    np: entero
+    b_cab: lista[entero]
+    b_cab_fin: lista[entero]
+    b_cuerpo: lista[entero]
 
 # El registro de la entrada k de la pila (según su tipo), o -1 si va en su hueco.
 func r_pila(t: T64, k: entero) -> entero:
@@ -762,6 +772,9 @@ func a64_abrir(t: T64, que: entero, res: entero):
     agregar(t.b_inicio, largo(t.c))
     agregar(t.b_saltos, sin_bytes())
     agregar(t.b_si, -1)
+    agregar(t.b_cab, -1)
+    agregar(t.b_cab_fin, -1)
+    agregar(t.b_cuerpo, -1)
 
 func a64_tipo_bloque(b: entero) -> entero:
     si b == 64:
@@ -855,6 +868,9 @@ func a64_fin_bloque(t: T64):
     sacar(t.b_inicio)
     sacar(t.b_saltos)
     sacar(t.b_si)
+    sacar(t.b_cab)
+    sacar(t.b_cab_fin)
+    sacar(t.b_cuerpo)
     t.vivo = verdadero
 
 # (El resultado de un bloque llega en el registro de su profundidad; si no tiene, en su hueco.)
@@ -1051,10 +1067,13 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
         l.pos += 1
     nv = largo(tipo_var)
     fin = m.cuerpo_fin[i]
-    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [])
+    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [])
     # Los registros de las variables más usadas: x19…x25 y x27 las enteras, d8…d15 las decimales.
     usos = a64_usos(m, l.pos, fin, nv)
     t.lecturas = a64_lecturas(m, l.pos, fin, nv)
+    t.ini = l.pos
+    t.fin = fin
+    t.np = np
     para v en rango(nv):
         agregar(t.es_constante, falso)
         agregar(t.constante, 0)
@@ -1224,6 +1243,25 @@ func a64_y_comparar(t: T64, cond: entero, w64: booleano):
     a64_soltar(t)
     a64_empujar(t, P_CC, cond, 0)
 
+# Si un bucle empieza por su condición de salida (lecturas, constantes y comparaciones; luego `br_if 1`): dónde está
+# ese `br_if`; si no, -1.
+func a64_cabecera(b: lista[entero], pos: entero) -> entero:
+    l = Lector(b, pos)
+    para k en rango(8):
+        op = b[l.pos]
+        si op == 13:
+            si k == 0 o b[l.pos + 1] != 1:
+                devolver -1
+            devolver l.pos
+        si op == 32 o op == 65 o op == 66:
+            l.pos += 1
+            l_s(l)
+        sino si (op >= 69 y op <= 90):
+            l.pos += 1
+        sino:
+            devolver -1
+    devolver -1
+
 func consume_cc(b: lista[entero], pos: entero) -> booleano:
     op = b[pos]
     devolver op == 13 o op == 4 o op == 27 o op == 69
@@ -1259,7 +1297,13 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             r = a64_tipo_bloque(m.b[l.pos])
             l.pos += 1
             a64_normalizar(t)
+            fuera = largo(t.b_que) - 1
             a64_abrir(t, op, r)
+            si op == 3 y r < 0 y fuera >= 1 y t.b_que[fuera] == 2 y t.b_res[fuera] < 0:
+                j = largo(t.b_que) - 1
+                t.b_cab_fin[j] = a64_cabecera(m.b, l.pos)
+                si t.b_cab_fin[j] >= 0:
+                    t.b_cab[j] = l.pos
         sino si op == 4:
             r = a64_tipo_bloque(m.b[l.pos])
             l.pos += 1
@@ -1295,9 +1339,24 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             sino:
                 a64_fin_bloque(t)
         sino si op == 12:
-            a64_br(t, l_u(l))
+            n = l_u(l)
+            j = largo(t.b_que) - 1
+            si n == 0 y t.b_cuerpo[j] >= 0 y m.b[l.pos] == 11 y m.b[l.pos + 1] == 11:
+                # El final de un bucle con la condición al principio: se vuelve a mirar aquí y, si no sale, al cuerpo;
+                # si sale, sigue por el final del bucle y del bloque de fuera, que es donde salta su `br_if`.
+                a64_normalizar(t)
+                a64_cuerpo(t, Lector(m.b, t.b_cab[j]), t.b_cab_fin[j], res)
+                cond = a64_condicion(t)
+                a64_normalizar(t)
+                a64_parchear(t.c, a64_bcond(t.c, a64_cond_contraria(cond)), t.b_cuerpo[j])
+            sino:
+                a64_br(t, n)
         sino si op == 13:
+            j = largo(t.b_que) - 1
+            esta = l.pos - 1 == t.b_cab_fin[j]
             a64_br_if(t, l_u(l))
+            si esta:
+                t.b_cuerpo[j] = largo(t.c)
         sino si op == 15:
             a64_normalizar(t)
             a64_devolver(t, res)
@@ -1590,6 +1649,10 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
     r = vars[2]
     si r == vars[0] o r == vars[1] o t.tipo_var[r] == 1:
         devolver falso
+    # (Si no puede desbordar: la cuenta sin más, y el `si` del error que viene detrás se salta.)
+    fin_si = -1
+    si a64_no_desborda(t, op, vars[0], vars[1]):
+        fin_si = a64_fin_si(t.m.b, fin)
     c = t.c
     rb = a64_fuente(t, k + 1, R_PASO2)
     ra = a64_fuente(t, k, R_PASO)
@@ -1605,7 +1668,9 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
         si libre y t.casa[r] != ra y t.casa[r] != rb:
             d = t.casa[r]
     cond = C_VS
-    si op == 124:
+    si fin_si >= 0:
+        ins(c, [2332033024, 3405774848, 2600500224][op - 124] + rb * 65536 + ra * 32 + d)
+    sino si op == 124:
         # adds d, a, b
         ins(c, 2868903936 + rb * 65536 + ra * 32 + d)
     sino si op == 125:
@@ -1631,6 +1696,9 @@ func a64_comprobada(t: T64, l: Lector, op: entero) -> booleano:
     sino:
         a64_fijar(t, k, 0, d)
         a64_poner_variable(t, r)
+    si fin_si >= 0:
+        l.pos = fin_si
+        devolver verdadero
     a64_empujar(t, P_CC, cond, 0)
     l.pos = fin
     devolver verdadero
@@ -1650,6 +1718,56 @@ func a64_raiz(t: T64, v: entero) -> entero:
 # Las comprobaciones que escribe `generar` antes de dividir, cuando no pueden fallar: `a == mínimo y b == -1; si`
 # con a que no es negativa o b positiva, y `b == 0; si` con b positiva. El `si` (sin `sino`) se salta entero.
 # `l` está tras el `local.get`.
+# Dónde acaba el `si` (sin resultado) que empieza en `pos`: tras su `end`; -1 si no es eso o tiene `sino`.
+func a64_fin_si(b: lista[entero], pos: entero) -> entero:
+    si b[pos] != 4 o b[pos + 1] != 64:
+        devolver -1
+    s = Lector(b, pos + 2)
+    abiertos = 1
+    mientras abiertos > 0:
+        op = b[s.pos]
+        s.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            abiertos += 1
+            s.pos += 1
+        sino si op == 11:
+            abiertos -= 1
+        sino si op == 5 y abiertos == 1:
+            devolver -1
+        sino:
+            saltar_instruccion(s, op)
+    devolver s.pos
+
+# Lo más que vale la variable v si no es negativa (una constante o su cota); -1 si no se sabe.
+func a64_maximo(t: T64, v: entero) -> entero:
+    x = a64_raiz(t, v)
+    si t.es_constante[x]:
+        si t.constante[x] >= 0:
+            devolver t.constante[x]
+        devolver -1
+    si no t.no_negativa[x]:
+        devolver -1
+    si largo(t.cota) == 0:
+        a_cero = variables_a_cero(t.m, t.ini, t.fin, t.np, largo(t.es_constante) - t.np)
+        t.cota = cotas(t.m, t.ini, t.fin, t.np, largo(t.es_constante), a_cero, t.es_constante, t.constante)
+    devolver t.cota[x]
+
+# ¿No puede desbordar a + b (124), a - b (125) o a × b (126)? (Como `no_desborda` en `nativo.ara`.)
+func a64_no_desborda(t: T64, op: entero, a: entero, b: entero) -> booleano:
+    xa = a64_raiz(t, a)
+    xb = a64_raiz(t, b)
+    si no ((t.no_negativa[xa] o (t.es_constante[xa] y t.constante[xa] >= 0)) y (t.no_negativa[xb] o (t.es_constante[xb] y t.constante[xb] >= 0))):
+        devolver falso
+    si op == 125:
+        devolver verdadero
+    ma = a64_maximo(t, a)
+    mb = a64_maximo(t, b)
+    si ma < 0 o mb < 0:
+        devolver falso
+    si op == 126:
+        devolver mb == 0 o ma <= ENTERO_MAXIMO_N // mb
+    devolver ma <= ENTERO_MAXIMO_N - mb
+
 func a64_si_imposible(t: T64, l: Lector) -> booleano:
     vars = [-1, -1]
     fin = coincide(t.m, l.pos, [-1, 66, 128, 128, 128, 128, 128, 128, 128, 128, 128, 127, 81, 32, -2, 66, 127, 81, 113, 4, 64], vars)
