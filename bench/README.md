@@ -48,18 +48,18 @@ Media geométrica de las instrucciones: Ara ejecuta 1,32× las de Rust (1,23× c
 
     ARA=target/x86_64-pc-windows-msvc/release/ara.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
 
-Medido el 19 nov 2026 en Windows 11 ARM64 (Snapdragon X Plus), los dos en x64 emulado (Prism), el mejor de 7, en ms.
+Medido el 19 nov 2026 (con la decimoctava tanda) en Windows 11 ARM64 (Snapdragon X Plus), los dos en x64 emulado (Prism), el mejor de 7, en ms.
 Unos 70 ms de cada medida son el arranque de un proceso emulado, así que los programas cortos salen parejos:
 
 | | Ara | Rust | Rust con comprobaciones | Ara / Rust |
 | --- | --- | --- | --- | --- |
-| `bandada` | 92 | 82 | 80 | 1,1× |
+| `bandada` | 81 | 82 | 81 | 1,0× |
 | `criba` | 132 | 97 | 97 | 1,4× |
 | `fib` | 89 | 78 | 87 | 1,1× |
 | `inline` | 187 | 102 | 144 | 1,8× |
 | `juego` | 78 | 75 | 76 | 1,0× |
 | `objetos` | 72 | 75 | 75 | 1,0× |
-| `pi` | 74 | 77 | 76 | 1,0× |
+| `pi` | 72 | 75 | 75 | 1,0× |
 | `primos` | 82 | 80 | 80 | 1,0× |
 | `textos` | 92 | 149 | 149 | 0,6× |
 | `memoria/campos` | 80 | 79 | 78 | 1,0× |

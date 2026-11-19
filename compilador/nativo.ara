@@ -5113,6 +5113,14 @@ func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
                 ins = pelado
                 nuevas = largo(tipos_nuevas)
                 movidas += 1
+            sino:
+                versionado = versionar_indices(ins, k, np, parametro, np + nl, tipo_de, tipos_nuevas)
+                si largo(versionado) > 0:
+                    ins = versionado
+                    nuevas = largo(tipos_nuevas)
+                    movidas += 1
+                    # (Los dos bucles ya están vistos: se sigue detrás.)
+                    k = fin_de_bloque(ins, k)
         k += 1
     si nuevas == 0 y movidas == 0:
         devolver m
@@ -5137,6 +5145,158 @@ func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
     ini[i] = 0
     fin[i] = largo(cuerpo)
     devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, ini, fin, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan)
+
+# Lo más largo (en instrucciones) que puede ser un bucle para `versionar_indices`: se copia entero.
+const MAX_VERSIONAR = 400
+
+# Los índices de lista de un `para j en rango(n)` (contador c que empieza en una constante no negativa, sube de 1 en 1
+# al final de la vuelta y no se escribe en ningún otro sitio; n, una constante o una variable que el bucle no escribe)
+# se comprueban contra largos L que el bucle no cambia (ya sacados de él): `get x; get L; i64.ge_u; if … error`, con x
+# el propio c (o una copia, o c ya ajustado para índices negativos, que con c ≥ 0 es c). Si n ≤ L, ninguna puede
+# fallar: el bucle va dos veces, uno sin esas comprobaciones, al que se entra si n no pasa de ninguno de los largos, y
+# el de siempre (así, con los mismos errores y en el mismo orden si alguno pasa). Rust quita la de `xs[j]` con
+# `j < n = xs.len()`; aquí, además, la de `ys[j]` (`bandada`):
+#     block; block; (n > L1) o (n > L2) …; br_if 0; block; <bucle sin ellas>; end; br 1; end; block; <bucle>; end; end
+# (Cada bucle, en su `block`: la salida del bucle, al `end` que tiene justo detrás, sigue siendo `br_if 1`, que es como
+# lo reconoce `cabecera_rotable`.)
+# En el de siempre, que casi nunca se usa, las variables de una vuelta son otras nuevas (como al pelar: el rápido se
+# queda con las de siempre, de las que se sabe más); los saltos que salen del bucle cruzan dos
+# bloques más (uno en el original). Devuelve las instrucciones nuevas, o [] si no hay nada que quitar.
+func versionar_indices(ins: lista[lista[entero]], k: entero, np: entero, parametro: entero, base: entero, tipo_de: lista[entero], tipos_nuevas: lista[entero]) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    e = fin_de_bloque(ins, k)
+    si e - k > MAX_VERSIONAR o e - k < 10 o e + 1 >= largo(ins) o ins[e + 1] != [11] o ins[k + 1][0] != 32 o ins[k + 3] != [89] o ins[k + 4] != [13, 1]:
+        devolver nada
+    c = argumento_de(ins[k + 1])
+    tope = ins[k + 2]
+    si ins[e - 1] != [12, 0] o ins[e - 2] != set_de(c) o ins[e - 3] != [124] o ins[e - 4] != [66, 1] o ins[e - 5] != get_de(c):
+        devolver nada
+    si tope[0] != 66 y tope[0] != 32:
+        devolver nada
+    # Lo que se escribe en el bucle (c, solo al final).
+    escritas: diccionario[entero, booleano] = {}
+    para j en rango(k + 1, e):
+        op = ins[j][0]
+        si op == 14:
+            devolver nada
+        si op == 33 o op == 34:
+            v = argumento_de(ins[j])
+            si v == c y j != e - 2:
+                devolver nada
+            escritas[v] = verdadero
+    si tope[0] == 32 y tiene(escritas, argumento_de(tope)):
+        devolver nada
+    # Las comprobaciones: de cada una, dónde empieza (`get x`) y acaba (el `end` de su `si`); y los largos.
+    quitar: diccionario[entero, entero] = {}
+    ajustes: diccionario[entero, entero] = {}
+    largos = sin_bytes()
+    prof = 0
+    para j en rango(k + 5, e - 5):
+        op = ins[j][0]
+        si op == 2 o op == 3 o op == 4:
+            prof += 1
+        sino si op == 11:
+            prof -= 1
+        si ins[j][0] == 32 y ins[j + 1][0] == 32 y ins[j + 2] == [90] y ins[j + 3][0] == 4:
+            l_var = argumento_de(ins[j + 1])
+            fin_si = fin_de_bloque(ins, j + 3)
+            ajustes_aqui = sin_bytes()
+            si no tiene(escritas, l_var) y si_que_sale(ins, j + 3, fin_si, prof) y es_el_contador(ins, k, j, argumento_de(ins[j]), c, ajustes_aqui):
+                quitar[j] = fin_si
+                # (Y sus ajustes para índices negativos, que con c ≥ 0 no cambian nada: `get o`.)
+                para a en ajustes_aqui:
+                    ajustes[a] = argumento_de(ins[a])
+                nuevo = verdadero
+                para v en largos:
+                    si v == l_var:
+                        nuevo = falso
+                si nuevo:
+                    agregar(largos, l_var)
+    si largo(largos) == 0 o c < np:
+        devolver nada
+    # c nunca es negativo: empieza a 0 (como toda variable) y cada escritura es una constante no negativa o c + k, con
+    # k ≥ 0 (la primera vuelta pelada, `pelar`, también lo sube).
+    para q en rango(largo(ins)):
+        y2 = ins[q]
+        si (y2[0] == 33 o y2[0] == 34) y argumento_de(y2) == c:
+            si y2[0] == 34 o q < 3:
+                devolver nada
+            sube = ins[q - 1] == [124] y ins[q - 3] == get_de(c) y ins[q - 2][0] == 66 y constante_de(ins, q - 2, np, parametro) >= 0
+            si no sube y constante_de(ins, q - 1, np, parametro) < 0:
+                devolver nada
+    cambiar = variables_de_una_vuelta(ins, k, e, np, base, tipo_de, tipos_nuevas)
+    nuevas = sacar_rango(ins, 0, k)
+    nuevas += [[2, 64], [2, 64]]
+    para q en rango(largo(largos)):
+        nuevas += [tope, get_de(largos[q]), [85]]
+        si q > 0:
+            agregar(nuevas, [114])
+    nuevas += [[13, 0], [2, 64]]
+    sin_cambios: diccionario[entero, entero] = {}
+    sin_quitar: diccionario[entero, entero] = {}
+    nuevas += copia_desplazada(ins, k, e, 3, sin_cambios, quitar, ajustes)
+    nuevas += [[11], [12, 1], [11], [2, 64]]
+    nuevas += copia_desplazada(ins, k, e, 2, cambiar, sin_quitar, sin_quitar)
+    nuevas += [[11], [11]]
+    devolver nuevas + sacar_rango(ins, e + 1, largo(ins))
+
+# El bucle de `ins[k]` (que acaba en `e`) con sus variables cambiadas por las de `cambiar`, sin los tramos de `quitar`
+# (de dónde a dónde), con un `get o` en vez de cada ajuste de `ajustes` (de dónde empieza, a qué o; ver
+# `es_el_contador`), y los saltos que salen de él, `extra` bloques más allá, salvo los que van al bloque de justo
+# fuera del bucle: van al `block` en que va la copia (detrás de los dos solo hay `end`s).
+func copia_desplazada(ins: lista[lista[entero]], k: entero, e: entero, extra: entero, cambiar: diccionario[entero, entero], quitar: diccionario[entero, entero], ajustes: diccionario[entero, entero]) -> lista[lista[entero]]:
+    res: lista[lista[entero]] = []
+    prof = 0
+    j = k
+    mientras j <= e:
+        si tiene(quitar, j):
+            j = quitar[j] + 1
+            continuar
+        si tiene(ajustes, j):
+            agregar(res, cambiada(get_de(ajustes[j]), cambiar))
+            j += 8
+            continuar
+        x = ins[j]
+        op = x[0]
+        si op == 2 o op == 3 o op == 4:
+            prof += 1
+        sino si op == 11:
+            prof -= 1
+        si (op == 12 o op == 13) y argumento_de(x) > prof:
+            y2 = [op]
+            w_leb(y2, argumento_de(x) + extra)
+            agregar(res, y2)
+        sino:
+            agregar(res, cambiada(x, cambiar))
+        j += 1
+    devolver res
+
+# ¿En `ins[j]` la variable x vale lo mismo que el contador c del bucle de `ins[k]` (que no baja de 0)? Es c, o se
+# escribió una sola vez en el bucle, antes de j y por donde siempre se pasa al ir a j, con una copia de algo así o con
+# ese algo ajustado para índices negativos (`o + L` si o < 0, que con o ≥ 0 es o).
+# En `ajustes` quedan dónde empiezan los ajustes de por medio.
+func es_el_contador(ins: lista[lista[entero]], k: entero, j: entero, x: entero, c: entero, ajustes: lista[entero]) -> booleano:
+    si x == c:
+        devolver verdadero
+    donde = -1
+    para q en rango(k + 1, fin_de_bloque(ins, k)):
+        y2 = ins[q]
+        si (y2[0] == 33 o y2[0] == 34) y argumento_de(y2) == x:
+            si donde >= 0 o y2[0] != 33 o q > j:
+                devolver falso
+            donde = q
+    si donde < 1 o no se_pasa_siempre(ins, donde, j):
+        devolver falso
+    y_ins = ins[donde - 1]
+    si y_ins[0] == 32:
+        devolver es_el_contador(ins, k, donde - 1, argumento_de(y_ins), c, ajustes)
+    # get y; get L; i64.add; get y; get y; i64.const 0; i64.lt_s; select
+    si donde >= 9 y ins[donde - 1] == [27] y ins[donde - 2] == [83] y ins[donde - 3] == [66, 0] y ins[donde - 8][0] == 32 y ins[donde - 6] == [124]:
+        origen = argumento_de(ins[donde - 8])
+        si ins[donde - 4] == get_de(origen) y ins[donde - 5] == get_de(origen) y ins[donde - 7][0] == 32:
+            agregar(ajustes, donde - 8)
+            devolver es_el_contador(ins, k, donde - 8, origen, c, ajustes)
+    devolver falso
 
 # Lo más largo (en instrucciones) que puede ser un bucle para `pelar`: se copia entero.
 const MAX_PELAR = 300
@@ -5307,6 +5467,163 @@ func entrada_del_contador(ins: lista[lista[entero]], k: entero, e: entero, c: en
             devolver -1
     devolver constante_de(ins, donde - 1, np, parametro)
 
+# Los decimales que solo cambian de signo en cada vuelta del bucle de `ins[k]` (cuerpo de `ini` a `fin`, sin incluir
+# este): `signo = -signo` (`get s`, copias en variables que no se leen en ningún otro sitio, `f64.neg`, `set s`, todo
+# seguido y fuera de bloques), escrito una sola vez en el cuerpo, leído en él solo antes, empezando por una constante
+# (su única escritura fuera del bucle, antes de él y sin cerrar bloques de por medio) y sin leerse después del bucle.
+# Al desenrollar de 2 en 2 vale esa constante en el primer cuerpo y su contraria en el segundo, y no cambia: así
+# sus lecturas son constantes (`pi`: Rust hace lo mismo). De cada una: la constante (`f64.const`) y el primer y el
+# último índice de su cambio de signo (que se quita).
+func signos_alternos(ins: lista[lista[entero]], k: entero, e: entero, ini: entero, fin: entero, np: entero, tipo_de: lista[entero]) -> diccionario[entero, lista[lista[entero]]]:
+    res: diccionario[entero, lista[lista[entero]]] = {}
+    # (Solo dentro de `block`s, no de `si`: el cambio de signo se hace en todas las vueltas, ver `no_se_salta`.)
+    j = ini
+    mientras j < fin:
+        x = ins[j]
+        si x[0] == 32 y argumento_de(x) >= np y tipo_de[argumento_de(x)] == 124:
+            s = argumento_de(x)
+            q = tramo_de_signo(ins, j, fin, s)
+            si q > 0 y no tiene(res, s) y no_se_salta(ins, ini, j, q):
+                c = constante_de_entrada(ins, k, e, s)
+                si largo(c) > 0 y solo_cambia_aqui(ins, k, e, ini, fin, s, j, q):
+                    res[s] = [c, [j, q]]
+                    j = q
+        j += 1
+    devolver res
+
+# ¿Se pasa siempre por `ins[j]` … `ins[q]` en cada vuelta del cuerpo (que empieza en `ini`, dentro del bucle)? Lo
+# que lo envuelve son `block`s (no `si`), y antes ningún salto va al final de uno de ellos ni a la cabecera del
+# bucle (los que salen del bucle, sí: entonces ya no hay más vueltas).
+func no_se_salta(ins: lista[lista[entero]], ini: entero, j: entero, q: entero) -> booleano:
+    abiertos = sin_bytes()
+    para r en rango(ini, q + 1):
+        op = ins[r][0]
+        si r == j:
+            para a en abiertos:
+                si ins[a][0] != 2:
+                    devolver falso
+        si op == 2 o op == 3 o op == 4:
+            agregar(abiertos, r)
+        sino si op == 11:
+            si largo(abiertos) == 0:
+                devolver falso
+            sacar(abiertos)
+        sino si op == 12 o op == 13:
+            n = argumento_de(ins[r])
+            si n == largo(abiertos):
+                devolver falso
+            si n < largo(abiertos) y fin_de_bloque(ins, abiertos[largo(abiertos) - 1 - n]) > q:
+                devolver falso
+        sino si op == 14:
+            devolver falso
+    devolver verdadero
+
+# Si desde `ins[j]` (un `get s`) viene `s = -s` (ver `signos_alternos`): dónde está su `set s`; si no, -1.
+func tramo_de_signo(ins: lista[lista[entero]], j: entero, fin: entero, s: entero) -> entero:
+    # La pila: de cada valor, si es s cambiada de signo (1) o tal cual (0); y lo que guarda cada copia.
+    pila = sin_bytes()
+    copias: diccionario[entero, entero] = {}
+    q = j
+    mientras q < fin:
+        x = ins[q]
+        op = x[0]
+        si op == 32:
+            v = argumento_de(x)
+            si v == s y q == j:
+                agregar(pila, 0)
+            sino si tiene(copias, v):
+                agregar(pila, copias[v])
+            sino:
+                devolver -1
+        sino si op == 154 y largo(pila) > 0:
+            pila[largo(pila) - 1] = 1 - pila[largo(pila) - 1]
+        sino si op == 33 y largo(pila) == 1:
+            v = argumento_de(x)
+            si v == s:
+                si pila[0] != 1:
+                    devolver -1
+                # Las copias no se leen fuera del tramo.
+                para t en claves(copias):
+                    lecturas = 0
+                    para r en rango(j, q):
+                        si ins[r] == get_de(t):
+                            lecturas += 1
+                    para y2 en ins:
+                        si y2 == get_de(t):
+                            lecturas -= 1
+                    si lecturas != 0:
+                        devolver -1
+                devolver q
+            copias[v] = sacar(pila)
+        sino:
+            devolver -1
+        q += 1
+    devolver -1
+
+# La única escritura de s fuera del bucle de `ins[k]` (que acaba en `e`), antes de él y sin cerrar bloques de por
+# medio, si es con un `f64.const`, sin que s se lea después del bucle: ese `f64.const`; si no, [].
+func constante_de_entrada(ins: lista[lista[entero]], k: entero, e: entero, s: entero) -> lista[entero]:
+    nada = sin_bytes()
+    donde = -1
+    para q en rango(largo(ins)):
+        y2 = ins[q]
+        si (q < k o q > e) y y2[0] >= 32 y y2[0] <= 34 y argumento_de(y2) == s:
+            si q > e o y2[0] != 33 o donde >= 0 o q == 0:
+                devolver nada
+            donde = q
+    si donde < 0 o no se_pasa_siempre(ins, donde, k):
+        devolver nada
+    devolver f64_constante(ins, donde - 1)
+
+# ¿Al llegar a `ins[hasta]` se pasó seguro por `ins[desde]`? Sí, si de por medio no se cierra (ni tiene `sino`) un
+# bloque abierto antes: sin eso, a `hasta` solo se llega pasando por `desde` (los saltos de en medio no se lo saltan).
+func se_pasa_siempre(ins: lista[lista[entero]], desde: entero, hasta: entero) -> booleano:
+    prof = 0
+    para q en rango(desde + 1, hasta):
+        op = ins[q][0]
+        si op == 2 o op == 3 o op == 4:
+            prof += 1
+        sino si op == 11 o op == 5:
+            si prof == 0:
+                devolver falso
+            si op == 11:
+                prof -= 1
+    devolver verdadero
+
+# `ins[j]` si es un `f64.const`, o el de la variable que lee, si es una copia (escrita una sola vez en la función, antes
+# de j y de forma que al llegar a j ya se hizo) de algo así; si no, [].
+func f64_constante(ins: lista[lista[entero]], j: entero) -> lista[entero]:
+    nada = sin_bytes()
+    x = ins[j]
+    si x[0] == 68:
+        devolver x
+    si x[0] != 32:
+        devolver nada
+    v = argumento_de(x)
+    donde = -1
+    para q en rango(largo(ins)):
+        y2 = ins[q]
+        si (y2[0] == 33 o y2[0] == 34) y argumento_de(y2) == v:
+            si donde >= 0 o q == 0 o q > j o y2[0] != 33:
+                devolver nada
+            donde = q
+    si donde < 0 o no se_pasa_siempre(ins, donde, j):
+        devolver nada
+    devolver f64_constante(ins, donde - 1)
+
+# ¿En el bucle, s solo se escribe en `ins[q]` y solo se lee antes de `ins[j]` (y en él)?
+func solo_cambia_aqui(ins: lista[lista[entero]], k: entero, e: entero, ini: entero, fin: entero, s: entero, j: entero, q: entero) -> booleano:
+    para r en rango(k, e + 1):
+        y2 = ins[r]
+        si y2[0] >= 32 y y2[0] <= 34 y argumento_de(y2) == s:
+            si r < ini o r >= fin:
+                devolver falso
+            si y2[0] == 32 y r > j:
+                devolver falso
+            si y2[0] != 32 y r != q:
+                devolver falso
+    devolver verdadero
+
 # Lo más largo (en instrucciones) que puede ser el cuerpo para `desenrollar_contador`.
 const MAX_DESENROLLAR_CONTADOR = 120
 
@@ -5347,14 +5664,33 @@ func desenrollar_contador(ins: lista[lista[entero]], k: entero, np: entero, para
     cambiar = variables_de_una_vuelta(ins, k, e, np, base, tipo_de, tipos_nuevas)
     c2 = base + largo(tipos_nuevas)
     agregar(tipos_nuevas, 126)
+    # Los decimales que cambian de signo en cada vuelta son constantes en cada cuerpo (y su cambio de signo sobra).
+    alternos = signos_alternos(ins, k, e, k + 5, e - 5, np, tipo_de)
+    quitar: diccionario[entero, booleano] = {}
+    para s en claves(alternos):
+        para j en rango(alternos[s][1][0], alternos[s][1][1] + 1):
+            quitar[j] = verdadero
     nuevas = sacar_rango(ins, 0, k + 5)
     para j en rango(k + 5, e - 5):
-        agregar(nuevas, cambiada(ins[j], cambiar))
+        x = ins[j]
+        si tiene(quitar, j):
+            continuar
+        si x[0] == 32 y tiene(alternos, argumento_de(x)):
+            agregar(nuevas, alternos[argumento_de(x)][0])
+        sino:
+            agregar(nuevas, cambiada(x, cambiar))
     nuevas += [get_de(c), [66, 1], [124], set_de(c2)]
     para j en rango(k + 5, e - 5):
         x = ins[j]
+        si tiene(quitar, j):
+            continuar
         si x == get_de(c):
             agregar(nuevas, get_de(c2))
+        sino si x[0] == 32 y tiene(alternos, argumento_de(x)):
+            # La contraria: el mismo `f64.const` con el bit de signo (el del último byte) cambiado.
+            contraria = alternos[argumento_de(x)][0] + sin_bytes()
+            contraria[8] = (contraria[8] + 128) % 256
+            agregar(nuevas, contraria)
         sino:
             agregar(nuevas, x)
     nuevas += [get_de(c), [66, 2], [124], set_de(c), [12, 0]]

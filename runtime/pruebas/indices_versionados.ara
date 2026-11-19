@@ -1,0 +1,54 @@
+# `para j en rango(n)` con `xs[j]` dentro: si n no pasa del largo de las listas, el bucle va sin comprobar esos
+# índices (y si no, el de siempre, con los mismos errores). Aquí, los dos caminos y casos en que no se hace.
+estructura Nube:
+    xs: lista[decimal]
+    ys: lista[decimal]
+
+    func cerca(este, i: entero) -> entero:
+        n = largo(este.xs)
+        vecinos = 0
+        para j en rango(n):
+            dx = este.xs[j] - este.xs[i]
+            dy = este.ys[j] - este.ys[i]
+            si dx * dx + dy * dy < 4.0:
+                vecinos += 1
+        devolver vecinos
+
+nube = Nube([], [])
+para k en rango(30):
+    agregar(nube.xs, (k * 7 % 11) * 1.0)
+    agregar(nube.ys, (k * 5 % 13) * 1.0)
+total = 0
+para i en rango(30):
+    total += nube.cerca(i)
+imprimir(total)
+
+# El índice no es el contador tal cual (j - 1, que vale -1 la primera vez: el último).
+func vecino_anterior(xs: lista[entero]) -> entero:
+    s = 0
+    para j en rango(largo(xs)):
+        s += xs[j - 1] * j
+    devolver s
+imprimir(vecino_anterior([1, 2, 3, 4, 5]))
+
+# Con romper y continuar.
+func hasta_negativo(xs: lista[entero]) -> entero:
+    s = 0
+    para j en rango(largo(xs)):
+        si xs[j] == 0:
+            continuar
+        si xs[j] < 0:
+            romper
+        s += xs[j]
+    devolver s
+imprimir(hasta_negativo([3, 0, 4, -1, 9]))
+
+# n más corto que la lista (camino rápido) y más largo (el de siempre): el error, en el índice que toca.
+func suma_de(xs: lista[entero], ys: lista[entero], n: entero) -> entero:
+    s = 0
+    para j en rango(n):
+        s += xs[j] * ys[j]
+        imprimir(j, s)
+    devolver s
+imprimir(suma_de([1, 2, 3, 4, 5], [5, 4, 3], 2))
+imprimir(suma_de([1, 2, 3, 4, 5], [5, 4, 3], 5))
