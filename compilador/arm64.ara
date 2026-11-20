@@ -728,12 +728,17 @@ func a64_concretar_cc(t: T64):
         a64_fijar(t, k, 0, d)
 
 # Una operación de decimales de dos entradas.
-func a64_decimal_binaria(t: T64, base: entero):
+func a64_decimal_binaria(t: T64, l: Lector, base: entero):
     k = largo(t.que) - 2
     rb = a64_fuente(t, k + 1, 1)
     ra = a64_fuente(t, k, 0)
     a64_soltar(t)
     a64_soltar(t)
+    dv = a64_destino_variable(t, l, 1)
+    si dv >= 0:
+        ins(t.c, base + rb * 65536 + ra * 32 + dv)
+        a64_saltar_set(t, l)
+        devolver
     d = a64_destino(t, k, 1)
     ins(t.c, base + rb * 65536 + ra * 32 + d)
     a64_fijar(t, k, 1, d)
@@ -799,6 +804,10 @@ func a64_cargar(t: T64, l: Lector, tam: entero, signo: booleano, decimal: boolea
     l_u(l)
     desp = l_u(l)
     k = largo(t.que) - 1
+    si tam == 8 y no decimal y t.m.b[l.pos] == 191:
+        # (i64.load y f64.reinterpret_i64: directo a un registro de decimales.)
+        decimal = verdadero
+        l.pos += 1
     tipo = 0
     si decimal:
         tipo = 1
@@ -1245,16 +1254,58 @@ func a64_intervalos(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero,
             agregar(vida, [0, 0])
         sino:
             agregar(vida, [-1, -1])
+    # (De cada instrucción, a qué profundidad de bloques está; de cada variable, si lo primero es escribirla.)
+    prof = sin_bytes()
+    escrita_antes: lista[booleano] = []
+    para v en rango(n):
+        agregar(escrita_antes, falso)
+    actual = 0
+    # (Y de cada instrucción, dónde empieza el bloque que la contiene, o -1.)
+    padre = sin_bytes()
+    abiertos = sin_bytes()
     para i en rango(largo(ins)):
         x = ins[i]
+        si x[0] == 11:
+            actual -= 1
+            si largo(abiertos) > 0:
+                sacar(abiertos)
+        agregar(prof, actual)
+        si largo(abiertos) > 0:
+            agregar(padre, abiertos[largo(abiertos) - 1])
+        sino:
+            agregar(padre, -1)
+        si x[0] == 2 o x[0] == 3 o x[0] == 4:
+            actual += 1
+            agregar(abiertos, i)
         si x[0] == 3:
             bucles += [i, fin_de_bloque(ins, i)]
         sino si x[0] >= 32 y x[0] <= 34 y argumento_de(x) < n:
             v = argumento_de(x)
             si vida[v][0] < 0:
                 vida[v] = [i, i]
+                escrita_antes[v] = x[0] != 32
             sino:
                 vida[v] = [vida[v][0], i]
+    # Una variable que vive dentro de un bucle y se escribe al empezar, en el cuerpo del bucle o en bloques (`block`,
+    # no `si`) dentro de él, y vive entera en el bloque donde se escribe: en cada vuelta se escribe antes de leerla (un
+    # salto que se la saltara saldría de ese bloque), así que no lleva nada de una vuelta a otra y no hace falta
+    # alargarla al bucle entero.
+    segura: lista[booleano] = []
+    para v en rango(n):
+        p = vida[v]
+        mejor = -1
+        si p[0] >= 0 y escrita_antes[v]:
+            para k en rango(largo(bucles) // 2):
+                si bucles[2 * k] < p[0] y p[1] < bucles[2 * k + 1] y bucles[2 * k] > mejor:
+                    mejor = bucles[2 * k]
+        ok = mejor >= 0
+        si ok:
+            w = padre[p[0]]
+            ok = w >= 0 y p[1] < fin_de_bloque(ins, w)
+            mientras ok y w != mejor:
+                ok = w > mejor y ins[w][0] == 2
+                w = padre[w]
+        agregar(segura, ok)
     cambia = verdadero
     mientras cambia:
         cambia = falso
@@ -1265,6 +1316,9 @@ func a64_intervalos(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero,
             para k en rango(largo(bucles) // 2):
                 a = bucles[2 * k]
                 b = bucles[2 * k + 1]
+                # (A una segura, los bucles que la contienen entera no la alargan.)
+                si segura[v] y a < p[0] y p[1] < b:
+                    continuar
                 si p[0] <= b y p[1] >= a y (p[0] > a o p[1] < b):
                     p = [minimo(p[0], a), maximo(p[1], b)]
                     vida[v] = p
@@ -1869,7 +1923,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             si op <= 159:
                 a64_unaria(t, [509657088, 509689856, 509919232, 509952000, 509984768, 509886464, 509722624][op - 153], 1)
             sino:
-                a64_decimal_binaria(t, [509618176, 509622272, 509609984, 509614080][op - 160])
+                a64_decimal_binaria(t, l, [509618176, 509622272, 509609984, 509614080][op - 160])
         sino si op == 167:
             # i32.wrap_i64
             k = largo(t.que) - 1
@@ -2638,6 +2692,48 @@ func a64_division_de_ara(t: T64, l: Lector) -> booleano:
     devolver verdadero
 
 # Las cuentas con enteros (de 103, i32.clz, a 138, i64.rotr).
+# Desplazar por una constante (`cual` 13 shl, 14 shr_s, 15 shr_u): lsl / asr / lsr con el número en la instrucción
+# (ubfm / sbfm). Devuelve si lo hizo (no con 0).
+func a64_desplazar(t: T64, l: Lector, cual: entero, w64: booleano) -> booleano:
+    bits = 32
+    si w64:
+        bits = 64
+    k = largo(t.que) - 2
+    s = t.dato[k + 1] % bits
+    si s == 0:
+        devolver falso
+    a64_soltar(t)
+    ra = a64_fuente(t, k, R_PASO)
+    a64_soltar(t)
+    d = a64_destino(t, k, 0)
+    dv = a64_destino_variable(t, l, 0)
+    si dv >= 0:
+        d = dv
+    base = 0
+    inm = 0
+    si w64 y cual == 13:
+        base = 3544186880
+        inm = ((64 - s) % 64) * 65536 + (63 - s) * 1024
+    sino si w64:
+        base = 2470509568
+        si cual == 15:
+            base = 3544251392
+        inm = s * 65536
+    sino si cual == 13:
+        base = 1392508928
+        inm = ((32 - s) % 32) * 65536 + (31 - s) * 1024
+    sino:
+        base = 318798848
+        si cual == 15:
+            base = 1392540672
+        inm = s * 65536
+    ins(t.c, base + inm + ra * 32 + d)
+    si dv >= 0:
+        a64_saltar_set(t, l)
+    sino:
+        a64_fijar(t, k, 0, d)
+    devolver verdadero
+
 func a64_entera(t: T64, l: Lector, op: entero):
     w64 = op >= 121
     cual = op - 103
@@ -2720,6 +2816,8 @@ func a64_entera(t: T64, l: Lector, op: entero):
         a64_binaria(t, l, 2852126720, w64)
     sino si cual == 12:
         a64_binaria(t, l, 3388997632, w64)
+    sino si cual >= 13 y cual <= 15 y t.que[largo(t.que) - 1] == P_CONST y a64_desplazar(t, l, cual, w64):
+        pasar
     sino si cual == 13:
         a64_binaria(t, l, 2596282368, w64)
     sino si cual == 14:
