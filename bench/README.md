@@ -90,23 +90,23 @@ bucles que la llenan), el mejor de 11 en ms (unos
 
 | | Ara | Rust | Ara / Rust |
 | --- | --- | --- | --- |
-| `bandada` | 79 | 81 | 1,0× |
-| `criba` | 88 | 90 | 1,0× |
-| `fib` | 79 | 75 | 1,1× |
-| `inline` | 143 | 127 | 1,1× |
-| `juego` | 74 | 71 | 1,0× |
-| `objetos` | 69 | 69 | 1,0× |
-| `pi` | 70 | 72 | 1,0× |
-| `primos` | 72 | 72 | 1,0× |
-| `textos` | 80 | 97 | 0,8× |
-| `memoria/campos` | 72 | 72 | 1,0× |
-| `memoria/dic` | 143 | 140 | 1,0× |
-| `memoria/listas_cortas` | 65 | 69 | 0,9× |
-| `memoria/locales` | 78 | 82 | 1,0× |
-| `memoria/marcador` | 126 | 124 | 1,0× |
-| `memoria/oleadas` | 98 | 125 | 0,8× |
-| `memoria/paralelo` | 150 | 154 | 1,0× |
-| `memoria/vectores` | 71 | 71 | 1,0× |
+| `bandada` | 75 | 76 | 1,0× |
+| `criba` | 86 | 84 | 1,0× |
+| `fib` | 75 | 70 | 1,1× |
+| `inline` | 136 | 122 | 1,1× |
+| `juego` | 68 | 66 | 1,0× |
+| `objetos` | 65 | 70 | 0,9× |
+| `pi` | 65 | 67 | 1,0× |
+| `primos` | 67 | 67 | 1,0× |
+| `textos` | 76 | 93 | 0,8× |
+| `memoria/campos` | 67 | 69 | 1,0× |
+| `memoria/dic` | 135 | 133 | 1,0× |
+| `memoria/listas_cortas` | 63 | 71 | 0,9× |
+| `memoria/locales` | 76 | 77 | 1,0× |
+| `memoria/marcador` | 122 | 119 | 1,0× |
+| `memoria/oleadas` | 94 | 119 | 0,8× |
+| `memoria/paralelo` | 145 | 148 | 1,0× |
+| `memoria/vectores` | 65 | 67 | 1,0× |
 
 ## Sin ruido
 
