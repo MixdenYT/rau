@@ -207,6 +207,12 @@ func a64_cmp(c: lista[entero], n: entero, m: entero, w64: booleano):
     a64_rrr(c, 3942645760, 31, n, m, w64)
 
 # b y bl (con el salto por rellenar), b.cond, cbz/cbnz (w o x)
+# Rellena con nop hasta un múltiplo de 32 bytes (el código empieza en una página): el principio de un bucle, adonde se
+# vuelve en cada vuelta. (Los nop solo se ejecutan al entrar.)
+func a64_alinear(c: lista[entero]):
+    mientras largo(c) % 32 != 0:
+        ins(c, 3573751839)
+
 func a64_b(c: lista[entero]) -> entero:
     p = largo(c)
     ins(c, 335544320)
@@ -1379,6 +1385,17 @@ func a64_dar_registro(t: T64, v: entero, candidatos: lista[entero], a: entero, b
                 agregar(t.guardados, r)
             devolver
 
+# Dónde hay llamadas (por su número de instrucción), también las de los `si` fríos: los que acaban en `br` siguen
+# dentro de la función, y lo que vive más allá se leería tras la llamada.
+func a64_llamadas(m: ModuloW, ini: entero, fin: entero) -> lista[entero]:
+    ins = instrucciones_de(m.b, ini, fin)
+    llamadas = sin_bytes()
+    para i en rango(largo(ins)):
+        op = ins[i][0]
+        si op == 16 o op == 17 o op == 64 o op == 252:
+            agregar(llamadas, i)
+    devolver llamadas
+
 func a64_contiene(l: lista[entero], v: entero) -> booleano:
     para x en l:
         si x == v:
@@ -1471,6 +1488,8 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     a_cero = variables_a_cero(m, l.pos, fin, np, nv - np)
     vida = a64_intervalos(m, l.pos, fin, np, nv, a_cero)
     ocupado: diccionario[entero, lista[entero]] = {}
+    # (Sin llamadas en su vida, también los que no se conservan: x0…x7, d2…d7; ver `a64_llamadas`.)
+    llamadas = a64_llamadas(m, l.pos, fin)
     para v en orden:
         candidatos = sin_bytes()
         para r en rango(8):
@@ -1478,6 +1497,17 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
                 agregar(candidatos, libres_d[r] + 100)
             sino si r < largo(libres_x):
                 agregar(candidatos, libres_x[r])
+        # (Los parámetros no: llegan en x0…x7 y, al ponerlos en su sitio, se pisarían.)
+        sin_llamadas = v >= np
+        para q en llamadas:
+            si q > vida[v][0] y q < vida[v][1]:
+                sin_llamadas = falso
+        si sin_llamadas y tipo_var[v] == 1:
+            candidatos += [2, 3, 4, 5, 6, 7]
+        sino si sin_llamadas y sin_x8:
+            candidatos += [0, 1, 2, 3, 4, 5, 6, 7]
+        sino si sin_llamadas:
+            candidatos += [0, 1, 2, 3, 4, 5, 6, 7, 8]
         a64_dar_registro(t, v, candidatos, vida[v][0], vida[v][1], ocupado)
     para v en rango(nv):
         si largo(temporales[v]) == 3:
@@ -1667,9 +1697,12 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             si op == 3 y t.promo_id < 0 y tiene(t.promo_en, l.pos - 2):
                 t.promo_var = t.promo_en[l.pos - 2]
                 a64_promo(t, verdadero)
+                a64_alinear(t.c)
                 a64_abrir(t, op, r)
                 t.promo_id = t.b_id[largo(t.b_id) - 1]
             sino:
+                si op == 3:
+                    a64_alinear(t.c)
                 a64_abrir(t, op, r)
             si op == 3 y r < 0 y fuera >= 1 y t.b_que[fuera] == 2 y t.b_res[fuera] < 0:
                 j = largo(t.b_que) - 1
@@ -1756,6 +1789,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             esta = l.pos - 1 == t.b_cab_fin[j]
             a64_br_if(t, l_u(l))
             si esta:
+                a64_alinear(t.c)
                 t.b_cuerpo[j] = largo(t.c)
         sino si op == 15:
             a64_normalizar(t)
