@@ -1828,6 +1828,12 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             si largo(t.b_que) == 1:
                 # El final de la función: devuelve lo de arriba.
                 j = 0
+                si t.vivo y res >= 0 y largo(t.b_saltos[j]) == 0 y largo(t.que) == t.b_altura[j] + 1:
+                    # (Nada salta aquí todavía: se devuelve lo de arriba tal cual, sin pasarlo por su sitio. Los
+                    # trozos de `a64_frios` que salten al final van a lo de después, que lo espera en su sitio.)
+                    a64_devolver(t, res)
+                    a64_soltar(t)
+                    t.vivo = falso
                 si t.vivo:
                     a64_normalizar(t)
                 a64_quitar_salto_al_lado(t, j)
