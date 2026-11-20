@@ -354,6 +354,10 @@ estructura T64:
     promo_en: diccionario[entero, entero]
     promo_id: entero
     promo_var: entero
+    # Dónde está el último `cmp r, #0` (`a64_comparar`), de qué registro y si es de 64 bits: para cbz/cbnz.
+    cmp0_pos: entero
+    cmp0_reg: entero
+    cmp0_w64: booleano
 
 # El registro de la entrada k de la pila (según su tipo), o -1 si va en su hueco.
 func r_pila(t: T64, k: entero) -> entero:
@@ -600,6 +604,18 @@ func a64_es_var(t: T64, k: entero, v: entero) -> booleano:
 
 # Escribe el valor de arriba en la variable v (y lo quita de la pila).
 func a64_poner_variable(t: T64, v: entero):
+    k = largo(t.que) - 1
+    si t.que[k] == P_VAR y t.dato[k] != v y t.casa[v] >= 0 y t.casa[t.dato[k]] == t.casa[v] y t.tipo_var[t.dato[k]] == t.tipo_var[v]:
+        # (Otra variable con el mismo registro: el valor ya está ahí, si nada más de la pila lee ese registro.)
+        libre = verdadero
+        para j en rango(k):
+            si a64_lee_registro_de(t, j, v):
+                libre = falso
+        si libre:
+            t.conocida[v] = falso
+            a64_registro_escrito(t, v)
+            a64_soltar(t)
+            devolver
     a64_antes_de_cambiar(t, v)
     a64_registro_escrito(t, v)
     k = largo(t.que) - 1
@@ -692,6 +708,10 @@ func a64_comparar(t: T64, cond: entero, w64: booleano):
             ra = a64_fuente(t, k, R_PASO)
             # cmp a, #v (subs zr, a, #v)
             a64_imm(c, 4043309056, 31, ra, v, w64)
+            si v == 0:
+                t.cmp0_pos = largo(c) - 4
+                t.cmp0_reg = ra
+                t.cmp0_w64 = w64
             a64_soltar(t)
             a64_soltar(t)
             a64_empujar(t, P_CC, cond, 0)
@@ -958,6 +978,14 @@ func a64_tipo_bloque(b: entero) -> entero:
 # Un salto al bloque `n` niveles hacia fuera (con todo ya a su sitio): a su principio si es un bucle; si no, a su
 # final, con su resultado (si tiene) en el registro de su altura. Devuelve dónde está la instrucción que se rellena
 # (o -1 si se rellenó ya).
+# El salto: sin condición (-1), con una (0…15) o, desde 100, cbz (100 + r) / cbnz (200 + r), de 64 bits con + 1000.
+func a64_emitir_salto(c: lista[entero], cond: entero) -> entero:
+    si cond < 0:
+        devolver a64_b(c)
+    si cond < 100:
+        devolver a64_bcond(c, cond)
+    devolver a64_cbz(c, cond % 100, cond % 1000 >= 200, cond >= 1000)
+
 func a64_salto_a(t: T64, n: entero, cond: entero) -> entero:
     j = largo(t.b_que) - 1 - n
     c = t.c
@@ -967,18 +995,10 @@ func a64_salto_a(t: T64, n: entero, cond: entero) -> entero:
                 # (Sale del bucle: el largo, a la memoria.)
                 a64_promo(t, falso)
     si t.b_que[j] == 3:
-        p = 0
-        si cond >= 0:
-            p = a64_bcond(c, cond)
-        sino:
-            p = a64_b(c)
+        p = a64_emitir_salto(c, cond)
         a64_parchear(c, p, t.b_inicio[j])
         devolver -1
-    p = 0
-    si cond >= 0:
-        p = a64_bcond(c, cond)
-    sino:
-        p = a64_b(c)
+    p = a64_emitir_salto(c, cond)
     si t.b_cerrado[j] >= 0:
         a64_parchear(c, p, t.b_cerrado[j])
         devolver -1
@@ -1019,6 +1039,13 @@ func a64_br_if(t: T64, n: entero):
     a64_normalizar(t)
     j = largo(t.b_que) - 1 - n
     k = largo(t.que) - 1
+    si t.cmp0_pos == largo(t.c) - 4 y (cond == C_EQ o cond == C_NE) y t.cmp0_reg != R_PASO y t.cmp0_reg != R_PASO2 y (t.b_que[j] == 3 o t.b_res[j] < 0 o k == t.b_altura[j]):
+        # (cmp r, #0 y saltar si es o no es cero: cbz / cbnz r.)
+        para q en rango(4):
+            sacar(t.c)
+        t.cmp0_pos = -1
+        a64_salto_a(t, n, 100 + t.cmp0_reg + 100 * entero(cond == C_NE) + 1000 * entero(t.cmp0_w64))
+        devolver
     si t.b_que[j] != 3 y t.b_res[j] >= 0 y k != t.b_altura[j]:
         # Con un resultado que hay que mover: si no salta, se sigue; si salta, se mueve y se va.
         p = a64_bcond(t.c, a64_cond_contraria(cond))
@@ -1029,6 +1056,14 @@ func a64_br_if(t: T64, n: entero):
     a64_salto_a(t, n, cond)
 
 # El final de un bloque (o de la función, si es el último).
+# Si lo último es un `b` sin condición al final de este bloque (o sea, a la instrucción siguiente), sobra.
+func a64_quitar_salto_al_lado(t: T64, j: entero):
+    n = largo(t.b_saltos[j])
+    si n > 0 y t.b_saltos[j][n - 1] == largo(t.c) - 4 y leer_ins(t.c, largo(t.c) - 4) == 335544320:
+        sacar(t.b_saltos[j])
+        para q en rango(4):
+            sacar(t.c)
+
 func a64_fin_bloque(t: T64):
     j = largo(t.b_que) - 1
     si t.b_id[j] == t.promo_id:
@@ -1037,6 +1072,7 @@ func a64_fin_bloque(t: T64):
         t.promo_id = -1
     si t.vivo:
         a64_normalizar(t)
+    a64_quitar_salto_al_lado(t, j)
     para p en t.b_saltos[j]:
         a64_parchear(t.c, p, largo(t.c))
     t.dir_fin[t.b_id[j]] = largo(t.c)
@@ -1390,7 +1426,7 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     fin = m.cuerpo_fin[i]
     fin_vacio: diccionario[entero, entero] = {}
     promo_vacio: diccionario[entero, entero] = {}
-    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [], -1, -1, promo_vacio, -1, -1)
+    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [], -1, -1, promo_vacio, -1, -1, -1, 0, falso)
     # Los registros de las variables más usadas: x19…x25 y x27 las enteras, d8…d15 las decimales.
     usos = a64_usos(m, l.pos, fin, nv)
     t.lecturas = a64_lecturas(m, l.pos, fin, nv)
@@ -1689,6 +1725,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
                 j = 0
                 si t.vivo:
                     a64_normalizar(t)
+                a64_quitar_salto_al_lado(t, j)
                 para p en t.b_saltos[j]:
                     a64_parchear(t.c, p, largo(t.c))
                 t.dir_fin[t.b_id[j]] = largo(t.c)
@@ -2241,13 +2278,12 @@ func a64_profundidad(t: T64, l: Lector) -> booleano:
         a64_imm(t.c, base, 27, 27, 1, verdadero)
         l.pos = p + 12
         devolver verdadero
-    # local.get 0; i64.load 8; i64.const 10000; i64.ge_s (la comprobación del límite): la lectura es x27
+    # local.get 0; i64.load 8; i64.const 10000; i64.ge_s (la comprobación del límite): x27 lleva la profundidad menos
+    # 10000, así que es cmp x27, #0 y «mayor o igual».
     si b[p + 1] == 41 y b[p + 2] == 3 y b[p + 3] == 8 y b[p + 4] == 66 y b[p + 5] == 144 y b[p + 6] == 206 y b[p + 7] == 0 y b[p + 8] == 89:
-        k = largo(t.que)
-        d = a64_destino(t, k, 0)
-        a64_mov(t.c, d, 27, verdadero)
-        a64_fijar(t, k, 0, d)
-        l.pos = p + 4
+        a64_imm(t.c, 4043309056, 31, 27, 0, verdadero)
+        a64_empujar(t, P_CC, C_GE, 0)
+        l.pos = p + 9
         devolver verdadero
     devolver falso
 
@@ -2928,7 +2964,8 @@ func compilar_arm64(programa: lista[entero], runtime: lista[entero], errores: li
     a64_mov_const(c, 1, maximo(rt.paginas, 0) * 65536, verdadero)
     a64_mov_const(c, 2, 3, verdadero)
     a64_al_sistema(nat, SC_MPROTECT)
-    a64_mov_const(c, 27, 0, verdadero)
+    # (La profundidad empieza en -10000: pasarse del límite es llegar a 0, ver `a64_profundidad`.)
+    a64_mov_const(c, 27, -10000, verdadero)
     para m en [rt, prog]:
         para k en rango(largo(m.dato_ini)):
             si m.dato_memoria[k] >= 0:
