@@ -98,7 +98,7 @@ cada función, constantes sin escribir hasta que hacen falta y una tabla de cons
 | `pi` | 66 | 69 | 1,0× |
 | `primos` | 67 | 69 | 1,0× |
 | `textos` | 77 | 93 | 0,8× |
-| `memoria/campos` | 79 | 68 | 1,2× |
+| `memoria/campos` | 68 | 67 | 1,0× |
 | `memoria/dic` | 139 | 137 | 1,0× |
 | `memoria/listas_cortas` | 61 | 64 | 1,0× |
 | `memoria/locales` | 76 | 77 | 1,0× |
