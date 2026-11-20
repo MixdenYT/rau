@@ -324,6 +324,8 @@ estructura T64:
     # y de cada número, dónde acabó su bloque.
     b_id: lista[entero]
     b_cerrado: lista[entero]
+    # (De cada `si` cuyo `sino` va al final de la función, `a64_sino_aparte`: dónde acaba; si no, -1.)
+    b_fuera: lista[entero]
     id_sig: entero
     dir_fin: diccionario[entero, entero]
     # Los `si` fríos que van al final de la función (`a64_frio`): [su salto, dónde empieza y acaba su cuerpo], y la
@@ -347,6 +349,11 @@ estructura T64:
     # Al llegar a `saltar_en` se sigue en `saltar_a` (lo que `a64_en_sitio` ya hizo).
     saltar_en: entero
     saltar_a: entero
+    # El largo de una lista en x8 durante un bucle (`a64_promociones`): de cada bucle (dónde empieza) su lista; y la
+    # de ahora: el número del bucle y la variable de la lista (o -1).
+    promo_en: diccionario[entero, entero]
+    promo_id: entero
+    promo_var: entero
 
 # El registro de la entrada k de la pila (según su tipo), o -1 si va en su hueco.
 func r_pila(t: T64, k: entero) -> entero:
@@ -817,6 +824,12 @@ func a64_cargar(t: T64, l: Lector, tam: entero, signo: booleano, decimal: boolea
             base = 968884224
     sino:
         base = 960495616
+    si t.promo_id >= 0 y desp == 4 y tam == 4 y no signo y no decimal y t.que[k] == P_VAR y t.dato[k] == t.promo_var:
+        # (El largo de la lista del bucle: está en x8.)
+        a64_soltar(t)
+        a64_mov(t.c, d, 8, falso)
+        a64_fijar(t, k, 0, d)
+        devolver
     # (Si va a una variable con registro, directa ahí.)
     dv = a64_destino_variable(t, l, tipo)
     si dv >= 0:
@@ -831,6 +844,13 @@ func a64_guardar(t: T64, l: Lector, tam: entero, decimal: booleano):
     l_u(l)
     desp = l_u(l)
     k = largo(t.que) - 2
+    si t.promo_id >= 0 y desp == 4 y tam == 4 y no decimal y t.que[k] == P_VAR y t.dato[k] == t.promo_var:
+        # (El largo de la lista del bucle: a x8.)
+        v = a64_fuente(t, k + 1, R_PASO2)
+        a64_mov(t.c, 8, v, falso)
+        a64_soltar(t)
+        a64_soltar(t)
+        devolver
     paso = R_PASO2
     si decimal:
         paso = 1
@@ -886,9 +906,13 @@ func a64_llamar(t: T64, a: entero, n: entero, res: entero):
             a64_str_sp(c, r, 8 * (j - 8), falso)
     para j en rango(n):
         a64_soltar(t)
+    si t.promo_id >= 0:
+        a64_promo(t, falso)
     agregar(t.nat.llamadas_pos, largo(c))
     agregar(t.nat.llamadas_a, a)
     ins(c, 2483027968)
+    si t.promo_id >= 0:
+        a64_promo(t, verdadero)
     si res >= 0:
         k = largo(t.que)
         d = a64_destino(t, k, res)
@@ -912,6 +936,7 @@ func a64_abrir(t: T64, que: entero, res: entero):
     agregar(t.b_cuerpo, -1)
     agregar(t.b_id, t.id_sig)
     agregar(t.b_cerrado, -1)
+    agregar(t.b_fuera, -1)
     t.id_sig += 1
 
 func a64_tipo_bloque(b: entero) -> entero:
@@ -927,6 +952,11 @@ func a64_tipo_bloque(b: entero) -> entero:
 func a64_salto_a(t: T64, n: entero, cond: entero) -> entero:
     j = largo(t.b_que) - 1 - n
     c = t.c
+    si t.promo_id >= 0:
+        para i en rango(j + 1, largo(t.b_id)):
+            si t.b_id[i] == t.promo_id:
+                # (Sale del bucle: el largo, a la memoria.)
+                a64_promo(t, falso)
     si t.b_que[j] == 3:
         p = 0
         si cond >= 0:
@@ -992,6 +1022,10 @@ func a64_br_if(t: T64, n: entero):
 # El final de un bloque (o de la función, si es el último).
 func a64_fin_bloque(t: T64):
     j = largo(t.b_que) - 1
+    si t.b_id[j] == t.promo_id:
+        si t.vivo:
+            a64_promo(t, falso)
+        t.promo_id = -1
     si t.vivo:
         a64_normalizar(t)
     para p en t.b_saltos[j]:
@@ -1015,6 +1049,7 @@ func a64_fin_bloque(t: T64):
     sacar(t.b_cuerpo)
     sacar(t.b_id)
     sacar(t.b_cerrado)
+    sacar(t.b_fuera)
     t.vivo = verdadero
 
 # (El resultado de un bloque llega en el registro de su profundidad; si no tiene, en su hueco.)
@@ -1056,6 +1091,8 @@ func a64_epilogo(t: T64):
     ins(c, 3596551104)
 
 func a64_devolver(t: T64, res: entero):
+    si t.promo_id >= 0:
+        a64_promo(t, falso)
     si res >= 0 y largo(t.que) > 0:
         k = largo(t.que) - 1
         si t.tipo[k] == 1:
@@ -1298,7 +1335,8 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     nv = largo(tipo_var)
     fin = m.cuerpo_fin[i]
     fin_vacio: diccionario[entero, entero] = {}
-    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [], -1, -1)
+    promo_vacio: diccionario[entero, entero] = {}
+    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [], -1, -1, promo_vacio, -1, -1)
     # Los registros de las variables más usadas: x19…x25 y x27 las enteras, d8…d15 las decimales.
     usos = a64_usos(m, l.pos, fin, nv)
     t.lecturas = a64_lecturas(m, l.pos, fin, nv)
@@ -1321,6 +1359,9 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
         agregar(t.casa, -1)
         agregar(t.hueco_var, -1)
     temporales = a64_temporales(m, l.pos, fin, np, nv)
+    si m.numero == 1:
+        t.promo_en = a64_promociones(m, l.pos, fin, tipo_var)
+    sin_x8 = largo(claves(t.promo_en)) > 0
     para v en rango(nv):
         agregar(t.temporal, largo(temporales[v]) == 3)
     orden: lista[entero] = []
@@ -1357,7 +1398,9 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
                 para r en rango(8):
                     agregar(candidatos, libres_d[r] + 100)
             sino:
-                si temporales[v][2] == 0:
+                si temporales[v][2] == 0 y sin_x8:
+                    candidatos = [0, 1, 2, 3, 4, 5, 6, 7]
+                sino si temporales[v][2] == 0:
                     candidatos = [0, 1, 2, 3, 4, 5, 6, 7, 8]
                 para r en rango(largo(libres_x)):
                     agregar(candidatos, libres_x[r])
@@ -1531,7 +1574,13 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             l.pos += 1
             a64_normalizar(t)
             fuera = largo(t.b_que) - 1
-            a64_abrir(t, op, r)
+            si op == 3 y t.promo_id < 0 y tiene(t.promo_en, l.pos - 2):
+                t.promo_var = t.promo_en[l.pos - 2]
+                a64_promo(t, verdadero)
+                a64_abrir(t, op, r)
+                t.promo_id = t.b_id[largo(t.b_id) - 1]
+            sino:
+                a64_abrir(t, op, r)
             si op == 3 y r < 0 y fuera >= 1 y t.b_que[fuera] == 2 y t.b_res[fuera] < 0:
                 j = largo(t.b_que) - 1
                 t.b_cab_fin[j] = a64_cabecera(m.b, l.pos)
@@ -1553,7 +1602,23 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             cond = a64_condicion(t)
             a64_normalizar(t)
             a64_abrir(t, 4, r)
-            t.b_si[largo(t.b_si) - 1] = a64_bcond(t.c, a64_cond_contraria(cond))
+            j = largo(t.b_que) - 1
+            sino_ = -1
+            si r < 0:
+                sino_ = a64_sino_aparte(m.b, l.pos)
+            si sino_ >= 0:
+                # (El `sino` va al final de la función: el camino de siempre no salta por encima.)
+                t.b_fuera[j] = a64_fin_si_sino(m.b, l.pos)
+                a64_apartar(t, a64_bcond(t.c, a64_cond_contraria(cond)), sino_ + 1, t.b_fuera[j], t.b_id[j])
+            sino:
+                t.b_si[j] = a64_bcond(t.c, a64_cond_contraria(cond))
+        sino si op == 5 y t.b_fuera[largo(t.b_que) - 1] >= 0:
+            j = largo(t.b_que) - 1
+            si t.vivo:
+                a64_normalizar(t)
+            mientras largo(t.que) > t.b_altura[j]:
+                a64_soltar(t)
+            l.pos = t.b_fuera[j]
         sino si op == 5:
             j = largo(t.b_que) - 1
             si t.vivo:
@@ -1810,7 +1875,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             k = largo(t.que) - 1
             si t.que[k] == P_CONST:
                 t.dato[k] = t.dato[k] % 4294967296
-            sino si a64_direccion_despues(m.b, l.pos):
+            sino si (t.promo_id >= 0 y t.que[k] == P_VAR y t.dato[k] == t.promo_var) o a64_direccion_despues(m.b, l.pos):
                 # (Va a ser la dirección de un acceso, que solo mira los 32 bits de abajo: no hace falta cortarla.)
                 pasar
             sino:
@@ -2160,7 +2225,138 @@ func a64_frio(t: T64, l: Lector) -> booleano:
     cond = a64_condicion(t)
     a64_normalizar(t)
     p = a64_bcond(t.c, cond)
-    agregar(t.frio_rec, [p, l.pos + 1, f - 1])
+    a64_apartar(t, p, l.pos + 1, f - 1, -1)
+    l.pos = f
+    devolver verdadero
+
+# Del cuerpo de un `si` que empieza en `pos` (tras su tipo): si tiene `sino`, sin llamadas antes de él, con alguna
+# llamada después y sin `br_table`, dónde está ese `sino` (lo normal: en el `sino`, el runtime, que es lo raro);
+# si no, -1.
+func a64_sino_aparte(b: lista[entero], pos: entero) -> entero:
+    s = Lector(b, pos)
+    prof = 0
+    sino_ = -1
+    llama = falso
+    mientras verdadero:
+        op = b[s.pos]
+        aqui = s.pos
+        s.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            prof += 1
+            s.pos += 1
+        sino si op == 11:
+            si prof == 0:
+                si sino_ >= 0 y llama:
+                    devolver sino_
+                devolver -1
+            prof -= 1
+        sino si op == 5 y prof == 0:
+            sino_ = aqui
+        sino si op == 14:
+            devolver -1
+        sino:
+            si op == 16:
+                si sino_ < 0:
+                    devolver -1
+                llama = verdadero
+            saltar_instruccion(s, op)
+    devolver -1
+
+# Dónde está el `end` del `si` cuyo cuerpo empieza en `pos`.
+func a64_fin_si_sino(b: lista[entero], pos: entero) -> entero:
+    s = Lector(b, pos)
+    prof = 0
+    mientras verdadero:
+        op = b[s.pos]
+        aqui = s.pos
+        s.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            prof += 1
+            s.pos += 1
+        sino si op == 11:
+            si prof == 0:
+                devolver aqui
+            prof -= 1
+        sino si op != 5:
+            saltar_instruccion(s, op)
+    devolver -1
+
+# Carga (o, sin `cargar`, vuelca) el largo de la lista del bucle entre x8 y la memoria: [lista + 4].
+func a64_promo(t: T64, cargar: booleano):
+    c = t.c
+    r = t.casa[t.promo_var]
+    si r < 0:
+        a64_ldr_sp(c, R_PASO, t.hueco_var[t.promo_var], falso)
+        r = R_PASO
+    # add x16, x28, w r, uxtw; ldr (o str) w8, [x16, #4]
+    ins(c, 2334146560 + r * 65536 + R_MEMORIA * 32 + R_PASO)
+    si cargar:
+        ins(c, 3107979264 + 1024 + R_PASO * 32 + 8)
+    sino:
+        ins(c, 3103784960 + 1024 + R_PASO * 32 + 8)
+
+# Los bucles cuya lista L puede llevar su largo en x8 (de cada uno, dónde empieza y L): dentro, todo lo que lee o
+# escribe un largo (desplazamiento 4) es el de L, leído con `local.get L; i32.wrap_i64` y escrito como lo escribe el
+# `agregar` de `generar` (`local.get L; i32.wrap_i64; local.get n; i32.wrap_i64; i32.const 1; i32.add; i32.store 4`),
+# L no cambia y no hay `br_table`. (Las llamadas y las salidas vuelcan el largo a la memoria: `a64_promo`.)
+func a64_promociones(m: ModuloW, ini: entero, fin: entero, tipo_var: lista[entero]) -> diccionario[entero, entero]:
+    res: diccionario[entero, entero] = {}
+    b = m.b
+    l = Lector(b, ini)
+    mientras l.pos < fin:
+        p = l.pos
+        op = b[p]
+        l.pos += 1
+        si op == 3:
+            fin_b = a64_fin_si_sino(b, p + 2)
+            lista = a64_promocion(b, p + 2, fin_b, tipo_var)
+            si lista >= 0:
+                res[p] = lista
+        si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino si op != 5 y op != 11:
+            saltar_instruccion(l, op)
+    devolver res
+
+func a64_promocion(b: lista[entero], ini: entero, fin: entero, tipo_var: lista[entero]) -> entero:
+    lista = -1
+    escritas = sin_bytes()
+    guarda = falso
+    l = Lector(b, ini)
+    mientras l.pos < fin:
+        q = l.pos
+        op = b[q]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino si op == 14:
+            devolver -1
+        sino si op == 33 o op == 34:
+            agregar(escritas, l_u(l))
+        sino si op >= 40 y op <= 62:
+            l_u(l)
+            desp = l_u(l)
+            si desp == 4:
+                x = -1
+                si op <= 53 y q >= 3 y b[q - 3] == 32 y b[q - 1] == 167:
+                    x = b[q - 2]
+                sino si op == 54 y q >= 9 y b[q - 9] == 32 y b[q - 7] == 167 y b[q - 6] == 32 y b[q - 4] == 167 y b[q - 3] == 65 y b[q - 2] == 1 y b[q - 1] == 106:
+                    x = b[q - 8]
+                    guarda = verdadero
+                si x < 0 o x >= 128 o (lista >= 0 y x != lista):
+                    devolver -1
+                lista = x
+        sino si op != 5 y op != 11:
+            saltar_instruccion(l, op)
+    si lista < 0 o no guarda o tipo_var[lista] == 1 o a64_contiene(escritas, lista):
+        devolver -1
+    devolver lista
+
+# Apunta un trozo que se traduce al final de la función (`a64_frios`): el salto `p` que va a él, el WebAssembly de
+# `ini` a `fin`, y `vuelta`: el número del bloque a cuyo final vuelve al acabar (o -1, si no vuelve). Con la pila, los
+# bloques y las constantes de ahora.
+func a64_apartar(t: T64, p: entero, ini: entero, fin: entero, vuelta: entero):
+    agregar(t.frio_rec, [p, ini, fin, vuelta, t.promo_id, t.promo_var])
     agregar(t.frio_que, t.que + [])
     agregar(t.frio_dato, t.dato + [])
     agregar(t.frio_tipo, t.tipo + [])
@@ -2171,8 +2367,6 @@ func a64_frio(t: T64, l: Lector) -> booleano:
     agregar(t.frio_bid, t.b_id + [])
     agregar(t.frio_conocida, t.conocida + [])
     agregar(t.frio_valor, t.valor + [])
-    l.pos = f
-    devolver verdadero
 
 # Traduce, al final de la función, los cuerpos de los `si` fríos: cada uno con la pila de cuando se saltó y sus bloques
 # de fuera (ya cerrados: sus saltos van directos a donde acabaron).
@@ -2195,7 +2389,9 @@ func a64_frios(t: T64, res: entero):
         t.b_cab_fin = sin_bytes()
         t.b_cuerpo = sin_bytes()
         t.b_cerrado = sin_bytes()
+        t.b_fuera = sin_bytes()
         para id en t.b_id:
+            agregar(t.b_fuera, -1)
             agregar(t.b_saltos, sin_bytes())
             agregar(t.b_si, -1)
             agregar(t.b_cab, -1)
@@ -2210,8 +2406,16 @@ func a64_frios(t: T64, res: entero):
         t.valor = t.frio_valor[i] + []
         t.vivo = verdadero
         t.muertos = 0
-        a64_abrir(t, 4, -1)
+        t.promo_id = rec[4]
+        t.promo_var = rec[5]
+        # (Un `sino` ya tiene su `si` entre los bloques guardados, cerrado: saltar a él es ir a su final.)
+        si rec[3] < 0:
+            a64_abrir(t, 4, -1)
         a64_cuerpo(t, Lector(t.m.b, rec[1]), rec[2], res)
+        si rec[3] >= 0 y t.vivo:
+            a64_materializar(t)
+            a64_normalizar(t)
+            a64_parchear(t.c, a64_b(t.c), t.dir_fin[rec[3]])
         i += 1
 
 # `largo(texto)`, como lo escribe `generar`: retiene el texto (`local.get v; i64.eqz; i32.eqz; if … end`) y llama a
