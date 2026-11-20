@@ -364,6 +364,8 @@ estructura T64:
     cmp0_pos: entero
     cmp0_reg: entero
     cmp0_w64: booleano
+    # Dónde sigue el WebAssembly tras la llamada que se traduce (o -1); -2 si su resultado fue directo a una variable.
+    tras_llamada: entero
 
 # El registro de la entrada k de la pila (según su tipo), o -1 si va en su hueco.
 func r_pila(t: T64, k: entero) -> entero:
@@ -919,7 +921,8 @@ func a64_llamar(t: T64, a: entero, n: entero, res: entero):
     a64_guardar_pila(t, base)
     # (Un argumento en x0…x8 se pisaría al poner los demás: antes, a su sitio.)
     para k en rango(base, largo(t.que)):
-        si t.que[k] == P_VAR y a64_cambia_en_llamada(t, t.dato[k]):
+        si t.que[k] == P_VAR y a64_cambia_en_llamada(t, t.dato[k]) y no (t.tipo[k] == 0 y t.casa[t.dato[k]] == k - base):
+            # (Uno que ya está en su registro, x(j) para el argumento j, no lo pisa nadie: solo se escribe él.)
             a64_a_su_sitio(t, k)
     # Los argumentos: los 8 primeros en x0…x7 (los decimales, sus bits); el resto, en la pila (abajo del marco).
     para j en rango(n):
@@ -932,7 +935,7 @@ func a64_llamar(t: T64, a: entero, n: entero, res: entero):
         si j < 8:
             si decimal:
                 a64_fmov_a_x(c, j, r)
-            sino:
+            sino si r != j:
                 a64_mov(c, j, r, verdadero)
         sino:
             si decimal:
@@ -948,6 +951,17 @@ func a64_llamar(t: T64, a: entero, n: entero, res: entero):
     ins(c, 2483027968)
     si t.promo_id >= 0:
         a64_promo(t, verdadero)
+    # (Si detrás va `local.set v`, directo a v: ver `tras_llamada`.)
+    si res >= 0 y t.tras_llamada >= 0:
+        dv = a64_destino_variable(t, Lector(t.m.b, t.tras_llamada), res)
+        t.tras_llamada = -1
+        si dv >= 0:
+            si res == 1:
+                a64_fmov_a_d(c, dv, 0)
+            sino:
+                a64_mov(c, dv, 0, verdadero)
+            t.tras_llamada = -2
+            devolver
     si res >= 0:
         k = largo(t.que)
         d = a64_destino(t, k, res)
@@ -1369,17 +1383,52 @@ func a64_intervalos(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero,
 
 # Da a v el primer registro de `candidatos` (los decimales, + 100) libre de `a` a `b` (y lo apunta en `ocupado`:
 # pares de inicio y fin). Los que se conservan en las llamadas se guardan al entrar.
+# De cada variable x que solo se escribe una vez y es con `local.get i; local.set x` (y no se lee antes ni es un
+# parámetro), i si i no se escribe mientras vive x; si no, -1.
+func a64_copias(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero, a_cero: lista[booleano], vida: lista[lista[entero]]) -> lista[entero]:
+    ins = instrucciones_de(m.b, ini, fin)
+    de = sin_bytes()
+    escrituras: lista[lista[entero]] = []
+    para v en rango(n):
+        agregar(de, -1)
+        agregar(escrituras, sin_bytes())
+    para i en rango(largo(ins)):
+        x = ins[i]
+        si (x[0] == 33 o x[0] == 34) y argumento_de(x) < n:
+            v = argumento_de(x)
+            escrituras[v] = escrituras[v] + [i]
+            si x[0] == 33 y i > 0 y ins[i - 1][0] == 32 y largo(escrituras[v]) == 1:
+                de[v] = argumento_de(ins[i - 1])
+            sino:
+                de[v] = -2
+    res = sin_bytes()
+    para v en rango(n):
+        i_ = de[v]
+        si i_ >= 0 y (v < np o a_cero[v - np] o i_ == v o i_ >= n):
+            i_ = -1
+        si i_ >= 0:
+            para w en escrituras[i_]:
+                si w > vida[v][0] y w <= vida[v][1]:
+                    i_ = -1
+        agregar(res, maximo(i_, -1))
+    devolver res
+
 func a64_dar_registro(t: T64, v: entero, candidatos: lista[entero], a: entero, b: entero, ocupado: diccionario[entero, lista[entero]]):
+    a64_dar_registro_salvo(t, v, candidatos, a, b, ocupado, -1)
+
+# (Lo mismo, sin mirar si choca con la variable `salvo`: `a64_copias`. En `ocupado`, de tres en tres: inicio, fin y
+# de quién.)
+func a64_dar_registro_salvo(t: T64, v: entero, candidatos: lista[entero], a: entero, b: entero, ocupado: diccionario[entero, lista[entero]], salvo: entero):
     para r en candidatos:
         si no tiene(ocupado, r):
             ocupado[r] = sin_bytes()
         libre = verdadero
         usados = ocupado[r]
-        para k en rango(largo(usados) // 2):
-            si usados[2 * k] <= b y usados[2 * k + 1] >= a:
+        para k en rango(largo(usados) // 3):
+            si usados[3 * k] <= b y usados[3 * k + 1] >= a y usados[3 * k + 2] != salvo:
                 libre = falso
         si libre:
-            ocupado[r] = usados + [a, b]
+            ocupado[r] = usados + [a, b, v]
             t.casa[v] = r % 100
             si (r >= 19 o r >= 108) y no a64_contiene(t.guardados, r):
                 agregar(t.guardados, r)
@@ -1443,7 +1492,7 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     fin = m.cuerpo_fin[i]
     fin_vacio: diccionario[entero, entero] = {}
     promo_vacio: diccionario[entero, entero] = {}
-    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [], -1, -1, promo_vacio, -1, -1, -1, 0, falso)
+    t = T64(nat, m, tp, c, [], [], [], tipo_var, [], [], 0, 0, [], [], [], [], [], [], verdadero, 0, [], 0, 0, [], [], [], [], [], [], [], [], [], 0, 0, 0, [], [], [], [], [], [], 0, fin_vacio, [], [], [], [], [], [], [], [], [], [], [], [], [], [], -1, -1, promo_vacio, -1, -1, -1, 0, falso, -1)
     # Los registros de las variables más usadas: x19…x25 y x27 las enteras, d8…d15 las decimales.
     usos = a64_usos(m, l.pos, fin, nv)
     t.lecturas = a64_lecturas(m, l.pos, fin, nv)
@@ -1490,7 +1539,30 @@ func traducir_arm64(nat: Nativo, m: ModuloW, tp: Tipos64, i: entero):
     ocupado: diccionario[entero, lista[entero]] = {}
     # (Sin llamadas en su vida, también los que no se conservan: x0…x7, d2…d7; ver `a64_llamadas`.)
     llamadas = a64_llamadas(m, l.pos, fin)
+    copias = a64_copias(m, l.pos, fin, np, nv, a_cero, vida)
+    # (El origen de una copia, antes que ella: así ya tiene registro.)
+    orden2 = sin_bytes()
     para v en orden:
+        si copias[v] >= 0 y a64_contiene(orden, copias[v]) y no a64_contiene(orden2, copias[v]):
+            agregar(orden2, copias[v])
+        si no a64_contiene(orden2, v):
+            agregar(orden2, v)
+    orden = orden2
+    para v en orden:
+        i_ = copias[v]
+        # (Si en la vida de v hay llamadas, solo un registro que se conserva.)
+        hay_llamadas = falso
+        para q en llamadas:
+            si q > vida[v][0] y q < vida[v][1]:
+                hay_llamadas = verdadero
+        si i_ >= 0 y t.casa[i_] >= 0 y tipo_var[i_] == tipo_var[v] y (no hay_llamadas o t.casa[i_] >= 19 o (tipo_var[v] == 1 y t.casa[i_] >= 8)):
+            # (x = i y ni x ni i cambian mientras vive x: el registro de i, y copiarla no cuesta nada.)
+            r_ = t.casa[i_]
+            si tipo_var[v] == 1:
+                r_ += 100
+            a64_dar_registro_salvo(t, v, [r_], vida[v][0], vida[v][1], ocupado, i_)
+            si t.casa[v] >= 0:
+                continuar
         candidatos = sin_bytes()
         para r en rango(8):
             si tipo_var[v] == 1:
@@ -1809,7 +1881,11 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             sino:
                 ti = m.func_tipo[f - largo(m.imp_tipo)]
             a64_concretar_cc(t)
+            t.tras_llamada = l.pos
             a64_llamar(t, resolver(nat, m, f), m.tipo_params[ti], t.tp.resultado[ti])
+            si t.tras_llamada == -2:
+                a64_saltar_set(t, l)
+            t.tras_llamada = -1
         sino si op == 26:
             a64_concretar_cc(t)
             a64_soltar(t)
