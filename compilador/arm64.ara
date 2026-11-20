@@ -817,6 +817,12 @@ func a64_cargar(t: T64, l: Lector, tam: entero, signo: booleano, decimal: boolea
             base = 968884224
     sino:
         base = 960495616
+    # (Si va a una variable con registro, directa ahí.)
+    dv = a64_destino_variable(t, l, tipo)
+    si dv >= 0:
+        a64_acceso(t, desp, tam, base, dv)
+        a64_saltar_set(t, l)
+        devolver
     a64_acceso(t, desp, tam, base, d)
     a64_fijar(t, k, tipo, d)
 
