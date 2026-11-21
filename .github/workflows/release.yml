@@ -22,8 +22,8 @@ jobs:
       matrix:
         include:
           - { nombre: linux-x86_64, os: ubuntu-latest, exe: ara, ext: tar.gz }
-          - { nombre: macos-arm64, os: macos-14, exe: ara, ext: tar.gz }
-          - { nombre: macos-x86_64, os: macos-13, exe: ara, ext: tar.gz }
+          - { nombre: macos-arm64, os: macos-15, exe: ara, ext: tar.gz }
+          - { nombre: macos-x86_64, os: macos-15-intel, exe: ara, ext: tar.gz }
           - { nombre: windows-x86_64, os: windows-latest, exe: ara.exe, ext: zip }
     steps:
       - uses: actions/checkout@v4
