@@ -13,6 +13,9 @@ estructura ExternaH:
     params: lista[entero]
     retorno: entero
     biblioteca: texto
+    # De cada parámetro y, al final, del resultado: el tipo de la frontera con el que cruza si no es el de su tipo
+    # (`f32`, `i32` o `u32`, ver `docs/NATIVO.md`), o "".
+    frontera: lista[texto]
 
 # Un campo de una clase: las funciones que lo leen y lo cambian desde fuera (`poner` es -1 si no se puede).
 estructura CampoClase:
@@ -141,6 +144,26 @@ func de_la_maquina(tipos: lista[entero]) -> booleano:
             devolver falso
     devolver verdadero
 
+# Si la anotación `n` (o -1) es un tipo de la frontera con una DLL que Ara no tiene (ver `docs/NATIVO.md`): cuál
+# (`f32`, `i32` o `u32`); si no, "".
+func de_la_frontera(ar: Arbol, n: entero) -> texto:
+    si n < 0:
+        devolver ""
+    nombre = texto_de_nodo(ar, n)
+    si nombre == "f32" o nombre == "i32" o nombre == "u32":
+        devolver nombre
+    devolver ""
+
+# El tipo de un parámetro o del resultado de una `externa func`, donde valen también los de la frontera: `f32` es un
+# `decimal`; `i32` y `u32`, un `entero`.
+func tipo_anot_frontera(c: Comprobador, n: entero) -> entero:
+    f = de_la_frontera(c.ar, n)
+    si f == "f32":
+        devolver T_DECIMAL
+    si f != "":
+        devolver T_ENTERO
+    devolver tipo_anot(c, n)
+
 # `externa func`, `externa propiedad` y `externa evento`, cuando ya se conocen todos los tipos.
 func registrar_externas(c: Comprobador, prog: Programa):
     ar = c.ar
@@ -158,17 +181,22 @@ func registrar_externas(c: Comprobador, prog: Programa):
                 continuar
             params = ar.c[e]
             tipos_params = sin_nodos()
+            frontera: lista[texto] = []
             para k en rango(ar.listas[params]):
                 si k == 0 y dueno != "":
                     agregar(tipos_params, ext_de(c, dueno))
+                    agregar(frontera, "")
                 sino:
-                    agregar(tipos_params, tipo_anot(c, ar.b[ar.listas[params + 1 + k]]))
+                    anot = ar.b[ar.listas[params + 1 + k]]
+                    agregar(tipos_params, tipo_anot_frontera(c, anot))
+                    agregar(frontera, de_la_frontera(ar, anot))
             si dueno != "" y ar.listas[params] == 0:
                 informar_en(c, "un método externo recibe primero `este`", ar.a[e], "falta `este`", "por ejemplo: `externa func {nombre}(este)`")
                 continuar
             retorno = T_NADA
             si ar.d[e] >= 0:
-                retorno = tipo_anot(c, ar.d[e])
+                retorno = tipo_anot_frontera(c, ar.d[e])
+            agregar(frontera, de_la_frontera(ar, ar.d[e]))
             biblioteca = ar.textos[ar.b[ar.a[e]]]
             si biblioteca != "" y no de_la_maquina(tipos_params + [retorno]):
                 informar_en(c, "`{nombre}` es de una biblioteca: solo recibe y devuelve `entero`, `decimal` o `booleano`", ar.a[e], "tipo que no cruza", "las direcciones y los manejadores son `entero`")
@@ -183,7 +211,7 @@ func registrar_externas(c: Comprobador, prog: Programa):
                 informar_en(c, "`{nombre}` ya está declarada con {largo(tipos_params)} parámetro(s)", ar.a[e], "declaración repetida", "las externas solo se pueden repetir con otro número de parámetros")
                 continuar
             agregar(j.funciones[nombre], largo(j.lista))
-            agregar(j.lista, ExternaH(nombre, tipos_params, retorno, biblioteca))
+            agregar(j.lista, ExternaH(nombre, tipos_params, retorno, biblioteca, frontera))
         sino si ar.b[e] == EXT_PROPIEDAD:
             si ext_de(c, dueno) < 0:
                 informar_en(c, "`{dueno}` no es un tipo externo", ar.a[e], "tipo desconocido", "")
@@ -194,8 +222,8 @@ func registrar_externas(c: Comprobador, prog: Programa):
             tipo = tipo_anot(c, ar.c[e])
             j.prop_leer[nombre] = largo(j.lista)
             j.prop_tipo[nombre] = tipo
-            agregar(j.lista, ExternaH(nombre, [ext_de(c, dueno)], tipo, ""))
-            agregar(j.lista, ExternaH(nombre + "=", [ext_de(c, dueno), tipo], T_NADA, ""))
+            agregar(j.lista, ExternaH(nombre, [ext_de(c, dueno)], tipo, "", ["", ""]))
+            agregar(j.lista, ExternaH(nombre + "=", [ext_de(c, dueno), tipo], T_NADA, "", ["", "", ""]))
         sino si ar.b[e] == EXT_EVENTO:
             si tiene(j.eventos, nombre):
                 informar_en(c, "el evento `{nombre}` ya está declarado", ar.a[e], "declaración repetida", "")
@@ -219,6 +247,38 @@ func miembro_externo(c: Comprobador, t: entero, nombre: texto, metodo: booleano)
             devolver completo
         t = c.tipos.base[t]
     devolver ""
+
+# `retrollamada(f)`: la dirección de la función `f` del programa, para dársela a una DLL, que la llamará con la
+# convención de Windows x64 (ver `docs/NATIVO.md`). Es una externa de `ara:retrollamada` sin argumentos, que se
+# importa con el nombre de la función (una sola por función); el generador exporta además la envoltura de `f`.
+func c_retrollamada(c: Comprobador, e: entero) -> entero:
+    ar = c.ar
+    args = ar.b[e]
+    n_args = ar.listas[args]
+    si n_args != 1:
+        informar_en(c, "`retrollamada` espera 1 argumento (una función), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    a = ar.listas[args + 1]
+    nombre = ""
+    si ar.tipo[a] == Nodo.n_var:
+        nombre = ar.textos[ar.a[a]]
+    si nombre == "" o no tiene(c.firmas, nombre):
+        informar_en(c, "`retrollamada` necesita el nombre de una función del programa", a, "esto no es una función", "")
+        devolver c_error(c)
+    firma = c.firmas[nombre]
+    si no de_la_maquina(firma.params + [firma.retorno]):
+        informar_en(c, "`{nombre}` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal` o `booleano`", a, "tipo que no cruza", "")
+        devolver c_error(c)
+    j = c.juego
+    i = -1
+    para k en rango(largo(j.lista)):
+        si j.lista[k].biblioteca == "ara:retrollamada" y j.lista[k].nombre == nombre:
+            i = k
+    si i < 0:
+        i = largo(j.lista)
+        agregar(j.lista, ExternaH(nombre, sin_nodos(), T_ENTERO, "ara:retrollamada", [""]))
+    c.t = T_ENTERO
+    devolver hp(c.h, H.h_externa, i, h_lista(c.h, sin_nodos()), T_ENTERO, 0, ar.ini[e], ar.fin[e])
 
 # Llama a la externa `nombre` (una función o un método ya resuelto) con `previos` (el objeto, si es un método) y
 # los argumentos de la lista `args`, eligiendo la que tiene ese número de parámetros.

@@ -27,7 +27,7 @@ pub const INTEGRADAS: &[&str] = &[
     "aleatorio", "aleatorio_entre", "semilla", "ahora", "esperar",
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
-    "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico",
+    "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico", "retrollamada",
 ];
 
 /// Constantes de la biblioteca estándar. Un programa puede definir las suyas con el mismo nombre.
@@ -1490,6 +1490,7 @@ impl Comprobador {
                 }
             },
             ExprK::Llamada { nombre, nombre_span, args } => match nombre.as_str() {
+                "retrollamada" => self.retrollamada(args, &e.span),
                 "imprimir" => {
                     let hs = args.iter().map(|a| {
                         let (h, t) = self.expr(a, amb);

@@ -32,6 +32,9 @@ pub struct Externa {
     pub retorno: Tipo,
     /// La biblioteca de la que se importa (`externa "user32.dll" func ...`); si no, del anfitrión.
     pub biblioteca: Option<String>,
+    /// De cada parámetro y, al final, del resultado: el tipo de la frontera con el que cruza si no es el de su tipo
+    /// (`f32`, `i32` o `u32`, ver `docs/NATIVO.md`), o "".
+    pub frontera: Vec<&'static str>,
 }
 
 /// Una clase de script (`clase Jugador extiende Personaje2D:`). Sus objetos son la estructura `estructura`, cuyo

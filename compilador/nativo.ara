@@ -51,8 +51,12 @@ const A_TRUNCAR = 2000007
 const A_LLAMADA = 2000008
 # Las funciones de bibliotecas (ver `de_biblioteca`): A_BIBLIOTECA + k.
 const A_BIBLIOTECA = 2000100
-# La biblioteca que no es una DLL: leer y escribir en la memoria de la máquina (ver `memoria_maquina`).
+# Las «bibliotecas» que no son DLL (ver `de_ara`): leer y escribir en la memoria de la máquina (ver
+# `memoria_maquina`), llamar a una dirección (la del primer argumento; ver `funciones_de_bibliotecas`) y dar la
+# dirección de una función de Ara a una DLL (`retrollamada(f)`; ver `codigo_retrollamada`).
 const MEMORIA = "ara:memoria"
+const INDIRECTA = "ara:indirecta"
+const RETROLLAMADA = "ara:retrollamada"
 # Dónde van, en la primera sección del PE, las importaciones de las bibliotecas: tras el búfer de la consola.
 const IMPORTACIONES_MAS = 20480
 # Windows: dónde se carga el ejecutable (múltiplo de 64 KiB). Su segunda sección empieza en `BASE`, así que el código
@@ -282,6 +286,10 @@ estructura Nativo:
     bib_nombre: lista[texto]
     bib_params: lista[lista[entero]]
     bib_res: lista[entero]
+    # De las de `RETROLLAMADA`, la función de Ara a la que llama la DLL (las demás, -1); y, si el programa tiene
+    # alguna, dónde guarda el arranque r14 y r15, y cada llamada a una DLL r9 (24 bytes; si no, -1).
+    bib_destino: lista[entero]
+    dir_retro: entero
 
 # Lo que hay abierto mientras se traduce una función: de cada bloque, qué es (2 bloque, 3 bucle, 4 `si`), cuánto
 # había en la pila al entrar, cuántos valores deja, dónde empieza (un bucle), dónde está el salto de su condición
@@ -348,6 +356,20 @@ func de_biblioteca(nat: Nativo, m: ModuloW, indice: entero) -> entero:
     para k en rango(largo(nat.bib_nombre)):
         si nat.bib_modulo[k] == modulo y nat.bib_nombre[k] == nombre:
             devolver A_BIBLIOTECA + k
+    destino = -1
+    si modulo == RETROLLAMADA:
+        # Es la función que envuelve `generar.ara` (exportada como `ara:retrollamada.f`): sus tipos son los de la
+        # frontera, y la `call` de dentro dice qué función de Ara es.
+        exportada = "{RETROLLAMADA}.{nombre}"
+        si no tiene(m.exportadas, exportada):
+            agregar(nat.errores, "`{nombre}` de `{RETROLLAMADA}`: el programa no exporta `{exportada}`")
+            devolver A_SISTEMA
+        propia = m.exportadas[exportada] - largo(m.imp_tipo)
+        ti = m.func_tipo[propia]
+        destino = resolver(nat, m, llamada_de(m, propia))
+    si modulo == INDIRECTA y (largo(m.tipo_valores[ti]) == 0 o m.tipo_valores[ti][0] != 126):
+        agregar(nat.errores, "`{nombre}` de `{INDIRECTA}`: el primer parámetro es la dirección a la que se llama (`entero`)")
+        devolver A_SISTEMA
     si modulo == MEMORIA:
         firmas = firmas_memoria()
         si no tiene(firmas, nombre) o firmas[nombre] != "{m.tipo_valores[ti]}>{m.tipo_resultado[ti]}":
@@ -357,7 +379,28 @@ func de_biblioteca(nat: Nativo, m: ModuloW, indice: entero) -> entero:
     agregar(nat.bib_nombre, nombre)
     agregar(nat.bib_params, m.tipo_valores[ti])
     agregar(nat.bib_res, m.tipo_resultado[ti])
+    agregar(nat.bib_destino, destino)
     devolver A_BIBLIOTECA + largo(nat.bib_nombre) - 1
+
+# ¿Es la función propia `i` de `m` la envoltura de una `retrollamada` (exportada como `ara:retrollamada.f`)?
+func envuelve_retrollamada(m: ModuloW, i: entero) -> booleano:
+    para nombre en claves(m.exportadas):
+        si m.exportadas[nombre] == i + largo(m.imp_tipo) y contiene(nombre, RETROLLAMADA + "."):
+            devolver verdadero
+    devolver falso
+
+# La función a la que llama (con la primera `call`) la función propia `i` de `m`.
+func llamada_de(m: ModuloW, i: entero) -> entero:
+    l = Lector(m.b, m.cuerpo_ini[i])
+    para g en rango(l_u(l)):
+        l_u(l)
+        l.pos += 1
+    mientras m.b[l.pos] != 16:
+        op = m.b[l.pos]
+        l.pos += 1
+        saltar_instruccion(l, op)
+    l.pos += 1
+    devolver l_u(l)
 
 # Si `m` llama a una función de una biblioteca, que solo hay en Windows x64, el error que lo dice; si no, "".
 func sin_bibliotecas(m: ModuloW) -> texto:
@@ -7853,6 +7896,23 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             r = tomar(t, -1, -1)
             x_sse(c, 242, 1, 44, r, x)
             empujar(t, EN_REG, r)
+        sino si op == 182:
+            # Un float (de `f32`, para una DLL) va como un i32: sus 4 bytes, con la mitad alta a cero.
+            # cvtsd2ss x, x; movd r32, x
+            x = xmm_propio(t, arriba)
+            x_sse(c, 242, 0, 90, x, x)
+            soltar(t)
+            r = tomar(t, -1, -1)
+            x_sse(c, 102, 0, 126, x, r)
+            empujar(t, EN_REG, r)
+        sino si op == 187:
+            # movd x, r32; cvtss2sd x, x
+            r = leer_registro(t, arriba, -1)
+            soltar(t)
+            x = tomar_xmm(t, -1)
+            x_sse(c, 102, 0, 110, x, r)
+            x_sse(c, 243, 0, 90, x, x)
+            empujar(t, EN_XMM, x)
         sino si op == 185:
             # cvtsi2sd x, r
             r = leer_registro(t, arriba, -1)
@@ -8011,41 +8071,134 @@ func funciones_de_bibliotecas(nat: Nativo):
         si nat.bib_modulo[k] == MEMORIA:
             c += memoria_maquina(nat.bib_nombre[k])
             continuar
+        si nat.bib_modulo[k] == RETROLLAMADA:
+            codigo_retrollamada(nat, k)
+            continuar
         tipos = nat.bib_params[k]
         n = largo(tipos)
+        # De `INDIRECTA`, el argumento 0 es la dirección a la que se llama; los de la función empiezan en el 1.
+        d = 0
+        si nat.bib_modulo[k] == INDIRECTA:
+            d = 1
         # push rbp; mov rbp, rsp; push rcx, rdx, r8, r9, r10, r11; sub rsp, sombra y argumentos; and rsp, -16
         c += [85, 72, 137, 229, 81, 82, 65, 80, 65, 81, 65, 82, 65, 83, 72, 129, 236]
-        n32(c, 32 + 8 * maximo(n - 4, 0))
+        n32(c, 32 + 8 * maximo(n - d - 4, 0))
         c += [72, 131, 228, 240]
-        para i en rango(n):
-            # El argumento i está en [rbp + 16 + 8 × (n - 1 - i)].
-            desde = 16 + 8 * (n - 1 - i)
+        si nat.dir_retro >= 0:
+            # La profundidad, para una función de Ara que llame la DLL: mov [dir_retro + 16], r9
+            c += [76, 137, 12, 37]
+            n32(c, nat.dir_retro + 16)
+        para j en rango(d, n):
+            # El argumento j está en [rbp + 16 + 8 × (n - 1 - j)], y va a la DLL en la posición i.
+            i = j - d
+            desde = 16 + 8 * (n - 1 - j)
             si i >= 4:
                 # mov rax, [rbp + desde]; mov [rsp + 32 + 8 × (i - 4)], rax
                 c += [72, 139, 133]
                 n32(c, desde)
                 c += [72, 137, 132, 36]
                 n32(c, 32 + 8 * (i - 4))
-            sino si tipos[i] == 124:
+            sino si tipos[j] == 124:
                 # movsd xmm_i, [rbp + desde]
                 c += [242, 15, 16, 133 + 8 * i]
+                n32(c, desde)
+            sino si tipos[j] == 125:
+                # movss xmm_i, [rbp + desde]
+                c += [243, 15, 16, 133 + 8 * i]
                 n32(c, desde)
             sino:
                 # mov rcx | rdx | r8 | r9, [rbp + desde]
                 c += [[72, 139, 141], [72, 139, 149], [76, 139, 133], [76, 139, 141]][i]
                 n32(c, desde)
-        # call qword [IAT]
-        c += [255, 20, 37]
-        n32(c, iat[k])
+        si d == 1:
+            # mov rax, [rbp + 16 + 8 × (n - 1)]; call rax
+            c += [72, 139, 133]
+            n32(c, 16 + 8 * (n - 1))
+            c += [255, 208]
+        sino:
+            # call qword [IAT]
+            c += [255, 20, 37]
+            n32(c, iat[k])
         si nat.bib_res[k] == 124:
             # movq rax, xmm0
             c += [102, 72, 15, 126, 192]
         sino si nat.bib_res[k] == 127:
             # Un i32 va con la mitad alta a cero: mov eax, eax
             c += [137, 192]
+        sino si nat.bib_res[k] == 125:
+            # Un float, como un i32: movd eax, xmm0
+            c += [102, 15, 126, 192]
         # lea rsp, [rbp - 48]; pop r11, r10, r9, r8, rdx, rcx; pop rbp; ret 8 × n
         c += [72, 141, 101, 208, 65, 91, 65, 90, 65, 89, 65, 88, 90, 89, 93, 194]
         n16(c, 8 * n)
+
+# `retrollamada(f)`, la función k: devuelve la dirección del código que va detrás (lea rax, [rip + 1]; ret), que es
+# lo que llama la DLL con la convención de Windows x64. Ese código guarda lo que Windows pide conservar (rbx, rbp,
+# rsi, rdi, r12 a r15 y xmm6 a xmm15), recupera los registros fijos de Ara (r15, la memoria; r14, el contexto; r9,
+# la profundidad: ver `dir_retro`) y llama a la función de Ara como la llama el programa (ver `llamada`): sin el
+# contexto, los argumentos 1 a 3 en rdi, rdx y rcx y los demás en la pila. Los tipos son los de la envoltura de
+# `generar.ara`: un decimal va con sus bits y un booleano (i32), con la mitad alta a cero.
+func codigo_retrollamada(nat: Nativo, k: entero):
+    c = nat.c
+    tipos = nat.bib_params[k]
+    n = largo(tipos)
+    dir = nat.dir_retro
+    c += [72, 141, 5, 1, 0, 0, 0, 195]
+    # push rbp; mov rbp, rsp; push rbx, rsi, rdi, r12, r13, r14, r15; sub rsp, 168 (la pila queda alineada a 16)
+    c += [85, 72, 137, 229, 83, 86, 87, 65, 84, 65, 85, 65, 86, 65, 87, 72, 129, 236, 168, 0, 0, 0]
+    # movdqu [rsp + 16 × j], xmm(6 + j)
+    xmm_no_volatiles(c, 127)
+    # Los argumentos que llegan en registros van a la sombra: el argumento i queda en [rbp + 16 + 8 × i].
+    para i en rango(minimo(n, 4)):
+        si tipos[i] == 124:
+            # movsd [rbp + 16 + 8 × i], xmm_i
+            c += [242, 15, 17, 69 + 8 * i, 16 + 8 * i]
+        sino:
+            # mov [rbp + 16 + 8 × i], rcx | rdx | r8 | r9
+            c += [[72, 137, 77], [72, 137, 85], [76, 137, 69], [76, 137, 77]][i]
+            agregar(c, 16 + 8 * i)
+    # mov r15, [dir + 8]; mov r14, [dir]; mov r9, [dir + 16]
+    c += [76, 139, 60, 37]
+    n32(c, dir + 8)
+    c += [76, 139, 52, 37]
+    n32(c, dir)
+    c += [76, 139, 12, 37]
+    n32(c, dir + 16)
+    # Del cuarto en adelante, por la pila, en orden (el último, encima): mov eax, [rbp + d]; push rax (un i32) o
+    # push qword [rbp + d].
+    para i en rango(3, n):
+        si tipos[i] == 127:
+            c += [139, 133]
+            n32(c, 16 + 8 * i)
+            agregar(c, 80)
+        sino:
+            c += [255, 181]
+            n32(c, 16 + 8 * i)
+    # Los tres primeros: mov rdi | rdx | rcx, [rbp + d] (de un i32, mov edi…, que pone a cero la mitad alta).
+    para i en rango(minimo(n, 3)):
+        r = [7, 2, 1][i]
+        si tipos[i] != 127:
+            agregar(c, 72)
+        c += [139, 133 + 8 * r]
+        n32(c, 16 + 8 * i)
+    llamar(nat, nat.bib_destino[k])
+    si nat.bib_res[k] == 124:
+        # movq xmm0, rax
+        c += [102, 72, 15, 110, 192]
+    # movdqu xmm(6 + j), [rsp + 16 × j]
+    xmm_no_volatiles(c, 111)
+    # add rsp, 168; pop r15, r14, r13, r12, rdi, rsi, rbx, rbp; ret
+    c += [72, 129, 196, 168, 0, 0, 0, 65, 95, 65, 94, 65, 93, 65, 92, 95, 94, 91, 93, 195]
+
+# movdqu (op 127: guardar; 111: recuperar) entre xmm6 a xmm15 y [rsp], [rsp + 16]… [rsp + 144].
+func xmm_no_volatiles(c: lista[entero], op: entero):
+    para j en rango(10):
+        x = 6 + j
+        agregar(c, 243)
+        si x >= 8:
+            agregar(c, 68)
+        c += [15, op, 132 + 8 * (x % 8), 36]
+        n32(c, 16 * j)
 
 # `__ara_sistema(op, ruta, n_ruta, datos, n_datos)` para Linux: archivos y entrada con llamadas al sistema. Es
 # `herramientas/sistema_linux_x64.s` ya ensamblado; al final pide la memoria al runtime (`ara_wasm_reservar`), así que
@@ -8108,7 +8261,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     si no windows y sin_bibliotecas(prog) != "":
         agregar(errores, sin_bibliotecas(prog))
         devolver sin_bytes()
-    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [])
+    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1)
     # Las que llaman el arranque (aquí abajo) y el código del sistema (`ara_wasm_reservar`) siguen con la pila.
     para nombre en ["ara_wasm_ctx", "ara_wasm_mensaje", "ara_wasm_mensaje_puntero", "ara_wasm_reservar", "ara_wasm_vivos"]:
         si tiene(rt.exportadas, nombre):
@@ -8143,6 +8296,17 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             agregar(m.dir_datos, BASE + CABECERA + largo(datos))
             para j en rango(m.dato_ini[k], m.dato_fin[k]):
                 agregar(datos, m.b[j])
+    # Si el programa da funciones suyas a una DLL, 24 bytes para lo que necesitan al entrar (ver `codigo_retrollamada`).
+    si windows y contiene(prog.imp_modulo, RETROLLAMADA):
+        mientras largo(datos) % 8 != 0:
+            agregar(datos, 0)
+        nat.dir_retro = BASE + CABECERA + largo(datos)
+        para k en rango(3):
+            n64(datos, 0)
+        # Sus envolturas se leen ya, del módulo entero: al traducir, `m` puede ser una copia con un solo cuerpo.
+        para i en rango(largo(prog.imp_modulo)):
+            si prog.imp_modulo[i] == RETROLLAMADA:
+                de_biblioteca(nat, prog, i)
     # (En Windows el código empieza en una página propia, que no se escribe: ver `ejecutable_windows`.)
     mientras largo(datos) % 16 != 0:
         agregar(datos, 0)
@@ -8182,7 +8346,14 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
         llamar(nat, resolver(nat, rt, rt.inicio))
     # El contexto se guarda en r14: iniciar(ctx) y principal(ctx).
     llamar_exportada(nat, rt, "ara_wasm_ctx")
-    c += [73, 137, 198, 65, 86]
+    c += [73, 137, 198]
+    si nat.dir_retro >= 0:
+        # mov [dir_retro], r14; mov [dir_retro + 8], r15
+        c += [76, 137, 52, 37]
+        n32(c, nat.dir_retro)
+        c += [76, 137, 60, 37]
+        n32(c, nat.dir_retro + 8)
+    c += [65, 86]
     llamar_exportada(nat, prog, "iniciar")
     c += [65, 86]
     llamar_exportada(nat, prog, "principal")
@@ -8239,6 +8410,9 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     para m en [rt, prog]:
         cand = candidatas_en_linea(m)
         para i en rango(largo(m.func_tipo)):
+            # Las envolturas de `retrollamada` no se traducen: la DLL llama a la función de Ara (ver `codigo_retrollamada`).
+            si m.numero == prog.numero y envuelve_retrollamada(prog, i):
+                continuar
             copiada = copiar_en_linea(m, i, cand)
             # (Si se copió algo en el sitio, el cuerpo es nuevo y empieza en 0.)
             en_linea = copiada.cuerpo_ini[i] == 0 y m.cuerpo_ini[i] != 0
@@ -8454,18 +8628,22 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     pe += codigo
     devolver pe
 
-# Las bibliotecas de `modulos`, cada una una vez, en el orden en que aparecen (sin `MEMORIA`, que no es una DLL).
+# ¿Es `modulo` una de las «bibliotecas» que da el propio ejecutable, que no son DLL?
+func de_ara(modulo: texto) -> booleano:
+    devolver modulo == MEMORIA o modulo == INDIRECTA o modulo == RETROLLAMADA
+
+# Las bibliotecas de `modulos`, cada una una vez, en el orden en que aparecen (sin las de `de_ara`, que no son DLL).
 func bibliotecas_distintas(modulos: lista[texto]) -> lista[texto]:
     dlls: lista[texto] = []
     para m en modulos:
-        si m != MEMORIA y no contiene(dlls, m):
+        si no de_ara(m) y no contiene(dlls, m):
             agregar(dlls, m)
     devolver dlls
 
 # Las importaciones de las funciones `nombres` de las bibliotecas `modulos` (una pareja por función), tal como van en
 # IMPORTACIONES_MAS de la primera sección: los descriptores (el de kernel32.dll, el de cada biblioteca y uno vacío),
 # las tablas de nombres y las IAT de cada biblioteca, y los nombres. En `iat` deja la dirección de la entrada de la
-# IAT de cada función (las de `MEMORIA` no tienen: se quedan en 0). Vacío si no hay ninguna.
+# IAT de cada función (las de `de_ara` no tienen: se quedan en 0). Vacío si no hay ninguna.
 func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat: lista[entero]) -> lista[entero]:
     dlls = bibliotecas_distintas(modulos)
     para k en rango(largo(nombres)):
@@ -8487,7 +8665,7 @@ func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat
         pos += 8
     tam_tablas = pos - tablas
     para k en rango(largo(nombres)):
-        si modulos[k] != MEMORIA:
+        si no de_ara(modulos[k]):
             iat[k] = IMAGEN_WINDOWS + r0 + iat[k] + tam_tablas
     # Los nombres: de cada biblioteca y de cada función (con su pista, 0, delante).
     cadenas = sin_bytes()
@@ -8501,7 +8679,7 @@ func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat
     rva_nombre = sin_bytes()
     para k en rango(largo(nombres)):
         agregar(rva_nombre, r0 + base_cadenas + largo(cadenas))
-        si modulos[k] != MEMORIA:
+        si no de_ara(modulos[k]):
             cadenas += [0, 0]
             cadenas += bytes(nombres[k])
             agregar(cadenas, 0)

@@ -3,7 +3,7 @@
 #
 #     printf "runtime $R\nwasm ejemplos/ventana_triangulo.ara v.wasm\nnativo v.wasm $R v.exe\n" | ara compilador/ara.ara
 #
-# La ventana usa `DefWindowProcW` (de user32.dll) como función de ventana: Ara aún no puede dar las suyas a una DLL.
+# La ventana usa `DefWindowProcW` (de user32.dll) como función de ventana; `ventana_cubo.ara` usa una escrita en Ara.
 # El programa acaba cuando se cierra la ventana.
 importar nativo.bufer
 

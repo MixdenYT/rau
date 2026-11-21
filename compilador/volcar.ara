@@ -557,7 +557,16 @@ func volcar_comprobado(c: Comprobador):
         biblioteca = ""
         si ext.biblioteca != "":
             biblioteca = " \"{ext.biblioteca}\""
-        imprimir("externa \"{ext.nombre}\" [{unir(params, " ")}] {tp.nombre[ext.retorno]}{biblioteca}")
+        frontera = ""
+        si unir(ext.frontera, "") != "":
+            anchos: lista[texto] = []
+            para ancho en ext.frontera:
+                si ancho == "":
+                    agregar(anchos, "-")
+                sino:
+                    agregar(anchos, ancho)
+            frontera = " [{unir(anchos, " ")}]"
+        imprimir("externa \"{ext.nombre}\" [{unir(params, " ")}] {tp.nombre[ext.retorno]}{biblioteca}{frontera}")
     para cl en c.juego.clases:
         campos_cl: lista[texto] = []
         para campo en cl.campos:

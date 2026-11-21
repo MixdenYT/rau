@@ -81,12 +81,16 @@ impl Comprobador {
                         continue;
                     }
                     let mut tipos: Vec<Tipo> = Vec::new();
+                    let mut frontera: Vec<&'static str> = Vec::new();
                     for (i, p) in params.iter().enumerate() {
                         if i == 0 && e.nombre.contains('.') {
                             let t = e.nombre.split_once('.').expect("es un método").0;
                             tipos.push(Tipo::Externo(self.ext.tipos[t].0));
+                            frontera.push("");
                         } else {
-                            tipos.push(self.tipo_anot(&p.tipo));
+                            let (t, f) = self.tipo_anot_frontera(&p.tipo);
+                            tipos.push(t);
+                            frontera.push(f);
                         }
                     }
                     if e.nombre.contains('.') && params.is_empty() {
@@ -94,7 +98,8 @@ impl Comprobador {
                             .con_nota(format!("por ejemplo: `externa func {}(este)`", e.nombre)));
                         continue;
                     }
-                    let retorno = retorno.as_ref().map_or(Tipo::Nada, |t| self.tipo_anot(t));
+                    let (retorno, f) = retorno.as_ref().map_or((Tipo::Nada, ""), |t| self.tipo_anot_frontera(t));
+                    frontera.push(f);
                     // Lo que recibe o devuelve una función de una biblioteca cabe en un registro de la máquina.
                     if biblioteca.is_some() && !tipos.iter().chain([&retorno]).all(|t| matches!(t, Tipo::Entero | Tipo::Decimal | Tipo::Booleano | Tipo::Nada | Tipo::Error)) {
                         self.error(Diagnostico::new(format!("`{}` es de una biblioteca: solo recibe y devuelve `entero`, `decimal` o `booleano`", e.nombre), e.nombre_span.clone(), "tipo que no cruza")
@@ -109,7 +114,7 @@ impl Comprobador {
                     }
                     let i = self.ext.lista.len() as u32;
                     mismas.push(i);
-                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: tipos, retorno, biblioteca: biblioteca.clone() });
+                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: tipos, retorno, biblioteca: biblioteca.clone(), frontera });
                 }
                 ExternaK::Propiedad(t) => {
                     let (dueno, _) = e.nombre.split_once('.').expect("el parser exige `Tipo.nombre`");
@@ -123,8 +128,8 @@ impl Comprobador {
                     }
                     let tipo = self.tipo_anot(t);
                     let leer = self.ext.lista.len() as u32;
-                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: vec![Tipo::Externo(d)], retorno: tipo, biblioteca: None });
-                    self.ext.lista.push(hir::Externa { nombre: format!("{}=", e.nombre), params: vec![Tipo::Externo(d), tipo], retorno: Tipo::Nada, biblioteca: None });
+                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: vec![Tipo::Externo(d)], retorno: tipo, biblioteca: None, frontera: vec![""; 2] });
+                    self.ext.lista.push(hir::Externa { nombre: format!("{}=", e.nombre), params: vec![Tipo::Externo(d), tipo], retorno: Tipo::Nada, biblioteca: None, frontera: vec![""; 3] });
                     self.ext.propiedades.insert(e.nombre.clone(), (leer, leer + 1, tipo));
                 }
                 ExternaK::Evento(params) => {
@@ -144,6 +149,18 @@ impl Comprobador {
                 let x = &mut self.ext.lista[i as usize];
                 x.nombre = format!("{}#{}", x.nombre, x.params.len());
             }
+        }
+    }
+
+    /// El tipo de un parámetro o del resultado de una `externa func`. Ahí valen también los tipos de la frontera con
+    /// una DLL que Ara no tiene (`docs/NATIVO.md`): `f32` es un `decimal`; `i32` y `u32`, un `entero`. Devuelve también
+    /// cuál de ellos es (o "").
+    fn tipo_anot_frontera(&mut self, t: &ast::TipoAnot) -> (Tipo, &'static str) {
+        match t.nombre.as_str() {
+            "f32" => (Tipo::Decimal, "f32"),
+            "i32" => (Tipo::Entero, "i32"),
+            "u32" => (Tipo::Entero, "u32"),
+            _ => (self.tipo_anot(t), ""),
         }
     }
 
@@ -170,6 +187,38 @@ impl Comprobador {
             actual = self.ext.tipos.get(&x).and_then(|y| y.1.clone());
         }
         None
+    }
+
+    /// `retrollamada(f)`: la dirección de la función `f` del programa, para dársela a una DLL, que la llamará con la
+    /// convención de Windows x64 (`docs/NATIVO.md`). Es una externa de `ara:retrollamada` sin argumentos, que se
+    /// importa con el nombre de la función (una sola por función); el generador exporta además la envoltura de `f`.
+    pub(crate) fn retrollamada(&mut self, args: &[ast::Expr], span: &Span) -> (Expr, Tipo) {
+        let error = (Expr::Entero(0), Tipo::Error);
+        if args.len() != 1 {
+            self.error(Diagnostico::new(format!("`retrollamada` espera 1 argumento (una función), pero recibe {}", args.len()), span.clone(), "número de argumentos incorrecto"));
+            return error;
+        }
+        let firma = match &args[0].kind {
+            ExprK::Var(n) => self.firmas.get(n).map(|f| (n.clone(), f.params.clone(), f.retorno)),
+            _ => None,
+        };
+        let Some((nombre, params, retorno)) = firma else {
+            self.error(Diagnostico::new("`retrollamada` necesita el nombre de una función del programa", args[0].span.clone(), "esto no es una función"));
+            return error;
+        };
+        if !params.iter().chain([&retorno]).all(|t| matches!(t, Tipo::Entero | Tipo::Decimal | Tipo::Booleano | Tipo::Nada | Tipo::Error)) {
+            self.error(Diagnostico::new(format!("`{nombre}` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal` o `booleano`"), args[0].span.clone(), "tipo que no cruza"));
+            return error;
+        }
+        let biblioteca = Some("ara:retrollamada".to_string());
+        let i = match self.ext.lista.iter().position(|x| x.biblioteca == biblioteca && x.nombre == nombre) {
+            Some(i) => i,
+            None => {
+                self.ext.lista.push(hir::Externa { nombre, params: Vec::new(), retorno: Tipo::Entero, biblioteca, frontera: vec![""] });
+                self.ext.lista.len() - 1
+            }
+        };
+        (Expr::Externa(i as u32, Vec::new(), Tipo::Entero, Pos::de(span)), Tipo::Entero)
     }
 
     /// Llama a la externa `nombre` (una función o un método ya resuelto) con `previos` (el objeto, si es un método)
