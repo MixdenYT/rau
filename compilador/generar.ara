@@ -2172,13 +2172,16 @@ func compilar_wasm(cp: Comprobador, rt: Runtime) -> lista[entero]:
         w_u(importaciones, e_firma(e, rt.params[nombre], rt.resultado[nombre]))
         e.rt_indice[nombre] = largo(e.rt_indice)
     e.base_funciones = largo(rt.nombres)
-    # Lo que da el anfitrión: las externas y `esperar` (que pausa sin parar el programa), si alguna función lo usa.
+    # Lo que da el anfitrión (o una biblioteca): las externas y `esperar` (que pausa sin parar el programa), si alguna función lo usa.
     para ext en cp.juego.lista:
         params = sin_bytes()
         para t en ext.params:
             si tipo_frontera(cp.tipos, t) != 0:
                 agregar(params, tipo_frontera(cp.tipos, t))
-        w_nombre(importaciones, "anfitrion")
+        si ext.biblioteca != "":
+            w_nombre(importaciones, ext.biblioteca)
+        sino:
+            w_nombre(importaciones, "anfitrion")
         w_nombre(importaciones, ext.nombre)
         agregar(importaciones, 0)
         w_u(importaciones, e_firma(e, params, tipo_frontera(cp.tipos, ext.retorno)))

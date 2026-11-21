@@ -359,6 +359,15 @@ func params_con_tipo(p: Analizador, metodo: booleano) -> entero:
 # `externa tipo|func|propiedad|evento ...` (una línea, sin cuerpo).
 func p_externa(p: Analizador) -> entero:
     avanzar(p)
+    # `externa "user32.dll" func ...`: una función de una biblioteca del sistema (ver `docs/NATIVO.md`).
+    biblioteca = 0
+    si es(p, Tok.t_texto):
+        dll = p.toks.textos[p.toks.a[avanzar(p)]]
+        si no es(p, Tok.t_func):
+            error_esperado(p, "`func`", "una biblioteca solo da funciones: `externa \"user32.dll\" func MessageBoxW(...)`")
+            devolver 0
+        si dll != "":
+            biblioteca = texto_en(p.ar, dll)
     que = -1
     si es(p, Tok.t_func):
         que = EXT_FUNC
@@ -380,6 +389,11 @@ func p_externa(p: Analizador) -> entero:
     sino:
         nombre = nodo_nombre(p, ident(p, "un nombre"))
     de_un_tipo = contiene(texto_de_nodo(p.ar, nombre), ".")
+    si biblioteca > 0:
+        si de_un_tipo:
+            error(p, "una función de una biblioteca no es un método", p.ar.ini[nombre], p.ar.fin[nombre], "quita el tipo", "")
+            devolver 0
+        p.ar.b[nombre] = biblioteca
     c = -1
     d = -1
     si que == EXT_TIPO:

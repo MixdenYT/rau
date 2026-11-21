@@ -1,0 +1,95 @@
+# Una ventana de Windows con un triángulo de OpenGL 1.1, en Ara, sin nada más que las DLL del sistema.
+# Solo como ejecutable de Windows x64 (ver `docs/NATIVO.md`):
+#
+#     printf "runtime $R\nwasm ejemplos/ventana_triangulo.ara v.wasm\nnativo v.wasm $R v.exe\n" | ara compilador/ara.ara
+#
+# La ventana usa `DefWindowProcW` (de user32.dll) como función de ventana: Ara aún no puede dar las suyas a una DLL.
+# El programa acaba cuando se cierra la ventana.
+importar nativo.bufer
+
+externa "kernel32.dll" func GetModuleHandleW(nombre: entero) -> entero
+externa "kernel32.dll" func GetModuleHandleA(nombre: entero) -> entero
+externa "kernel32.dll" func GetProcAddress(modulo: entero, nombre: entero) -> entero
+externa "kernel32.dll" func Sleep(milisegundos: entero)
+externa "user32.dll" func LoadCursorW(instancia: entero, cursor: entero) -> entero
+externa "user32.dll" func RegisterClassExW(descripcion: entero) -> entero
+externa "user32.dll" func CreateWindowExW(estilo_ext: entero, nombre_clase: entero, titulo: entero, estilo: entero, x: entero, y: entero, ancho: entero, alto: entero, padre: entero, menu: entero, instancia: entero, datos: entero) -> entero
+externa "user32.dll" func IsWindow(ventana: entero) -> booleano
+externa "user32.dll" func PeekMessageW(mensaje: entero, ventana: entero, desde: entero, hasta: entero, quitar: entero) -> booleano
+externa "user32.dll" func TranslateMessage(mensaje: entero) -> booleano
+externa "user32.dll" func DispatchMessageW(mensaje: entero) -> entero
+externa "user32.dll" func GetDC(ventana: entero) -> entero
+externa "user32.dll" func ReleaseDC(ventana: entero, dc: entero) -> booleano
+externa "gdi32.dll" func ChoosePixelFormat(dc: entero, formato: entero) -> entero
+externa "gdi32.dll" func SetPixelFormat(dc: entero, n: entero, formato: entero) -> booleano
+externa "gdi32.dll" func SwapBuffers(dc: entero) -> booleano
+externa "opengl32.dll" func wglCreateContext(dc: entero) -> entero
+externa "opengl32.dll" func wglMakeCurrent(dc: entero, contexto: entero) -> booleano
+externa "opengl32.dll" func wglDeleteContext(contexto: entero) -> booleano
+externa "opengl32.dll" func glClear(que: entero)
+externa "opengl32.dll" func glBegin(modo: entero)
+externa "opengl32.dll" func glEnd()
+externa "opengl32.dll" func glColor3d(r: decimal, g: decimal, b: decimal)
+externa "opengl32.dll" func glVertex2d(x: decimal, y2: decimal)
+
+const CS_VREDRAW_HREDRAW_OWNDC = 35
+const WS_OVERLAPPEDWINDOW_VISIBLE = 281673728
+const IDC_ARROW = 32512
+const PM_REMOVE = 1
+const GL_COLOR_BUFFER_BIT = 16384
+const GL_TRIANGLES = 4
+
+b = bufer(512)
+# Los textos: el nombre de la clase y el título (UTF-16), y lo que se busca en user32.dll (ASCII).
+poner_texto_ancho(b, 96, "AraVentana")
+poner_texto_ancho(b, 160, "Ara: triángulo con OpenGL")
+poner_texto(b, 400, "user32.dll")
+poner_texto(b, 432, "DefWindowProcW")
+instancia = GetModuleHandleW(0)
+
+# WNDCLASSEXW (80 bytes), con la función de ventana de user32.dll.
+poner_i32(b, 0, 80)
+poner_i32(b, 4, CS_VREDRAW_HREDRAW_OWNDC)
+poner_i64(b, 8, GetProcAddress(GetModuleHandleA(direccion(b, 400)), direccion(b, 432)))
+poner_i64(b, 24, instancia)
+poner_i64(b, 40, LoadCursorW(0, IDC_ARROW))
+poner_i64(b, 64, direccion(b, 96))
+si RegisterClassExW(direccion(b, 0)) % 65536 == 0:
+    imprimir("no se pudo registrar la clase de ventana")
+ventana = CreateWindowExW(0, direccion(b, 96), direccion(b, 160), WS_OVERLAPPEDWINDOW_VISIBLE, 100, 100, 640, 480, 0, 0, instancia, 0)
+
+# El formato de los píxeles (PIXELFORMATDESCRIPTOR, 40 bytes): RGBA de 32 bits, doble búfer, para OpenGL.
+dc = GetDC(ventana)
+poner_u16(b, 256, 40)
+poner_u16(b, 258, 1)
+# PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER
+poner_i32(b, 260, 37)
+poner_u8(b, 265, 32)
+poner_u8(b, 279, 24)
+formato = ChoosePixelFormat(dc, direccion(b, 256)) % 4294967296
+SetPixelFormat(dc, formato, direccion(b, 256))
+contexto = wglCreateContext(dc)
+wglMakeCurrent(dc, contexto)
+
+# El bucle: los mensajes de la ventana y, mientras exista, un fotograma cada ~16 ms. MSG (48 bytes) va en 320.
+mientras IsWindow(ventana):
+    mientras PeekMessageW(direccion(b, 320), 0, 0, 0, PM_REMOVE):
+        TranslateMessage(direccion(b, 320))
+        DispatchMessageW(direccion(b, 320))
+    si IsWindow(ventana):
+        glClear(GL_COLOR_BUFFER_BIT)
+        glBegin(GL_TRIANGLES)
+        glColor3d(1.0, 0.2, 0.2)
+        glVertex2d(-0.6, -0.5)
+        glColor3d(0.2, 1.0, 0.2)
+        glVertex2d(0.6, -0.5)
+        glColor3d(0.2, 0.4, 1.0)
+        glVertex2d(0.0, 0.6)
+        glEnd()
+        SwapBuffers(dc)
+        Sleep(16)
+
+wglMakeCurrent(0, 0)
+wglDeleteContext(contexto)
+soltar_bufer(b)
+imprimir("ventana cerrada")

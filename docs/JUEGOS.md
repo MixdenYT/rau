@@ -36,6 +36,7 @@ externa evento se_actualiza(delta: decimal)         # un evento al que pueden re
   - un texto que llega al anfitrión se le **presta** (lo lee con `leerTexto(p)` del cargador); uno que devuelve es nuevo (`textoNuevo(s)`).
 - **Errores:** el anfitrión puede hacer fallar la operación con `fallar(mensaje)` del cargador. El error sale con la posición de la llamada, como cualquier error de Ara.
 - **Con el JIT** (`ara programa.ara`), un programa con externas es un error de compilación que pide usar `ara wasm`.
+- **Funciones de una DLL** (`externa "user32.dll" func MessageBoxW(...)`): en un ejecutable de Windows x64 las da la biblioteca, no el anfitrión. Ver [`NATIVO.md`](NATIVO.md).
 
 ## 2. Clases de script
 

@@ -236,6 +236,16 @@ impl Parser {
     /// `externa tipo|func|propiedad|evento ...` (una línea, sin cuerpo).
     fn externa(&mut self) -> R<Externa> {
         self.avanzar(); // externa
+        // `externa "user32.dll" func ...`: una función de una biblioteca del sistema (ver `docs/NATIVO.md`).
+        let biblioteca = if let Tok::Texto(s) = self.ver().clone() {
+            self.avanzar();
+            if !self.es(&Tok::Func) {
+                return Err(self.error_esperado("`func`").con_nota("una biblioteca solo da funciones: `externa \"user32.dll\" func MessageBoxW(...)`"));
+            }
+            Some(s).filter(|s| !s.is_empty())
+        } else {
+            None
+        };
         let clase = match self.ver().clone() {
             Tok::Func => { self.avanzar(); "func" }
             Tok::Ident(s) if matches!(s.as_str(), "tipo" | "propiedad" | "evento") => {
@@ -248,6 +258,9 @@ impl Parser {
             }
         };
         let (nombre, nombre_span) = if clase == "func" || clase == "propiedad" { self.nombre_con_punto("un nombre")? } else { self.ident("un nombre")? };
+        if biblioteca.is_some() && nombre.contains('.') {
+            return Err(Diagnostico::new("una función de una biblioteca no es un método", nombre_span, "quita el tipo"));
+        }
         let kind = match clase {
             "tipo" => {
                 let base = if self.es(&Tok::Extiende) {
@@ -266,7 +279,7 @@ impl Parser {
                 } else {
                     None
                 };
-                ExternaK::Func { params, retorno }
+                ExternaK::Func { params, retorno, biblioteca }
             }
             "propiedad" => {
                 if !nombre.contains('.') {

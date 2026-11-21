@@ -67,8 +67,9 @@ pub struct Externa {
 pub enum ExternaK {
     /// `externa tipo Personaje2D extiende Nodo2D`
     Tipo { base: Option<(String, Span)> },
-    /// Función o método (el primer parámetro de un método es `este`, sin tipo).
-    Func { params: Vec<Param>, retorno: Option<TipoAnot> },
+    /// Función o método (el primer parámetro de un método es `este`, sin tipo). `biblioteca`: la DLL de la que sale
+    /// en un ejecutable (`externa "user32.dll" func ...`, ver `docs/NATIVO.md`).
+    Func { params: Vec<Param>, retorno: Option<TipoAnot>, biblioteca: Option<String> },
     Propiedad(TipoAnot),
     Evento(Vec<Param>),
 }

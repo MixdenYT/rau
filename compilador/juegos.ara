@@ -6,11 +6,13 @@ importar tipos
 importar hir
 importar comprobar
 
-# Una función, un método o una propiedad del anfitrión: se importa con este nombre.
+# Una función, un método o una propiedad del anfitrión: se importa con este nombre, del módulo `anfitrion` o, si es
+# de una biblioteca (`externa "user32.dll" func ...`), del de la biblioteca.
 estructura ExternaH:
     nombre: texto
     params: lista[entero]
     retorno: entero
+    biblioteca: texto
 
 # Un campo de una clase: las funciones que lo leen y lo cambian desde fuera (`poner` es -1 si no se puede).
 estructura CampoClase:
@@ -132,6 +134,13 @@ func registrar_tipos_externos(c: Comprobador, prog: Programa):
             agregar(visto, c.tipos.nombre[actual])
             actual = c.tipos.base[actual]
 
+# Los tipos que una función de una biblioteca recibe o devuelve: los que caben en un registro de la máquina.
+func de_la_maquina(tipos: lista[entero]) -> booleano:
+    para t en tipos:
+        si t != T_ENTERO y t != T_DECIMAL y t != T_BOOLEANO y t != T_NADA y t != T_ERROR:
+            devolver falso
+    devolver verdadero
+
 # `externa func`, `externa propiedad` y `externa evento`, cuando ya se conocen todos los tipos.
 func registrar_externas(c: Comprobador, prog: Programa):
     ar = c.ar
@@ -160,6 +169,10 @@ func registrar_externas(c: Comprobador, prog: Programa):
             retorno = T_NADA
             si ar.d[e] >= 0:
                 retorno = tipo_anot(c, ar.d[e])
+            biblioteca = ar.textos[ar.b[ar.a[e]]]
+            si biblioteca != "" y no de_la_maquina(tipos_params + [retorno]):
+                informar_en(c, "`{nombre}` es de una biblioteca: solo recibe y devuelve `entero`, `decimal` o `booleano`", ar.a[e], "tipo que no cruza", "las direcciones y los manejadores son `entero`")
+                continuar
             si no tiene(j.funciones, nombre):
                 j.funciones[nombre] = []
             repetida = falso
@@ -170,7 +183,7 @@ func registrar_externas(c: Comprobador, prog: Programa):
                 informar_en(c, "`{nombre}` ya está declarada con {largo(tipos_params)} parámetro(s)", ar.a[e], "declaración repetida", "las externas solo se pueden repetir con otro número de parámetros")
                 continuar
             agregar(j.funciones[nombre], largo(j.lista))
-            agregar(j.lista, ExternaH(nombre, tipos_params, retorno))
+            agregar(j.lista, ExternaH(nombre, tipos_params, retorno, biblioteca))
         sino si ar.b[e] == EXT_PROPIEDAD:
             si ext_de(c, dueno) < 0:
                 informar_en(c, "`{dueno}` no es un tipo externo", ar.a[e], "tipo desconocido", "")
@@ -181,8 +194,8 @@ func registrar_externas(c: Comprobador, prog: Programa):
             tipo = tipo_anot(c, ar.c[e])
             j.prop_leer[nombre] = largo(j.lista)
             j.prop_tipo[nombre] = tipo
-            agregar(j.lista, ExternaH(nombre, [ext_de(c, dueno)], tipo))
-            agregar(j.lista, ExternaH(nombre + "=", [ext_de(c, dueno), tipo], T_NADA))
+            agregar(j.lista, ExternaH(nombre, [ext_de(c, dueno)], tipo, ""))
+            agregar(j.lista, ExternaH(nombre + "=", [ext_de(c, dueno), tipo], T_NADA, ""))
         sino si ar.b[e] == EXT_EVENTO:
             si tiene(j.eventos, nombre):
                 informar_en(c, "el evento `{nombre}` ya está declarado", ar.a[e], "declaración repetida", "")

@@ -1073,12 +1073,12 @@ pub fn compilar(p: &Programa) -> Result<Vec<u8>, String> {
         let indice = e.rt.len() as u32;
         e.rt.insert(nombre, FnRt { indice, params, resultado: res });
     }
-    // Lo que da el anfitrión: las externas y `esperar` (que con JSPI pausa sin parar el programa, ver `js/ara.mjs`).
+    // Lo que da el anfitrión (o una biblioteca): las externas y `esperar` (que con JSPI pausa sin parar el programa, ver `js/ara.mjs`).
     let mut n_importadas = e.rt.len() as u32;
     for x in &p.externas {
         let params = x.params.iter().filter_map(|t| tipo_frontera(*t)).collect();
         let t = e.firma(params, tipo_frontera(x.retorno).into_iter().collect());
-        importaciones.import("anfitrion", &x.nombre, EntityType::Function(t));
+        importaciones.import(x.biblioteca.as_deref().unwrap_or("anfitrion"), &x.nombre, EntityType::Function(t));
         e.anfitrion.push(n_importadas);
         n_importadas += 1;
     }
