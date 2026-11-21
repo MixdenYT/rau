@@ -378,10 +378,12 @@ fn con_tcp_esperar_un_cliente_que_no_lee_no_frena_a_los_demas() {
         let base = std::env::temp_dir().join(format!("ara_red_cola_{}_{con_jit}", std::process::id()));
         let (ruta_puerto, ruta_grande) = (base.with_extension("puerto"), base.with_extension("bin"));
         let _ = std::fs::remove_file(&ruta_puerto);
-        // 7 MiB: los búferes del sistema en local absorben unos 3,7 MiB sin que el cliente lea; el resto no pasa
-        // del límite de la cola (4 MiB), así que con colas el servidor no se bloquea y sin ellas sí. En Windows los
-        // búferes absorben mucho menos: con 3 MiB pasa lo mismo.
-        let mib = if cfg!(windows) { 3u32 } else { 7 };
+        // 4 MiB, justo el límite de la cola (`MAXIMO_COLA`): lo que los búferes del sistema no absorban cabe
+        // siempre en la cola, absorban lo que absorban, así que con colas el servidor no se bloquea nunca. Sin colas
+        // se bloquea en cuanto los búferes absorben menos de 4 MiB (unos 3,7 MiB en un Linux, mucho menos en
+        // Windows). Con más de 4 MiB la prueba dependía de cuánto absorbe cada sistema: en el runner de Linux del CI
+        // absorbía menos de lo previsto, la cola se llenaba y el envío esperaba los 2 s de `TIEMPO_MAXIMO`.
+        let mib = 4u32;
         let grande: Vec<u8> = (0..mib << 20).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
         std::fs::write(&ruta_grande, &grande).unwrap();
         let src = r#"s = tcp_escuchar(0)
