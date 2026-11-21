@@ -51,8 +51,10 @@ const A_TRUNCAR = 2000007
 const A_LLAMADA = 2000008
 # Las funciones de bibliotecas (ver `de_biblioteca`): A_BIBLIOTECA + k.
 const A_BIBLIOTECA = 2000100
-# La biblioteca que no es una DLL: leer y escribir en la memoria de la máquina (ver `memoria_maquina`).
+# Las «bibliotecas» que no son DLL (ver `de_ara`): leer y escribir en la memoria de la máquina (ver
+# `memoria_maquina`) y llamar a una dirección (la del primer argumento; ver `funciones_de_bibliotecas`).
 const MEMORIA = "ara:memoria"
+const INDIRECTA = "ara:indirecta"
 # Dónde van, en la primera sección del PE, las importaciones de las bibliotecas: tras el búfer de la consola.
 const IMPORTACIONES_MAS = 20480
 # Windows: dónde se carga el ejecutable (múltiplo de 64 KiB). Su segunda sección empieza en `BASE`, así que el código
@@ -348,6 +350,9 @@ func de_biblioteca(nat: Nativo, m: ModuloW, indice: entero) -> entero:
     para k en rango(largo(nat.bib_nombre)):
         si nat.bib_modulo[k] == modulo y nat.bib_nombre[k] == nombre:
             devolver A_BIBLIOTECA + k
+    si modulo == INDIRECTA y (largo(m.tipo_valores[ti]) == 0 o m.tipo_valores[ti][0] != 126):
+        agregar(nat.errores, "`{nombre}` de `{INDIRECTA}`: el primer parámetro es la dirección a la que se llama (`entero`)")
+        devolver A_SISTEMA
     si modulo == MEMORIA:
         firmas = firmas_memoria()
         si no tiene(firmas, nombre) o firmas[nombre] != "{m.tipo_valores[ti]}>{m.tipo_resultado[ti]}":
@@ -8030,24 +8035,29 @@ func funciones_de_bibliotecas(nat: Nativo):
             continuar
         tipos = nat.bib_params[k]
         n = largo(tipos)
+        # De `INDIRECTA`, el argumento 0 es la dirección a la que se llama; los de la función empiezan en el 1.
+        d = 0
+        si nat.bib_modulo[k] == INDIRECTA:
+            d = 1
         # push rbp; mov rbp, rsp; push rcx, rdx, r8, r9, r10, r11; sub rsp, sombra y argumentos; and rsp, -16
         c += [85, 72, 137, 229, 81, 82, 65, 80, 65, 81, 65, 82, 65, 83, 72, 129, 236]
-        n32(c, 32 + 8 * maximo(n - 4, 0))
+        n32(c, 32 + 8 * maximo(n - d - 4, 0))
         c += [72, 131, 228, 240]
-        para i en rango(n):
-            # El argumento i está en [rbp + 16 + 8 × (n - 1 - i)].
-            desde = 16 + 8 * (n - 1 - i)
+        para j en rango(d, n):
+            # El argumento j está en [rbp + 16 + 8 × (n - 1 - j)], y va a la DLL en la posición i.
+            i = j - d
+            desde = 16 + 8 * (n - 1 - j)
             si i >= 4:
                 # mov rax, [rbp + desde]; mov [rsp + 32 + 8 × (i - 4)], rax
                 c += [72, 139, 133]
                 n32(c, desde)
                 c += [72, 137, 132, 36]
                 n32(c, 32 + 8 * (i - 4))
-            sino si tipos[i] == 124:
+            sino si tipos[j] == 124:
                 # movsd xmm_i, [rbp + desde]
                 c += [242, 15, 16, 133 + 8 * i]
                 n32(c, desde)
-            sino si tipos[i] == 125:
+            sino si tipos[j] == 125:
                 # movss xmm_i, [rbp + desde]
                 c += [243, 15, 16, 133 + 8 * i]
                 n32(c, desde)
@@ -8055,9 +8065,15 @@ func funciones_de_bibliotecas(nat: Nativo):
                 # mov rcx | rdx | r8 | r9, [rbp + desde]
                 c += [[72, 139, 141], [72, 139, 149], [76, 139, 133], [76, 139, 141]][i]
                 n32(c, desde)
-        # call qword [IAT]
-        c += [255, 20, 37]
-        n32(c, iat[k])
+        si d == 1:
+            # mov rax, [rbp + 16 + 8 × (n - 1)]; call rax
+            c += [72, 139, 133]
+            n32(c, 16 + 8 * (n - 1))
+            c += [255, 208]
+        sino:
+            # call qword [IAT]
+            c += [255, 20, 37]
+            n32(c, iat[k])
         si nat.bib_res[k] == 124:
             # movq rax, xmm0
             c += [102, 72, 15, 126, 192]
@@ -8478,18 +8494,22 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     pe += codigo
     devolver pe
 
-# Las bibliotecas de `modulos`, cada una una vez, en el orden en que aparecen (sin `MEMORIA`, que no es una DLL).
+# ¿Es `modulo` una de las «bibliotecas» que da el propio ejecutable, que no son DLL?
+func de_ara(modulo: texto) -> booleano:
+    devolver modulo == MEMORIA o modulo == INDIRECTA
+
+# Las bibliotecas de `modulos`, cada una una vez, en el orden en que aparecen (sin las de `de_ara`, que no son DLL).
 func bibliotecas_distintas(modulos: lista[texto]) -> lista[texto]:
     dlls: lista[texto] = []
     para m en modulos:
-        si m != MEMORIA y no contiene(dlls, m):
+        si no de_ara(m) y no contiene(dlls, m):
             agregar(dlls, m)
     devolver dlls
 
 # Las importaciones de las funciones `nombres` de las bibliotecas `modulos` (una pareja por función), tal como van en
 # IMPORTACIONES_MAS de la primera sección: los descriptores (el de kernel32.dll, el de cada biblioteca y uno vacío),
 # las tablas de nombres y las IAT de cada biblioteca, y los nombres. En `iat` deja la dirección de la entrada de la
-# IAT de cada función (las de `MEMORIA` no tienen: se quedan en 0). Vacío si no hay ninguna.
+# IAT de cada función (las de `de_ara` no tienen: se quedan en 0). Vacío si no hay ninguna.
 func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat: lista[entero]) -> lista[entero]:
     dlls = bibliotecas_distintas(modulos)
     para k en rango(largo(nombres)):
@@ -8511,7 +8531,7 @@ func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat
         pos += 8
     tam_tablas = pos - tablas
     para k en rango(largo(nombres)):
-        si modulos[k] != MEMORIA:
+        si no de_ara(modulos[k]):
             iat[k] = IMAGEN_WINDOWS + r0 + iat[k] + tam_tablas
     # Los nombres: de cada biblioteca y de cada función (con su pista, 0, delante).
     cadenas = sin_bytes()
@@ -8525,7 +8545,7 @@ func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat
     rva_nombre = sin_bytes()
     para k en rango(largo(nombres)):
         agregar(rva_nombre, r0 + base_cadenas + largo(cadenas))
-        si modulos[k] != MEMORIA:
+        si no de_ara(modulos[k]):
             cadenas += [0, 0]
             cadenas += bytes(nombres[k])
             agregar(cadenas, 0)

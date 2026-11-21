@@ -1507,6 +1507,61 @@ fn el_codigo_maquina_usa_un_bufer_de_bytes() {
     let _ = std::fs::remove_dir_all(carpeta);
 }
 
+/// Una llamada indirecta (`externa "ara:indirecta" func ...`, `docs/NATIVO.md`): a la dirección que da
+/// GetProcAddress, con la convención de Windows x64, igual que la llamada directa. Con enteros de 32 bits, `f32`,
+/// decimales y seis argumentos (dos en la pila).
+#[test]
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn el_codigo_maquina_llama_a_una_direccion() {
+    let carpeta = std::env::temp_dir().join(format!("ara_autoalojado_indirecta_{}", std::process::id()));
+    std::fs::create_dir_all(carpeta.join("nativo")).unwrap();
+    std::fs::copy(raiz().join("ejemplos/nativo/bufer.ara"), carpeta.join("nativo/bufer.ara")).unwrap();
+    let fuente = carpeta.join("prueba.ara");
+    std::fs::write(
+        &fuente,
+        "importar nativo.bufer\n\
+         \n\
+         externa \"kernel32.dll\" func GetModuleHandleA(nombre: entero) -> entero\n\
+         externa \"kernel32.dll\" func GetProcAddress(modulo: entero, nombre: entero) -> entero\n\
+         externa \"kernel32.dll\" func MulDiv(a: i32, b: i32, c: i32) -> i32\n\
+         externa \"kernel32.dll\" func MultiByteToWideChar(pagina: u32, opciones: u32, origen: entero, n: i32, destino: entero, cabe: i32) -> i32\n\
+         externa \"msvcrt.dll\" func powf(x: f32, e: f32) -> f32\n\
+         externa \"msvcrt.dll\" func pow(x: decimal, e: decimal) -> decimal\n\
+         externa \"ara:indirecta\" func llamar_3i(f: entero, a: i32, b: i32, c: i32) -> i32\n\
+         externa \"ara:indirecta\" func llamar_ff(f: entero, x: f32, e: f32) -> f32\n\
+         externa \"ara:indirecta\" func llamar_dd(f: entero, x: decimal, e: decimal) -> decimal\n\
+         externa \"ara:indirecta\" func llamar_6(f: entero, a: u32, b: u32, c: entero, d: i32, e: entero, g: i32) -> i32\n\
+         \n\
+         b = bufer(128)\n\
+         func funcion(b: Bufer, modulo: texto, nombre: texto) -> entero:\n\
+         \x20   poner_texto(b, 0, modulo)\n\
+         \x20   poner_texto(b, 32, nombre)\n\
+         \x20   devolver GetProcAddress(GetModuleHandleA(direccion(b, 0)), direccion(b, 32))\n\
+         \n\
+         muldiv = funcion(b, \"kernel32.dll\", \"MulDiv\")\n\
+         imprimir(muldiv != 0, llamar_3i(muldiv, -10, 6, 4), MulDiv(-10, 6, 4))\n\
+         imprimir(llamar_ff(funcion(b, \"msvcrt.dll\", \"powf\"), 1.5, 2), powf(1.5, 2), llamar_dd(funcion(b, \"msvcrt.dll\", \"pow\"), 2, 0.5) == pow(2, 0.5))\n\
+         m = funcion(b, \"kernel32.dll\", \"MultiByteToWideChar\")\n\
+         poner_texto(b, 0, \"año\")\n\
+         imprimir(llamar_6(m, 65001, 0, direccion(b, 0), -1, direccion(b, 64), 8), leer_u16(b, 66), MultiByteToWideChar(65001, 0, direccion(b, 0), -1, direccion(b, 96), 8))\n",
+    )
+    .unwrap();
+    let runtime = raiz().join("crates/ara_wasm/runtime/ara_runtime.wasm");
+    let (wasm, exe) = (carpeta.join("prueba.wasm"), carpeta.join("prueba.exe"));
+    let ordenes = [
+        format!("runtime {}", runtime.display()),
+        format!("wasm {} {}", fuente.display(), wasm.display()),
+        format!("nativo {} {} {}", wasm.display(), runtime.display(), exe.display()),
+    ];
+    let respuestas = compilador_en_ara(&ordenes);
+    assert_eq!(respuestas[1].trim(), "hecho");
+    assert_eq!(respuestas[2].trim(), "hecho");
+    let salida = std::process::Command::new(&exe).output().unwrap();
+    assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
+    assert_eq!(String::from_utf8_lossy(&salida.stdout), "verdadero -15 -15\n2.25 2.25 verdadero\n4 241 4\n");
+    let _ = std::fs::remove_dir_all(carpeta);
+}
+
 /// El código máquina propio para ARM64 (`compilador/arm64.ara`): lo mismo, con ejecutables de Windows ARM64. Solo
 /// donde se pueden ejecutar (si no, avisa y no prueba nada). Cada programa del repositorio y de `runtime/pruebas`,
 /// traducido a un ejecutable para x86-64 (de Linux, o de Windows si las pruebas corren en Windows; con el runtime

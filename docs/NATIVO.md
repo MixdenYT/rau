@@ -92,6 +92,35 @@ función más. Las direcciones de las funciones las pone Windows al cargar, en l
 ejecutable. Va una tabla por biblioteca, detrás de la de kernel32.dll que usa el runtime. Esa tabla de kernel32.dll no
 cambia, así que los programas sin bibliotecas salen idénticos byte a byte.
 
+## Llamadas indirectas: `ara:indirecta`
+
+Muchas funciones no se importan por su nombre: su dirección se pide en tiempo de ejecución (`GetProcAddress`,
+`wglGetProcAddress` para OpenGL moderno, las tablas de métodos de COM). Para llamarlas se declara su firma con la
+«biblioteca» `ara:indirecta`, con un parámetro más delante: la dirección.
+
+```python
+externa "kernel32.dll" func GetProcAddress(modulo: entero, nombre: entero) -> entero
+externa "ara:indirecta" func llamar_muldiv(f: entero, a: i32, b: i32, c: i32) -> i32
+
+f = GetProcAddress(kernel32, direccion(b, 0))   # «MulDiv», en un búfer
+imprimir(llamar_muldiv(f, -10, 6, 4))           # -15, como MulDiv(-10, 6, 4)
+```
+
+- El nombre (`llamar_muldiv`) es del programa: no se busca en ninguna DLL. Puede haber tantas como firmas distintas
+  haga falta, y una sirve para todas las funciones con esa firma.
+- La dirección va en el primer parámetro, que tiene que ser `entero`. Lo comprueba `nativo`.
+- Lo demás es igual que una función de una DLL: los mismos tipos (también `f32`, `i32` y `u32`), los mismos
+  registros y la misma pila. Solo cambia `call qword [IAT]` por `call rax`, con la dirección en `rax`.
+- Un método de COM es lo mismo: la dirección se lee de la tabla del objeto (`cargar_i64`) y el objeto va como primer
+  argumento de la función.
+- Una dirección mala cierra el programa, como en C.
+
+Por qué así: una llamada indirecta es una externa a la que le falta la dirección. Con `externa` ya se declaran las
+firmas, los tipos de la frontera y la convención, así que basta con decir de dónde sale la dirección. `ara:` marca lo
+que da el propio ejecutable, como `ara:memoria`. Un tipo de función en el lenguaje (`func(i32) -> i32` como valor)
+sería más general, pero haría falta en el comprobador, en los dos generadores y en el intérprete, y no lo pide nada
+más.
+
 ## Cuidado
 
 - **Enteros de 32 bits.** Windows devuelve los `int`, `UINT` y `DWORD` en `eax`, y la mitad alta de `rax` no está
@@ -172,9 +201,12 @@ triángulo con OpenGL 1.1. Solo usa las DLL del sistema y el búfer:
   ejecuta un programa que llama a kernel32.dll y a msvcrt.dll:
   - con enteros, decimales y booleanos;
   - con cinco argumentos (el quinto, en la pila);
-  - con resultados de 32 y 64 bits.
+  - con resultados de 32 y 64 bits;
+  - con `f32`, `i32` y `u32` (sqrtf, powf, labs, _rotl y _rotr de msvcrt.dll).
 
   Comprueba también que `arm64` lo rechaza.
+- `el_codigo_maquina_llama_a_una_direccion` llama con `ara:indirecta` a MulDiv, powf, pow y MultiByteToWideChar
+  (6 argumentos) por la dirección que da GetProcAddress, y compara con la llamada directa.
 - `el_codigo_maquina_usa_un_bufer_de_bytes` prueba el búfer:
   - enteros de 8, 16, 32 y 64 bits, floats y textos UTF-16 con caracteres fuera del plano básico;
   - funciones de kernel32.dll que leen o escriben en él (`lstrlenW`, `QueryPerformanceFrequency`,
