@@ -247,6 +247,28 @@ triángulo con OpenGL 1.1. Solo usa las DLL del sistema y el búfer:
 
 ![La ventana del ejemplo, con el triángulo](img/ventana_triangulo.png)
 
+## Ejemplo: un cubo con OpenGL moderno
+
+[`ejemplos/ventana_cubo.ara`](../ejemplos/ventana_cubo.ara) junta todo lo anterior:
+
+- **Función de ventana en Ara.** `ventana_proc` atiende `WM_PAINT`, `WM_CLOSE` y `WM_DESTROY`, y pasa lo demás a
+  `DefWindowProcW`. Va en `WNDCLASSEXW` con `retrollamada(ventana_proc)`, y Windows la llama desde
+  `DispatchMessageW`. El bucle acaba cuando `WM_DESTROY` marca la ventana como cerrada.
+- **OpenGL moderno.** El contexto de `wglCreateContext` es de compatibilidad, y con el controlador de este equipo da
+  OpenGL 4.6. Las funciones de OpenGL 2.0 en adelante (`glCreateShader`, `glBufferData`, `glVertexAttribPointer`,
+  `glUniformMatrix4fv`…) se piden con `wglGetProcAddress` y se llaman con `ara:indirecta`. Basta una declaración
+  por forma de firma (`gl_u`, `gl_uu`, `gl_uiee`…).
+- **Datos en `float`.** Los 36 vértices (posición y color) van en un búfer con `poner_f32`. La matriz la calcula el
+  programa con `sen`, `cos` y `tan` y sube en cada fotograma. `glClearColor` recibe `f32`.
+- **Cierre.** A los 5 segundos el programa se manda `WM_CLOSE` (`PostMessageW`) y su función de ventana destruye la
+  ventana. También se cierra a mano.
+
+![El cubo del ejemplo](img/ventana_cubo.png)
+
+La captura sale del búfer trasero de OpenGL (`glReadPixels`, a un BMP y de ahí a PNG). No sale de la pantalla porque
+en este equipo, sin sesión a la vista, una captura de pantalla sale negra. El código que la toma no está en el
+ejemplo.
+
 ## Pruebas
 
 - `el_codigo_maquina_llama_a_bibliotecas_de_windows` (`crates/ara_interprete/tests/autoalojado.rs`) traduce y
@@ -267,7 +289,7 @@ triángulo con OpenGL 1.1. Solo usa las DLL del sistema y el búfer:
   - funciones de kernel32.dll que leen o escriben en él (`lstrlenW`, `QueryPerformanceFrequency`,
     `MultiByteToWideChar`, con 6 argumentos);
   - el error al escribir fuera.
-- Los ejemplos de `ejemplos/nativo/` y `ejemplos/ventana_triangulo.ara` no se ejecutan en las pruebas que comparan con
+- Los ejemplos de `ejemplos/nativo/`, `ejemplos/ventana_triangulo.ara` y `ejemplos/ventana_cubo.ara` no se ejecutan en las pruebas que comparan con
   WebAssembly (`solo_windows_x64`). Sí se comprueban su árbol, su HIR y su WebAssembly contra el compilador en Rust.
 - Los casos de `CASOS_SINTACTICOS`, `CASOS_SEMANTICOS` y `CASOS_SEMANTICOS_CON_ERROR` comparan el árbol, la HIR, los
   errores y el WebAssembly con el compilador en Rust.
