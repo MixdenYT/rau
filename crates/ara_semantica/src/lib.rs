@@ -20,6 +20,7 @@ use tipos::Tipo;
 pub const INTEGRADAS: &[&str] = &[
     "imprimir", "texto", "entero", "decimal", "rango", "largo", "agregar", "leer",
     "abs", "raiz", "potencia", "minimo", "maximo", "piso", "techo", "redondear",
+    "sen", "cos", "tan", "asen", "acos", "atan", "atan2",
     "leer_archivo", "escribir_archivo", "agregar_archivo", "existe_archivo",
     "mayusculas", "minusculas", "recortar", "contiene", "reemplazar", "dividir", "unir",
     "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar",
@@ -1564,8 +1565,9 @@ impl Comprobador {
                     };
                     (Expr::Leer(Box::new(mensaje), Pos::de(&e.span)), Tipo::Texto)
                 }
-                "abs" | "raiz" | "piso" | "techo" | "redondear" | "potencia" | "minimo" | "maximo" => {
-                    let n = if matches!(nombre.as_str(), "potencia" | "minimo" | "maximo") { 2 } else { 1 };
+                "abs" | "raiz" | "piso" | "techo" | "redondear" | "potencia" | "minimo" | "maximo"
+                | "sen" | "cos" | "tan" | "asen" | "acos" | "atan" | "atan2" => {
+                    let n = if matches!(nombre.as_str(), "potencia" | "minimo" | "maximo" | "atan2") { 2 } else { 1 };
                     let Some(mut a) = self.args_numericos(nombre, args, n, &e.span, amb) else { return error };
                     let enteros = a.iter().all(|(_, t)| *t == Tipo::Entero);
                     let m = match (nombre.as_str(), enteros) {
@@ -1580,6 +1582,13 @@ impl Comprobador {
                         ("maximo", false) => Mat::MaxDecimal,
                         ("piso", _) => Mat::Piso,
                         ("techo", _) => Mat::Techo,
+                        ("sen", _) => Mat::Sen,
+                        ("cos", _) => Mat::Cos,
+                        ("tan", _) => Mat::Tan,
+                        ("asen", _) => Mat::Asen,
+                        ("acos", _) => Mat::Acos,
+                        ("atan", _) => Mat::Atan,
+                        ("atan2", _) => Mat::Atan2,
                         _ => Mat::Redondear,
                     };
                     // Redondear un entero no cambia nada.

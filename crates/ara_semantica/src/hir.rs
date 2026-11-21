@@ -166,12 +166,27 @@ pub enum Mat {
     AbsEntero, AbsDecimal, Raiz, PotEntero, PotDecimal,
     MinEntero, MaxEntero, MinDecimal, MaxDecimal,
     Piso, Techo, Redondear,
+    Sen, Cos, Tan, Asen, Acos, Atan, Atan2,
 }
 
 impl Mat {
     /// ¿Sus argumentos son enteros? Si no, son decimales.
     pub fn args_enteros(self) -> bool {
         matches!(self, Mat::AbsEntero | Mat::PotEntero | Mat::MinEntero | Mat::MaxEntero)
+    }
+
+    /// Las trigonométricas no fallan: el runtime las da sin contexto. Su función en el runtime.
+    pub fn trigonometrica(self) -> Option<&'static str> {
+        Some(match self {
+            Mat::Sen => "ara_sen",
+            Mat::Cos => "ara_cos",
+            Mat::Tan => "ara_tan",
+            Mat::Asen => "ara_asen",
+            Mat::Acos => "ara_acos",
+            Mat::Atan => "ara_atan",
+            Mat::Atan2 => "ara_atan2",
+            _ => return None,
+        })
     }
 
     pub fn resultado(self) -> Tipo {

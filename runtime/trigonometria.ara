@@ -1,0 +1,577 @@
+# La trigonometría en radianes: `sen`, `cos`, `tan`, `asen`, `acos`, `atan` y `atan2`.
+#
+# Es la de fdlibm tal como la tiene el crate `libm` de Rust (el que usan el JIT y el runtime de Rust), cuenta por
+# cuenta: da el mismo resultado bit a bit. Seno, coseno y tangente llevan el ángulo a [-π/4, π/4] restando un
+# múltiplo de π/2 (`reducir`, con π/2 partido en trozos para no perder precisión; los ángulos enormes, con los bits
+# de 2/π: `reducir_grande`) y allí usan polinomios (`seno_k`, `coseno_k`, `tangente_k`).
+importar decimales
+importar numeros
+importar potencias
+importar memoria
+
+const PIO4_ALTA = 1072243195
+# Para redondear al entero más cercano sumando y restando: 1,5 × 2^52.
+const A_ENTERO = 6755399441055744.0
+const INV_PIO2 = 6.36619772367581382433e-01
+# π/2 en trozos: cada uno con su resto (los T).
+const PIO2_1 = 1.57079632673412561417e+00
+const PIO2_1T = 6.07710050650619224932e-11
+const PIO2_2 = 6.07710050630396597660e-11
+const PIO2_2T = 2.02226624879595063154e-21
+const PIO2_3 = 2.02226624871116645580e-21
+const PIO2_3T = 8.47842766036889956997e-32
+const DOS_A_24 = 16777216.0
+const DOS_A_MENOS_24 = 5.9604644775390625e-08
+const PIO4 = 7.85398163397448278999e-01
+const PIO4_BAJO = 3.06161699786838301793e-17
+const PIO2_ALTO = 1.57079632679489655800e+00
+const PIO2_BAJO = 6.12323399573676603587e-17
+const PI_ALTO = 3.1415926535897931160e+00
+const PI_BAJO = 1.2246467991473531772e-16
+
+# Lo que deja `reducir`: el ángulo reducido en dos trozos (alto y bajo).
+global reducido_alto = 0.0
+global reducido_bajo = 0.0
+
+# Los 32 bits de arriba de x, sin signo y sin el bit del signo.
+func alta_sin_signo(x: decimal) -> entero:
+    devolver bits_y(bits_der(bits_de_decimal(x), 32), SIN_SIGNO)
+
+# 2^n, para -1022 <= n <= 1023.
+func dos_a(n: entero) -> decimal:
+    devolver decimal_de_bits(bits_izq(1023 + n, 52))
+
+# ---------- Los polinomios, para |x| <= π/4 (x + yb es el ángulo) ----------
+
+func seno_k(x: decimal, yb: decimal, con_y: booleano) -> decimal:
+    z = x * x
+    w = z * z
+    r = 8.33333333332248946124e-03 + z * (-1.98412698298579493134e-04 + z * 2.75573137070700676789e-06) + z * w * (-2.50507602534068634195e-08 + z * 1.58969099521155010221e-10)
+    v = z * x
+    si no con_y:
+        devolver x + v * (-1.66666666666666324348e-01 + z * r)
+    devolver x - ((z * (0.5 * yb - v * r) - yb) - v * -1.66666666666666324348e-01)
+
+func coseno_k(x: decimal, yb: decimal) -> decimal:
+    z = x * x
+    w = z * z
+    r = z * (4.16666666666666019037e-02 + z * (-1.38888888888741095749e-03 + z * 2.48015872894767294178e-05)) + w * w * (-2.75573143513906633035e-07 + z * (2.08757232129817482790e-09 + z * -1.13596475577881948265e-11))
+    hz = 0.5 * z
+    w = 1.0 - hz
+    devolver w + (((1.0 - w) - hz) + (z * r - x * yb))
+
+# La tangente, o menos su inversa si `impar`.
+func tangente_k(x: decimal, yb: decimal, impar: booleano) -> decimal:
+    hx = bits_der(bits_de_decimal(x), 32)
+    negativo = bits_der(hx, 31) != 0
+    grande = bits_y(hx, SIN_SIGNO) >= 1072010280
+    si grande:
+        si negativo:
+            x = -x
+            yb = -yb
+        x = (PIO4 - x) + (PIO4_BAJO - yb)
+        yb = 0.0
+    z = x * x
+    w = z * z
+    r = 1.33333333333201242699e-01 + w * (2.18694882948595424599e-02 + w * (3.59207910759131235356e-03 + w * (5.88041240820264096874e-04 + w * (7.81794442939557092300e-05 + w * -1.85586374855275456654e-05))))
+    v = z * (5.39682539762260521377e-02 + w * (8.86323982359930005737e-03 + w * (1.45620945432529025516e-03 + w * (2.46463134818469906812e-04 + w * (7.14072491382608190305e-05 + w * 2.59073051863633712884e-05)))))
+    s = z * x
+    r = yb + z * (s * (r + v) + yb) + s * 3.33333333333334091986e-01
+    w = x + r
+    si grande:
+        s = 1.0
+        si impar:
+            s = -1.0
+        v = s - 2.0 * (x + (r - w * w / (w + s)))
+        si negativo:
+            devolver -v
+        devolver v
+    si no impar:
+        devolver w
+    # -1/(x + r) tiene hasta 2 ulp de error: se calcula con cuidado.
+    w0 = sin_parte_baja(w)
+    v = r - (w0 - x)
+    a = -1.0 / w
+    a0 = sin_parte_baja(a)
+    devolver a0 + a * (1.0 + a0 * w0 + a0 * v)
+
+# ---------- Reducir el ángulo ----------
+
+# x - n × π/2 con n el entero más cercano a x / (π/2) (para |x| < 2^20 × π/2). Devuelve n.
+func reducir_medio(x: decimal, ix: entero) -> entero:
+    f_n = (x * INV_PIO2 + A_ENTERO) - A_ENTERO
+    n = entero(f_n)
+    r = x - f_n * PIO2_1
+    w = f_n * PIO2_1T
+    y0 = r - w
+    ex = bits_der(ix, 20)
+    si ex - bits_y(bits_der(bits_de_decimal(y0), 52), 2047) > 16:
+        # Segunda vuelta, con 118 bits.
+        t = r
+        w = f_n * PIO2_2
+        r = t - w
+        w = f_n * PIO2_2T - ((t - r) - w)
+        y0 = r - w
+        si ex - bits_y(bits_der(bits_de_decimal(y0), 52), 2047) > 49:
+            # Tercera, con 151 bits: cubre todos los casos.
+            t = r
+            w = f_n * PIO2_3
+            r = t - w
+            w = f_n * PIO2_3T - ((t - r) - w)
+            y0 = r - w
+    reducido_alto = y0
+    reducido_bajo = (r - y0) - w
+    devolver n
+
+# x - k × π/2 para un k pequeño que ya se sabe (con su signo).
+func reducir_k(x: decimal, k: entero) -> entero:
+    c = decimal(k)
+    z = x - c * PIO2_1
+    reducido_alto = z - c * PIO2_1T
+    reducido_bajo = (z - reducido_alto) - c * PIO2_1T
+    devolver k
+
+# x reducido a [-π/4, π/4] (en `reducido_alto` y `reducido_bajo`). Devuelve cuántos π/2 se han restado.
+func reducir(x: decimal) -> entero:
+    negativo = x < 0.0
+    ix = alta_sin_signo(x)
+    signo = 1
+    si negativo:
+        signo = -1
+    si ix <= 1074752122:
+        # |x| ~<= 5π/4; cerca de π/2 o de π, mejor el caso medio.
+        si bits_y(ix, 1048575) == 598523:
+            devolver reducir_medio(x, ix)
+        si ix <= 1073928572:
+            devolver reducir_k(x, signo)
+        devolver reducir_k(x, 2 * signo)
+    si ix <= 1075594811:
+        # |x| ~<= 9π/4; cerca de 3π/2 o de 2π, el caso medio.
+        si ix == 1074977148 o ix == 1075388923:
+            devolver reducir_medio(x, ix)
+        si ix <= 1075183036:
+            devolver reducir_k(x, 3 * signo)
+        devolver reducir_k(x, 4 * signo)
+    si ix < 1094263291:
+        devolver reducir_medio(x, ix)
+    si ix >= ALTA_INFINITO:
+        reducido_alto = x - x
+        reducido_bajo = reducido_alto
+        devolver 0
+    n = reducir_grande(x, ix)
+    si negativo:
+        reducido_alto = -reducido_alto
+        reducido_bajo = -reducido_bajo
+        devolver -n
+    devolver n
+
+# El trozo `i` de los bits de 2/π, de 24 en 24 (6 cifras hexadecimales cada uno; con 66 basta para cualquier decimal).
+func bits_2_pi(i: entero) -> entero:
+    d = dato("A2F9836E4E441529FC2757D1F534DDC0DB6295993C439041FE5163ABDEBBC561B7246E3A424DD2E006492EEA09D1921CFE1DEB1CB129A73EE88235F52EBB4484E99C7026B45F7E413991D639835339F49C845F8BBDF9283B1FF897FFDE05980FEF2F118B5A0A6D1F6D367ECF27CB09B74F463F669E5FEA2D7527BAC7EBE5F17B3D0739F78A5292EA6BFB5FB11F8D5D0856033046FC7B6BABF0CFBC209AF4361DA9E391615EE61B086599855F14A068408DFFD8804D73273106061556CA73A8C960E27BC08C6B") + 4 + 6 * i
+    v = 0
+    para k en rango(6):
+        c = leer8(d + k)
+        si c >= 65:
+            c -= 55
+        sino:
+            c -= 48
+        v = v * 16 + c
+    devolver v
+
+# Los trozos de π/2 de `reducir_grande` (24 bits cada uno).
+func trozo_pio2(k: entero) -> decimal:
+    si k == 0:
+        devolver 1.57079625129699707031e+00
+    si k == 1:
+        devolver 7.54978941586159635335e-08
+    si k == 2:
+        devolver 5.39030252995776476554e-15
+    si k == 3:
+        devolver 3.28200341580791294123e-22
+    devolver 1.27065575308067607349e-29
+
+# Para |x| >= 2^20 × π/2: |x| en trozos de 24 bits por los bits de 2/π que hacen falta (`__kernel_rem_pio2` con
+# 53 bits de precisión). Las tablas de la de fdlibm (f, q, fq, iq) van en un bloque de memoria.
+func reducir_grande(x: decimal, ix: entero) -> entero:
+    m = reservar(88 * 8)
+    tx = m
+    f = m + 3 * 8
+    q = m + 23 * 8
+    fq = m + 43 * 8
+    iq = m + 63 * 8
+    # z = |x| con exponente 23: sus tres trozos de 24 bits.
+    z = decimal_de_bits(bits_o(bits_y(bits_de_decimal(x), 4503599627370495), 4710765210229538816))
+    para i en rango(2):
+        poner_decimal(tx + 8 * i, decimal(entero(z)))
+        z = (z - leer_decimal(tx + 8 * i)) * DOS_A_24
+    poner_decimal(tx + 16, z)
+    nx = 3
+    mientras nx > 1 y leer_decimal(tx + 8 * (nx - 1)) == 0.0:
+        nx -= 1
+    e0 = bits_der(ix, 20) - 1046
+    jk = 4
+    jx = nx - 1
+    jv = (e0 - 3) // 24
+    si jv < 0:
+        jv = 0
+    q0 = e0 - 24 * (jv + 1)
+    j = jv - jx
+    para i en rango(jx + jk + 1):
+        si j < 0:
+            poner_decimal(f + 8 * i, 0.0)
+        sino:
+            poner_decimal(f + 8 * i, decimal(bits_2_pi(j)))
+        j += 1
+    para i en rango(jk + 1):
+        fw = 0.0
+        para j2 en rango(jx + 1):
+            fw += leer_decimal(tx + 8 * j2) * leer_decimal(f + 8 * (jx + i - j2))
+        poner_decimal(q + 8 * i, fw)
+    jz = jk
+    n = 0
+    ih = 0
+    mientras verdadero:
+        # q[] a iq[], al revés.
+        i = 0
+        z = leer_decimal(q + 8 * jz)
+        j = jz
+        mientras j > 0:
+            fw = decimal(entero(DOS_A_MENOS_24 * z))
+            poner64(iq + 8 * i, entero(z - DOS_A_24 * fw))
+            z = leer_decimal(q + 8 * (j - 1)) + fw
+            i += 1
+            j -= 1
+        # n
+        z = escalar(z, q0)
+        z -= 8.0 * piso_decimal(z * 0.125)
+        n = entero(z)
+        z -= decimal(n)
+        ih = 0
+        si q0 > 0:
+            i = bits_der_signo(leer64(iq + 8 * (jz - 1)), 24 - q0)
+            n += i
+            poner64(iq + 8 * (jz - 1), leer64(iq + 8 * (jz - 1)) - bits_izq(i, 24 - q0))
+            ih = bits_der_signo(leer64(iq + 8 * (jz - 1)), 23 - q0)
+        sino si q0 == 0:
+            ih = bits_der_signo(leer64(iq + 8 * (jz - 1)), 23)
+        sino si z >= 0.5:
+            ih = 2
+        si ih > 0:
+            # Lo que queda pasa de 0.5: se toma 1 - q.
+            n += 1
+            acarreo = 0
+            para i2 en rango(jz):
+                v = leer64(iq + 8 * i2)
+                si acarreo == 0:
+                    si v != 0:
+                        acarreo = 1
+                        poner64(iq + 8 * i2, 16777216 - v)
+                sino:
+                    poner64(iq + 8 * i2, 16777215 - v)
+            si q0 == 1:
+                poner64(iq + 8 * (jz - 1), bits_y(leer64(iq + 8 * (jz - 1)), 8388607))
+            sino si q0 == 2:
+                poner64(iq + 8 * (jz - 1), bits_y(leer64(iq + 8 * (jz - 1)), 4194303))
+            si ih == 2:
+                z = 1.0 - z
+                si acarreo != 0:
+                    z -= escalar(1.0, q0)
+        # ¿Hay que calcular más trozos?
+        si z != 0.0:
+            romper
+        v = 0
+        i2 = jz - 1
+        mientras i2 >= jk:
+            v = bits_o(v, leer64(iq + 8 * i2))
+            i2 -= 1
+        si v != 0:
+            romper
+        k = 1
+        mientras leer64(iq + 8 * (jk - k)) == 0:
+            k += 1
+        para i3 en rango(jz + 1, jz + k + 1):
+            poner_decimal(f + 8 * (jx + i3), decimal(bits_2_pi(jv + i3)))
+            fw = 0.0
+            para j2 en rango(jx + 1):
+                fw += leer_decimal(tx + 8 * j2) * leer_decimal(f + 8 * (jx + i3 - j2))
+            poner_decimal(q + 8 * i3, fw)
+        jz += k
+    # Quitar los trozos a cero.
+    si z == 0.0:
+        jz -= 1
+        q0 -= 24
+        mientras leer64(iq + 8 * jz) == 0:
+            jz -= 1
+            q0 -= 24
+    sino:
+        # Partir z en trozos de 24 bits si hace falta.
+        z = escalar(z, -q0)
+        si z >= DOS_A_24:
+            fw = decimal(entero(DOS_A_MENOS_24 * z))
+            poner64(iq + 8 * jz, entero(z - DOS_A_24 * fw))
+            jz += 1
+            q0 += 24
+            poner64(iq + 8 * jz, entero(fw))
+        sino:
+            poner64(iq + 8 * jz, entero(z))
+    # De trozos enteros a decimales.
+    fw = escalar(1.0, q0)
+    i = jz
+    mientras i >= 0:
+        poner_decimal(q + 8 * i, fw * decimal(leer64(iq + 8 * i)))
+        fw *= DOS_A_MENOS_24
+        i -= 1
+    # fq = π/2 × q
+    i = jz
+    mientras i >= 0:
+        fw = 0.0
+        k = 0
+        mientras k <= jk y k <= jz - i:
+            fw += trozo_pio2(k) * leer_decimal(q + 8 * (i + k))
+            k += 1
+        poner_decimal(fq + 8 * (jz - i), fw)
+        i -= 1
+    # fq a dos trozos.
+    fw = 0.0
+    i = jz
+    mientras i >= 0:
+        fw += leer_decimal(fq + 8 * i)
+        i -= 1
+    y0 = fw
+    fw = leer_decimal(fq) - fw
+    para i4 en rango(1, jz + 1):
+        fw += leer_decimal(fq + 8 * i4)
+    liberar(m, 88 * 8)
+    si ih == 0:
+        reducido_alto = y0
+        reducido_bajo = fw
+    sino:
+        reducido_alto = -y0
+        reducido_bajo = -fw
+    devolver bits_y(n, 7)
+
+# ---------- Las funciones ----------
+
+func ara_sen(x: decimal) -> decimal:
+    ix = alta_sin_signo(x)
+    si ix <= PIO4_ALTA:
+        si ix < 1045430272:
+            # |x| < 2^-26
+            devolver x
+        devolver seno_k(x, 0.0, falso)
+    si ix >= ALTA_INFINITO:
+        devolver x - x
+    n = bits_y(reducir(x), 3)
+    si n == 0:
+        devolver seno_k(reducido_alto, reducido_bajo, verdadero)
+    si n == 1:
+        devolver coseno_k(reducido_alto, reducido_bajo)
+    si n == 2:
+        devolver -seno_k(reducido_alto, reducido_bajo, verdadero)
+    devolver -coseno_k(reducido_alto, reducido_bajo)
+
+func ara_cos(x: decimal) -> decimal:
+    ix = alta_sin_signo(x)
+    si ix <= PIO4_ALTA:
+        si ix < 1044816030:
+            # |x| < 2^-27 × raíz(2)
+            devolver 1.0
+        devolver coseno_k(x, 0.0)
+    si ix >= ALTA_INFINITO:
+        devolver x - x
+    n = bits_y(reducir(x), 3)
+    si n == 0:
+        devolver coseno_k(reducido_alto, reducido_bajo)
+    si n == 1:
+        devolver -seno_k(reducido_alto, reducido_bajo, verdadero)
+    si n == 2:
+        devolver -coseno_k(reducido_alto, reducido_bajo)
+    devolver seno_k(reducido_alto, reducido_bajo, verdadero)
+
+func ara_tan(x: decimal) -> decimal:
+    ix = alta_sin_signo(x)
+    si ix <= PIO4_ALTA:
+        si ix < 1044381696:
+            # |x| < 2^-27
+            devolver x
+        devolver tangente_k(x, 0.0, falso)
+    si ix >= ALTA_INFINITO:
+        devolver x - x
+    n = reducir(x)
+    devolver tangente_k(reducido_alto, reducido_bajo, bits_y(n, 1) != 0)
+
+# El cociente de polinomios de `asen` y `acos`.
+func asen_r(z: decimal) -> decimal:
+    p = z * (1.66666666666666657415e-01 + z * (-3.25565818622400915405e-01 + z * (2.01212532134862925881e-01 + z * (-4.00555345006794114027e-02 + z * (7.91534994289814532176e-04 + z * 3.47933107596021167570e-05)))))
+    q = 1.0 + z * (-2.40339491173441421878e+00 + z * (2.02094576023350569471e+00 + z * (-6.88283971605453293030e-01 + z * 7.70381505559019352791e-02)))
+    devolver p / q
+
+func ara_asen(x: decimal) -> decimal:
+    hx = bits_der(bits_de_decimal(x), 32)
+    ix = bits_y(hx, SIN_SIGNO)
+    si ix >= 1072693248:
+        # |x| >= 1 o no es un número
+        si ix == 1072693248 y parte_baja(x) == 0:
+            devolver x * PIO2_ALTO + dos_a(-120)
+        devolver 0.0 / (x - x)
+    si ix < 1071644672:
+        # |x| < 0.5
+        si ix >= 1048576 y ix < 1045430272:
+            devolver x
+        devolver x + x * asen_r(x * x)
+    # 0.5 <= |x| < 1
+    z = (1.0 - decimal_de_bits(bits_y(bits_de_decimal(x), ENTERO_MAXIMO))) * 0.5
+    s = raiz_decimal(z)
+    r = asen_r(z)
+    si ix >= 1072640819:
+        # |x| > 0.975
+        x = PIO2_ALTO - (2.0 * (s + s * r) - PIO2_BAJO)
+    sino:
+        f = sin_parte_baja(s)
+        c = (z - f * f) / (s + f)
+        x = 0.5 * PIO2_ALTO - (2.0 * s * r - (PIO2_BAJO - 2.0 * c) - (0.5 * PIO2_ALTO - 2.0 * f))
+    si bits_der(hx, 31) != 0:
+        devolver -x
+    devolver x
+
+func ara_acos(x: decimal) -> decimal:
+    hx = bits_der(bits_de_decimal(x), 32)
+    ix = bits_y(hx, SIN_SIGNO)
+    si ix >= 1072693248:
+        # |x| >= 1 o no es un número
+        si ix == 1072693248 y parte_baja(x) == 0:
+            si bits_der(hx, 31) != 0:
+                devolver 2.0 * PIO2_ALTO + dos_a(-120)
+            devolver 0.0
+        devolver 0.0 / (x - x)
+    si ix < 1071644672:
+        # |x| < 0.5
+        si ix <= 1012924416:
+            devolver PIO2_ALTO + dos_a(-120)
+        devolver PIO2_ALTO - (x - (PIO2_BAJO - x * asen_r(x * x)))
+    si bits_der(hx, 31) != 0:
+        # x < -0.5
+        z = (1.0 + x) * 0.5
+        s = raiz_decimal(z)
+        w = asen_r(z) * s - PIO2_BAJO
+        devolver 2.0 * (PIO2_ALTO - (s + w))
+    # x > 0.5
+    z = (1.0 - x) * 0.5
+    s = raiz_decimal(z)
+    df = sin_parte_baja(s)
+    c = (z - df * df) / (s + df)
+    w = asen_r(z) * s + c
+    devolver 2.0 * (df + w)
+
+func ara_atan(x: decimal) -> decimal:
+    ix = alta_sin_signo(x)
+    negativo = x < 0.0
+    si ix >= 1141899264:
+        # |x| >= 2^66
+        si x != x:
+            devolver x
+        z = PIO2_ALTO + decimal_de_bits(58720256)
+        si negativo:
+            devolver -z
+        devolver z
+    alto = 0.0
+    bajo = 0.0
+    tramo = -1
+    si ix < 1071382528:
+        # |x| < 0.4375
+        si ix < 1044381696:
+            # |x| < 2^-27
+            devolver x
+    sino:
+        x = decimal_de_bits(bits_y(bits_de_decimal(x), ENTERO_MAXIMO))
+        si ix < 1072037888:
+            # 7/16 <= |x| < 11/16
+            x = (2.0 * x - 1.0) / (2.0 + x)
+            alto = 4.63647609000806093515e-01
+            bajo = 2.26987774529616870924e-17
+        sino si ix < 1072889856:
+            # 11/16 <= |x| < 19/16
+            x = (x - 1.0) / (x + 1.0)
+            alto = PIO4
+            bajo = PIO4_BAJO
+        sino si ix < 1073971200:
+            # |x| < 2.4375
+            x = (x - 1.5) / (1.0 + 1.5 * x)
+            alto = 9.82793723247329054082e-01
+            bajo = 1.39033110312309984516e-17
+        sino:
+            # 2.4375 <= |x| < 2^66
+            x = -1.0 / x
+            alto = PIO2_ALTO
+            bajo = PIO2_BAJO
+        tramo = 0
+    z = x * x
+    w = z * z
+    s1 = z * (3.33333333333329318027e-01 + w * (1.42857142725034663711e-01 + w * (9.09088713343650656196e-02 + w * (6.66107313738753120669e-02 + w * (4.97687799461593236017e-02 + w * 1.62858201153657823623e-02)))))
+    s2 = w * (-1.99999999998764832476e-01 + w * (-1.11111104054623557880e-01 + w * (-7.69187620504482999495e-02 + w * (-5.83357013379057348645e-02 + w * -3.65315727442169155270e-02))))
+    si tramo < 0:
+        devolver x - x * (s1 + s2)
+    z = alto - (x * (s1 + s2) - bajo - x)
+    si negativo:
+        devolver -z
+    devolver z
+
+func ara_atan2(cy: decimal, cx: decimal) -> decimal:
+    si cx != cx o cy != cy:
+        devolver cx + cy
+    bx = bits_de_decimal(cx)
+    by = bits_de_decimal(cy)
+    ix = bits_der(bx, 32)
+    lx = bits_y(bx, TROZO)
+    iy = bits_der(by, 32)
+    ly = bits_y(by, TROZO)
+    si ix == 1072693248 y lx == 0:
+        # cx = 1
+        devolver ara_atan(cy)
+    # 2 × signo(cx) + signo(cy)
+    m = bits_o(bits_y(bits_der(iy, 31), 1), bits_y(bits_der(ix, 30), 2))
+    ix = bits_y(ix, SIN_SIGNO)
+    iy = bits_y(iy, SIN_SIGNO)
+    si iy == 0 y ly == 0:
+        # cy = 0
+        si m < 2:
+            devolver cy
+        si m == 2:
+            devolver PI_ALTO
+        devolver -PI_ALTO
+    si ix == 0 y lx == 0:
+        # cx = 0
+        si bits_y(m, 1) != 0:
+            devolver -PI_ALTO / 2.0
+        devolver PI_ALTO / 2.0
+    si ix == ALTA_INFINITO:
+        si iy == ALTA_INFINITO:
+            si m == 0:
+                devolver PI_ALTO / 4.0
+            si m == 1:
+                devolver -PI_ALTO / 4.0
+            si m == 2:
+                devolver 3.0 * PI_ALTO / 4.0
+            devolver -3.0 * PI_ALTO / 4.0
+        si m == 0:
+            devolver 0.0
+        si m == 1:
+            devolver -0.0
+        si m == 2:
+            devolver PI_ALTO
+        devolver -PI_ALTO
+    si ix + 67108864 < iy o iy == ALTA_INFINITO:
+        # |cy/cx| > 2^64
+        si bits_y(m, 1) != 0:
+            devolver -PI_ALTO / 2.0
+        devolver PI_ALTO / 2.0
+    z = 0.0
+    si bits_y(m, 2) == 0 o iy + 67108864 >= ix:
+        z = ara_atan(decimal_de_bits(bits_y(bits_de_decimal(cy / cx), ENTERO_MAXIMO)))
+    si m == 0:
+        devolver z
+    si m == 1:
+        devolver -z
+    si m == 2:
+        devolver PI_ALTO - (z - PI_BAJO)
+    devolver (z - PI_BAJO) - PI_ALTO

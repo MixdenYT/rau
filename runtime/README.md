@@ -36,6 +36,7 @@ este le faltara alguna, quedaría como una función que para el programa, y `nuc
 | `contexto.ara` | El contexto de una ejecución, los errores y la salida de `imprimir` |
 | `listas.ara`, `objetos.ara`, `diccionarios.ara` | Las colecciones |
 | `numeros.ara`, `decimales.ara`, `potencias.ara` | Cuentas con enteros; escribir y leer decimales; la potencia de decimales |
+| `trigonometria.ara` | `sen`, `cos`, `tan`, `asen`, `acos`, `atan` y `atan2`: la de fdlibm (crate `libm`), igual bit a bit |
 | `biblioteca.ara`, `archivos.ara`, `fechas.ara`, `red.ara` | La biblioteca de Ara |
 | `unicode.ara`, `unicode_tablas.ara` | Letras, números, mayúsculas y minúsculas de Unicode (las tablas son generadas) |
 | `sin_sistema.ara`, `con_sistema.ara` | De dónde salen los archivos y la entrada |
@@ -60,7 +61,7 @@ la llama antes de hacer una foto de la memoria (`docs/WASM.md`), para que no ocu
 
 ## Lo que falta
 
-Nada del runtime de Rust: están sus 113 funciones. Lo que hace distinto, o peor:
+Nada del runtime de Rust: están sus 120 funciones. Lo que hace distinto, o peor:
 
 - un texto que llega del anfitrión con bytes que no son UTF-8 válido se acepta tal cual (el de Rust los cambia por `�`);
 - leer un decimal de más de 18 cifras, o uno diminuto o enorme, es exacto pero lento (se hace con enteros grandes);

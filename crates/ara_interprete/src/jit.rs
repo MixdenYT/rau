@@ -171,6 +171,13 @@ fn soporte_tabla() -> Vec<(&'static str, *const u8, Vec<Type>, Option<Type>)> {
         ("ara_piso", ara_piso as *const u8, vec![I64, F64], Some(I64)),
         ("ara_techo", ara_techo as *const u8, vec![I64, F64], Some(I64)),
         ("ara_redondear", ara_redondear as *const u8, vec![I64, F64], Some(I64)),
+        ("ara_sen", ara_sen as *const u8, vec![F64], Some(F64)),
+        ("ara_cos", ara_cos as *const u8, vec![F64], Some(F64)),
+        ("ara_tan", ara_tan as *const u8, vec![F64], Some(F64)),
+        ("ara_asen", ara_asen as *const u8, vec![F64], Some(F64)),
+        ("ara_acos", ara_acos as *const u8, vec![F64], Some(F64)),
+        ("ara_atan", ara_atan as *const u8, vec![F64], Some(F64)),
+        ("ara_atan2", ara_atan2 as *const u8, vec![F64, F64], Some(F64)),
         ("ara_leer", ara_leer as *const u8, vec![I64, I64], Some(I64)),
         ("ara_lib_leer_archivo", ara_lib_leer_archivo as *const u8, vec![I64, I64], Some(I64)),
         ("ara_lib_escribir_archivo", ara_lib_escribir_archivo as *const u8, vec![I64, I64, I64], Some(I64)),
@@ -1018,6 +1025,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     Mat::Piso => "ara_piso",
                     Mat::Techo => "ara_techo",
                     Mat::Redondear => "ara_redondear",
+                    _ => return self.llamar_rt(m.trigonometrica().expect("trigonométrica"), &vs).unwrap(),
                 };
                 let mut a = vec![self.ctx];
                 a.extend(vs);

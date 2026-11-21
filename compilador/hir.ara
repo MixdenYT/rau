@@ -133,6 +133,9 @@ const M_MAX_DECIMAL = 8
 const M_PISO = 9
 const M_TECHO = 10
 const M_REDONDEAR = 11
+# Las trigonométricas, desde `M_SEN` en el orden de `TRIGONOMETRICAS` (como en `Mat`): no fallan.
+const M_SEN = 12
+const TRIGONOMETRICAS = "sen cos tan asen acos atan atan2"
 
 # Funciones de la biblioteca: su número es su posición en `Lib` (crates/ara_semantica/src/hir.rs). Las que
 # reciben y devuelven tipos fijos están en `BIBLIOTECA` (comprobar.ara).

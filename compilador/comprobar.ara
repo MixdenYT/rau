@@ -119,7 +119,7 @@ estructura Comprobador:
     pendiente: texto
 
 func comprobador_nuevo(ar: Arbol) -> Comprobador:
-    nombres = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico"
+    nombres = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico"
     c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "")
     para n en dividir(nombres, " "):
         c.integradas[n] = verdadero
@@ -338,12 +338,13 @@ func un_argumento(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
         informar_en(c, "`{nombre}` no acepta `nada`", c.ar.listas[args + 1], "esta expresión no produce ningún valor", "")
     devolver h
 
-# Las funciones matemáticas: `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo` y `redondear`.
+# Las funciones matemáticas: `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear` y las
+# trigonométricas.
 func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> entero:
     ar = c.ar
     args = ar.b[e]
     n = 1
-    si nombre == "potencia" o nombre == "minimo" o nombre == "maximo":
+    si nombre == "potencia" o nombre == "minimo" o nombre == "maximo" o nombre == "atan2":
         n = 2
     si ar.listas[args] != n:
         informar_en(c, "`{nombre}` espera {n} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
@@ -388,6 +389,10 @@ func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
         m = M_PISO
     sino si nombre == "techo":
         m = M_TECHO
+    trigonometricas = dividir(TRIGONOMETRICAS, " ")
+    para k en rango(largo(trigonometricas)):
+        si trigonometricas[k] == nombre:
+            m = M_SEN + k
     # Redondear un entero no cambia nada.
     si enteros y (m == M_PISO o m == M_TECHO o m == M_REDONDEAR):
         c.t = T_ENTERO
@@ -591,7 +596,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 informar_en(c, "el mensaje de `leer` debe ser un texto", ar.listas[args + 1], "esto es {nombre_tipo(c, c.t)}", "")
         c.t = T_TEXTO
         devolver hp(c.h, H.h_leer, mensaje, 0, 0, 0, ar.ini[e], ar.fin[e])
-    si nombre == "abs" o nombre == "raiz" o nombre == "piso" o nombre == "techo" o nombre == "redondear" o nombre == "potencia" o nombre == "minimo" o nombre == "maximo":
+    si nombre == "abs" o nombre == "raiz" o nombre == "piso" o nombre == "techo" o nombre == "redondear" o nombre == "potencia" o nombre == "minimo" o nombre == "maximo" o nombre == "sen" o nombre == "cos" o nombre == "tan" o nombre == "asen" o nombre == "acos" o nombre == "atan" o nombre == "atan2":
         devolver c_matematica(c, nombre, e, amb)
     si nombre == "rango":
         informar_en(c, "`rango` solo se puede usar en un bucle `para`", e, "aquí no", "ejemplo: `para i en rango(10):`")

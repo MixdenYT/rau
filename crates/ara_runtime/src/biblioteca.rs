@@ -92,6 +92,8 @@ pub fn abs_entero(n: i64) -> Result<i64, String> {
     n.checked_abs().ok_or_else(|| "desbordamiento: el resultado no cabe en un entero de 64 bits".into())
 }
 
+pub use libm::{acos, asin as asen, atan, atan2, cos, sin as sen, tan};
+
 pub fn raiz(x: f64) -> Result<f64, String> {
     if x < 0.0 {
         return Err(format!("no existe la raíz cuadrada real de {}", formatear_decimal(x)));

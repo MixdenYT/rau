@@ -654,6 +654,7 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "nombre = leer(\"¿nombre? \")\notro = leer()\nimprimir(nombre + otro)\n",
     "imprimir(abs(-3), abs(-2.5), raiz(16), raiz(2.0), potencia(2, 10), potencia(2.0, 3), potencia(2, 0.5))\n",
     "imprimir(minimo(1, 2), maximo(1, 2), minimo(1.5, 2), maximo(1, 2.5), piso(2.7), techo(2.1), redondear(2.5), piso(3), techo(3), redondear(3))\n",
+    "x = 2\nimprimir(sen(1), cos(x), tan(3.5), asen(0.5), acos(1), atan(x), atan2(1, -2), atan2(x, 0.5), sen(PI / 6) + cos(0.5))\n",
     "x = 2\nimprimir(\"{x} al cuadrado es {x * x}, y {x > 1}\")\n",
     "PI = 3\nimprimir(PI)\n",
     "texto = 1\nimprimir(texto)\n",
@@ -752,6 +753,9 @@ const CASOS_SEMANTICOS_CON_ERROR: &[&str] = &[
     "x = minimo(1, \"a\")\n",
     "x = maximo(verdadero, q)\n",
     "x = raiz(verdadero)\n",
+    "x = atan2(1)\n",
+    "x = sen(\"a\")\n",
+    "func cos(x: decimal) -> decimal:\n    devolver x\n",
     "x = piso(1, 2)\n",
     "x = rango(3)\n",
     // Operadores.

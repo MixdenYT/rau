@@ -28,7 +28,7 @@ ENLACES["README.md"] = "index.html"
 PALABRAS = set("const global importar func estructura enumeracion segun caso devolver si sino mientras para en romper continuar pasar y o no".split())
 CONSTANTES = {"verdadero", "falso"}
 INTEGRADAS = set(
-    "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear leer_archivo "
+    "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo "
     "escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar "
     "invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar "
     "bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico".split()

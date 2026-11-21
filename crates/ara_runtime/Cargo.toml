@@ -22,6 +22,11 @@ ligero = []
 # esas funciones fallan con «no hay archivos ni red», y el runtime no le pide nada más al anfitrión.
 sistema = []
 
+[dependencies]
+# La trigonometría (`sen`, `cos`...): la de fdlibm, la misma en el JIT, en WebAssembly y en el runtime escrito en Ara
+# (`runtime/trigonometria.ara`), para que den lo mismo bit a bit (`f64::sin` usa la del sistema).
+libm = "0.2"
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }

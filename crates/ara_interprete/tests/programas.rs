@@ -1066,6 +1066,41 @@ imprimir(raiz(x) * raiz(x) > 9.99, potencia(x, 3) + 1, abs(x - 20), maximo(x, ab
 }
 
 #[test]
+fn trigonometria() {
+    // La de fdlibm (crate `libm`) en el JIT y en las closures; la misma, portada a Ara, en el runtime de WebAssembly.
+    let src = "\
+imprimir(sen(0), cos(0), tan(0), sen(PI / 6), cos(PI / 3), sen(PI / 2), cos(PI), tan(PI / 4))
+imprimir(sen(1e10), cos(1e10), tan(1e10), sen(1e300), cos(-1e300), tan(-1e300))
+imprimir(sen(-0.5), cos(-2), tan(-3), sen(-0.0), cos(1e-30), tan(1e22))
+imprimir(asen(1), acos(-1), atan(1), asen(0.5), acos(0.5), atan(-1e20), asen(2), acos(-0.75), atan(0.6))
+imprimir(atan2(1, 1), atan2(1, -1), atan2(-1, -1), atan2(-1, 1), atan2(0, 1), atan2(0.0, -1), atan2(-0.0, -1), atan2(0, 0), atan2(1, 0), atan2(-1, 0))
+x = 0.0
+s = 0.0
+para i en rango(1000):
+    s += sen(x) * cos(x) - tan(x / 4.0) + atan2(x, 1.0 - x)
+    x += 0.37
+imprimir(s)
+
+func seno(grados: decimal) -> decimal:
+    devolver sen(grados * PI / 180.0)
+
+imprimir(seno(30))
+";
+    assert_eq!(
+        ok(src),
+        "0.0 1.0 0.0 0.49999999999999994 0.5000000000000001 1.0 -1.0 0.9999999999999999\n\
+         -0.4875060250875107 0.873119622676856 -0.5583496378112418 -0.8178819121159085 -0.5753861119575491 -1.4214488238747245\n\
+         -0.479425538604203 -0.4161468365471424 0.1425465430742778 -0.0 1.0 -1.628778225606899\n\
+         1.5707963267948966 3.141592653589793 0.7853981633974483 0.5235987755982989 1.0471975511965979 -1.5707963267948966 nan 2.4188584057763776 0.5404195002705842\n\
+         0.7853981633974483 2.356194490192345 -2.356194490192345 -0.7853981633974483 0.0 3.141592653589793 -3.141592653589793 0.0 1.5707963267948966 -1.5707963267948966\n\
+         3544.669346927149\n0.49999999999999994\n"
+    );
+    error_contiene("imprimir(atan2(1))\n", "espera 2 argumento(s), pero recibe 1");
+    error_contiene("imprimir(sen(\"x\"))\n", "solo funciona con números");
+    error_contiene("func tan(x: decimal) -> decimal:\n    devolver x\n", "función integrada");
+}
+
+#[test]
 fn matematicas_errores() {
     error_contiene("imprimir(raiz(-1))\n", "no existe la raíz cuadrada real de -1.0");
     error_contiene("imprimir(potencia(2, -1))\n", "exponente que no sea negativo");

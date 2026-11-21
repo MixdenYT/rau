@@ -354,6 +354,9 @@ func mayor(a: entero, b: entero) -> entero:
 | `raiz(x)` | Raíz cuadrada, siempre `decimal`; error si `x` es negativo |
 | `potencia(a, b)` | `a` elevado a `b`: entero si ambos lo son (y `b` no es negativo), si no decimal |
 | `minimo(a, b)`, `maximo(a, b)` | El menor y el mayor de dos números |
+| `sen(x)`, `cos(x)`, `tan(x)` | Seno, coseno y tangente de un ángulo en radianes (`entero` o `decimal`); siempre `decimal`. Grados a radianes: `x * PI / 180.0` |
+| `asen(x)`, `acos(x)`, `atan(x)` | Las inversas, en radianes; fuera de [-1, 1], `asen` y `acos` dan «no es un número» (`nan`) |
+| `atan2(y, x)` | El ángulo, en radianes y entre -π y π, del punto (x, y) visto desde el origen (ojo: primero `y`) |
 | `piso(x)`, `techo(x)`, `redondear(x)` | Redondean un decimal a `entero` (hacia abajo, hacia arriba, al más cercano; los empates van al par, como `round` de Python) |
 | `largo(x)` | Elementos de una lista o diccionario, o caracteres de un texto |
 | `mayusculas(t)`, `minusculas(t)`, `recortar(t)` | Cambia las mayúsculas/minúsculas; `recortar` quita los espacios de los extremos |

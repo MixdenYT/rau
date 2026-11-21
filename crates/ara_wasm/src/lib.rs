@@ -2244,6 +2244,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     }
                     _ => {}
                 }
+                if let Some(nombre) = m.trigonometrica() {
+                    return self.rt(nombre, &vs).expect("devuelve un número");
+                }
                 let nombre = match m {
                     Mat::AbsEntero => "ara_abs_entero",
                     Mat::Raiz => "ara_raiz",

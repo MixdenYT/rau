@@ -551,7 +551,7 @@ func tipo_de(h: Hir, f: FuncionH, e: entero) -> entero:
         caso H.h_concat_lista:
             devolver h.a[e]
         caso H.h_mat:
-            si h.a[e] == M_ABS_DECIMAL o h.a[e] == M_RAIZ o h.a[e] == M_POT_DECIMAL o h.a[e] == M_MIN_DECIMAL o h.a[e] == M_MAX_DECIMAL:
+            si h.a[e] == M_ABS_DECIMAL o h.a[e] == M_RAIZ o h.a[e] == M_POT_DECIMAL o h.a[e] == M_MIN_DECIMAL o h.a[e] == M_MAX_DECIMAL o h.a[e] >= M_SEN:
                 devolver T_DECIMAL
             devolver T_ENTERO
         caso H.h_local:
@@ -824,6 +824,9 @@ func g_mat(t: Traductor, e: entero) -> entero:
     h = t.e.h
     m = h.a[e]
     vs = g_exprs(t, h.b[e])
+    # Las trigonométricas no fallan: el runtime las da sin contexto.
+    si m >= M_SEN:
+        devolver g_rt(t, "ara_" + dividir(TRIGONOMETRICAS, " ")[m - M_SEN], vs)
     si m == M_ABS_DECIMAL:
         g_get(t, vs[0])
         g_i(t, I_F64_ABS)

@@ -596,6 +596,17 @@ impl<'h> Compilador<'h> {
                 match m {
                     Mat::AbsDecimal => Box::new(move |c| Ok(a(c)?.abs())),
                     Mat::Raiz => Box::new(move |c| biblioteca::raiz(a(c)?).map_err(Box::new)),
+                    Mat::Sen | Mat::Cos | Mat::Tan | Mat::Asen | Mat::Acos | Mat::Atan => {
+                        let f = match m {
+                            Mat::Sen => biblioteca::sen,
+                            Mat::Cos => biblioteca::cos,
+                            Mat::Tan => biblioteca::tan,
+                            Mat::Asen => biblioteca::asen,
+                            Mat::Acos => biblioteca::acos,
+                            _ => biblioteca::atan,
+                        };
+                        Box::new(move |c| Ok(f(a(c)?)))
+                    }
                     _ => {
                         let b = self.dec(&args[1]);
                         Box::new(move |c| {
@@ -603,6 +614,7 @@ impl<'h> Compilador<'h> {
                             match m {
                                 Mat::PotDecimal => biblioteca::potencia_decimal(x, y).map_err(Box::new),
                                 Mat::MinDecimal => Ok(biblioteca::minimo_decimal(x, y)),
+                                Mat::Atan2 => Ok(biblioteca::atan2(x, y)),
                                 _ => Ok(biblioteca::maximo_decimal(x, y)),
                             }
                         })

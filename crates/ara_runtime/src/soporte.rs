@@ -1037,6 +1037,21 @@ pub extern "C" fn ara_piso(ctx: PCtx, x: f64) -> i64 { o_fallar(ctx, biblioteca:
 pub extern "C" fn ara_techo(ctx: PCtx, x: f64) -> i64 { o_fallar(ctx, biblioteca::techo(x)) }
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_redondear(ctx: PCtx, x: f64) -> i64 { o_fallar(ctx, biblioteca::redondear(x)) }
+// La trigonometría no falla: sin contexto.
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_sen(x: f64) -> f64 { biblioteca::sen(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_cos(x: f64) -> f64 { biblioteca::cos(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_tan(x: f64) -> f64 { biblioteca::tan(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_asen(x: f64) -> f64 { biblioteca::asen(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_acos(x: f64) -> f64 { biblioteca::acos(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_atan(x: f64) -> f64 { biblioteca::atan(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_atan2(y: f64, x: f64) -> f64 { biblioteca::atan2(y, x) }
 
 // ---------- Archivos, textos y listas de la biblioteca ----------
 // Los textos que reciben se consumen; las listas se prestan. Todas llevan el contexto primero.
