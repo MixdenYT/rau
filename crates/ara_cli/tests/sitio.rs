@@ -39,13 +39,9 @@ fn pedir_bytes(puerto: u16, peticion: &str) -> Vec<u8> {
     r
 }
 
+/// Con pérdidas: si una ruta sirve un binario por error, la aserción dice cuál en vez de reventar aquí.
 fn pedir(puerto: u16, peticion: &str) -> String {
-    let mut s = TcpStream::connect(("127.0.0.1", puerto)).unwrap();
-    s.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
-    s.write_all(peticion.as_bytes()).unwrap();
-    let mut r = String::new();
-    s.read_to_string(&mut r).unwrap();
-    r
+    String::from_utf8_lossy(&pedir_bytes(puerto, peticion)).into_owned()
 }
 
 #[test]
@@ -93,8 +89,8 @@ fn sirve_archivos_binarios_y_rechaza_rutas_peligrosas() {
     assert!(pedir(puerto, "GET /sub/p.json HTTP/1.1\r\n\r\n").contains("application/json"));
     // Ninguna de estas rutas debe servir archivos, y el servidor sigue vivo después de todas.
     for ruta in ["/.secreto", "/../secreto.txt", "/sub", "/sub/", "//etc/passwd", "/%2e%2e/secreto.txt", "/a%00b", "/..%2fsecreto.txt", "/sub/..", "/foto.png"] {
-        // En Windows el disco no distingue mayúsculas: `/foto.png` es `foto.PNG`.
-        if cfg!(windows) && ruta == "/foto.png" {
+        // En Windows y en macOS el disco no suele distinguir mayúsculas: ahí `/foto.png` es `foto.PNG`.
+        if ruta == "/foto.png" && carpeta.join("publico/foto.png").exists() {
             continue;
         }
         let r = pedir(puerto, &format!("GET {ruta} HTTP/1.1\r\n\r\n"));
