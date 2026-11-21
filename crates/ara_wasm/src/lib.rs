@@ -1239,6 +1239,12 @@ fn envolturas(e: &mut Emisor) -> Vec<(String, u32, Function)> {
         let crear = &p.funciones[c.crear as usize];
         lista.push((format!("{}.soltar", c.nombre), u32::MAX, vec![crear.retorno], Tipo::Nada, false));
     }
+    // Las funciones que el programa da a una DLL (`retrollamada(f)`, ver `docs/NATIVO.md`).
+    for x in p.externas.iter().filter(|x| x.biblioteca.as_deref() == Some("ara:retrollamada")) {
+        let i = p.funciones.iter().position(|f| f.nombre == x.nombre).expect("el comprobador la encontró");
+        let f = &p.funciones[i];
+        lista.push((format!("ara:retrollamada.{}", x.nombre), i as u32, f.tipos_locales[..f.n_params].to_vec(), f.retorno, false));
+    }
     for (nombre, funcion, params, ret, primero_objeto) in lista {
         let fparams: Vec<ValType> = params.iter().filter_map(|t| tipo_frontera(*t)).collect();
         let fret: Vec<ValType> = tipo_frontera(ret).into_iter().collect();

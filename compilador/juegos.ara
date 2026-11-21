@@ -248,6 +248,38 @@ func miembro_externo(c: Comprobador, t: entero, nombre: texto, metodo: booleano)
         t = c.tipos.base[t]
     devolver ""
 
+# `retrollamada(f)`: la dirección de la función `f` del programa, para dársela a una DLL, que la llamará con la
+# convención de Windows x64 (ver `docs/NATIVO.md`). Es una externa de `ara:retrollamada` sin argumentos, que se
+# importa con el nombre de la función (una sola por función); el generador exporta además la envoltura de `f`.
+func c_retrollamada(c: Comprobador, e: entero) -> entero:
+    ar = c.ar
+    args = ar.b[e]
+    n_args = ar.listas[args]
+    si n_args != 1:
+        informar_en(c, "`retrollamada` espera 1 argumento (una función), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    a = ar.listas[args + 1]
+    nombre = ""
+    si ar.tipo[a] == Nodo.n_var:
+        nombre = ar.textos[ar.a[a]]
+    si nombre == "" o no tiene(c.firmas, nombre):
+        informar_en(c, "`retrollamada` necesita el nombre de una función del programa", a, "esto no es una función", "")
+        devolver c_error(c)
+    firma = c.firmas[nombre]
+    si no de_la_maquina(firma.params + [firma.retorno]):
+        informar_en(c, "`{nombre}` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal` o `booleano`", a, "tipo que no cruza", "")
+        devolver c_error(c)
+    j = c.juego
+    i = -1
+    para k en rango(largo(j.lista)):
+        si j.lista[k].biblioteca == "ara:retrollamada" y j.lista[k].nombre == nombre:
+            i = k
+    si i < 0:
+        i = largo(j.lista)
+        agregar(j.lista, ExternaH(nombre, sin_nodos(), T_ENTERO, "ara:retrollamada", [""]))
+    c.t = T_ENTERO
+    devolver hp(c.h, H.h_externa, i, h_lista(c.h, sin_nodos()), T_ENTERO, 0, ar.ini[e], ar.fin[e])
+
 # Llama a la externa `nombre` (una función o un método ya resuelto) con `previos` (el objeto, si es un método) y
 # los argumentos de la lista `args`, eligiendo la que tiene ese número de parámetros.
 func llamar_externa(c: Comprobador, nombre: texto, previos: lista[entero], args: entero, e: entero, amb: Ambito) -> entero:

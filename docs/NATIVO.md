@@ -121,6 +121,58 @@ que da el propio ejecutable, como `ara:memoria`. Un tipo de función en el lengu
 sería más general, pero haría falta en el comprobador, en los dos generadores y en el intérprete, y no lo pide nada
 más.
 
+## Funciones de Ara para una DLL: `retrollamada(f)`
+
+Algunas funciones de Windows piden una función propia a la que llamar: la función de ventana (`WNDPROC`),
+`EnumWindows`, `qsort`. `retrollamada(f)` da la dirección de la función `f` del programa, lista para que la llame
+una DLL con la convención de Windows x64:
+
+```python
+externa "msvcrt.dll" func qsort(base: entero, n: entero, ancho: entero, comparar: entero)
+
+func comparar(a: entero, b: entero) -> entero:
+    devolver leer_i32(Bufer(a, 4), 0) - leer_i32(Bufer(b, 4), 0)
+
+qsort(direccion(b, 0), 10, 4, retrollamada(comparar))
+```
+
+Reglas (las comprueba el compilador):
+
+- `f` es el nombre de una función del programa (no un método ni una expresión).
+- Solo recibe y devuelve `entero`, `decimal` y `booleano`. Un `decimal` llega en `xmm` como `double`.
+- Una misma función da siempre la misma dirección.
+- `retrollamada` es una función integrada: su nombre queda reservado.
+
+Por qué así: lo que se le da a la DLL es una dirección, y en Ara las direcciones son `entero`. No hace falta un tipo de
+función en el lenguaje: la firma ya la tiene `f`. Es una función integrada (como `largo`) y no una declaración,
+porque se usa donde hace falta la dirección, igual que `&f` en C.
+
+### Cómo funciona
+
+- El comprobador la convierte en una externa sin argumentos de `ara:retrollamada`, que se importa con el nombre de la
+  función. El generador exporta además una envoltura de `f` con los tipos de la frontera (como las de las clases de
+  los juegos), con el nombre `ara:retrollamada.f`. Un anfitrión de JavaScript podría usarla igual.
+- `nativo` no traduce la envoltura: mira sus tipos y a qué función llama. En su lugar pone dos trozos de código:
+  - la externa, que devuelve la dirección del segundo (`lea rax, [rip + 1]; ret`);
+  - lo que llama la DLL. Guarda lo que Windows pide conservar (`rbx`, `rbp`, `rsi`, `rdi`, `r12` a `r15` y `xmm6` a
+    `xmm15`), deja la pila alineada a 16 y pasa los argumentos (de `rcx`, `rdx`, `r8`, `r9`, `xmm0` a `xmm3` y la
+    pila, detrás de la sombra) a donde los espera una función de Ara. Al volver pone el resultado en `rax` o en
+    `xmm0`.
+- Una función de Ara necesita tres registros fijos: la memoria (`r15`), el contexto (`r14`) y la profundidad de las
+  llamadas (`r9`), y la DLL puede haberlos cambiado. Si el programa usa `retrollamada`, el ejecutable reserva 24 bytes
+  en sus datos: el arranque guarda ahí `r14` y `r15`, y cada llamada a una DLL guarda `r9`. El código que llama la
+  DLL los recupera de ahí. Los programas sin `retrollamada` no cambian.
+
+### Cuidado
+
+- **Enteros de 32 bits.** Windows pasa los `UINT` y los `int` con la mitad alta sin definir. Si `f` recibe uno
+  (como el `msg` de un `WNDPROC`), quédate con los 32 bits bajos: `msg % 4294967296`. Un `booleano` sí llega bien.
+- **Un solo hilo.** La DLL tiene que llamar a `f` desde el hilo del programa y mientras el programa está dentro de una
+  llamada a una DLL (como hace `DispatchMessageW` con la función de ventana). Si la llama otro hilo, o más tarde, los
+  registros fijos guardados no valen.
+- **Un error en `f`** (un índice fuera de una lista, por ejemplo) hace que `f` vuelva enseguida con un resultado sin
+  sentido. La DLL sigue, y el programa acaba con el error al volver de ella.
+
 ## Cuidado
 
 - **Enteros de 32 bits.** Windows devuelve los `int`, `UINT` y `DWORD` en `eax`, y la mitad alta de `rax` no está
@@ -136,7 +188,7 @@ más.
 
 - **Linux (ELF) y Windows ARM64** (`arm64`): un programa con bibliotecas no se traduce. Sale el error «las funciones
   de bibliotecas … solo están en los ejecutables de Windows x64».
-- **Funciones de Ara llamadas desde una DLL** (callbacks, como un `WNDPROC` propio): no se pueden escribir en Ara.
+- **Funciones de Ara con `f32`, `i32` o `u32`, o con textos, listas u objetos,** no se pueden dar a una DLL.
 - **Punteros a la memoria de Ara.** Una DLL no puede leer un texto, una lista ni un objeto de Ara. Lo que necesite
   leer o escribir va en un búfer (ver abajo).
 - **El intérprete y el JIT** (`ara programa.ara`) no ejecutan programas con `externa`.
@@ -187,7 +239,7 @@ través del búfer.
 triángulo con OpenGL 1.1. Solo usa las DLL del sistema y el búfer:
 
 - **La ventana.** `RegisterClassExW` y `CreateWindowExW`. La función de ventana es `DefWindowProcW`: su dirección se
-  pide con `GetProcAddress`, porque Ara aún no puede dar funciones propias a una DLL.
+  pide con `GetProcAddress`.
 - **El bucle.** `PeekMessageW`, `TranslateMessage` y `DispatchMessageW`. Acaba cuando `IsWindow` da 0, al cerrar la
   ventana.
 - **OpenGL.** `ChoosePixelFormat`, `SetPixelFormat`, `wglCreateContext` y `wglMakeCurrent`. Cada fotograma:
@@ -207,6 +259,9 @@ triángulo con OpenGL 1.1. Solo usa las DLL del sistema y el búfer:
   Comprueba también que `arm64` lo rechaza.
 - `el_codigo_maquina_llama_a_una_direccion` llama con `ara:indirecta` a MulDiv, powf, pow y MultiByteToWideChar
   (6 argumentos) por la dirección que da GetProcAddress, y compara con la llamada directa.
+- `el_codigo_maquina_da_funciones_a_una_dll` da funciones de Ara a qsort (msvcrt.dll) y a EnumWindows (user32.dll),
+  y llama a una con seis argumentos (decimales, un booleano y dos en la pila) por `ara:indirecta`, que a su vez llama a
+  una DLL. Comprueba también que `arm64` la rechaza.
 - `el_codigo_maquina_usa_un_bufer_de_bytes` prueba el búfer:
   - enteros de 8, 16, 32 y 64 bits, floats y textos UTF-16 con caracteres fuera del plano básico;
   - funciones de kernel32.dll que leen o escriben en él (`lstrlenW`, `QueryPerformanceFrequency`,

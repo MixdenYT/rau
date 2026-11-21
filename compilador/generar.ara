@@ -2252,6 +2252,14 @@ func compilar_wasm(cp: Comprobador, rt: Runtime) -> lista[entero]:
             f = h.funciones[cl.func_indices[k]]
             envoltura(e, "{cl.nombre}.func.{cl.func_nombres[k]}", cl.func_indices[k], parametros_de(f), f.retorno, verdadero, exportadas, funciones, codigo)
         envoltura(e, "{cl.nombre}.soltar", -1, [crear.retorno], T_NADA, falso, exportadas, funciones, codigo)
+    # Las funciones que el programa da a una DLL (`retrollamada(f)`, ver `docs/NATIVO.md`).
+    para ext en cp.juego.lista:
+        si ext.biblioteca == "ara:retrollamada":
+            dada = -1
+            para k en rango(largo(h.funciones)):
+                si dada < 0 y h.funciones[k].nombre == ext.nombre:
+                    dada = k
+            envoltura(e, "ara:retrollamada.{ext.nombre}", dada, parametros_de(h.funciones[dada]), h.funciones[dada].retorno, falso, exportadas, funciones, codigo)
     n_funciones = largo(h.funciones) + 1 + largo(exportadas)
 
     modulo = [0, 97, 115, 109, 1, 0, 0, 0]

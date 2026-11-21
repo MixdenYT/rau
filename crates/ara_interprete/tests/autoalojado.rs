@@ -64,7 +64,7 @@ fn programas() -> Vec<PathBuf> {
 /// acaba sola. Sus pruebas son `el_codigo_maquina_llama_a_bibliotecas_de_windows` y las que le siguen.
 fn solo_windows_x64(ruta: &Path) -> bool {
     let ruta = ruta.to_string_lossy().replace('\\', "/");
-    ruta.contains("ejemplos/nativo/") || ruta.ends_with("ejemplos/ventana_triangulo.ara")
+    ruta.contains("ejemplos/nativo/") || ruta.ends_with("ejemplos/ventana_triangulo.ara") || ruta.ends_with("ejemplos/ventana_cubo.ara")
 }
 
 /// Escribe cada caso en un archivo temporal y devuelve sus rutas.
@@ -732,6 +732,8 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "externa \"kernel32.dll\" func MulDiv(a: entero, b: entero, c: entero) -> entero\nexterna \"msvcrt.dll\" func pow(x: decimal, y: decimal) -> decimal\nexterna \"kernel32.dll\" func IsBadReadPtr(p: entero, n: entero) -> booleano\nexterna func del_anfitrion()\nimprimir(MulDiv(10, 6, 4), pow(2.0, 10.0), IsBadReadPtr(0, 1))\ndel_anfitrion()\n",
     // Los tipos de la frontera (`f32`, `i32`, `u32`): solo en las externas.
     "externa \"msvcrt.dll\" func sqrtf(x: f32) -> f32\nexterna \"kernel32.dll\" func MulDiv(a: i32, b: i32, c: i32) -> i32\nexterna \"msvcrt.dll\" func _rotl(v: u32, n: i32) -> u32\nexterna func del_anfitrion(x: f32, b: booleano, n: entero) -> u32\nexterna func Nodo_y(x: entero) -> f32\nx = 2\nimprimir(sqrtf(x), sqrtf(0.5) + 1, MulDiv(-10, 6, x), _rotl(1, 31), del_anfitrion(1, verdadero, 3), Nodo_y(1))\n",
+    // `retrollamada(f)`: una externa de `ara:retrollamada` y la envoltura de `f`, exportada.
+    "externa \"msvcrt.dll\" func qsort(b: entero, n: entero, t: entero, f: entero)\nfunc comparar(a: entero, b: entero) -> entero:\n    devolver a - b\n\nfunc sin_nada(x: decimal, b: booleano):\n    pasar\n\nqsort(0, 0, 4, retrollamada(comparar))\nimprimir(retrollamada(comparar), retrollamada(sin_nada))\n",
     // Juegos: externas y clases de script.
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nclase Jugador extiende Personaje:\n    exportar velocidad = 2.5\n    monedas = 0\n    nombre_corto: texto = \"j\"\n    amigos: lista[Nodo] = []\n    notas: diccionario[texto, entero] = {}\n    otro_nodo: Nodo = yo\n\n    cuando empieza():\n        imprimir(\"empieza\", nombre, velocidad, monedas)\n\n    cuando se_actualiza(delta):\n        x += velocidad * delta\n        si se_pulsa(\"saltar\"):\n            saltar()\n            saltar(3)\n\n    cuando toca(otro):\n        si otro.es(\"moneda\"):\n            monedas += 1\n            otro.eliminar()\n            sumar(10)\n        si otro == yo o otro != otro_nodo:\n            agregar(amigos, otro)\n\n    cuando pulsa(\"menu\"):\n        imprimir(\"menú\")\n\n    cuando pulsa(_):\n        pasar\n\n    cuando cuenta(3, activo):\n        monedas = monedas + 1\n\n    cuando cuenta(n):\n        notas[\"n\"] = n\n\n    func sumar(k: entero):\n        puntos(k * monedas)\n        imprimir(\"total\", monedas, yo.x)\n\n    func doble(n: decimal, quien: Nodo, t: texto, b: booleano) -> decimal:\n        devolver n * 2 + quien.x\n\n    func nombre_largo() -> texto:\n        devolver nombre + nombre_corto\n\n    func lista_de_amigos() -> lista[Nodo]:\n        devolver amigos\n",
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nclase Contador extiende Nodo:\n    cuando empieza():\n        n = 0\n        para e en grupo(\"enemigos\"):\n            n += 1\n            e.x = e.x + 1\n            e.x += 2\n            grupo(\"a\")[0].x -= 1\n        imprimir(\"enemigos\", n)\n        nombre = nombre + \"!\"\n        imprimir(nombre)\n        imprimir(falla())\n\nclase Reloj:\n    vueltas = 0\n\n    cuando empieza():\n        imprimir(\"a\", nombre)\n        esperar(1)\n        pausa(2)\n\n    cuando se_actualiza(delta):\n        vueltas += 1\n\n    func pausa(s: decimal):\n        esperar(s)\n        imprimir(\"tras la pausa\", vueltas)\n\nclase Vacia extiende Nodo:\n    pasar\n",
@@ -746,6 +748,7 @@ const CASOS_SEMANTICOS_CON_ERROR: &[&str] = &[
     "func f():\n    imprimir(x)\n\nx = 1\nf()\n",
     "func f():\n    pasar\n\nimprimir(f)\n",
     "func f(x: f32) -> u32:\n    devolver 1\n\nz: i32 = 1\n",
+    "func f(t: texto) -> entero:\n    devolver 1\n\nfunc retrollamada():\n    pasar\n\nx = 1\nretrollamada(f)\nretrollamada(x)\nretrollamada(1)\nretrollamada()\nretrollamada(imprimir)\n",
     "g()\n",
     "x = 1\nx()\n",
     "x += 1\n",
@@ -1559,6 +1562,72 @@ fn el_codigo_maquina_llama_a_una_direccion() {
     let salida = std::process::Command::new(&exe).output().unwrap();
     assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
     assert_eq!(String::from_utf8_lossy(&salida.stdout), "verdadero -15 -15\n2.25 2.25 verdadero\n4 241 4\n");
+    let _ = std::fs::remove_dir_all(carpeta);
+}
+
+/// Funciones de Ara que llama una DLL (`retrollamada(f)`, `docs/NATIVO.md`): el orden de qsort de msvcrt.dll, la
+/// función de EnumWindows de user32.dll y, a través de `ara:indirecta`, una con seis argumentos (decimales en xmm,
+/// dos en la pila) que a su vez llama a una DLL.
+#[test]
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn el_codigo_maquina_da_funciones_a_una_dll() {
+    let carpeta = std::env::temp_dir().join(format!("ara_autoalojado_retrollamada_{}", std::process::id()));
+    std::fs::create_dir_all(carpeta.join("nativo")).unwrap();
+    std::fs::copy(raiz().join("ejemplos/nativo/bufer.ara"), carpeta.join("nativo/bufer.ara")).unwrap();
+    let fuente = carpeta.join("prueba.ara");
+    std::fs::write(&fuente, r#"importar nativo.bufer
+
+externa "msvcrt.dll" func qsort(base: entero, n: entero, ancho: entero, comparar: entero)
+externa "user32.dll" func EnumWindows(funcion: entero, dato: entero) -> booleano
+externa "kernel32.dll" func MulDiv(a: i32, b: i32, c: i32) -> i32
+externa "ara:indirecta" func llamar_mezcla(f: entero, a: entero, x: decimal, b: booleano, w: decimal, c: entero, z: decimal) -> decimal
+
+global ventanas = 0
+global dato_visto = 0
+
+# El orden de qsort: con la convención de Windows, desde msvcrt.dll.
+func comparar(a: entero, b: entero) -> entero:
+    devolver leer_i32(Bufer(a, 4), 0) - leer_i32(Bufer(b, 4), 0)
+
+func contar(ventana: entero, dato: entero) -> booleano:
+    ventanas += 1
+    dato_visto = dato
+    devolver ventanas < 3
+
+# Seis argumentos (dos en la pila), decimales en xmm, y una llamada a una DLL dentro.
+func mezcla(a: entero, x: decimal, b: booleano, w: decimal, c: entero, z: decimal) -> decimal:
+    si b:
+        devolver a * x + w * MulDiv(c, 2, 1) + z
+    devolver -1.0
+
+b = bufer(40)
+numeros = [5, -3, 9, 0, 7, -100, 42, 1, 1, 8]
+para i en rango(10):
+    poner_i32(b, 4 * i, numeros[i])
+qsort(direccion(b, 0), 10, 4, retrollamada(comparar))
+ordenados: lista[entero] = []
+para i en rango(10):
+    agregar(ordenados, leer_i32(b, 4 * i))
+imprimir(ordenados)
+imprimir(EnumWindows(retrollamada(contar), 77), ventanas, dato_visto)
+imprimir(llamar_mezcla(retrollamada(mezcla), 3, 0.5, verdadero, 2.0, 10, 0.25), llamar_mezcla(retrollamada(mezcla), 1, 1, falso, 1, 1, 1), retrollamada(mezcla) == retrollamada(mezcla))
+"#).unwrap();
+    let runtime = raiz().join("crates/ara_wasm/runtime/ara_runtime.wasm");
+    let (wasm, exe) = (carpeta.join("prueba.wasm"), carpeta.join("prueba.exe"));
+    let ordenes = [
+        format!("runtime {}", runtime.display()),
+        format!("wasm {} {}", fuente.display(), wasm.display()),
+        format!("nativo {} {} {}", wasm.display(), runtime.display(), exe.display()),
+        format!("arm64 {} {} {}", wasm.display(), runtime.display(), carpeta.join("arm64.exe").display()),
+    ];
+    let respuestas = compilador_en_ara(&ordenes);
+    assert_eq!(respuestas[1].trim(), "hecho");
+    assert_eq!(respuestas[2].trim(), "hecho");
+    assert!(respuestas[3].contains("solo están en los ejecutables de Windows x64"), "{}", respuestas[3]);
+    let salida = std::process::Command::new(&exe).output().unwrap();
+    assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
+    // EnumWindows para cuando la función devuelve falso (a la tercera ventana) y devuelve falso.
+    assert_eq!(String::from_utf8_lossy(&salida.stdout), "[-100, -3, 0, 1, 1, 5, 7, 8, 9, 42]\nfalso 3 77\n41.75 -1.0 verdadero\n");
     let _ = std::fs::remove_dir_all(carpeta);
 }
 

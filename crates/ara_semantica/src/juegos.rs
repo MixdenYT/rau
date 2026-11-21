@@ -189,6 +189,38 @@ impl Comprobador {
         None
     }
 
+    /// `retrollamada(f)`: la dirección de la función `f` del programa, para dársela a una DLL, que la llamará con la
+    /// convención de Windows x64 (`docs/NATIVO.md`). Es una externa de `ara:retrollamada` sin argumentos, que se
+    /// importa con el nombre de la función (una sola por función); el generador exporta además la envoltura de `f`.
+    pub(crate) fn retrollamada(&mut self, args: &[ast::Expr], span: &Span) -> (Expr, Tipo) {
+        let error = (Expr::Entero(0), Tipo::Error);
+        if args.len() != 1 {
+            self.error(Diagnostico::new(format!("`retrollamada` espera 1 argumento (una función), pero recibe {}", args.len()), span.clone(), "número de argumentos incorrecto"));
+            return error;
+        }
+        let firma = match &args[0].kind {
+            ExprK::Var(n) => self.firmas.get(n).map(|f| (n.clone(), f.params.clone(), f.retorno)),
+            _ => None,
+        };
+        let Some((nombre, params, retorno)) = firma else {
+            self.error(Diagnostico::new("`retrollamada` necesita el nombre de una función del programa", args[0].span.clone(), "esto no es una función"));
+            return error;
+        };
+        if !params.iter().chain([&retorno]).all(|t| matches!(t, Tipo::Entero | Tipo::Decimal | Tipo::Booleano | Tipo::Nada | Tipo::Error)) {
+            self.error(Diagnostico::new(format!("`{nombre}` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal` o `booleano`"), args[0].span.clone(), "tipo que no cruza"));
+            return error;
+        }
+        let biblioteca = Some("ara:retrollamada".to_string());
+        let i = match self.ext.lista.iter().position(|x| x.biblioteca == biblioteca && x.nombre == nombre) {
+            Some(i) => i,
+            None => {
+                self.ext.lista.push(hir::Externa { nombre, params: Vec::new(), retorno: Tipo::Entero, biblioteca, frontera: vec![""] });
+                self.ext.lista.len() - 1
+            }
+        };
+        (Expr::Externa(i as u32, Vec::new(), Tipo::Entero, Pos::de(span)), Tipo::Entero)
+    }
+
     /// Llama a la externa `nombre` (una función o un método ya resuelto) con `previos` (el objeto, si es un método)
     /// y los argumentos `args`, eligiendo la aridad.
     fn llamar_externa(&mut self, nombre: &str, previos: Vec<Expr>, args: &[ast::Expr], span: &Span, amb: &mut Ambito) -> (Expr, Tipo) {

@@ -373,6 +373,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `bytes(t)` | Los bytes del texto (UTF-8) como `lista[entero]`, para recorrerlo carácter a carácter |
 | `texto_de_bytes(lista, desde, hasta)` | El texto que forman los bytes de las posiciones `desde` a `hasta - 1`; error si no son UTF-8 válido |
 | `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)` | Lee o escribe un archivo tal cual, byte a byte (cada elemento entre 0 y 255) |
+| `retrollamada(f)` | La dirección de la función `f` del programa, para que la llame una DLL (función de ventana, `qsort`…). Solo en ejecutables de Windows x64: ver [NATIVO.md](NATIVO.md) |
 | `es_letra(código)`, `es_alfanumerico(código)` | ¿Es una letra (o una letra o cifra) el carácter con ese código Unicode? Vale para cualquier alfabeto |
 | `aleatorio()`, `aleatorio_entre(a, b)` | Un decimal en [0, 1); un entero entre `a` y `b`, los dos incluidos (error si `a > b`) |
 | `semilla(n)` | Fija la semilla: con la misma, los aleatorios salen siempre iguales (útil para pruebas). No sirve para claves ni seguridad |
