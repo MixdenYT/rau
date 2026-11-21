@@ -1987,6 +1987,9 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
             x_marco(c, 1, 137, t.v_dato[k], d_hueco(t, k))
             t.reg_de[t.v_dato[k]] = LIBRE
             t.v_que[k] = EN_HUECO
+        sino si en_r10_r11(t, k):
+            x_marco(c, 1, 137, t.local_reg[t.v_dato[k]], d_hueco(t, k))
+            t.v_que[k] = EN_HUECO
     # Los primeros argumentos van en registros (si la función los recibe así); el resto, por la pila.
     n_reg = 0
     si usa_registros(t.nat, a):
@@ -2041,6 +2044,11 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
     si n_res > 0:
         t.reg_de[0] = DE_PILA
         empujar(t, EN_REG, 0)
+
+# ¿Es la entrada `k` una lectura pendiente de una variable que vive en r10 o r11? Esos registros fijos no se guardan
+# (ver `repartir_fijos`) y la llamada los cambia: aunque la variable ya no se lea después, la lectura pendiente sí.
+func en_r10_r11(t: Traduccion, k: entero) -> booleano:
+    devolver t.v_que[k] == EN_LOCAL y (t.local_reg[t.v_dato[k]] == 10 o t.local_reg[t.v_dato[k]] == 11)
 
 # Pone las entradas `base` … `base + n - 1` de la pila en los registros de los argumentos, como un movimiento en
 # paralelo: primero las que van a un registro que ya no hace falta leer; si quedan en círculo, `xchg`.
@@ -2139,6 +2147,9 @@ func llamada_push(t: Traduccion, a: entero):
             x_marco(c, 1, 137, t.v_dato[k], d_hueco(t, k))
             t.reg_de[t.v_dato[k]] = LIBRE
             t.v_que[k] = EN_HUECO
+        sino si en_r10_r11(t, k):
+            x_marco(c, 1, 137, t.local_reg[t.v_dato[k]], d_hueco(t, k))
+            t.v_que[k] = EN_HUECO
     materializar_todas(t)
     rl = en_registro(t, base, -1, -1)
     rx = en_registro(t, base + 1, rl, -1)
@@ -2221,6 +2232,9 @@ func llamada_largo_texto(t: Traduccion, a: entero):
         si t.v_que[k] == EN_REG:
             x_marco(c, 1, 137, t.v_dato[k], d_hueco(t, k))
             t.reg_de[t.v_dato[k]] = LIBRE
+            t.v_que[k] = EN_HUECO
+        sino si en_r10_r11(t, k):
+            x_marco(c, 1, 137, t.local_reg[t.v_dato[k]], d_hueco(t, k))
             t.v_que[k] = EN_HUECO
     materializar_todas(t)
     rc = en_registro(t, base, -1, -1)
