@@ -5,7 +5,7 @@
 **Un lenguaje de programación en español, con la sencillez de Python y la velocidad de un lenguaje compilado.**
 
 [![CI](https://github.com/MixdenYT/ara/actions/workflows/ci.yml/badge.svg)](https://github.com/MixdenYT/ara/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versión-0.3.0-blue)
+![Versión](https://img.shields.io/badge/versión-0.4.0-blue)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 ![Autoalojado](https://img.shields.io/badge/compilador-escrito%20en%20Ara-orange)
 
@@ -242,7 +242,7 @@ La clave del diseño es la **HIR**: es la frontera entre "entender el programa" 
 
 ## Estado y roadmap
 
-Ara está en **versión 0.3**: el núcleo funciona de punta a punta, pero aún no está listo para producción.
+Ara está en **versión 0.4**: el núcleo funciona de punta a punta, pero aún no está listo para producción.
 
 - [x] **Fase 1 — Núcleo:** lexer, parser, errores en español
 - [x] **Fase 2 — Lenguaje básico:** funciones, condiciones, bucles, tipos estáticos con inferencia
