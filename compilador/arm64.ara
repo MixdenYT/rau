@@ -3028,7 +3028,10 @@ func a64_escribir_error(nat: Nativo, dir: entero, n: entero):
 func compilar_arm64(programa: lista[entero], runtime: lista[entero], errores: lista[texto]) -> lista[entero]:
     rt = leer_modulo(runtime, 0)
     prog = leer_modulo(programa, 1)
-    nat = Nativo([], rt, {}, [], [], errores, [], {}, [], [], {}, {}, {}, verdadero)
+    si sin_bibliotecas(prog) != "":
+        agregar(errores, sin_bibliotecas(prog))
+        devolver sin_bytes()
+    nat = Nativo([], rt, {}, [], [], errores, [], {}, [], [], {}, {}, {}, verdadero, [], [], [], [])
     # Los datos, como en `compilar_nativo`: las páginas de memoria, los textos de los errores, las globales y los
     # segmentos.
     datos = sin_bytes()
@@ -3198,7 +3201,7 @@ func compilar_arm64(programa: lista[entero], runtime: lista[entero], errores: li
         sino:
             agregar(errores, "se llama a una función que no existe ({nat.llamadas_a[k]})")
     total = CABECERA + largo(datos) + largo(c)
-    devolver ejecutable_windows(datos, c, base_codigo, total, 43620)
+    devolver ejecutable_windows(datos, c, base_codigo, total, 43620, nat)
 
 # --- anfitrion_arm64 ---
 # (Lo escribe `herramientas/sistema-arm64.mjs` a partir de `herramientas/sistema_windows_arm64.asm`.)

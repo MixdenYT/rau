@@ -320,7 +320,9 @@ fn arbol_en_rust(texto: &str) -> String {
     for e in &p.externas {
         let (que, resto) = match &e.kind {
             ExternaK::Tipo { base } => (0, v_opcional(base)),
-            ExternaK::Func { params, retorno } => (1, format!("{} {}", v_params(params), v_tipo(retorno.as_ref()))),
+            ExternaK::Func { params, retorno, biblioteca } => {
+                (1, format!("{} {}{}", v_params(params), v_tipo(retorno.as_ref()), biblioteca.as_ref().map_or(String::new(), |b| format!(" \"{b}\""))))
+            }
             ExternaK::Propiedad(t) => (2, v_tipo(Some(t))),
             ExternaK::Evento(params) => (3, v_params(params)),
         };
@@ -403,6 +405,10 @@ const CASOS_SINTACTICOS: &[&str] = &[
     "externa func N.m(este, a)\n",
     "externa evento e\n",
     "externa\n",
+    // Funciones de bibliotecas (`docs/NATIVO.md`).
+    "externa \"user32.dll\" func MessageBoxW(v: entero, t: entero, c: entero, b: entero) -> entero\nexterna \"\" func f()\n",
+    "externa \"a.dll\" tipo X\n",
+    "externa \"a.dll\" func N.m(este)\n",
     "clase C:\n    x\n",
     "clase C:\n    si = 1\n",
     "clase C:\n    1\n",
@@ -606,7 +612,8 @@ fn hir_de(ruta: &Path, optimizada: bool) -> String {
     writeln!(s, "globales [{}]", globales.join(" ")).unwrap();
     for x in &hir.externas {
         let params: Vec<String> = x.params.iter().map(|t| t.to_string()).collect();
-        writeln!(s, "externa \"{}\" [{}] {}", x.nombre, params.join(" "), x.retorno).unwrap();
+        let biblioteca = x.biblioteca.as_ref().map_or(String::new(), |b| format!(" \"{b}\""));
+        writeln!(s, "externa \"{}\" [{}] {}{biblioteca}", x.nombre, params.join(" "), x.retorno).unwrap();
     }
     for c in &hir.clases {
         let campos: Vec<String> = c.campos.iter().map(|k| format!("{}:{}:{}:{}:{}", k.nombre, k.tipo, k.exportar as i64, k.leer, k.poner.map_or(-1, i64::from))).collect();
@@ -712,6 +719,8 @@ const CASOS_SEMANTICOS: &[&str] = &[
     // Bucles paralelos.
     "global cuenta_global = 0\n\nfunc ruidosa(a: entero) -> entero:\n    imprimir(a)\n    devolver a\n\nfunc indirecta(a: entero) -> entero:\n    devolver ruidosa(a) + 1\n\nfunc collatz(n: entero) -> entero:\n    pasos = 0\n    mientras n != 1:\n        si n % 2 == 0:\n            n = n // 2\n        sino:\n            n = 3 * n + 1\n        pasos += 1\n    devolver pasos\n\nfunc fib(n: entero) -> entero:\n    si n < 2:\n        devolver n\n    devolver fib(n - 1) + fib(n - 2)\n\nn = 30\nxs: lista[decimal] = []\nys: lista[decimal] = []\nes: lista[entero] = []\nbs: lista[booleano] = []\nts: lista[texto] = []\nms: lista[lista[entero]] = []\npara k en rango(n):\n    agregar(xs, k * 0.5)\n    agregar(ys, 0.0)\n    agregar(es, 0)\n    agregar(bs, falso)\nfactor = 2.0\ni = 77\nparalelo para i en rango(1, n):\n    es[i] = collatz(i) + fib(i % 15) - i * 3\n    si i % 3 == 0:\n        continuar\n    suma = 0.0\n    para j en rango(i - 2, i + 3):\n        si j >= 0 y j < largo(xs):\n            suma += xs[j] * factor\n    ys[i] = suma\n    ys[i] += xs[n - 1 - i]\n    j = i\n    mientras j > 0:\n        j = j // 2\n        ys[i] += 1\n        si j == 3:\n            romper\n    bs[i] = es[i] % 2 == 0 o no (xs[i] > 10.0)\n    si verdadero:\n        v = decimal(i)\n    sino:\n        v = raiz(4.0)\n    ys[i] = v + abs(-1) + entero(2.5)\nimprimir(i, es, ys, bs)\nparalelo para i en rango(0):\n    es[i] = 1 // 0\nparalelo para suma en rango(2):\n    es[suma] = -1\nimprimir(es[0], es[1], i)\n\nfunc dentro(datos: lista[entero], m: entero):\n    paralelo para i en rango(m):\n        datos[i] = datos[i] * 2 + m\n\ndentro(es, 3)\n",
     "paralelo = 3\nimprimir(paralelo + 1)\n",
+    // Funciones de bibliotecas (`docs/NATIVO.md`): se importan del módulo de su biblioteca.
+    "externa \"kernel32.dll\" func MulDiv(a: entero, b: entero, c: entero) -> entero\nexterna \"msvcrt.dll\" func pow(x: decimal, y: decimal) -> decimal\nexterna \"kernel32.dll\" func IsBadReadPtr(p: entero, n: entero) -> booleano\nexterna func del_anfitrion()\nimprimir(MulDiv(10, 6, 4), pow(2.0, 10.0), IsBadReadPtr(0, 1))\ndel_anfitrion()\n",
     // Juegos: externas y clases de script.
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nclase Jugador extiende Personaje:\n    exportar velocidad = 2.5\n    monedas = 0\n    nombre_corto: texto = \"j\"\n    amigos: lista[Nodo] = []\n    notas: diccionario[texto, entero] = {}\n    otro_nodo: Nodo = yo\n\n    cuando empieza():\n        imprimir(\"empieza\", nombre, velocidad, monedas)\n\n    cuando se_actualiza(delta):\n        x += velocidad * delta\n        si se_pulsa(\"saltar\"):\n            saltar()\n            saltar(3)\n\n    cuando toca(otro):\n        si otro.es(\"moneda\"):\n            monedas += 1\n            otro.eliminar()\n            sumar(10)\n        si otro == yo o otro != otro_nodo:\n            agregar(amigos, otro)\n\n    cuando pulsa(\"menu\"):\n        imprimir(\"menú\")\n\n    cuando pulsa(_):\n        pasar\n\n    cuando cuenta(3, activo):\n        monedas = monedas + 1\n\n    cuando cuenta(n):\n        notas[\"n\"] = n\n\n    func sumar(k: entero):\n        puntos(k * monedas)\n        imprimir(\"total\", monedas, yo.x)\n\n    func doble(n: decimal, quien: Nodo, t: texto, b: booleano) -> decimal:\n        devolver n * 2 + quien.x\n\n    func nombre_largo() -> texto:\n        devolver nombre + nombre_corto\n\n    func lista_de_amigos() -> lista[Nodo]:\n        devolver amigos\n",
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nclase Contador extiende Nodo:\n    cuando empieza():\n        n = 0\n        para e en grupo(\"enemigos\"):\n            n += 1\n            e.x = e.x + 1\n            e.x += 2\n            grupo(\"a\")[0].x -= 1\n        imprimir(\"enemigos\", n)\n        nombre = nombre + \"!\"\n        imprimir(nombre)\n        imprimir(falla())\n\nclase Reloj:\n    vueltas = 0\n\n    cuando empieza():\n        imprimir(\"a\", nombre)\n        esperar(1)\n        pausa(2)\n\n    cuando se_actualiza(delta):\n        vueltas += 1\n\n    func pausa(s: decimal):\n        esperar(s)\n        imprimir(\"tras la pausa\", vueltas)\n\nclase Vacia extiende Nodo:\n    pasar\n",
@@ -1014,6 +1023,7 @@ const CASOS_SEMANTICOS_CON_ERROR: &[&str] = &[
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\np = grupo(\"a\")[0]\nq: Personaje = p\nr: Nodo = q\ns = p < p\nt = p == 1\nu = [p] == [q]\nimprimir(p)\nentero(p)\nordenar(grupo(\"a\"))\nw = contiene(grupo(\"a\"), p)\n",
     "clase A:\n    pasar\n",
     "clase A extiende Nodo:\n    pasar\n",
+    "externa tipo Nodo\nexterna \"a.dll\" func f(t: texto)\nexterna \"a.dll\" func g() -> Nodo\nexterna \"a.dll\" func h(n: entero, x: decimal, b: booleano) -> entero\n",
     // Varios errores a la vez, en su orden.
     "const A = z\n\nfunc f(a: cosa):\n    imprimir(b)\n\nfunc g() -> entero:\n    romper\n\nx = 1 + \"a\"\nz = g(1)\nsi z:\n    devolver\n",
 ];
@@ -1364,6 +1374,55 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
         let error = error.trim_end().rsplit_once(" (bytes ").map_or(error.trim_end(), |(antes, _)| antes);
         assert_eq!(String::from_utf8_lossy(&nativo.stderr).trim_end(), error, "`{}` no da el mismo error", nombre(i));
     }
+    let _ = std::fs::remove_dir_all(carpeta);
+}
+
+/// Un ejecutable de Windows x64 llama a funciones de DLL (`externa "kernel32.dll" func ...`, `docs/NATIVO.md`) con la
+/// convención de Windows: enteros en rcx, rdx, r8 y r9, decimales en xmm0 a xmm3, del quinto en adelante en la pila
+/// tras la sombra, y el resultado en rax o xmm0. En ARM64 y en Linux no se traduce.
+#[test]
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn el_codigo_maquina_llama_a_bibliotecas_de_windows() {
+    let carpeta = std::env::temp_dir().join(format!("ara_autoalojado_bibliotecas_{}", std::process::id()));
+    std::fs::create_dir_all(&carpeta).unwrap();
+    let fuente = carpeta.join("bibliotecas.ara");
+    std::fs::write(
+        &fuente,
+        "externa \"kernel32.dll\" func GetTickCount64() -> entero\n\
+         externa \"kernel32.dll\" func MulDiv(a: entero, b: entero, c: entero) -> entero\n\
+         externa \"msvcrt.dll\" func pow(x: decimal, y: decimal) -> decimal\n\
+         externa \"kernel32.dll\" func IsBadReadPtr(p: entero, n: entero) -> booleano\n\
+         externa \"kernel32.dll\" func CompareStringOrdinal(a: entero, na: entero, b: entero, nb: entero, mayusculas: booleano) -> entero\n\
+         externa \"kernel32.dll\" func GetModuleHandleW(nombre: entero) -> entero\n\
+         externa \"kernel32.dll\" func GetCurrentProcessId() -> entero\n\
+         externa \"kernel32.dll\" func OpenProcess(acceso: entero, heredar: booleano, id: entero) -> entero\n\
+         externa \"kernel32.dll\" func CloseHandle(h: entero) -> booleano\n\
+         t = GetTickCount64()\n\
+         x = 1.5\n\
+         imprimir(t > 0, MulDiv(10, 6, 4) % 4294967296, MulDiv(-10, 6, 4) % 4294967296, pow(2.0, 10.0), pow(x, 2.0) + x)\n\
+         base = GetModuleHandleW(0)\n\
+         imprimir(IsBadReadPtr(0, 1), IsBadReadPtr(base, 2), CompareStringOrdinal(base, 1, base, 1, verdadero), CompareStringOrdinal(base, 1, base + 64, 1, falso))\n\
+         h = OpenProcess(4096, falso, GetCurrentProcessId())\n\
+         imprimir(h != 0, CloseHandle(h), CloseHandle(0))\n",
+    )
+    .unwrap();
+    let runtime = raiz().join("crates/ara_wasm/runtime/ara_runtime.wasm");
+    let (wasm, exe) = (carpeta.join("bibliotecas.wasm"), carpeta.join("bibliotecas.exe"));
+    let ordenes = [
+        format!("runtime {}", runtime.display()),
+        format!("wasm {} {}", fuente.display(), wasm.display()),
+        format!("nativo {} {} {}", wasm.display(), runtime.display(), exe.display()),
+        format!("arm64 {} {} {}", wasm.display(), runtime.display(), carpeta.join("arm64.exe").display()),
+    ];
+    let respuestas = compilador_en_ara(&ordenes);
+    assert_eq!(respuestas[1].trim(), "hecho");
+    assert_eq!(respuestas[2].trim(), "hecho");
+    assert_eq!(respuestas[3].trim(), "error el programa usa `kernel32.dll`: las funciones de bibliotecas (`externa \"kernel32.dll\" func ...`) solo están en los ejecutables de Windows x64");
+    let salida = std::process::Command::new(&exe).output().unwrap();
+    assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
+    // MulDiv(-10, 6, 4) = -15, en 32 bits. CompareStringOrdinal (5 argumentos, el quinto en la pila) compara el
+    // primer carácter UTF-16 de «MZ» (al principio de la imagen) consigo mismo (2, iguales) y con el de «PE» (3, mayor).
+    assert_eq!(String::from_utf8_lossy(&salida.stdout), "verdadero 15 4294967281 1024.0 3.75\nverdadero falso 2 3\nverdadero verdadero falso\n");
     let _ = std::fs::remove_dir_all(carpeta);
 }
 

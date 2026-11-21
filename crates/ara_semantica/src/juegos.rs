@@ -69,7 +69,7 @@ impl Comprobador {
         for e in &prog.externas {
             match &e.kind {
                 ExternaK::Tipo { .. } => {}
-                ExternaK::Func { params, retorno } => {
+                ExternaK::Func { params, retorno, biblioteca } => {
                     if let Some((t, _)) = e.nombre.split_once('.') {
                         if !self.ext.tipos.contains_key(t) {
                             self.error(Diagnostico::new(format!("`{t}` no es un tipo externo"), e.nombre_span.clone(), "tipo desconocido")
@@ -95,6 +95,12 @@ impl Comprobador {
                         continue;
                     }
                     let retorno = retorno.as_ref().map_or(Tipo::Nada, |t| self.tipo_anot(t));
+                    // Lo que recibe o devuelve una función de una biblioteca cabe en un registro de la máquina.
+                    if biblioteca.is_some() && !tipos.iter().chain([&retorno]).all(|t| matches!(t, Tipo::Entero | Tipo::Decimal | Tipo::Booleano | Tipo::Nada | Tipo::Error)) {
+                        self.error(Diagnostico::new(format!("`{}` es de una biblioteca: solo recibe y devuelve `entero`, `decimal` o `booleano`", e.nombre), e.nombre_span.clone(), "tipo que no cruza")
+                            .con_nota("las direcciones y los manejadores son `entero`"));
+                        continue;
+                    }
                     let mismas = self.ext.funciones.entry(e.nombre.clone()).or_default();
                     if mismas.iter().any(|&i| self.ext.lista[i as usize].params.len() == tipos.len()) {
                         self.error(Diagnostico::new(format!("`{}` ya está declarada con {} parámetro(s)", e.nombre, tipos.len()), e.nombre_span.clone(), "declaración repetida")
@@ -103,7 +109,7 @@ impl Comprobador {
                     }
                     let i = self.ext.lista.len() as u32;
                     mismas.push(i);
-                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: tipos, retorno });
+                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: tipos, retorno, biblioteca: biblioteca.clone() });
                 }
                 ExternaK::Propiedad(t) => {
                     let (dueno, _) = e.nombre.split_once('.').expect("el parser exige `Tipo.nombre`");
@@ -117,8 +123,8 @@ impl Comprobador {
                     }
                     let tipo = self.tipo_anot(t);
                     let leer = self.ext.lista.len() as u32;
-                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: vec![Tipo::Externo(d)], retorno: tipo });
-                    self.ext.lista.push(hir::Externa { nombre: format!("{}=", e.nombre), params: vec![Tipo::Externo(d), tipo], retorno: Tipo::Nada });
+                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: vec![Tipo::Externo(d)], retorno: tipo, biblioteca: None });
+                    self.ext.lista.push(hir::Externa { nombre: format!("{}=", e.nombre), params: vec![Tipo::Externo(d), tipo], retorno: Tipo::Nada, biblioteca: None });
                     self.ext.propiedades.insert(e.nombre.clone(), (leer, leer + 1, tipo));
                 }
                 ExternaK::Evento(params) => {

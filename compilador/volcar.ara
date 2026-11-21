@@ -279,6 +279,8 @@ func v_declaracion(ar: Arbol, n: entero, s: lista[texto]):
                 v_params(ar, ar.c[n], s)
                 agregar(s, " ")
                 v_tipo(ar, ar.d[n], s)
+                si ar.b[ar.a[n]] > 0:
+                    agregar(s, " \"{ar.textos[ar.b[ar.a[n]]]}\"")
             sino si ar.b[n] == EXT_PROPIEDAD:
                 v_tipo(ar, ar.c[n], s)
             sino:
@@ -552,7 +554,10 @@ func volcar_comprobado(c: Comprobador):
         params: lista[texto] = []
         para t en ext.params:
             agregar(params, tp.nombre[t])
-        imprimir("externa \"{ext.nombre}\" [{unir(params, " ")}] {tp.nombre[ext.retorno]}")
+        biblioteca = ""
+        si ext.biblioteca != "":
+            biblioteca = " \"{ext.biblioteca}\""
+        imprimir("externa \"{ext.nombre}\" [{unir(params, " ")}] {tp.nombre[ext.retorno]}{biblioteca}")
     para cl en c.juego.clases:
         campos_cl: lista[texto] = []
         para campo en cl.campos:

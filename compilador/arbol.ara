@@ -43,7 +43,8 @@
 #     n_func             a: nombre, b: parámetros (lista), c: tipo que devuelve o -1, d: bloque
 #     n_externa          a: nombre, b: qué es (EXT_…), c y d: según sea
 #                          EXT_TIPO: c: tipo base (n_nombre) o -1
-#                          EXT_FUNC: c: parámetros (lista), d: tipo que devuelve o -1
+#                          EXT_FUNC: c: parámetros (lista), d: tipo que devuelve o -1; si es de una biblioteca
+#                            (`externa "user32.dll" func ...`), su nombre es b del nombre (texto; 0 si no)
 #                          EXT_PROPIEDAD: c: tipo
 #                          EXT_EVENTO: c: parámetros (lista)
 #     n_clase            a: nombre, b: tipo base (n_nombre) o -1, c: campos, eventos y métodos (lista de tres listas)

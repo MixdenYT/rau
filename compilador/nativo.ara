@@ -17,7 +17,9 @@
 #     desplazamiento nunca se sale, así que no hay que comprobar nada. Crecer es apuntar más páginas;
 #   - las globales y los datos van en el propio ejecutable, antes del código, en direcciones fijas;
 #   - lo que da el anfitrión (`escribir`, `ahora` y los archivos y la entrada de `__ara_sistema`) son llamadas al
-#     sistema (en Windows, llamadas a una función que hace lo mismo con kernel32.dll: ver `al_sistema`).
+#     sistema (en Windows, llamadas a una función que hace lo mismo con kernel32.dll: ver `al_sistema`);
+#   - en Windows, las funciones de DLL que declara el programa (`externa "user32.dll" func ...`) se llaman a través de
+#     una función pequeña que pasa los argumentos como pide Windows x64: ver `funciones_de_bibliotecas`.
 #
 # shortcut: solo las variables más usadas tienen registro propio (hasta 7 enteras, compartidos si sus vidas no se
 # pisan, y 6 decimales); lo que no cambia dentro de un bucle solo sale de él si el bucle no llama a nada ni escribe en
@@ -47,6 +49,10 @@ const A_INICIAR = 2000006
 const A_TRUNCAR = 2000007
 # En Windows, la función que hace de `syscall` (ver `herramientas/sistema_windows_x64.asm`).
 const A_LLAMADA = 2000008
+# Las funciones de bibliotecas (ver `de_biblioteca`): A_BIBLIOTECA + k.
+const A_BIBLIOTECA = 2000100
+# Dónde van, en la primera sección del PE, las importaciones de las bibliotecas: tras el búfer de la consola.
+const IMPORTACIONES_MAS = 20480
 # Windows: dónde se carga el ejecutable (múltiplo de 64 KiB). Su segunda sección empieza en `BASE`, así que el código
 # y los datos quedan en las mismas direcciones que en Linux; la primera, en IMAGEN_WINDOWS + 4096, lleva las
 # importaciones de kernel32.dll (la IAT, en IAT_WINDOWS) y el búfer de la consola.
@@ -90,6 +96,8 @@ estructura ModuloW:
     tipo_valores: lista[lista[entero]]
     # Las funciones (por su número) que sueltan una referencia o apuntan un error: ver `bucle_quieto`.
     sueltan: diccionario[entero, booleano]
+    # De cada tipo de función, el tipo de su resultado (0 si no tiene).
+    tipo_resultado: lista[entero]
 
 # Lee un entero con signo en LEB128, del byte de más peso al de menos (así nunca desborda por el camino).
 func l_s(l: Lector) -> entero:
@@ -118,7 +126,7 @@ func entero_de_bytes(b: lista[entero], pos: entero) -> entero:
     devolver v
 
 func leer_modulo(b: lista[entero], numero: entero) -> ModuloW:
-    m = ModuloW(b, numero, [], [], [], [], [], [], [], {}, -1, [], [], [], [], [], -1, 0, [], [], {})
+    m = ModuloW(b, numero, [], [], [], [], [], [], [], {}, -1, [], [], [], [], [], -1, 0, [], [], {}, [])
     l = Lector(b, 8)
     mientras l.pos < largo(b):
         id = b[l.pos]
@@ -137,6 +145,10 @@ func leer_modulo(b: lista[entero], numero: entero) -> ModuloW:
                 l.pos += n
                 n = l_u(l)
                 agregar(m.tipo_res, n)
+                si n > 0:
+                    agregar(m.tipo_resultado, b[l.pos])
+                sino:
+                    agregar(m.tipo_resultado, 0)
                 l.pos += n
         sino si id == 2:
             para k en rango(l_u(l)):
@@ -262,6 +274,12 @@ estructura Nativo:
     parametro_constante: diccionario[entero, entero]
     # Si el ejecutable es de Windows (PE) en vez de Linux (ELF).
     windows: booleano
+    # Las funciones de bibliotecas que llama el programa (`externa "user32.dll" func ...`): la k-ésima es la función
+    # A_BIBLIOTECA + k. Su biblioteca, su nombre y los tipos de WebAssembly de sus parámetros y de su resultado.
+    bib_modulo: lista[texto]
+    bib_nombre: lista[texto]
+    bib_params: lista[lista[entero]]
+    bib_res: lista[entero]
 
 # Lo que hay abierto mientras se traduce una función: de cada bloque, qué es (2 bloque, 3 bucle, 4 `si`), cuánto
 # había en la pila al entrar, cuántos valores deja, dónde empieza (un bucle), dónde está el salto de su condición
@@ -305,6 +323,8 @@ func resolver(nat: Nativo, m: ModuloW, indice: entero) -> entero:
             devolver resolver(nat, nat.runtime, nat.runtime.exportadas[nombre])
         agregar(nat.errores, "el runtime no tiene `{nombre}`")
         devolver A_SISTEMA
+    si m.imp_modulo[indice] != "anfitrion":
+        devolver de_biblioteca(nat, m, indice)
     si nombre == "escribir":
         devolver A_ESCRIBIR
     si nombre == "ahora":
@@ -312,6 +332,32 @@ func resolver(nat: Nativo, m: ModuloW, indice: entero) -> entero:
     si nombre != "__ara_sistema":
         agregar(nat.errores, "el programa pide `{nombre}` al anfitrión, y un ejecutable no tiene anfitrión")
     devolver A_SISTEMA
+
+# La función `indice` que `m` importa de una biblioteca (`externa "user32.dll" func ...`): se llama, como las del
+# anfitrión, con los argumentos en la pila, y la que pone este generador (ver `funciones_de_bibliotecas`) los pasa
+# como pide Windows.
+func de_biblioteca(nat: Nativo, m: ModuloW, indice: entero) -> entero:
+    modulo = m.imp_modulo[indice]
+    nombre = m.imp_nombre[indice]
+    ti = m.imp_tipo[indice]
+    si contiene(nombre, "#"):
+        agregar(nat.errores, "`{nombre}` de `{modulo}`: una función de una biblioteca no puede declararse con distinto número de parámetros")
+        devolver A_SISTEMA
+    para k en rango(largo(nat.bib_nombre)):
+        si nat.bib_modulo[k] == modulo y nat.bib_nombre[k] == nombre:
+            devolver A_BIBLIOTECA + k
+    agregar(nat.bib_modulo, modulo)
+    agregar(nat.bib_nombre, nombre)
+    agregar(nat.bib_params, m.tipo_valores[ti])
+    agregar(nat.bib_res, m.tipo_resultado[ti])
+    devolver A_BIBLIOTECA + largo(nat.bib_nombre) - 1
+
+# Si `m` llama a una función de una biblioteca, que solo hay en Windows x64, el error que lo dice; si no, "".
+func sin_bibliotecas(m: ModuloW) -> texto:
+    para modulo en m.imp_modulo:
+        si modulo != "ara" y modulo != "anfitrion":
+            devolver "el programa usa `{modulo}`: las funciones de bibliotecas (`externa \"{modulo}\" func ...`) solo están en los ejecutables de Windows x64"
+    devolver ""
 
 # Se salta un número en LEB128 sin leerlo (uno de 64 bits con signo no cabe en la cuenta de `l_u`).
 func saltar_numero(l: Lector):
@@ -5370,7 +5416,7 @@ func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
     fin = m.cuerpo_fin + sin_bytes()
     ini[i] = 0
     fin[i] = largo(cuerpo)
-    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, ini, fin, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan)
+    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, ini, fin, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan, m.tipo_resultado)
 
 # Lo más largo (en instrucciones) que puede ser un bucle para `versionar_indices`: se copia entero.
 const MAX_VERSIONAR = 400
@@ -6225,7 +6271,7 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
     nuevo_fin = m.cuerpo_fin + sin_bytes()
     nuevo_ini[i] = 0
     nuevo_fin[i] = largo(cuerpo)
-    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, nuevo_ini, nuevo_fin, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan)
+    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, nuevo_ini, nuevo_fin, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan, m.tipo_resultado)
 
 const MAX_PURAS = 16
 
@@ -6889,7 +6935,7 @@ func copiar_en_linea(m: ModuloW, i: entero, cand: diccionario[entero, EnLinea]) 
     fines = m.cuerpo_fin + sin_bytes()
     inis[i] = 0
     fines[i] = largo(cuerpo)
-    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, inis, fines, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan)
+    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, inis, fines, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan, m.tipo_resultado)
 
 # Traduce la función propia número `i` del módulo `m`.
 func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
@@ -7895,6 +7941,53 @@ func funciones_propias(nat: Nativo):
     c += [242, 15, 16, 68, 36, 8, 102, 15, 46, 192, 122, 22, 102, 15, 87, 201, 102, 15, 46, 193, 118, 14]
     c += [72, 184, 255, 255, 255, 255, 255, 255, 255, 127, 235, 2, 49, 192, 194, 8, 0]
 
+# Las funciones de las bibliotecas que llama el programa, detrás de todo el código. Cada una recibe sus argumentos en
+# la pila (el último encima), como las del anfitrión, y llama a la de la DLL (por su entrada en la IAT) como pide
+# Windows x64: los 4 primeros en rcx, rdx, r8 y r9 (o en xmm0 a xmm3 si son decimales), los demás en la pila tras
+# 32 bytes de sombra, la pila alineada a 16 y el resultado en rax (o en xmm0). Guarda los registros que Windows puede
+# cambiar, salvo rax y los xmm (quien llama no espera conservarlos: ver `llamada`), así que es como una función más.
+func funciones_de_bibliotecas(nat: Nativo):
+    c = nat.c
+    iat = sin_bytes()
+    importaciones_bibliotecas(nat.bib_modulo, nat.bib_nombre, iat)
+    para k en rango(largo(nat.bib_nombre)):
+        nat.dir_funcion[A_BIBLIOTECA + k] = largo(c)
+        tipos = nat.bib_params[k]
+        n = largo(tipos)
+        # push rbp; mov rbp, rsp; push rcx, rdx, r8, r9, r10, r11; sub rsp, sombra y argumentos; and rsp, -16
+        c += [85, 72, 137, 229, 81, 82, 65, 80, 65, 81, 65, 82, 65, 83, 72, 129, 236]
+        n32(c, 32 + 8 * maximo(n - 4, 0))
+        c += [72, 131, 228, 240]
+        para i en rango(n):
+            # El argumento i está en [rbp + 16 + 8 × (n - 1 - i)].
+            desde = 16 + 8 * (n - 1 - i)
+            si i >= 4:
+                # mov rax, [rbp + desde]; mov [rsp + 32 + 8 × (i - 4)], rax
+                c += [72, 139, 133]
+                n32(c, desde)
+                c += [72, 137, 132, 36]
+                n32(c, 32 + 8 * (i - 4))
+            sino si tipos[i] == 124:
+                # movsd xmm_i, [rbp + desde]
+                c += [242, 15, 16, 133 + 8 * i]
+                n32(c, desde)
+            sino:
+                # mov rcx | rdx | r8 | r9, [rbp + desde]
+                c += [[72, 139, 141], [72, 139, 149], [76, 139, 133], [76, 139, 141]][i]
+                n32(c, desde)
+        # call qword [IAT]
+        c += [255, 20, 37]
+        n32(c, iat[k])
+        si nat.bib_res[k] == 124:
+            # movq rax, xmm0
+            c += [102, 72, 15, 126, 192]
+        sino si nat.bib_res[k] == 127:
+            # Un i32 va con la mitad alta a cero: mov eax, eax
+            c += [137, 192]
+        # lea rsp, [rbp - 48]; pop r11, r10, r9, r8, rdx, rcx; pop rbp; ret 8 × n
+        c += [72, 141, 101, 208, 65, 91, 65, 90, 65, 89, 65, 88, 90, 89, 93, 194]
+        n16(c, 8 * n)
+
 # `__ara_sistema(op, ruta, n_ruta, datos, n_datos)` para Linux: archivos y entrada con llamadas al sistema. Es
 # `herramientas/sistema_linux_x64.s` ya ensamblado; al final pide la memoria al runtime (`ara_wasm_reservar`), así que
 # esa llamada se escribe aparte. Ver en `crates/ara_runtime/src/wasm.rs` qué hace cada `op`.
@@ -7953,7 +8046,10 @@ func escribir_error(nat: Nativo, direccion: entero, n: entero):
 func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: lista[texto], windows: booleano) -> lista[entero]:
     rt = leer_modulo(runtime, 0)
     prog = leer_modulo(programa, 1)
-    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows)
+    si no windows y sin_bibliotecas(prog) != "":
+        agregar(errores, sin_bibliotecas(prog))
+        devolver sin_bytes()
+    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [])
     # Las que llaman el arranque (aquí abajo) y el código del sistema (`ara_wasm_reservar`) siguen con la pila.
     para nombre en ["ara_wasm_ctx", "ara_wasm_mensaje", "ara_wasm_mensaje_puntero", "ara_wasm_reservar", "ara_wasm_vivos"]:
         si tiene(rt.exportadas, nombre):
@@ -8092,6 +8188,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             si tiene(nat.parametro_constante, propia) y nat.parametro_constante[propia] >= 0:
                 parametro = nat.parametro_constante[propia]
             traducir_funcion(nat, quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i, en_linea)
+    funciones_de_bibliotecas(nat)
     para k en rango(largo(nat.llamadas_pos)):
         si tiene(nat.dir_funcion, nat.llamadas_a[k]):
             parchear(c, nat.llamadas_pos[k], nat.dir_funcion[nat.llamadas_a[k]])
@@ -8112,7 +8209,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
 
     total = CABECERA + largo(datos) + largo(c)
     si windows:
-        devolver ejecutable_windows(datos, c, base_codigo, total, 34404)
+        devolver ejecutable_windows(datos, c, base_codigo, total, 34404, nat)
     # La cabecera de ELF y la de su único trozo, que se carga entero y se puede leer, escribir y ejecutar.
     elf = [127, 69, 76, 70, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 62, 0, 1, 0, 0, 0]
     n64(elf, base_codigo)
@@ -8143,7 +8240,7 @@ func n16(c: lista[entero], n: entero):
 # El ejecutable de Windows (PE de 64 bits), sin enlazador: la cabecera, una sección con las importaciones de
 # kernel32.dll y otra con lo mismo que lleva el de Linux (los datos y el código), cargada en `BASE` para que todas las
 # direcciones fijas sean las mismas. Sin reubicaciones: la imagen va siempre en IMAGEN_WINDOWS.
-func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: entero, total: entero, maquina: entero) -> lista[entero]:
+func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: entero, total: entero, maquina: entero, nat: Nativo) -> lista[entero]:
     # La primera sección (RVA 4096): el descriptor de kernel32.dll y uno vacío; la tabla de nombres (en +64), la IAT
     # que rellena Windows (en +208, IAT_WINDOWS), el nombre de la biblioteca (en +352) y el de cada función (en +368).
     nombres = sin_bytes()
@@ -8169,6 +8266,16 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     imp += bytes("KERNEL32.dll")
     rellenar(imp, 16)
     imp += nombres
+    # Las de las bibliotecas que pide el programa, más allá (con su propia lista de descriptores, que empieza por el
+    # de kernel32.dll).
+    iat = sin_bytes()
+    otras = importaciones_bibliotecas(nat.bib_modulo, nat.bib_nombre, iat)
+    si largo(otras) > 0:
+        mientras largo(imp) < IMPORTACIONES_MAS:
+            agregar(imp, 0)
+        imp += otras
+        si largo(imp) > 61440:
+            agregar(nat.errores, "las importaciones de las bibliotecas no caben ({largo(otras)} bytes)")
     rellenar(imp, 512)
     # La segunda (RVA 65536, es decir, en BASE): la cabecera de Linux queda como un hueco y detrás van los datos, en
     # las direcciones con las que se tradujo todo. La tercera, el código, en la página siguiente (`base_codigo`), y
@@ -8242,7 +8349,10 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     n32(pe, 0)
     n32(pe, 16)
     para k en rango(16):
-        si k == 1:
+        si k == 1 y largo(otras) > 0:
+            n32(pe, 4096 + IMPORTACIONES_MAS)
+            n32(pe, 20 * (largo(bibliotecas_distintas(nat.bib_modulo)) + 2))
+        sino si k == 1:
             n32(pe, 4096)
             n32(pe, 40)
         sino si k == 12:
@@ -8284,6 +8394,80 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     pe += seccion
     pe += codigo
     devolver pe
+
+# Las bibliotecas de `modulos`, cada una una vez, en el orden en que aparecen.
+func bibliotecas_distintas(modulos: lista[texto]) -> lista[texto]:
+    dlls: lista[texto] = []
+    para m en modulos:
+        si no contiene(dlls, m):
+            agregar(dlls, m)
+    devolver dlls
+
+# Las importaciones de las funciones `nombres` de las bibliotecas `modulos` (una pareja por función), tal como van en
+# IMPORTACIONES_MAS de la primera sección: los descriptores (el de kernel32.dll, el de cada biblioteca y uno vacío),
+# las tablas de nombres y las IAT de cada biblioteca, y los nombres. En `iat` deja la dirección de la entrada de la
+# IAT de cada función. Vacío si no hay ninguna.
+func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat: lista[entero]) -> lista[entero]:
+    dlls = bibliotecas_distintas(modulos)
+    para k en rango(largo(nombres)):
+        agregar(iat, 0)
+    b = sin_bytes()
+    si largo(dlls) == 0:
+        devolver b
+    r0 = 4096 + IMPORTACIONES_MAS
+    # Dónde empieza la tabla de nombres de cada biblioteca (su IAT va `tam_tablas` bytes más allá).
+    tablas = (20 * (largo(dlls) + 2) + 15) // 16 * 16
+    inicio_tabla: lista[entero] = []
+    pos = tablas
+    para d en dlls:
+        agregar(inicio_tabla, pos)
+        para k en rango(largo(nombres)):
+            si modulos[k] == d:
+                iat[k] = pos
+                pos += 8
+        pos += 8
+    tam_tablas = pos - tablas
+    para k en rango(largo(nombres)):
+        iat[k] = IMAGEN_WINDOWS + r0 + iat[k] + tam_tablas
+    # Los nombres: de cada biblioteca y de cada función (con su pista, 0, delante).
+    cadenas = sin_bytes()
+    base_cadenas = tablas + 2 * tam_tablas
+    rva_dll: lista[entero] = []
+    para d en dlls:
+        agregar(rva_dll, r0 + base_cadenas + largo(cadenas))
+        cadenas += bytes(d)
+        agregar(cadenas, 0)
+        rellenar(cadenas, 2)
+    rva_nombre = sin_bytes()
+    para k en rango(largo(nombres)):
+        agregar(rva_nombre, r0 + base_cadenas + largo(cadenas))
+        cadenas += [0, 0]
+        cadenas += bytes(nombres[k])
+        agregar(cadenas, 0)
+        rellenar(cadenas, 2)
+    # Los descriptores: el de kernel32.dll (el mismo que hay al principio de la sección), los demás y el vacío.
+    n32(b, 4096 + 64)
+    n32(b, 0)
+    n32(b, 0)
+    n32(b, 4096 + 352)
+    n32(b, IAT_WINDOWS - IMAGEN_WINDOWS)
+    para j en rango(largo(dlls)):
+        n32(b, r0 + inicio_tabla[j])
+        n32(b, 0)
+        n32(b, 0)
+        n32(b, rva_dll[j])
+        n32(b, r0 + inicio_tabla[j] + tam_tablas)
+    mientras largo(b) < tablas:
+        agregar(b, 0)
+    # La tabla de nombres y la IAT (que Windows rellena al cargar) empiezan iguales.
+    para copia en rango(2):
+        para d en dlls:
+            para k en rango(largo(nombres)):
+                si modulos[k] == d:
+                    n64(b, rva_nombre[k])
+            n64(b, 0)
+    b += cadenas
+    devolver b
 
 # --- sistema_windows ---
 # (Lo escribe `herramientas/sistema-windows.mjs` a partir de `herramientas/sistema_windows_x64.asm`.)

@@ -30,6 +30,8 @@ pub struct Externa {
     pub nombre: String,
     pub params: Vec<Tipo>,
     pub retorno: Tipo,
+    /// La biblioteca de la que se importa (`externa "user32.dll" func ...`); si no, del anfitrión.
+    pub biblioteca: Option<String>,
 }
 
 /// Una clase de script (`clase Jugador extiende Personaje2D:`). Sus objetos son la estructura `estructura`, cuyo
