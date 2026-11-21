@@ -7,7 +7,7 @@
 [![CI](https://github.com/MixdenYT/ara/actions/workflows/ci.yml/badge.svg)](https://github.com/MixdenYT/ara/actions/workflows/ci.yml)
 ![Versión](https://img.shields.io/badge/versión-0.3.0-blue)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
-![Hecho con Rust](https://img.shields.io/badge/hecho%20con-Rust-orange)
+![Autoalojado](https://img.shields.io/badge/compilador-escrito%20en%20Ara-orange)
 
 </div>
 
@@ -22,6 +22,11 @@ para i en rango(10):
 ```
 
 *Ara* es el nombre científico del guacamayo: un pájaro colorido, latinoamericano… y rápido.
+
+Ara se compila a sí mismo, genera su propio código máquina sin LLVM ni enlazador y es el lenguaje de [Falcon Engine](https://github.com/MixdenYT/Falcon-engine), un motor de videojuegos 2D y 3D.
+
+<p align="center"><img src="docs/img/ventana_cubo.png" alt="Cubo girando con OpenGL 4.6, dibujado por un ejecutable hecho solo con Ara" width="520"></p>
+<p align="center"><sub>Un <code>.exe</code> hecho solo con Ara: ventana de Windows, <code>WndProc</code> escrito en Ara, OpenGL 4.6 con shaders y la matriz calculada con <code>sen</code> y <code>cos</code> (<a href="ejemplos/ventana_cubo.ara">ejemplos/ventana_cubo.ara</a>).</sub></p>
 
 ---
 
@@ -38,12 +43,18 @@ Python es el lenguaje más querido para aprender y para escribir rápido, pero t
 | Errores | En inglés, a veces crípticos | **En español**, señalando el código y con una sugerencia |
 | `1 + "a"` | Falla al ejecutar esa línea | Error de compilación, con la solución |
 | Desbordamiento de enteros | Enteros ilimitados (lentos) | Enteros de 64 bits **con detección de desbordamiento** |
-| Hilos | GIL (un hilo a la vez) | Un solo hilo por ahora (el recuento de referencias no es atómico); un servidor atiende varias conexiones a la vez con `tcp_esperar` |
-| Ejecución | Intérprete de bytecode | **Compilación JIT a código máquina** con Cranelift |
+| Hilos | GIL (un hilo a la vez) | Un solo hilo por ahora (el recuento de referencias no es atómico); `paralelo para` y `tcp_esperar` para servidores |
+| Ejecución | Intérprete de bytecode | **JIT con Cranelift**, **ejecutables nativos propios** (x86-64 y ARM64) y **WebAssembly** |
 
 ## En qué destaca
 
 **🚀 Los tipos se resuelven una sola vez, no en cada operación.** CPython guarda cada número en una "caja" con su tipo y, cada vez que suma, pregunta: *¿qué eres?, ¿entero?, ¿texto?* Ara lo decide al compilar. En ejecución, `a + b` entre enteros es una suma de `i64`, sin cajas ni preguntas.
+
+**🪞 Se compila a sí mismo.** El compilador de [`compilador/`](compilador/README.md) (unas 23.000 líneas) está escrito en Ara. Genera WebAssembly idéntico byte a byte al del compilador de referencia en Rust y llega a punto fijo: compilado por sí mismo, vuelve a salir igual. El runtime que va con los programas también está escrito en Ara ([`runtime/`](runtime/)).
+
+**⚙️ Código máquina propio.** [`compilador/nativo.ara`](compilador/nativo.ara) traduce a x86-64 y escribe el ejecutable directamente (PE en Windows, ELF en Linux), sin LLVM ni enlazador. Asigna registros, empareja sumas de decimales en instrucciones SIMD, desenrolla bucles cortos y saca del bucle lo que no cambia. [`compilador/arm64.ara`](compilador/arm64.ara) hace lo mismo para ARM64 (Windows).
+
+**🔌 Habla con el sistema.** Un ejecutable de Ara puede llamar a cualquier DLL de Windows, pasar búferes de bytes, recibir punteros a función y darle sus propias funciones a una DLL. Con eso abre ventanas y dibuja con OpenGL sin nada más ([`docs/NATIVO.md`](docs/NATIVO.md)).
 
 **🧠 Escribes como en Python.** No hay que declarar el tipo de cada variable: `edad = 25` ya es un `entero` y Ara lo recuerda. Solo los parámetros de las funciones llevan tipo, que además sirven como documentación.
 
@@ -61,15 +72,15 @@ Error: no se puede usar `+` entre texto y entero
 ───╯
 ```
 
-**🔒 Seguro por defecto.** Ni conversiones mágicas a verdadero/falso (`si x:` exige un booleano), ni variables que cambian de tipo, ni desbordamientos silenciosos.
+**🔒 Seguro por defecto.** Ni conversiones mágicas a verdadero/falso (`si x:` exige un booleano), ni variables que cambian de tipo, ni desbordamientos silenciosos. La aritmética decimal y la trigonometría dan el mismo resultado, bit a bit, en el JIT, en WebAssembly y en código máquina.
 
 **🌎 Pensado en español de verdad.** Los identificadores aceptan tildes y `ñ` (`año`, `número`), y la semántica de la aritmética coincide con la de Python (`-7 // 2 == -4`).
 
 ## Rendimiento
 
-Ara compila **el programa completo a código máquina nativo** justo antes de ejecutarlo (JIT, con [Cranelift](https://cranelift.dev)): funciones, código de nivel superior, textos, listas, estructuras, enumeraciones e `imprimir`.
+### Frente a Python
 
-Resultados con el mejor de 5 intentos, contando el arranque del proceso, frente a CPython 3.12 y frente al mismo algoritmo en C (`gcc -O2`):
+El JIT compila **el programa completo a código máquina** justo antes de ejecutarlo, con [Cranelift](https://cranelift.dev). Resultados con el mejor de 5 intentos, contando el arranque del proceso, frente a CPython 3.12 y frente al mismo algoritmo en C (`gcc -O2`):
 
 | Benchmark | CPython 3.12 | **Ara** | C (`gcc -O2`) | Ara frente a Python |
 |---|---|---|---|---|
@@ -80,11 +91,32 @@ Resultados con el mejor de 5 intentos, contando el arranque del proceso, frente 
 | Textos y conversiones | 0,090 s | **0,022 s** | — | **≈4× más rápido** |
 | Bandada: una estructura con listas, como en un juego¹ | 0,764 s | **0,043 s** | — | **≈18× más rápido** |
 
-¹ `bench/bandada.ara`, medido más tarde en otra máquina (por eso no se compara con las filas de arriba): campos que son listas, recorridos dentro de un método. Antes de que el compilador leyera los campos sin contar referencias tardaba 0,185 s (≈4× más rápido que Python).
+¹ `bench/bandada.ara`, medido más tarde en otra máquina, así que no se compara con las filas de arriba.
 
-Todas las salidas coinciden con las de Python hasta el último decimal. En bucles con aritmética, Ara queda entre 0,9 y 1,4 veces lo que da C compilado con LLVM (`clang -O2`) con las mismas comprobaciones de desbordamiento, índices y división con redondeo de Python; el detalle, y por qué no hay backend LLVM, está en [`docs/LLVM.md`](docs/LLVM.md). Comprobar un programa y generar su código máquina tarda alrededor de 1 ms en estos benchmarks ([`docs/AOT.md`](docs/AOT.md)).
+Todas las salidas coinciden con las de Python hasta el último decimal. Para repetir la medición: `python3 bench/correr.py '[["python3",["python3"]],["ara",["./target/release/ara"]]]'`.
 
-El motor se eligió comparando siete alternativas (recorrer el árbol, closures, máquina virtual de registros y JIT, con y sin superinstrucciones); el detalle está en [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md). Para repetir la medición: `python3 bench/correr.py '[["python3",["python3"]],["ara",["./target/release/ara"]]]'`.
+### Frente a Rust
+
+[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (17 nov 2026, callgrind), Ara ejecuta de media geométrica **1,32× las instrucciones de Rust**, y 1,23× frente a Rust con comprobación de desbordamiento, que es lo que Ara hace siempre. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust. Donde más se aleja es donde Rust guarda estructuras por valor, algo que Ara todavía no tiene. Detalle por programa en [`bench/README.md`](bench/README.md).
+
+Cómo se eligió el motor: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md). Por qué no hay backend LLVM: [`docs/LLVM.md`](docs/LLVM.md).
+
+## Ara habla con el sistema
+
+En un ejecutable de Windows x64, una `externa` con el nombre de una DLL es una llamada nativa con la convención de Windows:
+
+```python
+externa "user32.dll" func MessageBoxW(ventana: entero, texto: entero, titulo: entero, tipo: entero) -> i32
+externa "opengl32.dll" func glVertex2f(x: f32, y: f32)
+externa "ara:indirecta" func llamar(f: entero, a: entero) -> entero   # llamar a una dirección
+```
+
+- Los tipos `f32`, `i32` y `u32` solo existen en la frontera: dentro de Ara son `decimal` y `entero`.
+- `retrollamada(f)` da la dirección de una función de Ara para que una DLL la llame, por ejemplo un `WndProc` o el comparador de `qsort`.
+- Los búferes de bytes están en [`ejemplos/nativo/bufer.ara`](ejemplos/nativo/bufer.ara), con lectura y escritura de u8, i32, f32 y textos, y límites comprobados.
+- Con `externa func f(...):` **con cuerpo**, un programa implementa en Ara las externas que declara. Así, el mismo código de un juego corre en WebAssembly, donde el anfitrión es JavaScript, y en un ejecutable nativo, donde el anfitrión está escrito en Ara.
+
+Ejemplos: [`ventana_triangulo.ara`](ejemplos/ventana_triangulo.ara) (ventana Win32 y OpenGL 1.1) y [`ventana_cubo.ara`](ejemplos/ventana_cubo.ara) (OpenGL 4.6 con shaders). Límites y decisiones de diseño: [`docs/NATIVO.md`](docs/NATIVO.md). Por ahora la FFI solo existe en Windows x64.
 
 ## Instalación
 
@@ -96,22 +128,33 @@ cd ara
 cargo install --path crates/ara_cli
 ```
 
+En Windows ARM64, compila con `--target x86_64-pc-windows-msvc`: una dependencia necesita clang para ARM64. El binario x64 corre emulado.
+
 ### Binarios y editor
 
-Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `ara` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación. Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md) (su gramática TextMate sirve también para otros editores), y una gramática [tree-sitter](editores/tree-sitter-ara/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
+Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `ara` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación. Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-ara/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
 
 ## Uso
 
 ```bash
-ara ejemplos/hola.ara              # ejecutar
+ara ejemplos/hola.ara              # ejecutar (JIT)
 ara comprobar ejemplos/primos.ara  # solo comprobar sintaxis y tipos
-ara compilar ejemplos/hola.ara     # genera ./hola, un ejecutable que no necesita `ara`
-ara wasm ejemplos/hola.ara         # compila a WebAssembly (carpeta hola/; se ejecuta con node hola/ara.mjs hola/programa.wasm)
+ara compilar ejemplos/hola.ara     # genera ./hola, que no necesita `ara` instalado
+ara wasm ejemplos/hola.ara         # compila a WebAssembly (node hola/ara.mjs hola/programa.wasm)
 ara formato programa.ara           # da formato al código (--comprobar solo avisa, --stdout lo muestra)
-ara instalar                       # descarga las dependencias por git de ara.toml (ver la guía)
-ara lsp                            # servidor de lenguaje para editores (errores en vivo y formato; ver editores/)
+ara instalar                       # descarga las dependencias por git de ara.toml
+ara lsp                            # servidor de lenguaje para editores
 ara --tiempo bench/primos.ara      # ver cuánto tarda cada fase
 ```
+
+Para generar un ejecutable con el backend propio se usa el compilador escrito en Ara. Las órdenes le llegan por la entrada estándar (en Windows, desde Git Bash):
+
+```bash
+R=crates/ara_wasm/runtime/ara_runtime.wasm
+printf "runtime $R\nwasm programa.ara p.wasm\nnativo p.wasm $R programa.exe\n" | ara compilador/ara.ara
+```
+
+Detalles en [`compilador/README.md`](compilador/README.md).
 
 ## El lenguaje en 1 minuto
 
@@ -145,12 +188,21 @@ mientras n < 10:
 func area(base: decimal, altura: decimal) -> decimal:
     devolver base * altura / 2
 
-imprimir("Área:", area(3, 4))   # los enteros se convierten a decimal solos
+imprimir("Área:", area(3, 4))       # los enteros se convierten a decimal solos
+imprimir(sen(PI / 6), atan2(1, 1))  # trigonometría en radianes
 ```
 
-Hasta una web: [`sitio_mixden/`](sitio_mixden/) es un servidor HTTP escrito en Ara que sirve una página personal (se compila a un ejecutable y trae un `Dockerfile`).
+También hay listas, diccionarios, estructuras con métodos, enumeraciones con datos y `segun`, módulos, constantes, globales, archivos, fechas, TCP y HTTP. Hasta una web: [`sitio_mixden/`](sitio_mixden/) es un servidor HTTP escrito en Ara.
 
-La referencia completa está en [`docs/GUIA.md`](docs/GUIA.md), la especificación formal (borrador) en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) y hay más programas en [`ejemplos/`](ejemplos/).
+La referencia completa está en [`docs/GUIA.md`](docs/GUIA.md), la especificación (borrador) en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) y hay más programas en [`ejemplos/`](ejemplos/).
+
+## Ara para juegos
+
+Ara es el lenguaje de [Falcon Engine](https://github.com/MixdenYT/Falcon-engine): sus scripts, sus Blueprints visuales, su compilador de Blueprints y el núcleo del motor (física 2D, rayos y búsqueda de caminos 3D) están en Ara.
+- Las clases de script (`clase Jugador extiende Personaje2D:` con `cuando`, `exportar` y `esperar`) se compilan a WebAssembly.
+- Con el anfitrión escrito en Ara, también se compilan a un ejecutable nativo que corre un nivel de Falcon sin Electron, con el mismo resultado bit a bit.
+
+Todo en [`docs/JUEGOS.md`](docs/JUEGOS.md).
 
 ## Cómo funciona por dentro
 
@@ -159,48 +211,73 @@ flowchart LR
     A[código .ara] --> B[Lexer<br/>sangría → bloques]
     B --> C[Parser<br/>AST]
     C --> D[Comprobador de tipos<br/>inferencia + errores]
-    D --> E[HIR tipada<br/>operaciones especializadas]
-    E --> G[JIT Cranelift<br/>todo el programa → código máquina]
-    E --> W[WebAssembly<br/>navegador, Node y Falcon Engine]
+    D --> E[HIR tipada]
+    E --> G[JIT Cranelift]
+    E --> W[WebAssembly]
+    W --> N[nativo.ara / arm64.ara<br/>PE y ELF sin enlazador]
     E -. pruebas .-> F[Closures tipadas<br/>motor de referencia]
 ```
 
-| Crate | Qué hace |
-|---|---|
-| [`ara_sintaxis`](crates/ara_sintaxis) | Lexer con sangría significativa (el algoritmo de pila de Python) y parser de descenso recursivo escrito a mano |
-| [`ara_semantica`](crates/ara_semantica) | Comprobación de tipos, inferencia de variables y bajada a la **HIR**: variables convertidas en ranuras numéricas y cada operación especializada por tipo |
-| [`ara_interprete`](crates/ara_interprete) | Compila el programa a código máquina con Cranelift, con comprobación de desbordamiento, división entre cero y recursión, textos, listas y estructuras con conteo de referencias. Incluye un motor de referencia de closures (sin listas, estructuras ni enumeraciones) para verificar el JIT en las pruebas |
-| [`ara_runtime`](crates/ara_runtime) | El runtime que comparten los dos backends: textos, listas, diccionarios y objetos con conteo de referencias, `imprimir` y la biblioteca estándar. Se compila también a WebAssembly |
-| [`ara_wasm`](crates/ara_wasm) | Compila la HIR a WebAssembly (`ara wasm`) con las mismas comprobaciones que el JIT, y el cargador de JavaScript ([`docs/WASM.md`](docs/WASM.md)) |
-| [`ara_web`](crates/ara_web) | El compilador entero compilado a WebAssembly, con una API de C para JavaScript: así el editor de Falcon Engine compila los scripts sin instalar nada ([`docs/JUEGOS.md`](docs/JUEGOS.md#4-ara-dentro-de-falcon-engine)) |
-| [`ara_lsp`](crates/ara_lsp) | Servidor de lenguaje (LSP) mínimo sobre [lsp-server](https://crates.io/crates/lsp-server): publica los errores mientras se escribe y da formato al documento |
-| [`ara_paquetes`](crates/ara_paquetes) | `ara.toml`: dependencias por ruta o por git y su descarga con `ara instalar` |
-| [`ara_cli`](crates/ara_cli) | La orden `ara` y los informes de error con [ariadne](https://github.com/zesterer/ariadne) |
+Hay dos implementaciones del mismo lenguaje, y las pruebas exigen que coincidan:
 
-La clave del diseño es la **HIR**: es la frontera entre "entender el programa" y "ejecutarlo". El JIT y el motor de referencia leen exactamente la misma HIR. Las pruebas exigen que ambos den siempre el mismo resultado y que el JIT no deje ningún texto sin liberar.
+- **El compilador en Rust** (`crates/`), que es el de referencia:
 
-¿Por qué estas decisiones? Lo explica [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md).
+  | Crate | Qué hace |
+  |---|---|
+  | [`ara_sintaxis`](crates/ara_sintaxis) | Lexer con sangría significativa y parser de descenso recursivo escrito a mano |
+  | [`ara_semantica`](crates/ara_semantica) | Tipos, inferencia y bajada a la **HIR**, con cada operación especializada por tipo |
+  | [`ara_interprete`](crates/ara_interprete) | JIT con Cranelift y un motor de referencia de closures para verificarlo |
+  | [`ara_runtime`](crates/ara_runtime) | Runtime de referencia: textos, listas, diccionarios y objetos con conteo de referencias, y la biblioteca estándar |
+  | [`ara_wasm`](crates/ara_wasm) | HIR a WebAssembly y el cargador de JavaScript ([`docs/WASM.md`](docs/WASM.md)) |
+  | [`ara_web`](crates/ara_web) | El compilador entero compilado a WebAssembly, que es el que usa el editor de Falcon Engine |
+  | [`ara_lsp`](crates/ara_lsp), [`ara_paquetes`](crates/ara_paquetes), [`ara_cli`](crates/ara_cli) | Servidor de lenguaje, `ara.toml` y la orden `ara` |
+
+- **El compilador en Ara** ([`compilador/`](compilador/README.md)):
+  - el lexer, el parser, el comprobador y el optimizador;
+  - el generador de WebAssembly, que da el mismo resultado byte a byte;
+  - los backends `nativo.ara` (x86-64) y `arm64.ara`;
+  - el runtime escrito en Ara ([`runtime/`](runtime/)), que es el que va con los programas.
+
+La clave del diseño es la **HIR**: es la frontera entre "entender el programa" y "ejecutarlo". Por qué estas decisiones: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md).
 
 ## Estado y roadmap
 
 Ara está en **versión 0.3**: el núcleo funciona de punta a punta, pero aún no está listo para producción.
 
 - [x] **Fase 1 — Núcleo:** lexer, parser, errores en español
-- [x] **Fase 2 — Lenguaje básico:** funciones, `si`/`sino si`/`sino`, `mientras`, `para … en rango`, tipos estáticos con inferencia
-- [x] **Fase 3 — Compilación nativa:** todo el programa se compila a código máquina con Cranelift y `ara compilar` genera ejecutables independientes
-- [x] **Fase 4 — Lenguaje real:** listas, interpolación, estructuras, enumeraciones, módulos, constantes, globales, diccionarios, biblioteca estándar y red
-- [x] **Fase 5 — Velocidad máxima:** estudiado LLVM y descartado por ahora ([`docs/LLVM.md`](docs/LLVM.md)); sus trucos útiles ya están en Cranelift
+- [x] **Fase 2 — Lenguaje básico:** funciones, condiciones, bucles, tipos estáticos con inferencia
+- [x] **Fase 3 — Compilación nativa:** JIT con Cranelift y ejecutables independientes
+- [x] **Fase 4 — Lenguaje real:** listas, estructuras, enumeraciones, módulos, diccionarios, biblioteca estándar y red
+- [x] **Fase 5 — Velocidad máxima:** LLVM estudiado y descartado ([`docs/LLVM.md`](docs/LLVM.md)); backend propio a x86-64 y ARM64
 - [x] **Fase 6 — Ecosistema:** LSP para VS Code, resaltado, formateador y gestor de paquetes
-- [ ] **Fase 7 — Lanzamiento 1.0:** especificación estable y vídeo
-- [x] **Fase 8 — Juegos:** Ara sustituye a Águila en [Falcon Engine](https://mixden.net/falcon-engine/), compilado a WebAssembly ([`docs/WASM.md`](docs/WASM.md)): el juego, el editor, los juegos exportados, los Blueprints, las plantillas y la Academia usan Ara, y los proyectos de Águila se convierten al abrirlos ([`docs/JUEGOS.md`](docs/JUEGOS.md))
+- [ ] **Fase 7 — Lanzamiento 1.0:** especificación estable
+- [x] **Fase 8 — Juegos:** Ara sustituye a Águila en Falcon Engine ([`docs/JUEGOS.md`](docs/JUEGOS.md))
+- [x] **Autoalojado:** compilador y runtime escritos en Ara, con punto fijo
+- [x] **Sistema:** FFI con DLL de Windows, búferes, llamadas indirectas, retrollamadas y anfitrión en Ara ([`docs/NATIVO.md`](docs/NATIVO.md))
+
+**Lo que aún no tiene:**
+- estructuras por valor, closures, genéricos ni hilos;
+- FFI en Linux y en ARM64.
+- Los ciclos de referencias no se liberan.
 
 Detalles en [`ROADMAP.md`](ROADMAP.md).
 
 ## Contribuir
 
 ```bash
-cargo test     # 196 pruebas: lexer, tipos, semántica de Python, errores, textos, listas, estructuras, listas de listas, diccionarios, enumeraciones, módulos, constantes, globales, optimizador, formateador, JIT y fugas de memoria
+cargo test --release   # 233 pruebas
 ```
+
+Las pruebas cubren:
+- el lexer, los tipos y la semántica de Python;
+- el JIT contra WebAssembly en Node;
+- el compilador en Ara contra el de Rust, byte a byte;
+- los puntos fijos;
+- el código máquina contra WebAssembly;
+- la FFI;
+- las fugas de memoria.
+
+En Windows usa `--target x86_64-pc-windows-msvc`. Algunas pruebas necesitan Node.
 
 Las ideas, los errores y los programas de ejemplo son bienvenidos: abre un *issue* o un *pull request*.
 
