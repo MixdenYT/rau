@@ -270,6 +270,15 @@ fn tipo_frontera(t: Tipo) -> Option<ValType> {
     }
 }
 
+/// Cómo cruza a una externa un valor de tipo `t` declarado con el tipo de la frontera `f` (`f32`, `i32`, `u32` o "").
+fn tipo_cruce(t: Tipo, f: &str) -> Option<ValType> {
+    match f {
+        "f32" => Some(ValType::F32),
+        "i32" | "u32" => Some(ValType::I32),
+        _ => tipo_frontera(t),
+    }
+}
+
 /// Texto para JSON (comillas y barras escapadas).
 fn json_texto(s: &str) -> String {
     let mut r = String::from("\"");
@@ -1076,8 +1085,8 @@ pub fn compilar(p: &Programa) -> Result<Vec<u8>, String> {
     // Lo que da el anfitrión (o una biblioteca): las externas y `esperar` (que con JSPI pausa sin parar el programa, ver `js/ara.mjs`).
     let mut n_importadas = e.rt.len() as u32;
     for x in &p.externas {
-        let params = x.params.iter().filter_map(|t| tipo_frontera(*t)).collect();
-        let t = e.firma(params, tipo_frontera(x.retorno).into_iter().collect());
+        let params = x.params.iter().zip(&x.frontera).filter_map(|(t, f)| tipo_cruce(*t, f)).collect();
+        let t = e.firma(params, tipo_cruce(x.retorno, x.frontera[x.params.len()]).into_iter().collect());
         importaciones.import(x.biblioteca.as_deref().unwrap_or("anfitrion"), &x.nombre, EntityType::Function(t));
         e.anfitrion.push(n_importadas);
         n_importadas += 1;
@@ -2275,20 +2284,31 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 let x = &self.p.externas[*i as usize];
                 let tipos = x.params.clone();
                 let vals: Vec<u32> = args.iter().map(|a| self.expr(a)).collect();
-                for (v, ta) in vals.iter().zip(&tipos) {
+                let frontera = x.frontera.clone();
+                for ((v, ta), f) in vals.iter().zip(&tipos).zip(&frontera) {
                     self.i(I::LocalGet(*v));
-                    if tipo_frontera(*ta) == Some(ValType::I32) && tipo_w(*ta) == ValType::I64 {
+                    if *f == "f32" {
+                        self.i(I::F32DemoteF64);
+                    } else if tipo_cruce(*ta, f) == Some(ValType::I32) && tipo_w(*ta) == ValType::I64 {
                         self.i(I::I32WrapI64);
                     }
                 }
                 self.i(I::Call(self.e.anfitrion[*i as usize]));
-                let r = match tipo_frontera(*t) {
-                    None => self.constante_i64(0),
-                    Some(ValType::I32) if tipo_w(*t) == ValType::I64 => {
+                let r = match (tipo_cruce(*t, frontera[tipos.len()]), frontera[tipos.len()]) {
+                    (None, _) => self.constante_i64(0),
+                    (Some(ValType::F32), _) => {
+                        self.i(I::F64PromoteF32);
+                        self.guardar(ValType::F64)
+                    }
+                    (Some(ValType::I32), "i32") => {
+                        self.i(I::I64ExtendI32S);
+                        self.guardar(ValType::I64)
+                    }
+                    (Some(ValType::I32), _) if tipo_w(*t) == ValType::I64 => {
                         self.i(I::I64ExtendI32U);
                         self.guardar(ValType::I64)
                     }
-                    Some(vt) => self.guardar(vt),
+                    (Some(vt), _) => self.guardar(vt),
                 };
                 for (v, ta) in vals.iter().zip(&tipos) {
                     self.soltar(*v, *ta);

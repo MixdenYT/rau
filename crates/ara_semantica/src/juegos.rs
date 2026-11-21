@@ -81,12 +81,16 @@ impl Comprobador {
                         continue;
                     }
                     let mut tipos: Vec<Tipo> = Vec::new();
+                    let mut frontera: Vec<&'static str> = Vec::new();
                     for (i, p) in params.iter().enumerate() {
                         if i == 0 && e.nombre.contains('.') {
                             let t = e.nombre.split_once('.').expect("es un método").0;
                             tipos.push(Tipo::Externo(self.ext.tipos[t].0));
+                            frontera.push("");
                         } else {
-                            tipos.push(self.tipo_anot(&p.tipo));
+                            let (t, f) = self.tipo_anot_frontera(&p.tipo);
+                            tipos.push(t);
+                            frontera.push(f);
                         }
                     }
                     if e.nombre.contains('.') && params.is_empty() {
@@ -94,7 +98,8 @@ impl Comprobador {
                             .con_nota(format!("por ejemplo: `externa func {}(este)`", e.nombre)));
                         continue;
                     }
-                    let retorno = retorno.as_ref().map_or(Tipo::Nada, |t| self.tipo_anot(t));
+                    let (retorno, f) = retorno.as_ref().map_or((Tipo::Nada, ""), |t| self.tipo_anot_frontera(t));
+                    frontera.push(f);
                     // Lo que recibe o devuelve una función de una biblioteca cabe en un registro de la máquina.
                     if biblioteca.is_some() && !tipos.iter().chain([&retorno]).all(|t| matches!(t, Tipo::Entero | Tipo::Decimal | Tipo::Booleano | Tipo::Nada | Tipo::Error)) {
                         self.error(Diagnostico::new(format!("`{}` es de una biblioteca: solo recibe y devuelve `entero`, `decimal` o `booleano`", e.nombre), e.nombre_span.clone(), "tipo que no cruza")
@@ -109,7 +114,7 @@ impl Comprobador {
                     }
                     let i = self.ext.lista.len() as u32;
                     mismas.push(i);
-                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: tipos, retorno, biblioteca: biblioteca.clone() });
+                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: tipos, retorno, biblioteca: biblioteca.clone(), frontera });
                 }
                 ExternaK::Propiedad(t) => {
                     let (dueno, _) = e.nombre.split_once('.').expect("el parser exige `Tipo.nombre`");
@@ -123,8 +128,8 @@ impl Comprobador {
                     }
                     let tipo = self.tipo_anot(t);
                     let leer = self.ext.lista.len() as u32;
-                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: vec![Tipo::Externo(d)], retorno: tipo, biblioteca: None });
-                    self.ext.lista.push(hir::Externa { nombre: format!("{}=", e.nombre), params: vec![Tipo::Externo(d), tipo], retorno: Tipo::Nada, biblioteca: None });
+                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: vec![Tipo::Externo(d)], retorno: tipo, biblioteca: None, frontera: vec![""; 2] });
+                    self.ext.lista.push(hir::Externa { nombre: format!("{}=", e.nombre), params: vec![Tipo::Externo(d), tipo], retorno: Tipo::Nada, biblioteca: None, frontera: vec![""; 3] });
                     self.ext.propiedades.insert(e.nombre.clone(), (leer, leer + 1, tipo));
                 }
                 ExternaK::Evento(params) => {
@@ -144,6 +149,18 @@ impl Comprobador {
                 let x = &mut self.ext.lista[i as usize];
                 x.nombre = format!("{}#{}", x.nombre, x.params.len());
             }
+        }
+    }
+
+    /// El tipo de un parámetro o del resultado de una `externa func`. Ahí valen también los tipos de la frontera con
+    /// una DLL que Ara no tiene (`docs/NATIVO.md`): `f32` es un `decimal`; `i32` y `u32`, un `entero`. Devuelve también
+    /// cuál de ellos es (o "").
+    fn tipo_anot_frontera(&mut self, t: &ast::TipoAnot) -> (Tipo, &'static str) {
+        match t.nombre.as_str() {
+            "f32" => (Tipo::Decimal, "f32"),
+            "i32" => (Tipo::Entero, "i32"),
+            "u32" => (Tipo::Entero, "u32"),
+            _ => (self.tipo_anot(t), ""),
         }
     }
 

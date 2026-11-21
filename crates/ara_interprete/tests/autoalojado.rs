@@ -620,7 +620,8 @@ fn hir_de(ruta: &Path, optimizada: bool) -> String {
     for x in &hir.externas {
         let params: Vec<String> = x.params.iter().map(|t| t.to_string()).collect();
         let biblioteca = x.biblioteca.as_ref().map_or(String::new(), |b| format!(" \"{b}\""));
-        writeln!(s, "externa \"{}\" [{}] {}{biblioteca}", x.nombre, params.join(" "), x.retorno).unwrap();
+        let frontera = if x.frontera.iter().all(|f| f.is_empty()) { String::new() } else { format!(" [{}]", x.frontera.iter().map(|f| if f.is_empty() { "-" } else { f }).collect::<Vec<_>>().join(" ")) };
+        writeln!(s, "externa \"{}\" [{}] {}{biblioteca}{frontera}", x.nombre, params.join(" "), x.retorno).unwrap();
     }
     for c in &hir.clases {
         let campos: Vec<String> = c.campos.iter().map(|k| format!("{}:{}:{}:{}:{}", k.nombre, k.tipo, k.exportar as i64, k.leer, k.poner.map_or(-1, i64::from))).collect();
@@ -729,6 +730,8 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "paralelo = 3\nimprimir(paralelo + 1)\n",
     // Funciones de bibliotecas (`docs/NATIVO.md`): se importan del módulo de su biblioteca.
     "externa \"kernel32.dll\" func MulDiv(a: entero, b: entero, c: entero) -> entero\nexterna \"msvcrt.dll\" func pow(x: decimal, y: decimal) -> decimal\nexterna \"kernel32.dll\" func IsBadReadPtr(p: entero, n: entero) -> booleano\nexterna func del_anfitrion()\nimprimir(MulDiv(10, 6, 4), pow(2.0, 10.0), IsBadReadPtr(0, 1))\ndel_anfitrion()\n",
+    // Los tipos de la frontera (`f32`, `i32`, `u32`): solo en las externas.
+    "externa \"msvcrt.dll\" func sqrtf(x: f32) -> f32\nexterna \"kernel32.dll\" func MulDiv(a: i32, b: i32, c: i32) -> i32\nexterna \"msvcrt.dll\" func _rotl(v: u32, n: i32) -> u32\nexterna func del_anfitrion(x: f32, b: booleano, n: entero) -> u32\nexterna func Nodo_y(x: entero) -> f32\nx = 2\nimprimir(sqrtf(x), sqrtf(0.5) + 1, MulDiv(-10, 6, x), _rotl(1, 31), del_anfitrion(1, verdadero, 3), Nodo_y(1))\n",
     // Juegos: externas y clases de script.
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nclase Jugador extiende Personaje:\n    exportar velocidad = 2.5\n    monedas = 0\n    nombre_corto: texto = \"j\"\n    amigos: lista[Nodo] = []\n    notas: diccionario[texto, entero] = {}\n    otro_nodo: Nodo = yo\n\n    cuando empieza():\n        imprimir(\"empieza\", nombre, velocidad, monedas)\n\n    cuando se_actualiza(delta):\n        x += velocidad * delta\n        si se_pulsa(\"saltar\"):\n            saltar()\n            saltar(3)\n\n    cuando toca(otro):\n        si otro.es(\"moneda\"):\n            monedas += 1\n            otro.eliminar()\n            sumar(10)\n        si otro == yo o otro != otro_nodo:\n            agregar(amigos, otro)\n\n    cuando pulsa(\"menu\"):\n        imprimir(\"menú\")\n\n    cuando pulsa(_):\n        pasar\n\n    cuando cuenta(3, activo):\n        monedas = monedas + 1\n\n    cuando cuenta(n):\n        notas[\"n\"] = n\n\n    func sumar(k: entero):\n        puntos(k * monedas)\n        imprimir(\"total\", monedas, yo.x)\n\n    func doble(n: decimal, quien: Nodo, t: texto, b: booleano) -> decimal:\n        devolver n * 2 + quien.x\n\n    func nombre_largo() -> texto:\n        devolver nombre + nombre_corto\n\n    func lista_de_amigos() -> lista[Nodo]:\n        devolver amigos\n",
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nclase Contador extiende Nodo:\n    cuando empieza():\n        n = 0\n        para e en grupo(\"enemigos\"):\n            n += 1\n            e.x = e.x + 1\n            e.x += 2\n            grupo(\"a\")[0].x -= 1\n        imprimir(\"enemigos\", n)\n        nombre = nombre + \"!\"\n        imprimir(nombre)\n        imprimir(falla())\n\nclase Reloj:\n    vueltas = 0\n\n    cuando empieza():\n        imprimir(\"a\", nombre)\n        esperar(1)\n        pausa(2)\n\n    cuando se_actualiza(delta):\n        vueltas += 1\n\n    func pausa(s: decimal):\n        esperar(s)\n        imprimir(\"tras la pausa\", vueltas)\n\nclase Vacia extiende Nodo:\n    pasar\n",
@@ -742,6 +745,7 @@ const CASOS_SEMANTICOS_CON_ERROR: &[&str] = &[
     "x = z\nz = 1\n",
     "func f():\n    imprimir(x)\n\nx = 1\nf()\n",
     "func f():\n    pasar\n\nimprimir(f)\n",
+    "func f(x: f32) -> u32:\n    devolver 1\n\nz: i32 = 1\n",
     "g()\n",
     "x = 1\nx()\n",
     "x += 1\n",
@@ -1408,13 +1412,19 @@ fn el_codigo_maquina_llama_a_bibliotecas_de_windows() {
          externa \"kernel32.dll\" func GetCurrentProcessId() -> entero\n\
          externa \"kernel32.dll\" func OpenProcess(acceso: entero, heredar: booleano, id: entero) -> entero\n\
          externa \"kernel32.dll\" func CloseHandle(h: entero) -> booleano\n\
+         externa \"msvcrt.dll\" func sqrtf(x: f32) -> f32\n\
+         externa \"msvcrt.dll\" func powf(x: f32, e: f32) -> f32\n\
+         externa \"msvcrt.dll\" func labs(x: i32) -> i32\n\
+         externa \"msvcrt.dll\" func _rotl(v: u32, n: i32) -> u32\n\
+         externa \"msvcrt.dll\" func _rotr(v: i32, n: i32) -> i32\n\
          t = GetTickCount64()\n\
          x = 1.5\n\
          imprimir(t > 0, MulDiv(10, 6, 4) % 4294967296, MulDiv(-10, 6, 4) % 4294967296, pow(2.0, 10.0), pow(x, 2.0) + x)\n\
          base = GetModuleHandleW(0)\n\
          imprimir(IsBadReadPtr(0, 1), IsBadReadPtr(base, 2), CompareStringOrdinal(base, 1, base, 1, verdadero), CompareStringOrdinal(base, 1, base + 64, 1, falso))\n\
          h = OpenProcess(4096, falso, GetCurrentProcessId())\n\
-         imprimir(h != 0, CloseHandle(h), CloseHandle(0))\n",
+         imprimir(h != 0, CloseHandle(h), CloseHandle(0))\n\
+         imprimir(sqrtf(2), powf(x, 2) + x, labs(-5), _rotl(1, 31), _rotr(1, 1), _rotr(-8, 1))\n",
     )
     .unwrap();
     let runtime = raiz().join("crates/ara_wasm/runtime/ara_runtime.wasm");
@@ -1433,7 +1443,9 @@ fn el_codigo_maquina_llama_a_bibliotecas_de_windows() {
     assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
     // MulDiv(-10, 6, 4) = -15, en 32 bits. CompareStringOrdinal (5 argumentos, el quinto en la pila) compara el
     // primer carácter UTF-16 de «MZ» (al principio de la imagen) consigo mismo (2, iguales) y con el de «PE» (3, mayor).
-    assert_eq!(String::from_utf8_lossy(&salida.stdout), "verdadero 15 4294967281 1024.0 3.75\nverdadero falso 2 3\nverdadero verdadero falso\n");
+    // Con los tipos de la frontera: sqrtf(2) en 32 bits; labs(-5) recibe un i32; _rotl(1, 31) devuelve un u32 (sin
+    // signo) y _rotr, un i32 (con signo): -2147483648 y, de -8 (0xFFFFFFF8), 0x7FFFFFFC.
+    assert_eq!(String::from_utf8_lossy(&salida.stdout), "verdadero 15 4294967281 1024.0 3.75\nverdadero falso 2 3\nverdadero verdadero falso\n1.4142135381698608 3.75 5 2147483648 -2147483648 2147483644\n");
     let _ = std::fs::remove_dir_all(carpeta);
 }
 

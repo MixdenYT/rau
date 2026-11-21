@@ -32,6 +32,7 @@ Reglas (las comprueba el compilador):
 - Solo `entero`, `decimal` y `booleano`, en los parámetros y en el resultado: es lo que cabe en un registro.
   - Las direcciones, los manejadores (`HWND`, `HDC`…) y los punteros son `entero`.
   - Los textos, las listas y los objetos no cruzan: viven en la memoria de WebAssembly, que la DLL no ve.
+  - Y los tipos de la frontera, que solo valen aquí (ver abajo): `f32`, `i32` y `u32`.
 - Una función de una biblioteca no se puede declarar dos veces con distinto número de parámetros. Lo dice `nativo`
   al traducir.
 - `externa "" func f()` es como `externa func f()`: es del anfitrión.
@@ -39,16 +40,52 @@ Reglas (las comprueba el compilador):
 En WebAssembly la función se importa del módulo con el nombre de la biblioteca (`"user32.dll"`, `"MessageBoxW"`), en
 vez de `anfitrion`. Un anfitrión de JavaScript puede darla con ese nombre.
 
+## Tipos de la frontera: `f32`, `i32` y `u32`
+
+Windows y OpenGL usan números de 32 bits que Ara no tiene: `float`, `int`, `UINT`, `DWORD`. En una `externa func`
+(de una biblioteca o del anfitrión), un parámetro o el resultado se pueden declarar con uno de estos tipos:
+
+| Tipo | En Ara es | Cruza como | Al volver |
+|---|---|---|---|
+| `f32` | `decimal` | `float` (en `xmm`, 32 bits) | el `float`, pasado a `decimal` (exacto) |
+| `i32` | `entero` | los 32 bits bajos | con su signo: `-1` es `-1` |
+| `u32` | `entero` | los 32 bits bajos | sin signo: `0xFFFFFFFF` es `4294967295` |
+
+```python
+externa "opengl32.dll" func glColor3f(r: f32, g: f32, b: f32)
+externa "kernel32.dll" func MulDiv(a: i32, b: i32, c: i32) -> i32
+externa "msvcrt.dll" func _rotl(v: u32, n: i32) -> u32
+
+glColor3f(1, 0.5, 0)               # 0.5 va como float
+imprimir(MulDiv(-10, 6, 4))        # -15
+imprimir(_rotl(1, 31))             # 2147483648
+```
+
+Por qué así:
+
+- Solo hay tipo nuevo donde hace falta: en la frontera. Dentro del programa, el valor es un `decimal` o un `entero`
+  como cualquier otro, y no hay que convertir nada a mano.
+- Son anotaciones, no tipos del lenguaje: `x: f32` fuera de una `externa` es «tipo desconocido». Así el lenguaje sigue
+  con un solo tipo de número entero y uno decimal.
+- Los nombres son los de WebAssembly y los del búfer (`poner_f32`, `leer_i32`). `u32` existe porque la mitad alta
+  de un resultado de 32 bits hay que rellenarla con el signo o con ceros, y eso solo lo sabe quien declara la
+  función.
+
+En WebAssembly la importación lleva el tipo de verdad (`f32` o `i32`). El programa convierte al llamar
+(`f32.demote_f64`, `i32.wrap_i64`) y al volver (`f64.promote_f32`, `i64.extend_i32_s` o `_u`). `nativo` pasa el
+`float` en `xmm` con `movss` y lo recoge con `movd`.
+
 ## Cómo se llama (Windows x64)
 
 `nativo.ara` (`funciones_de_bibliotecas`) pone una función pequeña por cada una. Recibe los argumentos como las del
 anfitrión: en la pila, el último encima. Después llama a la de la DLL como pide Windows x64:
 
-- argumentos 1 a 4: en `rcx`, `rdx`, `r8` y `r9`, o en `xmm0` a `xmm3` si son `decimal` (se mira la posición, no
-  cuántos van de cada tipo);
+- argumentos 1 a 4: en `rcx`, `rdx`, `r8` y `r9`, o en `xmm0` a `xmm3` si son `decimal` o `f32` (se mira la
+  posición, no cuántos van de cada tipo);
 - del 5.º en adelante: en la pila, detrás de los 32 bytes de sombra;
 - la pila, alineada a 16 en la llamada;
-- el resultado: de `rax`, o de `xmm0` si es `decimal`. Un `booleano` se queda con los 32 bits bajos (`mov eax, eax`).
+- el resultado: de `rax`, o de `xmm0` si es `decimal` o `f32`. Un `booleano`, un `i32` o un `u32` se queda con los
+  32 bits bajos (`mov eax, eax`); el programa les pone después el signo o los ceros.
 
 Guarda los registros que Windows deja cambiar (`rcx`, `rdx`, `r8` a `r11`), así que para el resto del código es una
 función más. Las direcciones de las funciones las pone Windows al cargar, en la tabla de importaciones (IAT) del
@@ -58,14 +95,9 @@ cambia, así que los programas sin bibliotecas salen idénticos byte a byte.
 ## Cuidado
 
 - **Enteros de 32 bits.** Windows devuelve los `int`, `UINT` y `DWORD` en `eax`, y la mitad alta de `rax` no está
-  definida. Hay dos salidas:
-  - si es un `BOOL`, declara el resultado `booleano`;
-  - si no, quédate con los 32 bits bajos: `MulDiv(a, b, c) % 4294967296` (o resta 2³² si el número puede ser
-    negativo).
-
-  Al pasar argumentos no pasa nada: la DLL solo lee los 32 bits bajos.
-- **`float` (32 bits).** No hay tipo de Ara para ellos: un `decimal` va como `double`. De OpenGL, usa las funciones
-  `…d` (`glVertex2d`, `glColor3d`).
+  definida. Declara el resultado `i32` (`int`, `LONG`), `u32` (`UINT`, `DWORD`) o `booleano` (`BOOL`). Con `entero`
+  la mitad alta llega tal cual.
+- **`float`.** Declara el parámetro o el resultado `f32`. Con `decimal` va un `double`.
 - **Funciones con un número variable de argumentos** (`printf`, `wsprintfW`): no se pueden llamar. Windows pide los
   decimales en dos sitios a la vez.
 - **Lo que no comprueba nada.** Ni el nombre ni la firma se comprueban contra la DLL. Si el nombre no existe, Windows

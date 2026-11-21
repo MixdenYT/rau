@@ -7853,6 +7853,23 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             r = tomar(t, -1, -1)
             x_sse(c, 242, 1, 44, r, x)
             empujar(t, EN_REG, r)
+        sino si op == 182:
+            # Un float (de `f32`, para una DLL) va como un i32: sus 4 bytes, con la mitad alta a cero.
+            # cvtsd2ss x, x; movd r32, x
+            x = xmm_propio(t, arriba)
+            x_sse(c, 242, 0, 90, x, x)
+            soltar(t)
+            r = tomar(t, -1, -1)
+            x_sse(c, 102, 0, 126, x, r)
+            empujar(t, EN_REG, r)
+        sino si op == 187:
+            # movd x, r32; cvtss2sd x, x
+            r = leer_registro(t, arriba, -1)
+            soltar(t)
+            x = tomar_xmm(t, -1)
+            x_sse(c, 102, 0, 110, x, r)
+            x_sse(c, 243, 0, 90, x, x)
+            empujar(t, EN_XMM, x)
         sino si op == 185:
             # cvtsi2sd x, r
             r = leer_registro(t, arriba, -1)
@@ -8030,6 +8047,10 @@ func funciones_de_bibliotecas(nat: Nativo):
                 # movsd xmm_i, [rbp + desde]
                 c += [242, 15, 16, 133 + 8 * i]
                 n32(c, desde)
+            sino si tipos[i] == 125:
+                # movss xmm_i, [rbp + desde]
+                c += [243, 15, 16, 133 + 8 * i]
+                n32(c, desde)
             sino:
                 # mov rcx | rdx | r8 | r9, [rbp + desde]
                 c += [[72, 139, 141], [72, 139, 149], [76, 139, 133], [76, 139, 141]][i]
@@ -8043,6 +8064,9 @@ func funciones_de_bibliotecas(nat: Nativo):
         sino si nat.bib_res[k] == 127:
             # Un i32 va con la mitad alta a cero: mov eax, eax
             c += [137, 192]
+        sino si nat.bib_res[k] == 125:
+            # Un float, como un i32: movd eax, xmm0
+            c += [102, 15, 126, 192]
         # lea rsp, [rbp - 48]; pop r11, r10, r9, r8, rdx, rcx; pop rbp; ret 8 × n
         c += [72, 141, 101, 208, 65, 91, 65, 90, 65, 89, 65, 88, 90, 89, 93, 194]
         n16(c, 8 * n)

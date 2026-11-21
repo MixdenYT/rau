@@ -77,10 +77,13 @@ const I_F64_SUB = 161
 const I_F64_MUL = 162
 const I_F64_DIV = 163
 const I_I32_WRAP_I64 = 167
+const I_I64_EXTEND_I32_S = 172
 const I_I64_EXTEND_I32_U = 173
 const I_I64_TRUNC_F64_S = 176
 const I_F64_CONVERT_I32_U = 184
 const I_F64_CONVERT_I64_S = 185
+const I_F32_DEMOTE_F64 = 182
+const I_F64_PROMOTE_F32 = 187
 const I_I64_REINTERPRET_F64 = 189
 const I_F64_REINTERPRET_I64 = 191
 # El «tipo» de un bloque que no deja nada en la pila.

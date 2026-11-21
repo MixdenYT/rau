@@ -131,6 +131,14 @@ func tipo_frontera(tp: Tipos, t: entero) -> entero:
         devolver V_I64
     devolver V_I32
 
+# Cómo cruza a una externa un valor de tipo `t` declarado con el tipo de la frontera `f` (`f32`, `i32`, `u32` o "").
+func tipo_cruce(tp: Tipos, t: entero, f: texto) -> entero:
+    si f == "f32":
+        devolver V_F32
+    si f == "i32" o f == "u32":
+        devolver V_I32
+    devolver tipo_frontera(tp, t)
+
 # La clase de ranura de un tipo, salvo las enumeraciones, cuya clase es la dirección de su descriptor.
 func clase_fija(tp: Tipos, t: entero) -> entero:
     si t == T_DECIMAL:
@@ -1062,18 +1070,27 @@ func g_expr(t: Traductor, e: entero) -> entero:
             vals = g_exprs(t, h.b[e])
             para k en rango(largo(vals)):
                 g_get(t, vals[k])
-                si tipo_frontera(tp, ext.params[k]) == V_I32 y tipo_w(ext.params[k]) == V_I64:
+                si ext.frontera[k] == "f32":
+                    g_i(t, I_F32_DEMOTE_F64)
+                sino si tipo_cruce(tp, ext.params[k], ext.frontera[k]) == V_I32 y tipo_w(ext.params[k]) == V_I64:
                     g_i(t, I_I32_WRAP_I64)
             w_op(t.c, I_CALL, t.e.anfitrion[h.a[e]])
-            cruza_como = tipo_frontera(tp, h.c[e])
+            frontera_r = ext.frontera[largo(vals)]
+            cruza_r = tipo_cruce(tp, h.c[e], frontera_r)
             r = 0
-            si cruza_como == 0:
+            si cruza_r == 0:
                 r = g_const(t, 0)
-            sino si cruza_como == V_I32 y tipo_w(h.c[e]) == V_I64:
+            sino si cruza_r == V_F32:
+                g_i(t, I_F64_PROMOTE_F32)
+                r = g_guardar(t, V_F64)
+            sino si cruza_r == V_I32 y frontera_r == "i32":
+                g_i(t, I_I64_EXTEND_I32_S)
+                r = g_guardar(t, V_I64)
+            sino si cruza_r == V_I32 y tipo_w(h.c[e]) == V_I64:
                 g_i(t, I_I64_EXTEND_I32_U)
                 r = g_guardar(t, V_I64)
             sino:
-                r = g_guardar(t, cruza_como)
+                r = g_guardar(t, cruza_r)
             para k en rango(largo(vals)):
                 g_soltar(t, vals[k], ext.params[k])
             g_propagar_error(t, h.ini[e], h.fin[e])
@@ -2175,16 +2192,16 @@ func compilar_wasm(cp: Comprobador, rt: Runtime) -> lista[entero]:
     # Lo que da el anfitrión (o una biblioteca): las externas y `esperar` (que pausa sin parar el programa), si alguna función lo usa.
     para ext en cp.juego.lista:
         params = sin_bytes()
-        para t en ext.params:
-            si tipo_frontera(cp.tipos, t) != 0:
-                agregar(params, tipo_frontera(cp.tipos, t))
+        para k en rango(largo(ext.params)):
+            si tipo_cruce(cp.tipos, ext.params[k], ext.frontera[k]) != 0:
+                agregar(params, tipo_cruce(cp.tipos, ext.params[k], ext.frontera[k]))
         si ext.biblioteca != "":
             w_nombre(importaciones, ext.biblioteca)
         sino:
             w_nombre(importaciones, "anfitrion")
         w_nombre(importaciones, ext.nombre)
         agregar(importaciones, 0)
-        w_u(importaciones, e_firma(e, params, tipo_frontera(cp.tipos, ext.retorno)))
+        w_u(importaciones, e_firma(e, params, tipo_cruce(cp.tipos, ext.retorno, ext.frontera[largo(ext.params)])))
         agregar(e.anfitrion, e.base_funciones)
         e.base_funciones += 1
         n_importaciones += 1
