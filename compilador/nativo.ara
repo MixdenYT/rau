@@ -51,6 +51,8 @@ const A_TRUNCAR = 2000007
 const A_LLAMADA = 2000008
 # Las funciones de bibliotecas (ver `de_biblioteca`): A_BIBLIOTECA + k.
 const A_BIBLIOTECA = 2000100
+# La biblioteca que no es una DLL: leer y escribir en la memoria de la máquina (ver `memoria_maquina`).
+const MEMORIA = "ara:memoria"
 # Dónde van, en la primera sección del PE, las importaciones de las bibliotecas: tras el búfer de la consola.
 const IMPORTACIONES_MAS = 20480
 # Windows: dónde se carga el ejecutable (múltiplo de 64 KiB). Su segunda sección empieza en `BASE`, así que el código
@@ -346,6 +348,11 @@ func de_biblioteca(nat: Nativo, m: ModuloW, indice: entero) -> entero:
     para k en rango(largo(nat.bib_nombre)):
         si nat.bib_modulo[k] == modulo y nat.bib_nombre[k] == nombre:
             devolver A_BIBLIOTECA + k
+    si modulo == MEMORIA:
+        firmas = firmas_memoria()
+        si no tiene(firmas, nombre) o firmas[nombre] != "{m.tipo_valores[ti]}>{m.tipo_resultado[ti]}":
+            agregar(nat.errores, "`{MEMORIA}` no tiene `{nombre}` con esos parámetros y ese resultado (ver `docs/NATIVO.md`)")
+            devolver A_SISTEMA
     agregar(nat.bib_modulo, modulo)
     agregar(nat.bib_nombre, nombre)
     agregar(nat.bib_params, m.tipo_valores[ti])
@@ -7941,6 +7948,41 @@ func funciones_propias(nat: Nativo):
     c += [242, 15, 16, 68, 36, 8, 102, 15, 46, 192, 122, 22, 102, 15, 87, 201, 102, 15, 46, 193, 118, 14]
     c += [72, 184, 255, 255, 255, 255, 255, 255, 255, 127, 235, 2, 49, 192, 194, 8, 0]
 
+# Las funciones de `MEMORIA` y su firma de WebAssembly: los tipos de sus parámetros > el de su resultado.
+func firmas_memoria() -> diccionario[texto, texto]:
+    devolver {"cargar_u8": "[126]>126", "cargar_i32": "[126]>126", "cargar_i64": "[126]>126", "cargar_f32": "[126]>124", "guardar_u8": "[126, 126]>0", "guardar_i32": "[126, 126]>0", "guardar_i64": "[126, 126]>0", "guardar_f32": "[126, 124]>0"}
+
+# El código de la función `nombre` de `MEMORIA`. Recibe los argumentos en la pila (el último encima), como las del
+# anfitrión: la dirección y, al guardar, el valor. Solo cambia rax y xmm0.
+func memoria_maquina(nombre: texto) -> lista[entero]:
+    # mov rax, [rsp + 8]
+    cargar = [72, 139, 68, 36, 8]
+    # push rcx; mov rax, [rsp + 24]; mov rcx, [rsp + 16]
+    guardar = [81, 72, 139, 68, 36, 24, 72, 139, 76, 36, 16]
+    si nombre == "cargar_u8":
+        # movzx eax, byte [rax]; ret 8
+        devolver cargar + [15, 182, 0, 194, 8, 0]
+    si nombre == "cargar_i32":
+        # movsxd rax, dword [rax]; ret 8
+        devolver cargar + [72, 99, 0, 194, 8, 0]
+    si nombre == "cargar_i64":
+        # mov rax, [rax]; ret 8
+        devolver cargar + [72, 139, 0, 194, 8, 0]
+    si nombre == "cargar_f32":
+        # cvtss2sd xmm0, dword [rax]; movq rax, xmm0; ret 8
+        devolver cargar + [243, 15, 90, 0, 102, 72, 15, 126, 192, 194, 8, 0]
+    si nombre == "guardar_u8":
+        # mov [rax], cl; pop rcx; ret 16
+        devolver guardar + [136, 8, 89, 194, 16, 0]
+    si nombre == "guardar_i32":
+        # mov [rax], ecx; pop rcx; ret 16
+        devolver guardar + [137, 8, 89, 194, 16, 0]
+    si nombre == "guardar_i64":
+        # mov [rax], rcx; pop rcx; ret 16
+        devolver guardar + [72, 137, 8, 89, 194, 16, 0]
+    # guardar_f32: mov rax, [rsp + 16]; cvtsd2ss xmm0, qword [rsp + 8]; movss [rax], xmm0; ret 16
+    devolver [72, 139, 68, 36, 16, 242, 15, 90, 68, 36, 8, 243, 15, 17, 0, 194, 16, 0]
+
 # Las funciones de las bibliotecas que llama el programa, detrás de todo el código. Cada una recibe sus argumentos en
 # la pila (el último encima), como las del anfitrión, y llama a la de la DLL (por su entrada en la IAT) como pide
 # Windows x64: los 4 primeros en rcx, rdx, r8 y r9 (o en xmm0 a xmm3 si son decimales), los demás en la pila tras
@@ -7952,6 +7994,9 @@ func funciones_de_bibliotecas(nat: Nativo):
     importaciones_bibliotecas(nat.bib_modulo, nat.bib_nombre, iat)
     para k en rango(largo(nat.bib_nombre)):
         nat.dir_funcion[A_BIBLIOTECA + k] = largo(c)
+        si nat.bib_modulo[k] == MEMORIA:
+            c += memoria_maquina(nat.bib_nombre[k])
+            continuar
         tipos = nat.bib_params[k]
         n = largo(tipos)
         # push rbp; mov rbp, rsp; push rcx, rdx, r8, r9, r10, r11; sub rsp, sombra y argumentos; and rsp, -16
@@ -8395,18 +8440,18 @@ func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: ent
     pe += codigo
     devolver pe
 
-# Las bibliotecas de `modulos`, cada una una vez, en el orden en que aparecen.
+# Las bibliotecas de `modulos`, cada una una vez, en el orden en que aparecen (sin `MEMORIA`, que no es una DLL).
 func bibliotecas_distintas(modulos: lista[texto]) -> lista[texto]:
     dlls: lista[texto] = []
     para m en modulos:
-        si no contiene(dlls, m):
+        si m != MEMORIA y no contiene(dlls, m):
             agregar(dlls, m)
     devolver dlls
 
 # Las importaciones de las funciones `nombres` de las bibliotecas `modulos` (una pareja por función), tal como van en
 # IMPORTACIONES_MAS de la primera sección: los descriptores (el de kernel32.dll, el de cada biblioteca y uno vacío),
 # las tablas de nombres y las IAT de cada biblioteca, y los nombres. En `iat` deja la dirección de la entrada de la
-# IAT de cada función. Vacío si no hay ninguna.
+# IAT de cada función (las de `MEMORIA` no tienen: se quedan en 0). Vacío si no hay ninguna.
 func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat: lista[entero]) -> lista[entero]:
     dlls = bibliotecas_distintas(modulos)
     para k en rango(largo(nombres)):
@@ -8428,7 +8473,8 @@ func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat
         pos += 8
     tam_tablas = pos - tablas
     para k en rango(largo(nombres)):
-        iat[k] = IMAGEN_WINDOWS + r0 + iat[k] + tam_tablas
+        si modulos[k] != MEMORIA:
+            iat[k] = IMAGEN_WINDOWS + r0 + iat[k] + tam_tablas
     # Los nombres: de cada biblioteca y de cada función (con su pista, 0, delante).
     cadenas = sin_bytes()
     base_cadenas = tablas + 2 * tam_tablas
@@ -8441,10 +8487,11 @@ func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat
     rva_nombre = sin_bytes()
     para k en rango(largo(nombres)):
         agregar(rva_nombre, r0 + base_cadenas + largo(cadenas))
-        cadenas += [0, 0]
-        cadenas += bytes(nombres[k])
-        agregar(cadenas, 0)
-        rellenar(cadenas, 2)
+        si modulos[k] != MEMORIA:
+            cadenas += [0, 0]
+            cadenas += bytes(nombres[k])
+            agregar(cadenas, 0)
+            rellenar(cadenas, 2)
     # Los descriptores: el de kernel32.dll (el mismo que hay al principio de la sección), los demás y el vacío.
     n32(b, 4096 + 64)
     n32(b, 0)

@@ -60,6 +60,13 @@ fn programas() -> Vec<PathBuf> {
     todos
 }
 
+/// Los ejemplos que llaman a DLL de Windows (`docs/NATIVO.md`): no corren en WebAssembly ni en ARM64, y la ventana no
+/// acaba sola. Sus pruebas son `el_codigo_maquina_llama_a_bibliotecas_de_windows` y las que le siguen.
+fn solo_windows_x64(ruta: &Path) -> bool {
+    let ruta = ruta.to_string_lossy().replace('\\', "/");
+    ruta.contains("ejemplos/nativo/") || ruta.ends_with("ejemplos/ventana_triangulo.ara")
+}
+
 /// Escribe cada caso en un archivo temporal y devuelve sus rutas.
 fn casos_en_archivos(nombre: &str, casos: &[&str]) -> (PathBuf, Vec<PathBuf>) {
     let carpeta = std::env::temp_dir().join(format!("ara_autoalojado_{nombre}_{}", std::process::id()));
@@ -1248,7 +1255,7 @@ fn el_runtime_en_ara_hace_lo_mismo_que_el_de_rust() {
     std::fs::create_dir_all(&carpeta).unwrap();
     let de_rust = raiz().join("crates/ara_wasm/runtime/rust");
     let (sin_sistema, con_sistema) = (de_rust.join("ara_runtime.wasm"), de_rust.join("ara_runtime_sistema.wasm"));
-    let mut fuentes: Vec<PathBuf> = programas().into_iter().filter(|r| !r.to_string_lossy().contains("compilador")).collect();
+    let mut fuentes: Vec<PathBuf> = programas().into_iter().filter(|r| !r.to_string_lossy().contains("compilador") && !solo_windows_x64(r)).collect();
     let mut pruebas: Vec<PathBuf> = std::fs::read_dir(raiz().join("runtime/pruebas")).unwrap().map(|e| e.unwrap().path()).collect();
     pruebas.sort();
     assert!(pruebas.len() > 20, "faltan las pruebas del runtime: {}", pruebas.len());
@@ -1336,7 +1343,7 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
     std::fs::create_dir_all(&carpeta).unwrap();
     let runtimes = raiz().join("crates/ara_wasm/runtime");
     let runtime = runtimes.join("ara_runtime.wasm");
-    let mut fuentes: Vec<PathBuf> = programas().into_iter().filter(|r| !r.to_string_lossy().contains("compilador")).collect();
+    let mut fuentes: Vec<PathBuf> = programas().into_iter().filter(|r| !r.to_string_lossy().contains("compilador") && !solo_windows_x64(r)).collect();
     let mut pruebas: Vec<PathBuf> = std::fs::read_dir(raiz().join("runtime/pruebas")).unwrap().map(|e| e.unwrap().path()).collect();
     pruebas.sort();
     fuentes.extend(pruebas);
@@ -1426,6 +1433,64 @@ fn el_codigo_maquina_llama_a_bibliotecas_de_windows() {
     let _ = std::fs::remove_dir_all(carpeta);
 }
 
+/// El búfer de `ejemplos/nativo/bufer.ara` (con `ara:memoria`, `docs/NATIVO.md`): enteros de 8, 16, 32 y 64 bits,
+/// decimales de 32 bits y textos en UTF-16 y UTF-8, que leen y escriben funciones de kernel32.dll; y su comprobación
+/// de que cada escritura cabe.
+#[test]
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn el_codigo_maquina_usa_un_bufer_de_bytes() {
+    let carpeta = std::env::temp_dir().join(format!("ara_autoalojado_bufer_{}", std::process::id()));
+    std::fs::create_dir_all(carpeta.join("nativo")).unwrap();
+    std::fs::copy(raiz().join("ejemplos/nativo/bufer.ara"), carpeta.join("nativo/bufer.ara")).unwrap();
+    let fuente = carpeta.join("prueba.ara");
+    std::fs::write(
+        &fuente,
+        "importar nativo.bufer\n\
+         \n\
+         externa \"kernel32.dll\" func lstrlenW(t: entero) -> entero\n\
+         externa \"kernel32.dll\" func QueryPerformanceFrequency(salida: entero) -> booleano\n\
+         externa \"kernel32.dll\" func MultiByteToWideChar(pagina: entero, opciones: entero, origen: entero, n: entero, destino: entero, cabe: entero) -> entero\n\
+         \n\
+         b = bufer(64)\n\
+         poner_u8(b, 0, 200)\n\
+         poner_i32(b, 4, -5)\n\
+         poner_f32(b, 8, 0.1)\n\
+         poner_i64(b, 16, -1234567890123)\n\
+         imprimir(leer_u8(b, 0), leer_i32(b, 4), leer_f32(b, 8), leer_i64(b, 16), leer_u8(b, 4), leer_u16(b, 6))\n\
+         n = poner_texto_ancho(b, 24, \"ñandú 🐦\")\n\
+         imprimir(n, lstrlenW(direccion(b, 24)), leer_u16(b, 24), leer_u16(b, 36), leer_u16(b, 38))\n\
+         imprimir(QueryPerformanceFrequency(direccion(b, 0)), leer_i64(b, 0) > 0)\n\
+         # Del UTF-8 de `poner_texto` al UTF-16 de Windows, en el mismo búfer.\n\
+         m = poner_texto(b, 0, \"año\")\n\
+         imprimir(m, MultiByteToWideChar(65001, 0, direccion(b, 0), -1, direccion(b, 8), 8), leer_u16(b, 10), lstrlenW(direccion(b, 8)))\n\
+         soltar_bufer(b)\n\
+         imprimir(b.dir, b.largo)\n\
+         c = bufer(4)\n\
+         poner_i32(c, 2, 1)\n",
+    )
+    .unwrap();
+    let runtime = raiz().join("crates/ara_wasm/runtime/ara_runtime.wasm");
+    let (wasm, exe) = (carpeta.join("prueba.wasm"), carpeta.join("prueba.exe"));
+    let ordenes = [
+        format!("runtime {}", runtime.display()),
+        format!("wasm {} {}", fuente.display(), wasm.display()),
+        format!("nativo {} {} {}", wasm.display(), runtime.display(), exe.display()),
+    ];
+    let respuestas = compilador_en_ara(&ordenes);
+    assert_eq!(respuestas[1].trim(), "hecho");
+    assert_eq!(respuestas[2].trim(), "hecho");
+    let salida = std::process::Command::new(&exe).output().unwrap();
+    // «ñandú 🐦»: 8 unidades de UTF-16 (el pájaro, dos: D83D DC26) más el 0.
+    assert_eq!(
+        String::from_utf8_lossy(&salida.stdout),
+        "200 -5 0.10000000149011612 -1234567890123 251 65535\n18 8 241 55357 56358\nverdadero verdadero\n5 4 241 3\n0 0\n"
+    );
+    assert_eq!(salida.status.code(), Some(1));
+    let error = String::from_utf8_lossy(&salida.stderr);
+    assert!(error.contains("búfer: los bytes 2 a 5 no caben en 4"), "{error}");
+    let _ = std::fs::remove_dir_all(carpeta);
+}
+
 /// El código máquina propio para ARM64 (`compilador/arm64.ara`): lo mismo, con ejecutables de Windows ARM64. Solo
 /// donde se pueden ejecutar (si no, avisa y no prueba nada). Cada programa del repositorio y de `runtime/pruebas`,
 /// traducido a un ejecutable para x86-64 (de Linux, o de Windows si las pruebas corren en Windows; con el runtime
@@ -1442,7 +1507,7 @@ fn el_codigo_arm64_hace_lo_mismo_que_webassembly() {
     std::fs::create_dir_all(&carpeta).unwrap();
     let runtimes = raiz().join("crates/ara_wasm/runtime");
     let runtime = runtimes.join("ara_runtime.wasm");
-    let mut fuentes: Vec<PathBuf> = programas().into_iter().filter(|r| !r.to_string_lossy().contains("compilador")).collect();
+    let mut fuentes: Vec<PathBuf> = programas().into_iter().filter(|r| !r.to_string_lossy().contains("compilador") && !solo_windows_x64(r)).collect();
     let mut pruebas: Vec<PathBuf> = std::fs::read_dir(raiz().join("runtime/pruebas")).unwrap().map(|e| e.unwrap().path()).collect();
     pruebas.sort();
     fuentes.extend(pruebas);

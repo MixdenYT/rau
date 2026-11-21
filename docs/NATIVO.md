@@ -76,9 +76,63 @@ cambia, así que los programas sin bibliotecas salen idénticos byte a byte.
 - **Linux (ELF) y Windows ARM64** (`arm64`): un programa con bibliotecas no se traduce. Sale el error «las funciones
   de bibliotecas … solo están en los ejecutables de Windows x64».
 - **Funciones de Ara llamadas desde una DLL** (callbacks, como un `WNDPROC` propio): no se pueden escribir en Ara.
-- **Punteros a la memoria de Ara.** Para pasar estructuras (`WNDCLASSEXW`, `MSG`…) hace falta un búfer de bytes en la
-  memoria de la máquina. Es el paso siguiente (A2 de la fase 3 de Falcon).
+- **Punteros a la memoria de Ara.** Una DLL no puede leer un texto, una lista ni un objeto de Ara. Lo que necesite
+  leer o escribir va en un búfer (ver abajo).
 - **El intérprete y el JIT** (`ara programa.ara`) no ejecutan programas con `externa`.
+
+## Búfer de bytes
+
+Las estructuras de Windows (`WNDCLASSEXW`, `MSG`, `PIXELFORMATDESCRIPTOR`…), los textos UTF-16 y los resultados que
+una función escribe en una dirección van en un búfer de bytes. Está en la memoria de la máquina, no en la de Ara. Lo
+da el módulo [`ejemplos/nativo/bufer.ara`](../ejemplos/nativo/bufer.ara), escrito en Ara. Se copia junto al programa
+y se importa:
+
+```python
+importar nativo.bufer
+
+externa "kernel32.dll" func lstrlenW(t: entero) -> entero
+
+b = bufer(64)                         # 64 bytes a cero (HeapAlloc)
+poner_i32(b, 0, -5)                   # también poner_u8, poner_u16, poner_i64, poner_f32
+poner_f32(b, 4, 0.5)                  # un decimal de 32 bits (float), redondeado
+n = poner_texto_ancho(b, 8, "ñandú")  # UTF-16 acabado en 0; devuelve los bytes que ocupa (también poner_texto: UTF-8)
+imprimir(lstrlenW(direccion(b, 8)))   # la dirección del byte 8, para la DLL: 5
+imprimir(leer_i32(b, 0), leer_f32(b, 4))
+soltar_bufer(b)                       # HeapFree
+```
+
+- Cada `poner_…` y `leer_…` comprueba que los bytes caben en el búfer. Si no, el programa acaba con un error
+  («búfer: los bytes 2 a 5 no caben en 4»). La dirección que se pasa a una DLL no se comprueba: la DLL puede
+  escribir fuera si se le da un tamaño mayor.
+- Los números van como los guarda x86-64: el byte de menos peso, primero. `leer_i32` da el número con signo;
+  `leer_u8` y `leer_u16`, sin signo.
+
+Debajo hay unas funciones que da el propio ejecutable: la «biblioteca» `ara:memoria`. No es una DLL, y su código va
+dentro del ejecutable:
+
+| Función | Qué hace |
+|---|---|
+| `cargar_u8(dir) -> entero`, `cargar_i32`, `cargar_i64` | lee 1, 4 u 8 bytes (`movzx`, `movsxd`, `mov`) |
+| `cargar_f32(dir) -> decimal` | lee un float (`cvtss2sd`) |
+| `guardar_u8(dir, v: entero)`, `guardar_i32`, `guardar_i64` | escribe los 1, 4 u 8 bytes bajos de `v` |
+| `guardar_f32(dir, v: decimal)` | escribe un float (`cvtsd2ss`, redondeado al más cercano) |
+
+No comprueban nada: una dirección mala cierra el programa. `nativo` comprueba sus nombres y sus tipos. Úsalas a
+través del búfer.
+
+## Ejemplo: una ventana con OpenGL
+
+[`ejemplos/ventana_triangulo.ara`](../ejemplos/ventana_triangulo.ara) abre una ventana de Win32 y dibuja un
+triángulo con OpenGL 1.1. Solo usa las DLL del sistema y el búfer:
+
+- **La ventana.** `RegisterClassExW` y `CreateWindowExW`. La función de ventana es `DefWindowProcW`: su dirección se
+  pide con `GetProcAddress`, porque Ara aún no puede dar funciones propias a una DLL.
+- **El bucle.** `PeekMessageW`, `TranslateMessage` y `DispatchMessageW`. Acaba cuando `IsWindow` da 0, al cerrar la
+  ventana.
+- **OpenGL.** `ChoosePixelFormat`, `SetPixelFormat`, `wglCreateContext` y `wglMakeCurrent`. Cada fotograma:
+  `glClear`, `glBegin`, `glColor3d`, `glVertex2d`, `glEnd` y `SwapBuffers`.
+
+![La ventana del ejemplo, con el triángulo](img/ventana_triangulo.png)
 
 ## Pruebas
 
@@ -89,5 +143,12 @@ cambia, así que los programas sin bibliotecas salen idénticos byte a byte.
   - con resultados de 32 y 64 bits.
 
   Comprueba también que `arm64` lo rechaza.
+- `el_codigo_maquina_usa_un_bufer_de_bytes` prueba el búfer:
+  - enteros de 8, 16, 32 y 64 bits, floats y textos UTF-16 con caracteres fuera del plano básico;
+  - funciones de kernel32.dll que leen o escriben en él (`lstrlenW`, `QueryPerformanceFrequency`,
+    `MultiByteToWideChar`, con 6 argumentos);
+  - el error al escribir fuera.
+- Los ejemplos de `ejemplos/nativo/` y `ejemplos/ventana_triangulo.ara` no se ejecutan en las pruebas que comparan con
+  WebAssembly (`solo_windows_x64`). Sí se comprueban su árbol, su HIR y su WebAssembly contra el compilador en Rust.
 - Los casos de `CASOS_SINTACTICOS`, `CASOS_SEMANTICOS` y `CASOS_SEMANTICOS_CON_ERROR` comparan el árbol, la HIR, los
   errores y el WebAssembly con el compilador en Rust.

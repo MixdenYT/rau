@@ -96,7 +96,8 @@ fn los_ejemplos_dan_lo_mismo_optimizados_o_no() {
     for entrada in std::fs::read_dir(dir).unwrap() {
         let ruta = entrada.unwrap().path();
         let nombre = ruta.file_name().unwrap().to_string_lossy().to_string();
-        if nombre == "errores.ara" || nombre == "biblioteca.ara" || ruta.extension().is_none_or(|e| e != "ara") {
+        // (`ventana_triangulo.ara` llama a DLL de Windows: solo corre como ejecutable, ver `docs/NATIVO.md`.)
+        if nombre == "errores.ara" || nombre == "biblioteca.ara" || nombre == "ventana_triangulo.ara" || ruta.extension().is_none_or(|e| e != "ara") {
             continue;
         }
         let src = std::fs::read_to_string(&ruta).unwrap();
