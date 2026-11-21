@@ -233,7 +233,7 @@ impl Parser {
         Ok(params)
     }
 
-    /// `externa tipo|func|propiedad|evento ...` (una línea, sin cuerpo).
+    /// `externa tipo|func|propiedad|evento ...` (una línea; `externa func` puede llevar cuerpo).
     fn externa(&mut self) -> R<Externa> {
         self.avanzar(); // externa
         // `externa "user32.dll" func ...`: una función de una biblioteca del sistema (ver `docs/NATIVO.md`).
@@ -279,7 +279,15 @@ impl Parser {
                 } else {
                     None
                 };
-                ExternaK::Func { params, retorno, biblioteca }
+                // `externa func ...:` con cuerpo: la implementa el programa (ver `docs/NATIVO.md`).
+                if self.es(&Tok::DosPuntos) {
+                    if biblioteca.is_some() {
+                        return Err(Diagnostico::new("una función de una biblioteca no tiene cuerpo: la da la DLL", nombre_span, "quita el cuerpo"));
+                    }
+                    let cuerpo = Some(self.bloque()?);
+                    return Ok(Externa { nombre, nombre_span, kind: ExternaK::Func { params, retorno, biblioteca, cuerpo } });
+                }
+                ExternaK::Func { params, retorno, biblioteca, cuerpo: None }
             }
             "propiedad" => {
                 if !nombre.contains('.') {

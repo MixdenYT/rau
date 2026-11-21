@@ -19,6 +19,15 @@ pub(crate) struct Externas {
     pub propiedades: std::collections::HashMap<String, (u32, u32, Tipo)>,
     /// Eventos: los tipos de sus datos.
     pub eventos: std::collections::HashMap<String, Vec<Tipo>>,
+    /// Los cuerpos de las externas que implementa el programa: qué externa implementa cada uno (`None`: `esperar`) y
+    /// la función, que se llama como la externa (`Nodo.mover#2`, `Nodo.x=`). Y la función que implementa `esperar`.
+    pub cuerpos: Vec<(Option<u32>, ast::Funcion)>,
+    pub esperar: Option<u32>,
+    /// `avisar(objeto, "evento", ...)`: las funciones que reparten un evento a los `cuando` de una clase
+    /// (`Clase.avisar.evento`: su nombre, la clase y el evento), en el orden en que aparecen; la primera es la número
+    /// `avisos_base` (`None` mientras se comprueban las clases y los valores iniciales).
+    pub avisos: Vec<(String, usize, String)>,
+    pub avisos_base: Option<u32>,
 }
 
 /// Nombres de las variables ocultas con los datos de un evento.
@@ -68,8 +77,8 @@ impl Comprobador {
     pub(crate) fn registrar_externas(&mut self, prog: &ast::Programa) {
         for e in &prog.externas {
             match &e.kind {
-                ExternaK::Tipo { .. } => {}
-                ExternaK::Func { params, retorno, biblioteca } => {
+                ExternaK::Tipo { .. } | ExternaK::Func { cuerpo: Some(_), .. } => {}
+                ExternaK::Func { params, retorno, biblioteca, cuerpo: None } => {
                     if let Some((t, _)) = e.nombre.split_once('.') {
                         if !self.ext.tipos.contains_key(t) {
                             self.error(Diagnostico::new(format!("`{t}` no es un tipo externo"), e.nombre_span.clone(), "tipo desconocido")
@@ -114,7 +123,7 @@ impl Comprobador {
                     }
                     let i = self.ext.lista.len() as u32;
                     mismas.push(i);
-                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: tipos, retorno, biblioteca: biblioteca.clone(), frontera });
+                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: tipos, retorno, biblioteca: biblioteca.clone(), frontera, implementada: None });
                 }
                 ExternaK::Propiedad(t) => {
                     let (dueno, _) = e.nombre.split_once('.').expect("el parser exige `Tipo.nombre`");
@@ -128,8 +137,8 @@ impl Comprobador {
                     }
                     let tipo = self.tipo_anot(t);
                     let leer = self.ext.lista.len() as u32;
-                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: vec![Tipo::Externo(d)], retorno: tipo, biblioteca: None, frontera: vec![""; 2] });
-                    self.ext.lista.push(hir::Externa { nombre: format!("{}=", e.nombre), params: vec![Tipo::Externo(d), tipo], retorno: Tipo::Nada, biblioteca: None, frontera: vec![""; 3] });
+                    self.ext.lista.push(hir::Externa { nombre: e.nombre.clone(), params: vec![Tipo::Externo(d)], retorno: tipo, biblioteca: None, frontera: vec![""; 2], implementada: None });
+                    self.ext.lista.push(hir::Externa { nombre: format!("{}=", e.nombre), params: vec![Tipo::Externo(d), tipo], retorno: Tipo::Nada, biblioteca: None, frontera: vec![""; 3], implementada: None });
                     self.ext.propiedades.insert(e.nombre.clone(), (leer, leer + 1, tipo));
                 }
                 ExternaK::Evento(params) => {
@@ -149,6 +158,73 @@ impl Comprobador {
                 let x = &mut self.ext.lista[i as usize];
                 x.nombre = format!("{}#{}", x.nombre, x.params.len());
             }
+        }
+        self.registrar_cuerpos(prog);
+    }
+
+    /// `externa func f(...):` con cuerpo implementa la externa `f` del anfitrión, ya declarada sin cuerpo con los
+    /// mismos parámetros y el mismo resultado (ver `docs/NATIVO.md`). Una propiedad `Tipo.p` se implementa con
+    /// `Tipo.p(este) -> T` (la lee) y `Tipo.p(este, valor: T)` (la cambia); `esperar(segundos: decimal)` también.
+    fn registrar_cuerpos(&mut self, prog: &ast::Programa) {
+        let mut hechas: Vec<Option<u32>> = Vec::new();
+        for e in &prog.externas {
+            let ExternaK::Func { params, retorno, cuerpo: Some(cuerpo), .. } = &e.kind else { continue };
+            let dueno = e.nombre.split_once('.').map(|(t, _)| t);
+            if dueno.is_some_and(|t| !self.ext.tipos.contains_key(t) || params.is_empty()) {
+                self.error(Diagnostico::new(format!("`{}` no es un método de un tipo externo", e.nombre), e.nombre_span.clone(), "tipo desconocido o falta `este`")
+                    .con_nota("por ejemplo: `externa func Nodo.mover(este, x: decimal):`"));
+                continue;
+            }
+            let tipos: Vec<Tipo> = params.iter().enumerate().map(|(k, p)| match dueno {
+                Some(t) if k == 0 => Tipo::Externo(self.ext.tipos[t].0),
+                _ => self.tipo_anot_frontera(&p.tipo).0,
+            }).collect();
+            let t_retorno = retorno.as_ref().map_or(Tipo::Nada, |t| self.tipo_anot_frontera(t).0);
+            let n = params.len();
+            let implementa: Option<Option<u32>> = if let (Some(&(leer, _, _)), true) = (self.ext.propiedades.get(&e.nombre), n == 1 || n == 2) {
+                Some(Some(leer + n as u32 - 1))
+            } else if e.nombre == "esperar" {
+                Some(None)
+            } else {
+                self.ext.funciones.get(&e.nombre).and_then(|v| v.iter().rev().find(|&&k| self.ext.lista[k as usize].params.len() == n)).map(|&k| Some(k))
+            };
+            let Some(i) = implementa else {
+                self.error(Diagnostico::new(format!("`{}` no está declarada con {n} parámetro(s)", e.nombre), e.nombre_span.clone(), "no hay nada que implementar")
+                    .con_nota(format!("un cuerpo implementa una externa del anfitrión ya declarada sin cuerpo: `externa func {}(...)` o `externa propiedad`", e.nombre)));
+                continue;
+            };
+            let (esperados, retorno_esperado) = match i {
+                Some(k) => {
+                    let x = &self.ext.lista[k as usize];
+                    if x.biblioteca.is_some() {
+                        self.error(Diagnostico::new(format!("`{}` es de una biblioteca: la da la DLL", e.nombre), e.nombre_span.clone(), "no se puede implementar"));
+                        continue;
+                    }
+                    (x.params.clone(), x.retorno)
+                }
+                None => (vec![Tipo::Decimal], Tipo::Nada),
+            };
+            if tipos != esperados || t_retorno != retorno_esperado {
+                self.error(Diagnostico::new(format!("el cuerpo de `{}` no tiene los tipos de su declaración", e.nombre), e.nombre_span.clone(), "tipos distintos")
+                    .con_nota("los parámetros y el resultado son los de la declaración sin cuerpo"));
+                continue;
+            }
+            if hechas.contains(&i) {
+                self.error(Diagnostico::new(format!("`{}` ya tiene cuerpo", e.nombre), e.nombre_span.clone(), "cuerpo repetido"));
+                continue;
+            }
+            hechas.push(i);
+            let nombre = i.map_or_else(|| "esperar".to_string(), |k| self.ext.lista[k as usize].nombre.clone());
+            let f = ast::Funcion { nombre, nombre_span: e.nombre_span.clone(), params: params.clone(), retorno: retorno.clone(), cuerpo: cuerpo.clone() };
+            self.ext.cuerpos.push((i, f));
+        }
+    }
+
+    /// La llamada a la externa `i` con los argumentos `args`; si el programa la implementa, una llamada a esa función.
+    pub(crate) fn externa(&self, i: u32, args: Vec<Expr>, t: Tipo, pos: Pos) -> Expr {
+        match self.ext.lista[i as usize].implementada {
+            Some(f) => Expr::Llamar(f, args),
+            None => Expr::Externa(i, args, t, pos),
         }
     }
 
@@ -214,7 +290,7 @@ impl Comprobador {
         let i = match self.ext.lista.iter().position(|x| x.biblioteca == biblioteca && x.nombre == nombre) {
             Some(i) => i,
             None => {
-                self.ext.lista.push(hir::Externa { nombre, params: Vec::new(), retorno: Tipo::Entero, biblioteca, frontera: vec![""] });
+                self.ext.lista.push(hir::Externa { nombre, params: Vec::new(), retorno: Tipo::Entero, biblioteca, frontera: vec![""], implementada: None });
                 self.ext.lista.len() - 1
             }
         };
@@ -244,7 +320,7 @@ impl Comprobador {
             let simple = nombre.rsplit('.').next().unwrap_or(nombre).to_string();
             hs.push(self.coaccionar(h, t, tp, &a.span, || format!("el argumento {} de `{simple}` es de tipo {tp}", k + 1)));
         }
-        (Expr::Externa(i, hs, x.retorno, Pos::de(span)), x.retorno)
+        (self.externa(i, hs, x.retorno, Pos::de(span)), x.retorno)
     }
 
     /// `f(args)` cuando `f` no es una función del programa: una externa, o (dentro de una clase) una función de la
@@ -341,7 +417,7 @@ impl Comprobador {
             if let Some(k) = self.miembro_externo(b, n, false) {
                 let (leer, _, t) = self.ext.propiedades[&k];
                 let yo = self.yo(amb)?;
-                return Some((Expr::Externa(leer, vec![yo], t, Pos::de(span)), t));
+                return Some((self.externa(leer, vec![yo], t, Pos::de(span)), t));
             }
         }
         None
@@ -372,7 +448,7 @@ impl Comprobador {
                 let yo = self.yo(amb)?;
                 let (h, t) = self.expr_con_esperado(valor, amb, Some(tp));
                 let h = self.coaccionar(h, t, tp, &valor.span, || format!("la propiedad `{nombre}` es de tipo {tp}"));
-                return Some(Some(Sent::Expr(Expr::Externa(poner, vec![yo, h], Tipo::Nada, pos))));
+                return Some(Some(Sent::Expr(self.externa(poner, vec![yo, h], Tipo::Nada, pos))));
             }
         }
         None
@@ -559,6 +635,98 @@ impl Comprobador {
         }
         self.clase = None;
         funciones
+    }
+
+    /// `Clase(yo)`: un objeto de la clase de script unido al objeto del anfitrión `yo`, con sus campos a su valor
+    /// inicial (lo que el anfitrión de WebAssembly hace con `Clase.crear`). Lo usa un anfitrión escrito en Ara.
+    pub(crate) fn crear_de_clase(&mut self, nombre: &str, args: &[ast::Expr], span: &Span, amb: &mut Ambito) -> (Expr, Tipo) {
+        let error = (Expr::Entero(0), Tipo::Error);
+        let est = self.estructuras[nombre].clone();
+        if args.len() != 1 {
+            for a in args { self.expr(a, amb); }
+            self.error(Diagnostico::new(format!("`{nombre}` es una clase de script: se crea con el objeto del anfitrión al que se une, `{nombre}(yo)`"), span.clone(), "número de argumentos incorrecto"));
+            return error;
+        }
+        let t_yo = est.campos[0].1;
+        let (h, t) = self.expr_con_esperado(&args[0], amb, Some(t_yo));
+        let h = self.coaccionar(h, t, t_yo, &args[0].span, || format!("el argumento 1 de `{nombre}` es de tipo {t_yo}"));
+        if self.ext.avisos_base.is_none() {
+            return self.solo_en_funciones(&format!("`{nombre}(yo)`"), span);
+        }
+        match self.clases_hir.iter().find(|c| c.nombre == nombre) {
+            Some(c) => (Expr::Llamar(c.crear, vec![h]), Tipo::Estructura(est.nombre)),
+            None => error,
+        }
+    }
+
+    fn solo_en_funciones(&mut self, que: &str, span: &Span) -> (Expr, Tipo) {
+        self.error(Diagnostico::new(format!("{que} solo se puede usar en funciones y en el código del programa"), span.clone(), "aquí no")
+            .con_nota("no en los `cuando` ni en los valores iniciales de campos y variables globales, que se comprueban antes que las clases"));
+        (Expr::Entero(0), Tipo::Error)
+    }
+
+    /// `avisar(objeto, "evento", datos...)`: ejecuta los `cuando evento` de la clase del objeto, en orden (con sus
+    /// filtros), como hace el anfitrión con cada nodo. Va a la función `Clase.avisar.evento`, que se crea la primera vez.
+    pub(crate) fn avisar(&mut self, args: &[ast::Expr], span: &Span, amb: &mut Ambito) -> (Expr, Tipo) {
+        let error = (Expr::Entero(0), Tipo::Error);
+        let Some(ExprK::Texto(evento)) = args.get(1).map(|a| &a.kind) else {
+            for a in args { self.expr(a, amb); }
+            self.error(Diagnostico::new("`avisar` recibe un objeto de una clase de script, el nombre de un evento (un texto tal cual) y los datos del evento", span.clone(), "argumentos incorrectos")
+                .con_nota("por ejemplo: `avisar(jugador, \"toca\", otro)`"));
+            return error;
+        };
+        let evento = evento.to_string();
+        let (ho, t) = self.expr(&args[0], amb);
+        let clase = match t {
+            Tipo::Estructura(n) => self.clases_hir.iter().position(|c| c.nombre == n),
+            _ => None,
+        };
+        let datos = self.ext.eventos.get(&evento).cloned();
+        if clase.is_none() || datos.as_ref().is_none_or(|d| d.len() != args.len() - 2) {
+            for a in &args[2..] { self.expr(a, amb); }
+            if t == Tipo::Error {
+                return error;
+            }
+            if clase.is_none() {
+                self.error(Diagnostico::new("`avisar` necesita un objeto de una clase de script", args[0].span.clone(), format!("esto es {t}")));
+            } else if let Some(d) = datos {
+                self.error(Diagnostico::new(format!("el evento `{evento}` da {} dato(s), pero `avisar` recibe {}", d.len(), args.len() - 2), span.clone(), "número de datos incorrecto"));
+            } else {
+                self.error(Diagnostico::new(format!("el evento `{evento}` no existe"), args[1].span.clone(), "evento desconocido"));
+            }
+            return error;
+        }
+        let (clase, datos) = (clase.expect("comprobada"), datos.expect("comprobados"));
+        let mut hs = vec![ho];
+        for (k, (a, &tp)) in args[2..].iter().zip(&datos).enumerate() {
+            let (h, t) = self.expr_con_esperado(a, amb, Some(tp));
+            hs.push(self.coaccionar(h, t, tp, &a.span, || format!("el dato {} de `{evento}` es de tipo {tp}", k + 1)));
+        }
+        let Some(base) = self.ext.avisos_base else {
+            return self.solo_en_funciones("`avisar`", span);
+        };
+        let nombre = format!("{}.avisar.{evento}", self.clases_hir[clase].nombre);
+        let i = match self.ext.avisos.iter().position(|(n, ..)| *n == nombre) {
+            Some(i) => i,
+            None => {
+                self.ext.avisos.push((nombre, clase, evento));
+                self.ext.avisos.len() - 1
+            }
+        };
+        (Expr::Llamar(base + i as u32, hs), Tipo::Nada)
+    }
+
+    /// Las funciones de `avisar` (ver `avisar`): cada una llama, en orden, a los `cuando` de su evento en su clase.
+    pub(crate) fn funciones_de_avisos(&self) -> Vec<hir::Funcion> {
+        self.ext.avisos.iter().map(|(nombre, clase, evento)| {
+            let c = &self.clases_hir[*clase];
+            let mut tipos = vec![Tipo::Estructura(self.estructuras[&c.nombre].nombre)];
+            tipos.extend(self.ext.eventos[evento].iter().copied());
+            let cuerpo = c.eventos.iter().filter(|e| e.evento == *evento)
+                .map(|e| Sent::Expr(Expr::Llamar(e.funcion, (0..tipos.len() as u32).map(Expr::Local).collect())))
+                .collect();
+            hir::Funcion { nombre: nombre.clone(), pos: Pos::NINGUNA, n_params: tipos.len(), tipos_locales: tipos, retorno: Tipo::Nada, cuerpo }
+        }).collect()
     }
 }
 

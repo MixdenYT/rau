@@ -169,9 +169,88 @@ porque se usa donde hace falta la dirección, igual que `&f` en C.
   (como el `msg` de un `WNDPROC`), quédate con los 32 bits bajos: `msg % 4294967296`. Un `booleano` sí llega bien.
 - **Un solo hilo.** La DLL tiene que llamar a `f` desde el hilo del programa y mientras el programa está dentro de una
   llamada a una DLL (como hace `DispatchMessageW` con la función de ventana). Si la llama otro hilo, o más tarde, los
-  registros fijos guardados no valen.
-- **Un error en `f`** (un índice fuera de una lista, por ejemplo) hace que `f` vuelva enseguida con un resultado sin
-  sentido. La DLL sigue, y el programa acaba con el error al volver de ella.
+  registros fijos guardados no valen. Las fibras de Windows (`CreateFiber` con `retrollamada(f)` y `SwitchToFiber`)
+  sí valen: corren en el mismo hilo y `f` empieza dentro de `SwitchToFiber`, y cada llamada a una DLL guarda y
+  recupera su `r9` en su propia pila (ver el anfitrión de abajo).
+- **Un error en `f`** (un índice fuera de una lista, por ejemplo) acaba el programa al volver de `f`, con su mensaje y
+  la salida 1, como un error en el programa principal. La DLL no sigue: con un resultado sin sentido no podría, y si
+  la llamó una fibra, al volver se cerraría el hilo sin decir nada.
+
+## Un anfitrión escrito en Ara
+
+Las declaraciones `externa` de [`JUEGOS.md`](JUEGOS.md) son lo que da el anfitrión, y en WebAssembly el anfitrión es
+JavaScript (Falcon Engine). En un ejecutable no hay JavaScript: el anfitrión puede ser el propio programa, escrito en
+Ara. Hacen falta tres cosas, y sirven a cualquier programa, no solo a Falcon:
+
+**1. Implementar una externa: `externa func ...:` con cuerpo.** Si el programa declara una externa del anfitrión sin
+cuerpo (por ejemplo en el archivo de la API, el `motor.ara` de Falcon) y otra vez con cuerpo, el cuerpo la implementa.
+Las llamadas van a esa función, y la externa no se importa:
+
+```python
+externa tipo Nodo
+externa propiedad Nodo.y: decimal
+externa func Nodo.mover(este, vx: decimal)
+externa func Nodo.mover(este, vx: decimal, vy: decimal)    # otra aridad: puede quedarse sin implementar
+
+global ys: lista[decimal] = [0.0, 3.0]
+
+externa func Nodo.mover(este, vx: decimal):    # la de 1 dato
+    imprimir("mover", entero(este), vx)
+externa func Nodo.y(este) -> decimal:          # lee la propiedad `y`
+    devolver ys[entero(este)]
+externa func Nodo.y(este, v: decimal):         # la cambia (`yo.y = 2.0`, `yo.y += 1.0`)
+    ys[entero(este)] = v
+externa func esperar(segundos: decimal):       # también `esperar` (ver 3)
+    ...
+```
+
+- El cuerpo tiene el mismo número de parámetros y los mismos tipos que la declaración; si no, es un error («el
+  cuerpo de `Nodo.mover` no tiene los tipos de su declaración»). Una externa con dos cuerpos, un cuerpo sin
+  declaración o el de una función de una biblioteca (`externa "x.dll" func`) también son errores.
+- Una propiedad `Tipo.p` se implementa con dos: `Tipo.p(este) -> T` la lee y `Tipo.p(este, valor: T)` la cambia.
+- La función se llama como lo que se importaría (`Nodo.mover#2`, `Nodo.y=`); así sale en la HIR.
+- Lo que no se implementa sigue siendo una importación. En WebAssembly la da el anfitrión de JavaScript; un ejecutable
+  que la llame no se traduce: «el programa pide `Nodo.mover#3` al anfitrión, y un ejecutable no tiene anfitrión:
+  impleméntala en Ara con `externa func ...:` y su cuerpo».
+- **Manejadores.** Un objeto del anfitrión es un número: `entero(nodo)` lo da y `Nodo(n)` (cualquier tipo externo)
+  hace el objeto con ese número. No cuestan nada: dentro del programa ya es un entero.
+
+**2. Crear y avisar a las clases de script.** El anfitrión de JavaScript usa `Clase.crear` y `Clase.cuando.evento#n`.
+En Ara:
+
+- `Jugador(yo)` crea el objeto de la clase de script `Jugador` unido a `yo` (un objeto de su tipo base), con sus
+  campos a su valor inicial.
+- `avisar(objeto, "evento", datos...)` ejecuta en orden los `cuando evento` de la clase del objeto, con sus filtros
+  (`cuando se_pulsa("saltar")`). Si la clase no tiene ninguno, no hace nada. El evento va escrito tal cual y los datos
+  son los de su `externa evento`.
+- Los dos se usan en funciones y en el código del programa; no en un `cuando` ni en el valor inicial de un campo o de
+  una global, que se comprueban antes que las clases.
+- `avisar` va a una función que se crea la primera vez (`Jugador.avisar.toca`). Los programas que no lo usan salen
+  iguales.
+
+**3. `esperar`** (`cuando toca(otro): ... esperar(0.4) ...`). En WebAssembly el evento se suspende con JSPI. Un
+anfitrión en Ara la implementa con `externa func esperar(segundos: decimal):` y puede hacer lo mismo con fibras de
+Windows: cada evento corre en una fibra (`CreateFiber(0, retrollamada(f), 0)` y `SwitchToFiber`); `esperar` apunta la
+fibra y su hora y vuelve a la principal, y el anfitrión la reanuda cuando pasa ese tiempo. Las variables del evento
+siguen vivas en la pila de la fibra. Así lo hace Falcon Engine (`src/motor/ara/anfitrion2d.ara`).
+
+Por qué así:
+
+- **Lo que falta es un anfitrión, no otro lenguaje.** Las clases de script ya se compilan a funciones normales
+  (`Clase.crear`, `Clase.cuando.evento#n`). Faltaba poder dar las externas desde Ara y llamar a las clases desde
+  Ara. Con esto, el mismo código de juego compila a WebAssembly (anfitrión de JavaScript, sin cambios: mismo módulo,
+  mismas importaciones y exportaciones si no hay cuerpos) y a un ejecutable (anfitrión en Ara).
+- **Alternativas que se descartaron:**
+  - *Un paso que convierta las clases en código normal con una tabla de eventos, solo para `nativo`.* Las clases ya
+    son código normal: la tabla es lo único que falta, y `avisar` la da sin un modo aparte del compilador. Además
+    seguirían faltando las externas.
+  - *Enlazar en `nativo` el programa con un segundo módulo de WebAssembly que exporte las externas.* Los dos módulos
+    tendrían que compartir memoria, datos y runtime, y el anfitrión no podría declarar exportaciones con esos nombres
+    (`Nodo.mover#2`) ni importar las de las clases; haría falta otra sintaxis y otro enlazador.
+  - *Un archivo de la API distinto para nativo, con `estructura Nodo` en vez de `externa tipo Nodo`.* Las clases solo
+    extienden tipos externos, y la API son 24 tipos con herencia que una estructura no tiene.
+- **`externa` con cuerpo, y no `func Nodo.mover(...)`.** Reutiliza lo de las declaraciones: nombres con punto, `este`
+  sin tipo, varias aridades y los tipos. Y se lee como lo que es: la externa, dada aquí.
 
 ## Cuidado
 
@@ -284,6 +363,13 @@ ejemplo.
 - `el_codigo_maquina_da_funciones_a_una_dll` da funciones de Ara a qsort (msvcrt.dll) y a EnumWindows (user32.dll),
   y llama a una con seis argumentos (decimales, un booleano y dos en la pila) por `ara:indirecta`, que a su vez llama a
   una DLL. Comprueba también que `arm64` la rechaza.
+- `el_codigo_maquina_usa_un_anfitrion_en_ara` traduce y ejecuta un programa con una clase de script y su anfitrión
+  en Ara: externas con cuerpo (métodos, una propiedad leída y cambiada con `+=`, `esperar`), `Jugador(yo)`,
+  `avisar` con dos `cuando` del mismo evento, y `Nodo(n)`/`entero(nodo)`. Comprueba también el error de una externa
+  sin cuerpo que se usa y que un error dentro de una fibra acaba el programa con su mensaje.
+- Las externas con cuerpo, `Clase(yo)` y `avisar` también están en `CASOS_SINTACTICOS`, `CASOS_SEMANTICOS` y
+  `CASOS_SEMANTICOS_CON_ERROR`: el mismo árbol, la misma HIR, los mismos errores y el mismo WebAssembly en los dos
+  compiladores.
 - `el_codigo_maquina_usa_un_bufer_de_bytes` prueba el búfer:
   - enteros de 8, 16, 32 y 64 bits, floats y textos UTF-16 con caracteres fuera del plano básico;
   - funciones de kernel32.dll que leen o escriben en él (`lstrlenW`, `QueryPerformanceFrequency`,

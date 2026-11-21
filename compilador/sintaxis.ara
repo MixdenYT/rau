@@ -356,7 +356,7 @@ func params_con_tipo(p: Analizador, metodo: booleano) -> entero:
     exigir(p, Tok.t_paren_der, "`)`")
     devolver lista_de(p.ar, params)
 
-# `externa tipo|func|propiedad|evento ...` (una línea, sin cuerpo).
+# `externa tipo|func|propiedad|evento ...` (una línea; `externa func` puede llevar cuerpo).
 func p_externa(p: Analizador) -> entero:
     avanzar(p)
     # `externa "user32.dll" func ...`: una función de una biblioteca del sistema (ver `docs/NATIVO.md`).
@@ -389,6 +389,7 @@ func p_externa(p: Analizador) -> entero:
     sino:
         nombre = nodo_nombre(p, ident(p, "un nombre"))
     de_un_tipo = contiene(texto_de_nodo(p.ar, nombre), ".")
+    p.ar.c[nombre] = -1
     si biblioteca > 0:
         si de_un_tipo:
             error(p, "una función de una biblioteca no es un método", p.ar.ini[nombre], p.ar.fin[nombre], "quita el tipo", "")
@@ -405,6 +406,15 @@ func p_externa(p: Analizador) -> entero:
         si es(p, Tok.t_flecha):
             avanzar(p)
             d = p_tipo(p)
+        # `externa func ...:` con cuerpo: la implementa el programa (un anfitrión escrito en Ara, ver
+        # `docs/NATIVO.md`). El cuerpo es una función más: va en c del nombre (-1 si no tiene).
+        si es(p, Tok.t_dos_puntos):
+            si biblioteca > 0:
+                error(p, "una función de una biblioteca no tiene cuerpo: la da la DLL", p.ar.ini[nombre], p.ar.fin[nombre], "quita el cuerpo", "")
+                devolver 0
+            nombre_f = nodo_nombre_con(p, texto_de_nodo(p.ar, nombre), p.ar.ini[nombre], p.ar.fin[nombre])
+            p.ar.c[nombre] = nodo(p.ar, Nodo.n_func, 0, 0, nombre_f, c, d, p_bloque(p))
+            devolver nodo(p.ar, Nodo.n_externa, 0, 0, nombre, que, c, d)
     sino si que == EXT_PROPIEDAD:
         si no de_un_tipo:
             error(p, "una propiedad externa pertenece a un tipo", p.ar.ini[nombre], p.ar.fin[nombre], "escribe `Tipo.nombre`", "por ejemplo: `externa propiedad Nodo.x: decimal`")

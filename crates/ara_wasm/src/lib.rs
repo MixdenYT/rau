@@ -1085,6 +1085,11 @@ pub fn compilar(p: &Programa) -> Result<Vec<u8>, String> {
     // Lo que da el anfitrión (o una biblioteca): las externas y `esperar` (que con JSPI pausa sin parar el programa, ver `js/ara.mjs`).
     let mut n_importadas = e.rt.len() as u32;
     for x in &p.externas {
+        if x.implementada.is_some() {
+            // La implementa el programa: sus llamadas son a esa función.
+            e.anfitrion.push(u32::MAX);
+            continue;
+        }
         let params = x.params.iter().zip(&x.frontera).filter_map(|(t, f)| tipo_cruce(*t, f)).collect();
         let t = e.firma(params, tipo_cruce(x.retorno, x.frontera[x.params.len()]).into_iter().collect());
         importaciones.import(x.biblioteca.as_deref().unwrap_or("anfitrion"), &x.nombre, EntityType::Function(t));
@@ -1203,7 +1208,7 @@ fn descripcion(p: &Programa, esperan: &[bool]) -> String {
             json_texto(&c.nombre), json_texto(&c.base), lista(campos), lista(eventos), lista(funciones)
         )
     }).collect();
-    let externas = p.externas.iter().map(|x| {
+    let externas = p.externas.iter().filter(|x| x.implementada.is_none()).map(|x| {
         let params = x.params.iter().map(|t| json_texto(&t.to_string())).collect();
         format!("{{\"nombre\":{},\"params\":{},\"retorno\":{}}}", json_texto(&x.nombre), lista(params), json_texto(&x.retorno.to_string()))
     }).collect();

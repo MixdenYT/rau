@@ -2169,6 +2169,8 @@ func descripcion(cp: Comprobador, esperan: lista[booleano]) -> texto:
         agregar(clases, "{{\"nombre\":{json_texto(cl.nombre)},\"base\":{json_texto(cl.base)},\"campos\":[{unir(campos, ",")}],\"eventos\":[{unir(eventos, ",")}],\"funciones\":[{unir(funciones, ",")}]}}")
     externas: lista[texto] = []
     para ext en cp.juego.lista:
+        si ext.implementada >= 0:
+            continuar
         agregar(externas, "{{\"nombre\":{json_texto(ext.nombre)},\"params\":{json_tipos(tp, ext.params, 0, largo(ext.params))},\"retorno\":{json_texto(tp.nombre[ext.retorno])}}}")
     devolver "{{\"clases\":[{unir(clases, ",")}],\"externas\":[{unir(externas, ",")}]}}"
 
@@ -2191,6 +2193,10 @@ func compilar_wasm(cp: Comprobador, rt: Runtime) -> lista[entero]:
     e.base_funciones = largo(rt.nombres)
     # Lo que da el anfitrión (o una biblioteca): las externas y `esperar` (que pausa sin parar el programa), si alguna función lo usa.
     para ext en cp.juego.lista:
+        si ext.implementada >= 0:
+            # La implementa el programa: sus llamadas son a esa función.
+            agregar(e.anfitrion, -1)
+            continuar
         params = sin_bytes()
         para k en rango(largo(ext.params)):
             si tipo_cruce(cp.tipos, ext.params[k], ext.frontera[k]) != 0:

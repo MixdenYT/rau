@@ -69,7 +69,9 @@ pub enum ExternaK {
     Tipo { base: Option<(String, Span)> },
     /// Función o método (el primer parámetro de un método es `este`, sin tipo). `biblioteca`: la DLL de la que sale
     /// en un ejecutable (`externa "user32.dll" func ...`, ver `docs/NATIVO.md`).
-    Func { params: Vec<Param>, retorno: Option<TipoAnot>, biblioteca: Option<String> },
+    /// `cuerpo`: si lo lleva (`externa func f():` y un bloque), la implementa el programa (un anfitrión escrito en Ara,
+    /// ver `docs/NATIVO.md`).
+    Func { params: Vec<Param>, retorno: Option<TipoAnot>, biblioteca: Option<String>, cuerpo: Option<Vec<Sentencia>> },
     Propiedad(TipoAnot),
     Evento(Vec<Param>),
 }
