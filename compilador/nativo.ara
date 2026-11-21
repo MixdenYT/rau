@@ -7987,15 +7987,17 @@ func funciones_propias(nat: Nativo):
     n32(c, DIR_PAGINAS)
     si nat.windows:
         # Windows no da la memoria reservada hasta que se confirma: antes de apuntarlas, se confirman las páginas
-        # nuevas (llamada 10 de `llamada`: rdi = r15 + antes × 64 KiB, rsi = cuántas × 64 KiB).
-        #     add rax, rcx; cmp rax, 0x10000; ja mal; push rax; push rcx; mov rdi, rcx; shl rdi, 16; add rdi, r15;
-        #     mov rsi, [rsp + 24]; shl rsi, 16; mov eax, 10; call llamada; mov rdx, rax; pop rcx; pop rax;
-        #     test rdx, rdx; jnz mal; mov [páginas], rax; mov rax, rcx; ret 8; mal: mov eax, -1; ret 8
+        # nuevas (llamada 10 de `llamada`: rdi = r15 + antes × 64 KiB, rsi = cuántas × 64 KiB). `llamada` cambia r11
+        # (kernel32 lo pisa en un x86-64 de verdad; emulado en ARM64, no) y `memory.grow` no cuenta como llamada para
+        # `repartir_fijos`: se guarda, como en `escribir` y `ahora`.
+        #     add rax, rcx; cmp rax, 0x10000; ja mal; push r11; push rax; push rcx; mov rdi, rcx; shl rdi, 16;
+        #     add rdi, r15; mov rsi, [rsp + 32]; shl rsi, 16; mov eax, 10; call llamada; mov rdx, rax; pop rcx;
+        #     pop rax; pop r11; test rdx, rdx; jnz mal; mov [páginas], rax; mov rax, rcx; ret 8; mal: mov eax, -1; ret 8
         c += [72, 1, 200, 72, 61, 0, 0, 1, 0, 15, 135, 0, 0, 0, 0]
         mal_1 = largo(c) - 4
-        c += [80, 81, 72, 137, 207, 72, 193, 231, 16, 76, 1, 255, 72, 139, 116, 36, 24, 72, 193, 230, 16, 184, 10, 0, 0, 0]
+        c += [65, 83, 80, 81, 72, 137, 207, 72, 193, 231, 16, 76, 1, 255, 72, 139, 116, 36, 32, 72, 193, 230, 16, 184, 10, 0, 0, 0]
         llamar(nat, A_LLAMADA)
-        c += [72, 137, 194, 89, 88, 72, 133, 210, 15, 133, 0, 0, 0, 0]
+        c += [72, 137, 194, 89, 88, 65, 91, 72, 133, 210, 15, 133, 0, 0, 0, 0]
         mal_2 = largo(c) - 4
         c += [72, 137, 4, 37]
         n32(c, DIR_PAGINAS)

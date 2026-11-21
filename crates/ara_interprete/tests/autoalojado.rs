@@ -1390,7 +1390,14 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
             .arg(runtimes.join("rust/ara_runtime.wasm"))
             .output()
             .unwrap();
-        assert!(nativo.stdout == en_node.stdout, "`{}` no escribe lo mismo como ejecutable que en WebAssembly", nombre(i));
+        assert!(
+            nativo.stdout == en_node.stdout,
+            "`{}` no escribe lo mismo como ejecutable ({}) que en WebAssembly:\n--- ejecutable\n{}\n--- WebAssembly\n{}",
+            nombre(i),
+            nativo.status,
+            String::from_utf8_lossy(&nativo.stdout),
+            String::from_utf8_lossy(&en_node.stdout)
+        );
         assert_eq!(nativo.status.code(), en_node.status.code(), "`{}` no acaba igual", nombre(i));
         // Node dice además en qué bytes del código está el error.
         let error = String::from_utf8_lossy(&en_node.stderr).into_owned();
@@ -1785,7 +1792,14 @@ fn el_codigo_arm64_hace_lo_mismo_que_webassembly() {
             .arg(runtimes.join("rust/ara_runtime.wasm"))
             .output()
             .unwrap();
-        assert!(nativo.stdout == en_node.stdout, "`{}` no escribe lo mismo como ejecutable que en WebAssembly", nombre(i));
+        assert!(
+            nativo.stdout == en_node.stdout,
+            "`{}` no escribe lo mismo como ejecutable ({}) que en WebAssembly:\n--- ejecutable\n{}\n--- WebAssembly\n{}",
+            nombre(i),
+            nativo.status,
+            String::from_utf8_lossy(&nativo.stdout),
+            String::from_utf8_lossy(&en_node.stdout)
+        );
         assert_eq!(nativo.status.code(), en_node.status.code(), "`{}` no acaba igual", nombre(i));
         // Node dice además en qué bytes del código está el error.
         let error = String::from_utf8_lossy(&en_node.stderr).into_owned();
@@ -1827,7 +1841,7 @@ fn el_compilador_en_codigo_maquina_se_compila_igual() {
     let entrada = ordenes("nat_").join("\n") + "\n";
     nativo.stdin.take().unwrap().write_all(entrada.as_bytes()).unwrap();
     let salida = nativo.wait_with_output().unwrap();
-    assert!(salida.status.success(), "el compilador en código máquina falló:\n{}", String::from_utf8_lossy(&salida.stderr));
+    assert!(salida.status.success(), "el compilador en código máquina falló ({}):\n{}", salida.status, String::from_utf8_lossy(&salida.stderr));
     let salida = String::from_utf8(salida.stdout).unwrap();
     let con_nativo: Vec<&str> = salida.split("=== fin\n").collect();
     assert_eq!(con_nativo.len(), con_jit.len() + 1, "una respuesta por orden");
@@ -1881,7 +1895,7 @@ fn el_compilador_en_arm64_se_compila_igual() {
     let entrada = ordenes("nat_").join("\n") + "\n";
     nativo.stdin.take().unwrap().write_all(entrada.as_bytes()).unwrap();
     let salida = nativo.wait_with_output().unwrap();
-    assert!(salida.status.success(), "el compilador en código máquina falló:\n{}", String::from_utf8_lossy(&salida.stderr));
+    assert!(salida.status.success(), "el compilador en código máquina falló ({}):\n{}", salida.status, String::from_utf8_lossy(&salida.stderr));
     let salida = String::from_utf8(salida.stdout).unwrap();
     let con_nativo: Vec<&str> = salida.split("=== fin\n").collect();
     assert_eq!(con_nativo.len(), con_jit.len() + 1, "una respuesta por orden");
