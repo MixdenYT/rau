@@ -23,6 +23,8 @@ jobs:
         run: |
           for f in ejemplos/*.ara; do
             [ "$f" = "ejemplos/errores.ara" ] && continue
+            # Los que llaman a DLL del sistema solo son ejecutables de Windows x64 (docs/NATIVO.md); el intérprete no los ejecuta.
+            grep -q '^externa "' "$f" && continue
             echo "== $f" && ./target/release/ara "$f"
           done
       - name: Comprobar el formato de los ejemplos
