@@ -35,17 +35,21 @@ module.exports = grammar({
       seq("estructura", field("nombre", $.identificador), ":", $._salto, $._sangria, repeat1(choice($.campo, $.funcion)), $._desangria),
     campo: ($) => seq(field("nombre", $.identificador), ":", $.tipo, $._salto),
 
-    // Lo que da el anfitrión de un programa de WebAssembly (docs/JUEGOS.md).
+    // Lo que da el anfitrión de un programa de WebAssembly (docs/JUEGOS.md), o una biblioteca del sistema
+    // (`externa "user32.dll" func ...`, docs/NATIVO.md). `externa func f(...):` con cuerpo la implementa el programa.
     externa: ($) =>
       seq(
         "externa",
         choice(
-          seq("tipo", field("nombre", $.identificador), optional(seq("extiende", field("base", $.identificador)))),
-          seq("func", field("nombre", $.nombre_externo), "(", lista($.parametro), ")", optional(seq("->", field("retorno", $.tipo)))),
-          seq("propiedad", field("nombre", $.nombre_externo), ":", $.tipo),
-          seq("evento", field("nombre", $.identificador), "(", lista($.parametro), ")"),
+          seq("tipo", field("nombre", $.identificador), optional(seq("extiende", field("base", $.identificador))), $._salto),
+          seq(
+            optional(field("biblioteca", $.texto)),
+            "func", field("nombre", $.nombre_externo), "(", lista($.parametro), ")", optional(seq("->", field("retorno", $.tipo))),
+            choice($._salto, $.bloque),
+          ),
+          seq("propiedad", field("nombre", $.nombre_externo), ":", $.tipo, $._salto),
+          seq("evento", field("nombre", $.identificador), "(", lista($.parametro), ")", $._salto),
         ),
-        $._salto,
       ),
     nombre_externo: ($) => seq($.identificador, optional(seq(".", $.identificador))),
 
@@ -128,7 +132,7 @@ module.exports = grammar({
         seq('"', repeat(choice($.escape, $.llave_literal, $.interpolacion, alias(token.immediate(prec(1, /[^"\\{}\n]+/)), $.contenido))), token.immediate('"')),
         seq("'", repeat(choice($.escape, $.llave_literal, $.interpolacion, alias(token.immediate(prec(1, /[^'\\{}\n]+/)), $.contenido))), token.immediate("'")),
       ),
-    escape: () => token.immediate(/\\[nt\\"'0]/),
+    escape: () => token.immediate(/\\[ntr\\"'0]/),
     llave_literal: () => token.immediate(choice("{{", "}}")),
     interpolacion: ($) => seq(token.immediate("{"), $._expresion, "}"),
   },

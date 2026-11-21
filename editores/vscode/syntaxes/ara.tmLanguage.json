@@ -163,7 +163,7 @@
     },
     "tipos": {
       "name": "support.type.ara",
-      "match": "\\b(entero|decimal|texto|booleano|lista|diccionario|nada)\\b"
+      "match": "\\b(entero|decimal|texto|booleano|lista|diccionario|nada|f32|i32|u32)\\b"
     },
     "integradas": {
       "name": "support.function.builtin.ara",
