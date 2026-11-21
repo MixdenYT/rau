@@ -3031,7 +3031,7 @@ func compilar_arm64(programa: lista[entero], runtime: lista[entero], errores: li
     si sin_bibliotecas(prog) != "":
         agregar(errores, sin_bibliotecas(prog))
         devolver sin_bytes()
-    nat = Nativo([], rt, {}, [], [], errores, [], {}, [], [], {}, {}, {}, verdadero, [], [], [], [], [], -1)
+    nat = Nativo([], rt, {}, [], [], errores, [], {}, [], [], {}, {}, {}, verdadero, [], [], [], [], [], -1, -1)
     # Los datos, como en `compilar_nativo`: las páginas de memoria, los textos de los errores, las globales y los
     # segmentos.
     datos = sin_bytes()

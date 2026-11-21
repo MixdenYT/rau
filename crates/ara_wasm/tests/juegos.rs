@@ -180,7 +180,7 @@ fn errores_de_compilacion_de_juegos() {
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        yo.volar()\n", "el tipo `Nodo` no tiene el método `volar`");
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        saltar()\n", "la función `saltar` no existe");
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        x = \"a\"\n", "tipos incompatibles");
-    error_de("clase A extiende Nodo:\n    v = 1\nx = A(1)\n", "sus objetos los crea el anfitrión");
+    error_de("clase A extiende Nodo:\n    v = 1\nx = A()\n", "se crea con el objeto del anfitrión al que se une");
     error_de("cuando empieza():\n    pasar\n", "solo puede ir dentro de una clase");
     error_de("x = se_pulsa(1)\n", "tipos incompatibles");
     error_de("clase A extiende Nodo:\n    si 1 > 0:\n        pasar\n", "solo caben campos, `cuando`, `func` y `pasar`");

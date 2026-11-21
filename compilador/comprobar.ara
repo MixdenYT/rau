@@ -119,7 +119,7 @@ estructura Comprobador:
     pendiente: texto
 
 func comprobador_nuevo(ar: Arbol) -> Comprobador:
-    nombres = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada"
+    nombres = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada avisar"
     c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "")
     para n en dividir(nombres, " "):
         c.integradas[n] = verdadero
@@ -424,6 +424,17 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     n_args = ar.listas[args]
     si nombre == "retrollamada":
         devolver c_retrollamada(c, e)
+    si nombre == "avisar":
+        devolver c_avisar(c, e, amb)
+    si nombre == "esperar" y c.juego.esperar >= 0:
+        # La implementa el programa: es una función más.
+        si n_args != 1:
+            informar_en(c, "`esperar` espera 1 argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            devolver c_error(c)
+        hs = sin_nodos()
+        c_argumentos(c, nombre, args, [T_DECIMAL], 0, hs, amb)
+        c.t = T_NADA
+        devolver hn(c.h, H.h_llamar, c.juego.esperar, h_lista(c.h, hs), 0, 0)
     si nombre == "imprimir":
         hs = sin_nodos()
         para k en rango(args + 1, args + 1 + n_args):
@@ -447,6 +458,10 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         t = c.t
         si t == T_ERROR o t == T_NADA:
             devolver c_error(c)
+        # `entero(objeto_del_anfitrion)` da su manejador, que es el mismo valor (ver `docs/NATIVO.md`).
+        si nombre == "entero" y c.tipos.base[t] != -1:
+            c.t = T_ENTERO
+            devolver h
         # `entero(variante)` da la posición de la variante.
         si t > T_BOOLEANO y no (nombre == "entero" y c.tipos.enu[t] >= 0):
             informar_en(c, "`{nombre}` no puede convertir un valor de tipo {nombre_tipo(c, t)}", ar.listas[args + 1], "solo se convierten números, textos y booleanos", "")
@@ -608,9 +623,14 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si h >= 0:
         devolver h
     si contiene(c.juego.clases_de_script, nombre):
-        c_descartar(c, args, amb)
-        informar_en(c, "`{nombre}` es una clase de script: sus objetos los crea el anfitrión", ar.a[e], "no se puede crear así", "el anfitrión crea un objeto de la clase para cada nodo que la usa")
-        devolver c_error(c)
+        devolver c_crear_de_clase(c, nombre, e, amb)
+    # `Nodo(manejador)`: el objeto del anfitrión con ese manejador (lo contrario de `entero(objeto)`).
+    si ext_de(c, nombre) >= 0:
+        h = un_argumento(c, nombre, e, amb)
+        si c.t != T_ENTERO y c.t != T_ERROR:
+            tipos_incompatibles(c, c.t, T_ENTERO, ar.listas[args + 1], "`{nombre}(...)` recibe un manejador (`entero`)")
+        c.t = ext_de(c, nombre)
+        devolver h
     i_estr = estr_de(c, nombre)
     si i_estr >= 0 y largo(c.estructuras[i_estr].variantes) > 0:
         para k en rango(args + 1, args + 1 + n_args):
@@ -972,7 +992,7 @@ func c_leer_campo(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si ho < 0:
         devolver c_error(c)
     si c.prop >= 0:
-        devolver hp(c.h, H.h_externa, c.prop, h_lista(c.h, [ho]), c.t, 0, ar.ini[e], ar.fin[e])
+        devolver h_externa(c, c.prop, h_lista(c.h, [ho]), c.t, ar.ini[e], ar.fin[e])
     devolver hp(c.h, H.h_campo, ho, c.aux, c.t, 0, ar.ini[e], ar.fin[e])
 
 # `objeto.metodo(args)`, `Enumeracion.variante(datos)` o `modulo.funcion(args)`.
@@ -1437,14 +1457,14 @@ func c_asignar_campo(c: Comprobador, s: entero, amb: Ambito) -> entero:
         guardado = declarar(amb, "%objeto{largo(amb.tipos)}", to)
         nuevo_p = hv
         si ar.b[s] >= 0:
-            lee = hp(c.h, H.h_externa, prop, h_lista(c.h, [hn(c.h, H.h_local, guardado, 0, 0, 0)]), tc, 0, ini, fin)
+            lee = h_externa(c, prop, h_lista(c.h, [hn(c.h, H.h_local, guardado, 0, 0, 0)]), tc, ini, fin)
             nuevo_p = c_binaria(c, ar.b[s], lee, tc, hv, tv, ini, ar.fin[valor])
             tv = c.t
             si tv == T_ERROR:
                 devolver -1
         si no encaja(c.tipos, tv, tc):
             tipos_incompatibles(c, tv, tc, valor, "la propiedad `{nombre}` es de tipo {nombre_tipo(c, tc)}")
-        pone = hp(c.h, H.h_externa, prop + 1, h_lista(c.h, [hn(c.h, H.h_local, guardado, 0, 0, 0), ajustar(c, nuevo_p, tv, tc)]), T_NADA, 0, ini, fin)
+        pone = h_externa(c, prop + 1, h_lista(c.h, [hn(c.h, H.h_local, guardado, 0, 0, 0), ajustar(c, nuevo_p, tv, tc)]), T_NADA, ini, fin)
         devolver hn(c.h, H.h_bloque, h_lista(c.h, [hn(c.h, H.h_asignar, guardado, ho, 0, 0), hn(c.h, H.h_expr, pone, 0, 0, 0)]), 0, 0, 0)
     si ar.b[s] < 0:
         si no encaja(c.tipos, tv, tc):
@@ -2058,8 +2078,24 @@ func comprobar(c: Comprobador, prog: Programa):
         para k en rango(l + 1, l + 1 + ar.listas[l]):
             agregar(todas, ar.listas[k])
             agregar(duenos, "")
+    # Los cuerpos de las externas que implementa el programa (ver `registrar_cuerpos`).
+    para e en prog.externas:
+        si ar.b[e] == EXT_FUNC y ar.c[ar.a[e]] >= 0 y tiene(c.juego.cuerpos, ar.c[ar.a[e]]):
+            agregar(todas, ar.c[ar.a[e]])
+            agregar(duenos, "")
     para i en rango(largo(todas)):
         f = todas[i]
+        si tiene(c.juego.cuerpos, f):
+            # Se llama como la externa que implementa (`Nodo.mover#2`, `Nodo.x=`), con sus tipos.
+            ext = c.juego.cuerpos[f]
+            si ext == -2:
+                c.juego.esperar = i
+                c.firmas["esperar"] = Firma(i, [T_DECIMAL], T_NADA)
+            sino:
+                ar.a[ar.a[f]] = texto_en(ar, c.juego.lista[ext].nombre)
+                c.juego.lista[ext].implementada = i
+                c.firmas[c.juego.lista[ext].nombre] = Firma(i, c.juego.lista[ext].params, c.juego.lista[ext].retorno)
+            continuar
         nombre = texto_de_nodo(ar, ar.a[f])
         si tiene(c.integradas, nombre):
             informar_en(c, "`{nombre}` es una función integrada", ar.a[f], "elige otro nombre", "")
@@ -2116,6 +2152,7 @@ func comprobar(c: Comprobador, prog: Programa):
     # Las clases van antes que los cuerpos: sus campos toman el tipo de su valor inicial, y las funciones de la
     # clase los necesitan.
     de_clases = c_clases(c, prog, largo(todas) + largo(ctor_nombres))
+    c.juego.avisos_base = largo(todas) + largo(ctor_nombres) + largo(de_clases)
     para i en rango(largo(todas)):
         c_funcion(c, i, todas[i])
     para k en rango(largo(ctor_nombres)):
@@ -2129,6 +2166,7 @@ func comprobar(c: Comprobador, prog: Programa):
     para i en rango(largo(c.tipos_globales)):
         si es_contado(c.tipos, c.tipos_globales[i]):
             agregar(cuerpo, hn(c.h, H.h_soltar_global, i, c.tipos_globales[i], 0, 0))
+    c.h.funciones += funciones_de_avisos(c)
     agregar(c.h.funciones, FuncionH("<principal>", 0, 0, 0, amb.tipos, T_NADA, h_lista(c.h, cuerpo)))
     # Las funciones a las que llama un bucle paralelo tampoco pueden hacer más que cuentas con números.
     si largo(c.paralelos_ini) > 0:

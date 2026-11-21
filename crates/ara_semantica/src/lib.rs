@@ -27,7 +27,7 @@ pub const INTEGRADAS: &[&str] = &[
     "aleatorio", "aleatorio_entre", "semilla", "ahora", "esperar",
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
-    "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico", "retrollamada",
+    "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico", "retrollamada", "avisar",
 ];
 
 /// Constantes de la biblioteca estándar. Un programa puede definir las suyas con el mismo nombre.
@@ -267,14 +267,34 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
         c.constante(k);
     }
 
-    // 1) Firmas primero: las funciones y los métodos se pueden llamar antes de definirse.
+    // 1) Firmas primero: las funciones y los métodos se pueden llamar antes de definirse. Al final, los cuerpos de las
+    // externas que implementa el programa (ver `registrar_cuerpos`).
+    let cuerpos = std::mem::take(&mut c.ext.cuerpos);
     let todas: Vec<&ast::Funcion> = prog.funciones.iter()
         .chain(prog.estructuras.iter().flat_map(|e| e.metodos.iter()))
         .chain(prog.clases.iter().flat_map(|c| c.metodos.iter()))
+        .chain(cuerpos.iter().map(|(_, f)| f))
         .collect();
+    let primer_cuerpo = todas.len() - cuerpos.len();
     // Cuáles de `todas` son métodos de estructuras.
     let metodos = prog.funciones.len()..prog.funciones.len() + prog.estructuras.iter().map(|e| e.metodos.len()).sum::<usize>();
     for (i, f) in todas.iter().copied().enumerate() {
+        if i >= primer_cuerpo {
+            // Se llama como la externa que implementa (`Nodo.mover#2`, `Nodo.x=`), con sus tipos.
+            let (params, retorno) = match cuerpos[i - primer_cuerpo].0 {
+                Some(k) => {
+                    let x = &mut c.ext.lista[k as usize];
+                    x.implementada = Some(i as u32);
+                    (x.params.clone(), x.retorno)
+                }
+                None => {
+                    c.ext.esperar = Some(i as u32);
+                    (vec![Tipo::Decimal], Tipo::Nada)
+                }
+            };
+            c.firmas.insert(f.nombre.clone(), Firma { indice: i as u32, params, retorno });
+            continue;
+        }
         if INTEGRADAS.contains(&f.nombre.as_str()) {
             c.error(Diagnostico::new(format!("`{}` es una función integrada", f.nombre), f.nombre_span.clone(), "elige otro nombre"));
             continue;
@@ -326,11 +346,13 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
     // Las clases van antes que los cuerpos: sus campos toman el tipo de su valor inicial, y las funciones de la clase
     // los necesitan.
     let de_clases = c.clases(prog, todas.len() + con_constructor.len());
+    c.ext.avisos_base = Some((todas.len() + con_constructor.len() + de_clases.len()) as u32);
     let mut funciones: Vec<hir::Funcion> = todas.iter().copied().enumerate().map(|(i, f)| c.funcion(i, f)).collect();
     funciones.extend(con_constructor.iter().map(|(nombre, pos)| c.constructor(nombre, *pos)));
     funciones.extend(de_clases);
     cuerpo.extend(c.bloque(&prog.sentencias, &mut amb));
     cuerpo.extend(c.tipos_globales.iter().enumerate().filter(|(_, t)| t.es_contado()).map(|(i, t)| Sent::SoltarGlobal(i as u32, *t)));
+    funciones.extend(c.funciones_de_avisos());
     funciones.push(hir::Funcion { nombre: "<principal>".into(), pos: Pos::NINGUNA, n_params: 0, tipos_locales: amb.tipos, retorno: Tipo::Nada, cuerpo });
 
     // Las funciones a las que llama un bucle paralelo tampoco pueden hacer más que cuentas con números.
@@ -1093,13 +1115,13 @@ impl Comprobador {
                         let (nuevo, tn) = match op {
                             None => (hv, tv),
                             Some(op) => {
-                                let actual = Expr::Externa(leer, vec![Expr::Local(tmp)], tp, pos);
+                                let actual = self.externa(leer, vec![Expr::Local(tmp)], tp, pos);
                                 self.binaria(*op, actual, tp, hv, tv, &(destino.span.start..valor.span.end))
                             }
                         };
                         if tn == Tipo::Error { return None; }
                         let nuevo = self.coaccionar(nuevo, tn, tp, &valor.span, || format!("la propiedad `{nombre}` es de tipo {tp}"));
-                        return Some(Sent::Bloque(vec![Sent::Asignar(tmp, ho), Sent::Expr(Expr::Externa(poner, vec![Expr::Local(tmp), nuevo], Tipo::Nada, pos))]));
+                        return Some(Sent::Bloque(vec![Sent::Asignar(tmp, ho), Sent::Expr(self.externa(poner, vec![Expr::Local(tmp), nuevo], Tipo::Nada, pos))]));
                     }
                 };
                 if tv == Tipo::Error { return None; }
@@ -1491,6 +1513,17 @@ impl Comprobador {
             },
             ExprK::Llamada { nombre, nombre_span, args } => match nombre.as_str() {
                 "retrollamada" => self.retrollamada(args, &e.span),
+                "avisar" => self.avisar(args, &e.span, amb),
+                "esperar" if self.ext.esperar.is_some() => {
+                    // La implementa el programa: es una función más.
+                    if args.len() != 1 {
+                        self.error(Diagnostico::new(format!("`esperar` espera 1 argumento(s), pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
+                        return error;
+                    }
+                    let (h, t) = self.expr_con_esperado(&args[0], amb, Some(Tipo::Decimal));
+                    let h = self.coaccionar(h, t, Tipo::Decimal, &args[0].span, || "el argumento 1 de `esperar` es de tipo decimal".to_string());
+                    (Expr::Llamar(self.ext.esperar.expect("comprobado"), vec![h]), Tipo::Nada)
+                }
                 "imprimir" => {
                     let hs = args.iter().map(|a| {
                         let (h, t) = self.expr(a, amb);
@@ -1513,6 +1546,8 @@ impl Comprobador {
                 "entero" | "decimal" => {
                     let (h, t) = self.un_argumento(nombre, args, &e.span, amb);
                     if matches!(t, Tipo::Error | Tipo::Nada) { return error; }
+                    // `entero(objeto_del_anfitrion)` da su manejador, que es el mismo valor (ver `docs/NATIVO.md`).
+                    if nombre == "entero" && matches!(t, Tipo::Externo(_)) { return (h, Tipo::Entero); }
                     // Solo se convierten números, textos y booleanos; `entero(variante)` da el índice de la variante.
                     if !(t.es_numero() || matches!(t, Tipo::Texto | Tipo::Booleano) || (nombre == "entero" && matches!(t, Tipo::Enumeracion(_)))) {
                         self.error(Diagnostico::new(format!("`{nombre}` no puede convertir un valor de tipo {t}"), args[0].span.clone(), "solo se convierten números, textos y booleanos"));
@@ -1736,10 +1771,16 @@ impl Comprobador {
                         return r;
                     }
                     if self.clases_de_script.contains(nombre) {
-                        for a in args { self.expr(a, amb); }
-                        self.error(Diagnostico::new(format!("`{nombre}` es una clase de script: sus objetos los crea el anfitrión"), nombre_span.clone(), "no se puede crear así")
-                            .con_nota("el anfitrión crea un objeto de la clase para cada nodo que la usa"));
-                        return error;
+                        return self.crear_de_clase(nombre, args, &e.span, amb);
+                    }
+                    // `Nodo(manejador)`: el objeto del anfitrión con ese manejador (lo contrario de `entero(objeto)`).
+                    if let Some(&(d, _)) = self.ext.tipos.get(nombre) {
+                        let (h, t) = self.un_argumento(nombre, args, &e.span, amb);
+                        if t != Tipo::Entero && t != Tipo::Error {
+                            self.error(Diagnostico::new("tipos incompatibles", args[0].span.clone(), format!("se esperaba entero, pero esto es {t}"))
+                                .con_nota(format!("`{nombre}(...)` recibe un manejador (`entero`)")));
+                        }
+                        return (h, Tipo::Externo(d));
                     }
                     if self.estructuras.get(nombre).is_some_and(Estr::con_datos) {
                         for a in args { self.expr(a, amb); }
@@ -1817,7 +1858,7 @@ impl Comprobador {
             }
             ExprK::Campo(obj, nombre, nspan) => match self.campo(obj, nombre, nspan, amb) {
                 Some(Acceso::Campo(ho, _, indice, tc)) => (Expr::Campo(Box::new(ho), indice, tc, Pos::de(&e.span)), tc),
-                Some(Acceso::Propiedad(ho, _, leer, _, tp)) => (Expr::Externa(leer, vec![ho], tp, Pos::de(&e.span)), tp),
+                Some(Acceso::Propiedad(ho, _, leer, _, tp)) => (self.externa(leer, vec![ho], tp, Pos::de(&e.span)), tp),
                 None => error,
             },
             ExprK::Metodo { objeto, nombre, nombre_span, args } => {

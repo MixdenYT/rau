@@ -290,6 +290,8 @@ estructura Nativo:
     # alguna, dónde guarda el arranque r14 y r15, y cada llamada a una DLL r9 (24 bytes; si no, -1).
     bib_destino: lista[entero]
     dir_retro: entero
+    # Dónde empieza en el arranque lo que escribe el error pendiente y sale con 1 (ver `codigo_retrollamada`).
+    dir_error: entero
 
 # Lo que hay abierto mientras se traduce una función: de cada bloque, qué es (2 bloque, 3 bucle, 4 `si`), cuánto
 # había en la pila al entrar, cuántos valores deja, dónde empieza (un bucle), dónde está el salto de su condición
@@ -340,7 +342,7 @@ func resolver(nat: Nativo, m: ModuloW, indice: entero) -> entero:
     si nombre == "ahora":
         devolver A_AHORA
     si nombre != "__ara_sistema":
-        agregar(nat.errores, "el programa pide `{nombre}` al anfitrión, y un ejecutable no tiene anfitrión")
+        agregar(nat.errores, "el programa pide `{nombre}` al anfitrión, y un ejecutable no tiene anfitrión: impleméntala en Ara con `externa func ...:` y su cuerpo (ver docs/NATIVO.md)")
     devolver A_SISTEMA
 
 # La función `indice` que `m` importa de una biblioteca (`externa "user32.dll" func ...`): se llama, como las del
@@ -382,10 +384,11 @@ func de_biblioteca(nat: Nativo, m: ModuloW, indice: entero) -> entero:
     agregar(nat.bib_destino, destino)
     devolver A_BIBLIOTECA + largo(nat.bib_nombre) - 1
 
-# ¿Es la función propia `i` de `m` la envoltura de una `retrollamada` (exportada como `ara:retrollamada.f`)?
-func envuelve_retrollamada(m: ModuloW, i: entero) -> booleano:
+# ¿Es la función propia `i` de `m` una envoltura para el anfitrión: una exportada que no es `iniciar` ni `principal`
+# (las de las clases, `Clase.crear`…, y las de `retrollamada`, `ara:retrollamada.f`)?
+func es_envoltura(m: ModuloW, i: entero) -> booleano:
     para nombre en claves(m.exportadas):
-        si m.exportadas[nombre] == i + largo(m.imp_tipo) y contiene(nombre, RETROLLAMADA + "."):
+        si m.exportadas[nombre] == i + largo(m.imp_tipo) y nombre != "iniciar" y nombre != "principal":
             devolver verdadero
     devolver falso
 
@@ -8182,6 +8185,11 @@ func codigo_retrollamada(nat: Nativo, k: entero):
         c += [139, 133 + 8 * r]
         n32(c, 16 + 8 * i)
     llamar(nat, nat.bib_destino[k])
+    # Si la función de Ara acabó con un error, el programa acaba ya con él (mov r11, [r15 + r14]; test r11, r11; jz
+    # sigue; and rsp, -16; jmp al error del arranque): la DLL no puede seguir (y si la llamó una fibra, al volver se
+    # cerraría el hilo sin decir nada). El resultado sigue en rax.
+    c += [79, 139, 28, 55, 77, 133, 219, 116, 9, 72, 131, 228, 240, 233]
+    n32(c, nat.dir_error - (largo(c) + 4))
     si nat.bib_res[k] == 124:
         # movq xmm0, rax
         c += [102, 72, 15, 110, 192]
@@ -8261,7 +8269,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     si no windows y sin_bibliotecas(prog) != "":
         agregar(errores, sin_bibliotecas(prog))
         devolver sin_bytes()
-    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1)
+    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1, -1)
     # Las que llaman el arranque (aquí abajo) y el código del sistema (`ara_wasm_reservar`) siguen con la pila.
     para nombre en ["ara_wasm_ctx", "ara_wasm_mensaje", "ara_wasm_mensaje_puntero", "ara_wasm_reservar", "ara_wasm_vivos"]:
         si tiene(rt.exportadas, nombre):
@@ -8360,6 +8368,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     # Si quedó un error (mov rax, [r15 + r14]; test rax, rax; jz), se escribe su mensaje y se sale con 1.
     c += [75, 139, 4, 55, 72, 133, 192, 15, 132, 0, 0, 0, 0]
     sin_error = largo(c) - 4
+    nat.dir_error = largo(c)
     c += [65, 86]
     llamar_exportada(nat, rt, "ara_wasm_mensaje")
     c += [73, 137, 197]
@@ -8410,8 +8419,10 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     para m en [rt, prog]:
         cand = candidatas_en_linea(m)
         para i en rango(largo(m.func_tipo)):
-            # Las envolturas de `retrollamada` no se traducen: la DLL llama a la función de Ara (ver `codigo_retrollamada`).
-            si m.numero == prog.numero y envuelve_retrollamada(prog, i):
+            # Las envolturas que el generador exporta para un anfitrión de JavaScript (las de las clases, `Clase.crear`…)
+            # no se traducen: un ejecutable no tiene ese anfitrión. Tampoco las de `retrollamada`: la DLL llama a la
+            # función de Ara (ver `codigo_retrollamada`).
+            si m.numero == prog.numero y es_envoltura(prog, i):
                 continuar
             copiada = copiar_en_linea(m, i, cand)
             # (Si se copió algo en el sitio, el cuerpo es nuevo y empieza en 0.)

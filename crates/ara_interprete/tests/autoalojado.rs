@@ -327,8 +327,8 @@ fn arbol_en_rust(texto: &str) -> String {
     for e in &p.externas {
         let (que, resto) = match &e.kind {
             ExternaK::Tipo { base } => (0, v_opcional(base)),
-            ExternaK::Func { params, retorno, biblioteca } => {
-                (1, format!("{} {}{}", v_params(params), v_tipo(retorno.as_ref()), biblioteca.as_ref().map_or(String::new(), |b| format!(" \"{b}\""))))
+            ExternaK::Func { params, retorno, biblioteca, cuerpo } => {
+                (1, format!("{} {}{}{}", v_params(params), v_tipo(retorno.as_ref()), biblioteca.as_ref().map_or(String::new(), |b| format!(" \"{b}\"")), cuerpo.as_ref().map_or(String::new(), |c| format!(" {}", v_bloque(Some(c))))))
             }
             ExternaK::Propiedad(t) => (2, v_tipo(Some(t))),
             ExternaK::Evento(params) => (3, v_params(params)),
@@ -486,6 +486,8 @@ const CASOS_SINTACTICOS: &[&str] = &[
     "x = 9223372036854775808\n",
     "x = \"{f(\"{1 +}\")}\"\n",
     "x = \"{\"{a b}\"}\"\n",
+    "externa tipo Nodo\nexterna func Nodo.mover(este, vx: decimal)\nexterna func Nodo.mover(este, vx: decimal):\n    imprimir(vx)\nexterna func f(x: entero) -> entero:\n    devolver x + 1\n",
+    "externa \"a.dll\" func f():\n    pasar\n",
 ];
 
 #[test]
@@ -621,7 +623,8 @@ fn hir_de(ruta: &Path, optimizada: bool) -> String {
         let params: Vec<String> = x.params.iter().map(|t| t.to_string()).collect();
         let biblioteca = x.biblioteca.as_ref().map_or(String::new(), |b| format!(" \"{b}\""));
         let frontera = if x.frontera.iter().all(|f| f.is_empty()) { String::new() } else { format!(" [{}]", x.frontera.iter().map(|f| if f.is_empty() { "-" } else { f }).collect::<Vec<_>>().join(" ")) };
-        writeln!(s, "externa \"{}\" [{}] {}{biblioteca}{frontera}", x.nombre, params.join(" "), x.retorno).unwrap();
+        let implementada = x.implementada.map_or(String::new(), |f| format!(" = {f}"));
+        writeln!(s, "externa \"{}\" [{}] {}{biblioteca}{frontera}{implementada}", x.nombre, params.join(" "), x.retorno).unwrap();
     }
     for c in &hir.clases {
         let campos: Vec<String> = c.campos.iter().map(|k| format!("{}:{}:{}:{}:{}", k.nombre, k.tipo, k.exportar as i64, k.leer, k.poner.map_or(-1, i64::from))).collect();
@@ -738,6 +741,7 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nclase Jugador extiende Personaje:\n    exportar velocidad = 2.5\n    monedas = 0\n    nombre_corto: texto = \"j\"\n    amigos: lista[Nodo] = []\n    notas: diccionario[texto, entero] = {}\n    otro_nodo: Nodo = yo\n\n    cuando empieza():\n        imprimir(\"empieza\", nombre, velocidad, monedas)\n\n    cuando se_actualiza(delta):\n        x += velocidad * delta\n        si se_pulsa(\"saltar\"):\n            saltar()\n            saltar(3)\n\n    cuando toca(otro):\n        si otro.es(\"moneda\"):\n            monedas += 1\n            otro.eliminar()\n            sumar(10)\n        si otro == yo o otro != otro_nodo:\n            agregar(amigos, otro)\n\n    cuando pulsa(\"menu\"):\n        imprimir(\"menú\")\n\n    cuando pulsa(_):\n        pasar\n\n    cuando cuenta(3, activo):\n        monedas = monedas + 1\n\n    cuando cuenta(n):\n        notas[\"n\"] = n\n\n    func sumar(k: entero):\n        puntos(k * monedas)\n        imprimir(\"total\", monedas, yo.x)\n\n    func doble(n: decimal, quien: Nodo, t: texto, b: booleano) -> decimal:\n        devolver n * 2 + quien.x\n\n    func nombre_largo() -> texto:\n        devolver nombre + nombre_corto\n\n    func lista_de_amigos() -> lista[Nodo]:\n        devolver amigos\n",
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nclase Contador extiende Nodo:\n    cuando empieza():\n        n = 0\n        para e en grupo(\"enemigos\"):\n            n += 1\n            e.x = e.x + 1\n            e.x += 2\n            grupo(\"a\")[0].x -= 1\n        imprimir(\"enemigos\", n)\n        nombre = nombre + \"!\"\n        imprimir(nombre)\n        imprimir(falla())\n\nclase Reloj:\n    vueltas = 0\n\n    cuando empieza():\n        imprimir(\"a\", nombre)\n        esperar(1)\n        pausa(2)\n\n    cuando se_actualiza(delta):\n        vueltas += 1\n\n    func pausa(s: decimal):\n        esperar(s)\n        imprimir(\"tras la pausa\", vueltas)\n\nclase Vacia extiende Nodo:\n    pasar\n",
     "externa tipo Nodo\nexterna tipo Personaje extiende Nodo\nexterna propiedad Nodo.x: decimal\nexterna propiedad Nodo.nombre: texto\nexterna func Nodo.es(este, que: texto) -> booleano\nexterna func Nodo.eliminar(este)\nexterna func Personaje.saltar(este)\nexterna func Personaje.saltar(este, fuerza: decimal)\nexterna func se_pulsa(accion: texto) -> booleano\nexterna func grupo(nombre: texto) -> lista[Nodo]\nexterna func puntos(cuantos: entero)\nexterna func falla() -> entero\nexterna evento empieza()\nexterna evento se_actualiza(delta: decimal)\nexterna evento toca(otro: Nodo)\nexterna evento pulsa(accion: texto)\nexterna evento cuenta(n: entero, activo: booleano)\n\nestructura Par:\n    a: Nodo\n    b: lista[Personaje]\n\nfunc primero(ns: lista[Nodo]) -> Nodo:\n    devolver ns[0]\n\nfunc mover(n: Nodo, cuanto: decimal):\n    n.x += cuanto\n\nns = grupo(\"todos\")\nsi largo(ns) > 0 y se_pulsa(\"a\"):\n    mover(primero(ns), 1)\n    p = Par(ns[0], [])\n    puntos(3)\n    imprimir(p.a.nombre, ns[0] == p.a, falla())\n",
+    "externa tipo Nodo\nexterna tipo Personaje2D extiende Nodo\nexterna evento empieza()\nexterna evento toca(otro: Nodo)\nexterna propiedad Nodo.y: decimal\nexterna func Nodo.mover(este, vx: decimal)\nexterna func Nodo.mover(este, vx: decimal, vy: decimal)\nexterna func nodo(nombre: texto) -> Nodo\nexterna func puntos() -> entero\nexterna func sin_cuerpo(x: decimal) -> texto\n\nclase Jugador extiende Personaje2D:\n    n = 0\n    cuando empieza():\n        mover(1.5)\n        yo.y = yo.y + 2.0\n        yo.y += 1.0\n        n += puntos()\n    cuando toca(otro):\n        si otro.y > 0.0:\n            n += 10\n        esperar(0.5)\n        n += 100\n    cuando toca(otro):\n        n += 1000\n\nclase Moneda extiende Nodo:\n    cuando empieza():\n        imprimir(sin_cuerpo(1.0))\n\nglobal ys: lista[decimal] = [0.0, 3.0]\nglobal vx = 0.0\n\nexterna func Nodo.mover(este, vx_: decimal):\n    vx = vx_\nexterna func Nodo.y(este) -> decimal:\n    devolver ys[entero(este)]\nexterna func Nodo.y(este, v: decimal):\n    ys[entero(este)] = v\nexterna func nodo(nombre: texto) -> Nodo:\n    devolver Nodo(largo(nombre) - 1)\nexterna func puntos() -> entero:\n    devolver 7\nexterna func esperar(s: decimal):\n    imprimir(\"espera {s}\")\n\nfunc probar():\n    j = Jugador(Personaje2D(0))\n    avisar(j, \"empieza\")\n    imprimir(j.n, vx, ys[0])\n    avisar(j, \"toca\", nodo(\"xy\"))\n    avisar(j, \"toca\", nodo(\"x\"))\n    imprimir(j.n)\n    m = Moneda(nodo(\"x\"))\n    avisar(m, \"toca\", nodo(\"x\"))\n\nprobar()\n",
 ];
 
 /// Uno por cada error del comprobador (y varios a la vez: se informa de todos, en su orden).
@@ -1044,6 +1048,7 @@ const CASOS_SEMANTICOS_CON_ERROR: &[&str] = &[
     "externa tipo Nodo\nexterna \"a.dll\" func f(t: texto)\nexterna \"a.dll\" func g() -> Nodo\nexterna \"a.dll\" func h(n: entero, x: decimal, b: booleano) -> entero\n",
     // Varios errores a la vez, en su orden.
     "const A = z\n\nfunc f(a: cosa):\n    imprimir(b)\n\nfunc g() -> entero:\n    romper\n\nx = 1 + \"a\"\nz = g(1)\nsi z:\n    devolver\n",
+    "externa tipo Nodo\nexterna tipo Personaje2D extiende Nodo\nexterna evento empieza()\nexterna evento toca(otro: Nodo)\nexterna propiedad Nodo.y: decimal\nexterna func Nodo.mover(este, vx: decimal)\nexterna func Nodo.mover(este, vx: decimal, vy: decimal)\nexterna func nodo(nombre: texto) -> Nodo\nexterna func puntos() -> entero\nexterna func sin_cuerpo(x: decimal) -> texto\n\nclase A extiende Nodo:\n    x = A(yo)\n    cuando empieza():\n        avisar(A(yo), \"empieza\")\n\nglobal g = A(Nodo(0))\n\nexterna func Nodo.mover(este, vx: entero):\n    pasar\nexterna func Nodo.mover(este, vx: decimal, vy: decimal):\n    pasar\nexterna func Nodo.mover(este, vx: decimal, vy: decimal):\n    pasar\nexterna func Cosa.m(este):\n    pasar\nexterna func otra():\n    pasar\nexterna func Nodo.y(este, a: decimal, b: decimal):\n    pasar\nexterna func esperar(s: entero):\n    pasar\n\nfunc f():\n    a = A(Nodo(1))\n    avisar(a)\n    avisar(a, 3)\n    avisar(1, \"empieza\")\n    avisar(a, \"salta\")\n    avisar(a, \"toca\")\n    avisar(a, \"toca\", 2)\n    b = A(1)\n    c = A()\n    d = Nodo(\"x\")\n    e = entero(nodo(\"a\")) + 1\n",
 ];
 
 /// Programas de varios archivos: el primero es el principal y los demás, los módulos que importa.
@@ -1628,6 +1633,102 @@ imprimir(llamar_mezcla(retrollamada(mezcla), 3, 0.5, verdadero, 2.0, 10, 0.25), 
     assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
     // EnumWindows para cuando la función devuelve falso (a la tercera ventana) y devuelve falso.
     assert_eq!(String::from_utf8_lossy(&salida.stdout), "[-100, -3, 0, 1, 1, 5, 7, 8, 9, 42]\nfalso 3 77\n41.75 -1.0 verdadero\n");
+    let _ = std::fs::remove_dir_all(carpeta);
+}
+
+/// Un anfitrión escrito en Ara (`docs/NATIVO.md`): las externas que implementa el programa (`externa func ...:` con
+/// cuerpo, también propiedades y `esperar`) y los objetos de una clase de script que crea y avisa (`Clase(yo)`,
+/// `avisar`) funcionan en un ejecutable, sin anfitrión de JavaScript. Una externa sin cuerpo que se usa no se puede
+/// traducir, y el error lo dice.
+#[test]
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn el_codigo_maquina_usa_un_anfitrion_en_ara() {
+    let carpeta = std::env::temp_dir().join(format!("ara_autoalojado_anfitrion_{}", std::process::id()));
+    std::fs::create_dir_all(&carpeta).unwrap();
+    let api = "externa tipo Nodo\nexterna tipo Personaje2D extiende Nodo\nexterna evento empieza()\nexterna evento toca(otro: Nodo)\nexterna propiedad Nodo.y: decimal\nexterna func Nodo.mover(este, vx: decimal)\nexterna func Nodo.mover(este, vx: decimal, vy: decimal)\nexterna func nodo(nombre: texto) -> Nodo\nexterna func puntos() -> entero\nexterna func sin_cuerpo() -> entero\n";
+    let juego = r#"
+clase Jugador extiende Personaje2D:
+    n = 0
+    cuando empieza():
+        mover(1.5)
+        yo.y = yo.y + 2.0
+        yo.y += 1.0
+        n += puntos()
+    cuando toca(otro):
+        si otro.y > 0.0:
+            n += 10
+        esperar(0.5)
+        n += 100
+    cuando toca(otro):
+        n += 1000
+
+global ys: lista[decimal] = [0.0, 3.0]
+global vx = 0.0
+
+externa func Nodo.mover(este, vx_: decimal):
+    vx = vx_
+externa func Nodo.y(este) -> decimal:
+    devolver ys[entero(este)]
+externa func Nodo.y(este, v: decimal):
+    ys[entero(este)] = v
+externa func nodo(nombre: texto) -> Nodo:
+    devolver Nodo(largo(nombre) - 1)
+externa func puntos() -> entero:
+    devolver 7
+externa func esperar(s: decimal):
+    imprimir("espera {s}")
+
+j = Jugador(Personaje2D(0))
+avisar(j, "empieza")
+imprimir(j.n, vx, ys[0])
+avisar(j, "toca", nodo("x"))
+avisar(j, "toca", nodo("xy"))
+imprimir(j.n)
+"#;
+    std::fs::write(carpeta.join("bien.ara"), format!("{api}{juego}")).unwrap();
+    std::fs::write(carpeta.join("mal.ara"), format!("{api}{juego}imprimir(sin_cuerpo())\n")).unwrap();
+    // Un error en una función que llama una DLL acaba el programa con su mensaje, también si la llamó una fibra (al
+    // volver de ella se cerraría el hilo sin decir nada).
+    std::fs::write(carpeta.join("fibra.ara"), r#"externa "kernel32.dll" func ConvertThreadToFiber(dato: entero) -> entero
+externa "kernel32.dll" func CreateFiber(pila: entero, inicio: entero, dato: entero) -> entero
+externa "kernel32.dll" func SwitchToFiber(fibra: entero)
+
+global principal = 0
+
+func trabajo(dato: entero):
+    l = [1, 2]
+    imprimir(l[dato])
+    SwitchToFiber(principal)
+
+principal = ConvertThreadToFiber(0)
+SwitchToFiber(CreateFiber(0, retrollamada(trabajo), 1))
+SwitchToFiber(CreateFiber(0, retrollamada(trabajo), 5))
+imprimir("no llega")
+"#).unwrap();
+    let runtime = raiz().join("crates/ara_wasm/runtime/ara_runtime.wasm");
+    let en = |n: &str| carpeta.join(n).display().to_string();
+    let ordenes = [
+        format!("runtime {}", runtime.display()),
+        format!("wasm {} {}", en("bien.ara"), en("bien.wasm")),
+        format!("nativo {} {} {}", en("bien.wasm"), runtime.display(), en("bien.exe")),
+        format!("wasm {} {}", en("mal.ara"), en("mal.wasm")),
+        format!("nativo {} {} {}", en("mal.wasm"), runtime.display(), en("mal.exe")),
+        format!("wasm {} {}", en("fibra.ara"), en("fibra.wasm")),
+        format!("nativo {} {} {}", en("fibra.wasm"), runtime.display(), en("fibra.exe")),
+    ];
+    let respuestas = compilador_en_ara(&ordenes);
+    assert_eq!(respuestas[1].trim(), "hecho");
+    assert_eq!(respuestas[2].trim(), "hecho");
+    assert!(respuestas[4].contains("pide `sin_cuerpo` al anfitrión") && respuestas[4].contains("impleméntala en Ara"), "{}", respuestas[4]);
+    let salida = std::process::Command::new(en("bien.exe")).output().unwrap();
+    assert!(salida.status.success(), "{}", String::from_utf8_lossy(&salida.stderr));
+    // `toca` con el nodo 0 (y = 3) y con el 1 (y = 3): 7 + 2 × (10 + 100 + 1000).
+    assert_eq!(String::from_utf8_lossy(&salida.stdout), "7 1.5 3.0\nespera 0.5\nespera 0.5\n2227\n");
+    assert_eq!((respuestas[5].trim(), respuestas[6].trim()), ("hecho", "hecho"));
+    let salida = std::process::Command::new(en("fibra.exe")).output().unwrap();
+    assert_eq!(salida.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&salida.stdout), "2\n");
+    assert!(String::from_utf8_lossy(&salida.stderr).contains("índice 5 fuera de rango"), "{}", String::from_utf8_lossy(&salida.stderr));
     let _ = std::fs::remove_dir_all(carpeta);
 }
 

@@ -37,6 +37,7 @@ externa evento se_actualiza(delta: decimal)         # un evento al que pueden re
 - **Errores:** el anfitrión puede hacer fallar la operación con `fallar(mensaje)` del cargador. El error sale con la posición de la llamada, como cualquier error de Ara.
 - **Con el JIT** (`ara programa.ara`), un programa con externas es un error de compilación que pide usar `ara wasm`.
 - **Funciones de una DLL** (`externa "user32.dll" func MessageBoxW(...)`): en un ejecutable de Windows x64 las da la biblioteca, no el anfitrión. Ver [`NATIVO.md`](NATIVO.md).
+- **Un anfitrión escrito en Ara** (para un ejecutable, donde no hay JavaScript): `externa func f(...):` con cuerpo implementa la externa `f`, `Clase(yo)` crea un objeto de una clase de script y `avisar(objeto, "evento", ...)` ejecuta sus `cuando`. Ver [`NATIVO.md`](NATIVO.md).
 
 ## 2. Clases de script
 
@@ -73,7 +74,7 @@ clase Jugador extiende Personaje2D:
 - **Campos:** `nombre = valor` o `nombre: tipo = valor`, con `exportar` delante si el Inspector lo puede cambiar. El valor inicial se calcula al crear el objeto y ya puede usar `yo`.
 - **Eventos:** `cuando evento(params):` responde a un evento declarado con `externa evento`. Los parámetros toman los tipos de la declaración. Si el primero es un literal (`cuando se_pulsa("saltar"):`), el caso solo se ejecuta cuando el evento llega con ese valor. Varios `cuando` del mismo evento se ejecutan en orden.
 - **Sin `extiende`:** la clase extiende `Nodo`, si el anfitrión declara ese tipo.
-- **Los objetos de la clase los crea el anfitrión:** `Jugador(...)` es un error.
+- **Los objetos de la clase los crea el anfitrión.** Uno de JavaScript usa `Jugador.crear`; uno escrito en Ara, `Jugador(yo)` (ver [`NATIVO.md`](NATIVO.md)).
 - **Subtipos externos:** `externa tipo Personaje2D extiende Nodo2D` hace que un `Personaje2D` sirva donde se pide un `Nodo2D` y tenga sus métodos y propiedades. En ejecución todos son el mismo manejador.
 
 ### Lo que exporta el módulo para el anfitrión
