@@ -1174,10 +1174,12 @@ fn el_generador_en_ara_da_el_mismo_webassembly() {
     ordenes.extend(rutas.iter().enumerate().map(|(i, r)| format!("wasm {} {}", r.display(), salida(i).display())));
     let respuestas = compilador_en_ara(&ordenes);
     let mut iguales = 0;
+    let mut pendientes = Vec::new();
     for (i, ruta) in rutas.iter().enumerate() {
         let respuesta = &respuestas[i + 1];
-        // Los programas con errores no se compilan.
+        // Los programas con errores o capacidades aún no implementadas no se compilan.
         if respuesta.starts_with("pendiente ") || respuesta.starts_with("error ") {
+            pendientes.push(format!("{}: {}", ruta.display(), respuesta.trim()));
             continue;
         }
         assert_eq!(respuesta, "hecho\n", "{}", ruta.display());
@@ -1195,6 +1197,9 @@ fn el_generador_en_ara_da_el_mismo_webassembly() {
         iguales += 1;
     }
     eprintln!("módulos idénticos: {iguales} de {}", rutas.len());
+    for pendiente in &pendientes {
+        eprintln!("módulo no compilado por el generador en Ara: {pendiente}");
+    }
     // Todos menos los que tienen errores (el ejemplo de errores).
     assert!(iguales >= rutas.len() - 2, "solo {iguales} programas de {} se compilan con el generador en Ara", rutas.len());
     std::fs::remove_dir_all(carpeta).unwrap();
