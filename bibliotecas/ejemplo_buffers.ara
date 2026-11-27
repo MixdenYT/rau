@@ -127,4 +127,19 @@ invalida = BufferMalla()
 si invalida.agregar_rejilla(0, 2, 1.0, 1.0, Vector4(1.0, 1.0, 1.0, 1.0)) o invalida.cantidad_vertices != 0:
     fallos += 1
 
+
+# Comprueba el winding geométrico real, no solo el atributo normal.
+arista_plano_1 = plano.obtener_posicion(3).restar(plano.obtener_posicion(0))
+arista_plano_2 = plano.obtener_posicion(2).restar(plano.obtener_posicion(0))
+si arista_plano_1.cruz(arista_plano_2).y <= 0.0:
+    fallos += 1
+arista_rejilla_1 = rejilla.obtener_posicion(3).restar(rejilla.obtener_posicion(0))
+arista_rejilla_2 = rejilla.obtener_posicion(4).restar(rejilla.obtener_posicion(0))
+si arista_rejilla_1.cruz(arista_rejilla_2).y <= 0.0:
+    fallos += 1
+arista_cubo_1 = cubo.obtener_posicion(1).restar(cubo.obtener_posicion(0))
+arista_cubo_2 = cubo.obtener_posicion(2).restar(cubo.obtener_posicion(0))
+si arista_cubo_1.cruz(arista_cubo_2).z <= 0.0:
+    fallos += 1
+
 imprimir("ARA_BUFFERS_OK", fallos)
