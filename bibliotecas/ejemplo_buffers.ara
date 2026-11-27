@@ -89,4 +89,20 @@ color_cubo = cubo.obtener_color(0)
 si uv_cubo.x != 1.0 o uv_cubo.y != 1.0 o color_cubo.x != 0.8 o color_cubo.y != 0.2 o color_cubo.z != 0.1 o color_cubo.w != 1.0:
     fallos += 1
 
+
+# Plano procedural para suelo y terreno simple, orientado hacia +Y.
+plano = BufferMalla()
+si no plano.agregar_plano(8.0, 6.0, Vector4(0.2, 0.5, 0.2, 1.0)):
+    fallos += 1
+si plano.cantidad_vertices != 4 o plano.cantidad_indices() != 6 o plano.cantidad_triangulos() != 2:
+    fallos += 1
+si plano.bytes_destino_gpu() != 216 o no plano.validar():
+    fallos += 1
+normal_plano = plano.obtener_normal(0)
+posicion_plano = plano.obtener_posicion(2)
+si normal_plano.x != 0.0 o normal_plano.y != 1.0 o normal_plano.z != 0.0:
+    fallos += 1
+si posicion_plano.x != 4.0 o posicion_plano.y != 0.0 o posicion_plano.z != 3.0:
+    fallos += 1
+
 imprimir("ARA_BUFFERS_OK", fallos)
