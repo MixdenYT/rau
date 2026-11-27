@@ -89,4 +89,20 @@ si clip.x != 0.0 o clip.y != 0.0 o clip.z < 9.99999 o clip.z > 10.00001 o clip.w
 si Vector4(1.0, 2.0, 3.0, 4.0).producto(Vector4(2.0, 3.0, 4.0, 5.0)) != 40.0:
     fallos += 1
 
+
+# Vector2 y composición de transformaciones (T * S: primero escala, después traslada).
+v2 = Vector2(3.0, 4.0)
+si v2.longitud() != 5.0:
+    fallos += 1
+v2 = v2.sumar(Vector2(2.0, -1.0))
+si v2.x != 5.0 o v2.y != 3.0:
+    fallos += 1
+
+composicion = Matriz4()
+composicion = composicion.trasladar(10.0, -2.0, 5.0)
+composicion = composicion.escalar(2.0, 3.0, 4.0)
+punto = composicion.transformar_punto(Vector3(1.0, 2.0, 3.0))
+si punto.x != 12.0 o punto.y != 4.0 o punto.z != 17.0:
+    fallos += 1
+
 imprimir("ARA_GRAFICOS_OK", fallos)
