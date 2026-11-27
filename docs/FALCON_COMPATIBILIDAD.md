@@ -52,7 +52,7 @@ JavaScript no es una segunda implementación del motor. Solo podrá actuar como 
 
 La rama `codex/ara-buffers-gpu` añade `bibliotecas/buffers.ara` con `BufferMalla`, cuyo estado y operaciones son Ara:
 
-- Flujo por vértice con posición XYZ, normal XYZ, UV y color RGBA (12 valores), más generación procedural de cubos y planos indexados con normales y UV correctos.
+- Flujo por vértice con posición XYZ, normal XYZ, UV y color RGBA (12 valores), más generación procedural de cubos, planos y rejillas de terreno indexados con normales y UV correctos.
 - Índices de triángulos con comprobación de rango.
 - Lectura y actualización de posición, normal, UV y color por vértice.
 - Validación de longitud, triángulos e índices.
