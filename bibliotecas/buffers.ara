@@ -36,6 +36,34 @@ estructura BufferMalla:
         este.cantidad_vertices += 1
         devolver indice
 
+    # Cada cara tiene cuatro vértices propios para conservar normales y UV sin promediar bordes.
+    func agregar_cara(este, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, color: Vector4) -> booleano:
+        i0 = este.agregar_vertice(a, normal, Vector2(0.0, 0.0), color)
+        i1 = este.agregar_vertice(b, normal, Vector2(1.0, 0.0), color)
+        i2 = este.agregar_vertice(c, normal, Vector2(1.0, 1.0), color)
+        i3 = este.agregar_vertice(d, normal, Vector2(0.0, 1.0), color)
+        si no este.agregar_triangulo(i0, i1, i2):
+            devolver falso
+        si no este.agregar_triangulo(i0, i2, i3):
+            devolver falso
+        devolver verdadero
+
+    # Cubo unitario centrado en el origen, con normales por cara y UV de 0 a 1.
+    func agregar_cubo(este, color: Vector4) -> booleano:
+        si no este.agregar_cara(Vector3(-1.0, -1.0, 1.0), Vector3(1.0, -1.0, 1.0), Vector3(1.0, 1.0, 1.0), Vector3(-1.0, 1.0, 1.0), Vector3(0.0, 0.0, 1.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(1.0, -1.0, -1.0), Vector3(-1.0, -1.0, -1.0), Vector3(-1.0, 1.0, -1.0), Vector3(1.0, 1.0, -1.0), Vector3(0.0, 0.0, -1.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(1.0, -1.0, 1.0), Vector3(1.0, -1.0, -1.0), Vector3(1.0, 1.0, -1.0), Vector3(1.0, 1.0, 1.0), Vector3(1.0, 0.0, 0.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(-1.0, -1.0, -1.0), Vector3(-1.0, -1.0, 1.0), Vector3(-1.0, 1.0, 1.0), Vector3(-1.0, 1.0, -1.0), Vector3(-1.0, 0.0, 0.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(-1.0, 1.0, 1.0), Vector3(1.0, 1.0, 1.0), Vector3(1.0, 1.0, -1.0), Vector3(-1.0, 1.0, -1.0), Vector3(0.0, 1.0, 0.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(-1.0, -1.0, -1.0), Vector3(1.0, -1.0, -1.0), Vector3(1.0, -1.0, 1.0), Vector3(-1.0, -1.0, 1.0), Vector3(0.0, -1.0, 0.0), color):
+            devolver falso
+        devolver verdadero
+
     func agregar_triangulo(este, a: entero, b: entero, c: entero) -> booleano:
         si a < 0 o b < 0 o c < 0:
             devolver falso
