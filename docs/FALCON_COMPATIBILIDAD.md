@@ -22,7 +22,7 @@ JavaScript no es una segunda implementación del motor. Solo podrá actuar como 
 
 ## Capacidades que Ara debe ampliar
 
-1. **Biblioteca matemática gráfica**: vectores 2D/3D, matrices 4x4, transformaciones y utilidades de color. Primer módulo: `bibliotecas/graficos.ara`.
+1. **Biblioteca matemática gráfica**: vectores 2D/3D/4D, matrices 4x4, coordenadas homogéneas, cámaras, proyecciones, cuaterniones y utilidades de color. Primer módulo: `bibliotecas/graficos.ara`.
 2. **Memoria y datos de GPU**: buffers tipados, alineación, vistas de memoria y conversión segura a bytes para FFI.
 3. **FFI multiplataforma**: ampliar más allá de Windows x64; definir ABI, punteros, estructuras y callbacks con reglas seguras.
 4. **Concurrencia y trabajos**: tareas paralelas deterministas para preparación de recursos, animación y simulación.
@@ -88,8 +88,8 @@ Por tanto, no se debe confundir «los scripts del juego ya se escriben en Ara» 
 
 ## Próximas fases
 
-- **ARA-GFX-01**: primitivas matemáticas gráficas en Ara (vectores 2D/3D/4D, matrices 4×4, coordenadas homogéneas, traslación, escala, rotaciones, perspectiva, ortográfica, vista, transposición y cuaterniones).
-- **ARA-MEM-02**: buffers tipados y vistas de memoria aptas para FFI/GPU.
+- **ARA-GFX-01**: implementación en PR #1; vectores 2D/3D/4D, matrices 4×4, coordenadas homogéneas, traslación, escala, rotaciones, perspectiva, ortográfica, vista, transposición y cuaterniones. Falta completar la matriz CI de la última revisión.
+- **ARA-MEM-02**: primer buffer de malla en PR #2; faltan vistas binarias, alineación, subrangos, memoria reutilizable y sincronización GPU.
 - **ARA-FFI-03**: ABI y FFI multiplataforma con pruebas nativas.
 - **ARA-GPU-04**: capa gráfica de comandos y bindings nativos.
 - **ARA-ENGINE-05**: trasladar propiedad del mundo, escenas y bucle principal desde JS a Ara.
