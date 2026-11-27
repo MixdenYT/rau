@@ -1,0 +1,201 @@
+importar graficos
+
+# Construcción de buffers de malla para el renderizador.
+# La geometría y su disposición pertenecen a Ara. El anfitrión gráfico solo convierte
+# datos e índices a Float32Array/Uint32Array y los sube a la API de GPU.
+#
+# Disposición fija por vértice (12 decimales):
+# posición XYZ (3), normal XYZ (3), UV (2), color RGBA (4).
+const DECIMALES_POR_VERTICE = 12
+
+estructura BufferMalla:
+    datos: lista[decimal]
+    indices: lista[entero]
+    cantidad_vertices: entero
+
+    func crear(este):
+        este.datos = []
+        este.indices = []
+        este.cantidad_vertices = 0
+
+    # Añade un vértice completo y devuelve su índice.
+    func agregar_vertice(este, posicion: Vector3, normal: Vector3, uv: Vector2, color: Vector4) -> entero:
+        indice = este.cantidad_vertices
+        agregar(este.datos, posicion.x)
+        agregar(este.datos, posicion.y)
+        agregar(este.datos, posicion.z)
+        agregar(este.datos, normal.x)
+        agregar(este.datos, normal.y)
+        agregar(este.datos, normal.z)
+        agregar(este.datos, uv.x)
+        agregar(este.datos, uv.y)
+        agregar(este.datos, color.x)
+        agregar(este.datos, color.y)
+        agregar(este.datos, color.z)
+        agregar(este.datos, color.w)
+        este.cantidad_vertices += 1
+        devolver indice
+
+    # Cada cara tiene cuatro vértices propios para conservar normales y UV sin promediar bordes.
+    func agregar_cara(este, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, color: Vector4) -> booleano:
+        i0 = este.agregar_vertice(a, normal, Vector2(0.0, 0.0), color)
+        i1 = este.agregar_vertice(b, normal, Vector2(1.0, 0.0), color)
+        i2 = este.agregar_vertice(c, normal, Vector2(1.0, 1.0), color)
+        i3 = este.agregar_vertice(d, normal, Vector2(0.0, 1.0), color)
+        si no este.agregar_triangulo(i0, i1, i2):
+            devolver falso
+        si no este.agregar_triangulo(i0, i2, i3):
+            devolver falso
+        devolver verdadero
+
+    # Cubo unitario centrado en el origen, con normales por cara y UV de 0 a 1.
+    func agregar_cubo(este, color: Vector4) -> booleano:
+        si no este.agregar_cara(Vector3(-1.0, -1.0, 1.0), Vector3(1.0, -1.0, 1.0), Vector3(1.0, 1.0, 1.0), Vector3(-1.0, 1.0, 1.0), Vector3(0.0, 0.0, 1.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(1.0, -1.0, -1.0), Vector3(-1.0, -1.0, -1.0), Vector3(-1.0, 1.0, -1.0), Vector3(1.0, 1.0, -1.0), Vector3(0.0, 0.0, -1.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(1.0, -1.0, 1.0), Vector3(1.0, -1.0, -1.0), Vector3(1.0, 1.0, -1.0), Vector3(1.0, 1.0, 1.0), Vector3(1.0, 0.0, 0.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(-1.0, -1.0, -1.0), Vector3(-1.0, -1.0, 1.0), Vector3(-1.0, 1.0, 1.0), Vector3(-1.0, 1.0, -1.0), Vector3(-1.0, 0.0, 0.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(-1.0, 1.0, 1.0), Vector3(1.0, 1.0, 1.0), Vector3(1.0, 1.0, -1.0), Vector3(-1.0, 1.0, -1.0), Vector3(0.0, 1.0, 0.0), color):
+            devolver falso
+        si no este.agregar_cara(Vector3(-1.0, -1.0, -1.0), Vector3(1.0, -1.0, -1.0), Vector3(1.0, -1.0, 1.0), Vector3(-1.0, -1.0, 1.0), Vector3(0.0, -1.0, 0.0), color):
+            devolver falso
+        devolver verdadero
+
+    # Plano XZ centrado en el origen, orientado hacia +Y.
+    func agregar_plano(este, ancho: decimal, profundidad: decimal, color: Vector4) -> booleano:
+        normal = Vector3(0.0, 1.0, 0.0)
+        a = este.agregar_vertice(Vector3(0.0 - ancho / 2.0, 0.0, 0.0 - profundidad / 2.0), normal, Vector2(0.0, 0.0), color)
+        b = este.agregar_vertice(Vector3(ancho / 2.0, 0.0, 0.0 - profundidad / 2.0), normal, Vector2(1.0, 0.0), color)
+        c = este.agregar_vertice(Vector3(ancho / 2.0, 0.0, profundidad / 2.0), normal, Vector2(1.0, 1.0), color)
+        d = este.agregar_vertice(Vector3(0.0 - ancho / 2.0, 0.0, profundidad / 2.0), normal, Vector2(0.0, 1.0), color)
+        si no este.agregar_triangulo(a, d, c):
+            devolver falso
+        si no este.agregar_triangulo(a, c, b):
+            devolver falso
+        devolver verdadero
+
+    # Rejilla de terreno XZ con normales +Y, UV normalizadas y triángulos orientados hacia arriba.
+    func agregar_rejilla(este, segmentos_x: entero, segmentos_z: entero, ancho: decimal, profundidad: decimal, color: Vector4) -> booleano:
+        si segmentos_x <= 0 o segmentos_z <= 0:
+            devolver falso
+        base = este.cantidad_vertices
+        normal = Vector3(0.0, 1.0, 0.0)
+        para z in rango(segmentos_z + 1):
+            v = decimal(z) / decimal(segmentos_z)
+            para x en rango(segmentos_x + 1):
+                u = decimal(x) / decimal(segmentos_x)
+                px = 0.0 - ancho / 2.0 + u * ancho
+                pz = 0.0 - profundidad / 2.0 + v * profundidad
+                este.agregar_vertice(Vector3(px, 0.0, pz), normal, Vector2(u, v), color)
+        ancho_fila = segmentos_x + 1
+        para z en rango(segmentos_z):
+            para x en rango(segmentos_x):
+                a = base + z * ancho_fila + x
+                b = a + 1
+                d = a + ancho_fila
+                c = d + 1
+                si no este.agregar_triangulo(a, d, c):
+                    devolver falso
+                si no este.agregar_triangulo(a, c, b):
+                    devolver falso
+        devolver verdadero
+
+    func agregar_triangulo(este, a: entero, b: entero, c: entero) -> booleano:
+        si a < 0 o b < 0 o c < 0:
+            devolver falso
+        si a >= este.cantidad_vertices o b >= este.cantidad_vertices o c >= este.cantidad_vertices:
+            devolver falso
+        agregar(este.indices, a)
+        agregar(este.indices, b)
+        agregar(este.indices, c)
+        devolver verdadero
+
+    func obtener_posicion(este, indice: entero) -> Vector3:
+        base = indice * DECIMALES_POR_VERTICE
+        devolver Vector3(este.datos[base], este.datos[base + 1], este.datos[base + 2])
+
+    func obtener_normal(este, indice: entero) -> Vector3:
+        base = indice * DECIMALES_POR_VERTICE + 3
+        devolver Vector3(este.datos[base], este.datos[base + 1], este.datos[base + 2])
+
+    func obtener_uv(este, indice: entero) -> Vector2:
+        base = indice * DECIMALES_POR_VERTICE + 6
+        devolver Vector2(este.datos[base], este.datos[base + 1])
+
+    func obtener_color(este, indice: entero) -> Vector4:
+        base = indice * DECIMALES_POR_VERTICE + 8
+        devolver Vector4(este.datos[base], este.datos[base + 1], este.datos[base + 2], este.datos[base + 3])
+
+    func actualizar_posicion(este, indice: entero, posicion: Vector3) -> booleano:
+        si indice < 0 o indice >= este.cantidad_vertices:
+            devolver falso
+        base = indice * DECIMALES_POR_VERTICE
+        este.datos[base] = posicion.x
+        este.datos[base + 1] = posicion.y
+        este.datos[base + 2] = posicion.z
+        devolver verdadero
+
+    func actualizar_normal(este, indice: entero, normal: Vector3) -> booleano:
+        si indice < 0 o indice >= este.cantidad_vertices:
+            devolver falso
+        base = indice * DECIMALES_POR_VERTICE + 3
+        este.datos[base] = normal.x
+        este.datos[base + 1] = normal.y
+        este.datos[base + 2] = normal.z
+        devolver verdadero
+
+    func actualizar_uv(este, indice: entero, uv: Vector2) -> booleano:
+        si indice < 0 o indice >= este.cantidad_vertices:
+            devolver falso
+        base = indice * DECIMALES_POR_VERTICE + 6
+        este.datos[base] = uv.x
+        este.datos[base + 1] = uv.y
+        devolver verdadero
+
+    func actualizar_color(este, indice: entero, color: Vector4) -> booleano:
+        si indice < 0 o indice >= este.cantidad_vertices:
+            devolver falso
+        base = indice * DECIMALES_POR_VERTICE + 8
+        este.datos[base] = color.x
+        este.datos[base + 1] = color.y
+        este.datos[base + 2] = color.z
+        este.datos[base + 3] = color.w
+        devolver verdadero
+
+    # Lecturas estables para el adaptador WebGL/WebGPU; no contienen llamadas a APIs externas.
+    func datos_vertices(este) -> lista[decimal]:
+        devolver este.datos
+
+    func indices_triangulos(este) -> lista[entero]:
+        devolver este.indices
+
+    func stride_en_decimales(este) -> entero:
+        devolver DECIMALES_POR_VERTICE
+
+    func cantidad_indices(este) -> entero:
+        devolver largo(este.indices)
+
+    func cantidad_triangulos(este) -> entero:
+        devolver largo(este.indices) // 3
+
+    # Tamaño al convertir a Float32Array y Uint32Array en el adaptador de GPU.
+    func bytes_destino_gpu(este) -> entero:
+        devolver (largo(este.datos) + largo(este.indices)) * 4
+
+    func validar(este) -> booleano:
+        si largo(este.datos) != este.cantidad_vertices * DECIMALES_POR_VERTICE:
+            devolver falso
+        si largo(este.indices) % 3 != 0:
+            devolver falso
+        para i en rango(largo(este.indices)):
+            si este.indices[i] < 0 o este.indices[i] >= este.cantidad_vertices:
+                devolver falso
+        devolver verdadero
+
+    func limpiar(este):
+        este.datos = []
+        este.indices = []
+        este.cantidad_vertices = 0

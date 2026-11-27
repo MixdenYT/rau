@@ -22,7 +22,7 @@ JavaScript no es una segunda implementación del motor. Solo podrá actuar como 
 
 ## Capacidades que Ara debe ampliar
 
-1. **Biblioteca matemática gráfica**: vectores 2D/3D, matrices 4x4, transformaciones y utilidades de color. Primer módulo: `bibliotecas/graficos.ara`.
+1. **Biblioteca matemática gráfica**: vectores 2D/3D/4D, matrices 4x4, coordenadas homogéneas, cámaras, proyecciones, cuaterniones y utilidades de color. Primer módulo: `bibliotecas/graficos.ara`.
 2. **Memoria y datos de GPU**: buffers tipados, alineación, vistas de memoria y conversión segura a bytes para FFI.
 3. **FFI multiplataforma**: ampliar más allá de Windows x64; definir ABI, punteros, estructuras y callbacks con reglas seguras.
 4. **Concurrencia y trabajos**: tareas paralelas deterministas para preparación de recursos, animación y simulación.
@@ -46,6 +46,19 @@ JavaScript no es una segunda implementación del motor. Solo podrá actuar como 
 - Los destinos JIT, nativo y WebAssembly deben conservar los mismos resultados dentro de las tolerancias definidas.
 - No se declara una capacidad como compatible hasta que CI la compile y pruebe.
 
+
+
+## ARA-MEM-02: primer bloque de buffers de malla
+
+La rama `codex/ara-buffers-gpu` añade `bibliotecas/buffers.ara` con `BufferMalla`, cuyo estado y operaciones son Ara:
+
+- Flujo por vértice con posición XYZ, normal XYZ, UV y color RGBA (12 valores), más generación procedural de cubos, planos y rejillas de terreno indexados con normales y UV correctos.
+- Índices de triángulos con comprobación de rango.
+- Lectura y actualización de posición, normal, UV y color por vértice.
+- Validación de longitud, triángulos e índices.
+- Cálculo del tamaño de destino al convertir a `Float32Array` y `Uint32Array`.
+
+El adaptador de GPU seguirá convirtiendo los datos de Ara a los tipos que exige WebGL/WebGPU y subiéndolos al dispositivo. No se ha fingido que una lista de Ara sea ya memoria GPU ni se ha añadido una dependencia de JavaScript al módulo. Esta es la primera capa de datos; quedan pendientes las vistas binarias, alineación, subrangos, reutilización de memoria y sincronización con recursos GPU.
 
 ## Auditoría del Falcon Engine existente
 
@@ -75,8 +88,8 @@ Por tanto, no se debe confundir «los scripts del juego ya se escriben en Ara» 
 
 ## Próximas fases
 
-- **ARA-GFX-01**: primitivas matemáticas gráficas en Ara (vectores 2D/3D/4D, matrices 4×4, coordenadas homogéneas, traslación, escala, rotaciones, perspectiva, ortográfica, vista, transposición y cuaterniones).
-- **ARA-MEM-02**: buffers tipados y vistas de memoria aptas para FFI/GPU.
+- **ARA-GFX-01**: implementación en PR #1; vectores 2D/3D/4D, matrices 4×4, coordenadas homogéneas, traslación, escala, rotaciones, perspectiva, ortográfica, vista, transposición y cuaterniones. Falta completar la matriz CI de la última revisión.
+- **ARA-MEM-02**: primer buffer de malla en PR #2; faltan vistas binarias, alineación, subrangos, memoria reutilizable y sincronización GPU.
 - **ARA-FFI-03**: ABI y FFI multiplataforma con pruebas nativas.
 - **ARA-GPU-04**: capa gráfica de comandos y bindings nativos.
 - **ARA-ENGINE-05**: trasladar propiedad del mundo, escenas y bucle principal desde JS a Ara.

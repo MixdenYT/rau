@@ -1,0 +1,145 @@
+importar buffers
+
+fallos = 0
+malla = BufferMalla()
+
+a = malla.agregar_vertice(
+    Vector3(0.0, 0.0, 0.0),
+    Vector3(0.0, 0.0, 1.0),
+    Vector2(0.0, 0.0),
+    Vector4(1.0, 0.0, 0.0, 1.0)
+)
+b = malla.agregar_vertice(
+    Vector3(1.0, 0.0, 0.0),
+    Vector3(0.0, 0.0, 1.0),
+    Vector2(1.0, 0.0),
+    Vector4(0.0, 1.0, 0.0, 1.0)
+)
+c = malla.agregar_vertice(
+    Vector3(0.0, 1.0, 0.0),
+    Vector3(0.0, 0.0, 1.0),
+    Vector2(0.0, 1.0),
+    Vector4(0.0, 0.0, 1.0, 1.0)
+)
+
+si a != 0 o b != 1 o c != 2:
+    fallos += 1
+si no malla.agregar_triangulo(a, b, c):
+    fallos += 1
+si malla.agregar_triangulo(0, 1, 3):
+    fallos += 1
+
+si malla.cantidad_vertices != 3 o malla.cantidad_indices() != 3 o malla.cantidad_triangulos() != 1:
+    fallos += 1
+si malla.bytes_destino_gpu() != 156 o no malla.validar():
+    fallos += 1
+si malla.stride_en_decimales() != 12 o largo(malla.datos_vertices()) != 36 o largo(malla.indices_triangulos()) != 3:
+    fallos += 1
+
+si no malla.actualizar_posicion(2, Vector3(2.0, 3.0, 4.0)):
+    fallos += 1
+p = malla.obtener_posicion(2)
+si p.x != 2.0 o p.y != 3.0 o p.z != 4.0:
+    fallos += 1
+
+si no malla.actualizar_normal(1, Vector3(0.0, 1.0, 0.0)):
+    fallos += 1
+n = malla.obtener_normal(1)
+si n.x != 0.0 o n.y != 1.0 o n.z != 0.0:
+    fallos += 1
+
+si no malla.actualizar_uv(0, Vector2(0.25, 0.75)):
+    fallos += 1
+uv = malla.obtener_uv(0)
+si uv.x != 0.25 o uv.y != 0.75:
+    fallos += 1
+
+si no malla.actualizar_color(1, Vector4(0.5, 0.6, 0.7, 1.0)):
+    fallos += 1
+color = malla.obtener_color(1)
+si color.x != 0.5 o color.y != 0.6 o color.z != 0.7 o color.w != 1.0:
+    fallos += 1
+
+si malla.actualizar_posicion(9, Vector3(0.0, 0.0, 0.0)):
+    fallos += 1
+
+malla.limpiar()
+si malla.cantidad_vertices != 0 o malla.cantidad_indices() != 0 o no malla.validar():
+    fallos += 1
+
+
+# Geometría procedural en Ara: un cubo indexado con normales independientes por cara.
+cubo = BufferMalla()
+si no cubo.agregar_cubo(Vector4(0.8, 0.2, 0.1, 1.0)):
+    fallos += 1
+si cubo.cantidad_vertices != 24 o cubo.cantidad_indices() != 36 o cubo.cantidad_triangulos() != 12:
+    fallos += 1
+si cubo.bytes_destino_gpu() != 1296 o no cubo.validar():
+    fallos += 1
+n_frente = cubo.obtener_normal(0)
+n_detras = cubo.obtener_normal(4)
+n_derecha = cubo.obtener_normal(8)
+n_izquierda = cubo.obtener_normal(12)
+n_arriba = cubo.obtener_normal(16)
+n_abajo = cubo.obtener_normal(20)
+si n_frente.z != 1.0 o n_detras.z != -1.0 o n_derecha.x != 1.0 o n_izquierda.x != -1.0 o n_arriba.y != 1.0 o n_abajo.y != -1.0:
+    fallos += 1
+uv_cubo = cubo.obtener_uv(2)
+color_cubo = cubo.obtener_color(0)
+si uv_cubo.x != 1.0 o uv_cubo.y != 1.0 o color_cubo.x != 0.8 o color_cubo.y != 0.2 o color_cubo.z != 0.1 o color_cubo.w != 1.0:
+    fallos += 1
+
+
+# Plano procedural para suelo y terreno simple, orientado hacia +Y.
+plano = BufferMalla()
+si no plano.agregar_plano(8.0, 6.0, Vector4(0.2, 0.5, 0.2, 1.0)):
+    fallos += 1
+si plano.cantidad_vertices != 4 o plano.cantidad_indices() != 6 o plano.cantidad_triangulos() != 2:
+    fallos += 1
+si plano.bytes_destino_gpu() != 216 o no plano.validar():
+    fallos += 1
+normal_plano = plano.obtener_normal(0)
+posicion_plano = plano.obtener_posicion(2)
+si normal_plano.x != 0.0 o normal_plano.y != 1.0 o normal_plano.z != 0.0:
+    fallos += 1
+si posicion_plano.x != 4.0 o posicion_plano.y != 0.0 o posicion_plano.z != 3.0:
+    fallos += 1
+
+
+# Rejilla 2×2: 9 vértices compartidos, 8 triángulos y coordenadas UV normalizadas.
+rejilla = BufferMalla()
+si no rejilla.agregar_rejilla(2, 2, 10.0, 8.0, Vector4(0.3, 0.4, 0.2, 1.0)):
+    fallos += 1
+si rejilla.cantidad_vertices != 9 o rejilla.cantidad_indices() != 24 o rejilla.cantidad_triangulos() != 8:
+    fallos += 1
+si rejilla.bytes_destino_gpu() != 528 o no rejilla.validar():
+    fallos += 1
+centro = rejilla.obtener_posicion(4)
+uv_centro = rejilla.obtener_uv(4)
+normal_rejilla = rejilla.obtener_normal(4)
+si centro.x != 0.0 o centro.y != 0.0 o centro.z != 0.0:
+    fallos += 1
+si uv_centro.x != 0.5 o uv_centro.y != 0.5:
+    fallos += 1
+si normal_rejilla.x != 0.0 o normal_rejilla.y != 1.0 o normal_rejilla.z != 0.0:
+    fallos += 1
+invalida = BufferMalla()
+si invalida.agregar_rejilla(0, 2, 1.0, 1.0, Vector4(1.0, 1.0, 1.0, 1.0)) o invalida.cantidad_vertices != 0:
+    fallos += 1
+
+
+# Comprueba el winding geométrico real, no solo el atributo normal.
+arista_plano_1 = plano.obtener_posicion(3).restar(plano.obtener_posicion(0))
+arista_plano_2 = plano.obtener_posicion(2).restar(plano.obtener_posicion(0))
+si arista_plano_1.cruz(arista_plano_2).y <= 0.0:
+    fallos += 1
+arista_rejilla_1 = rejilla.obtener_posicion(3).restar(rejilla.obtener_posicion(0))
+arista_rejilla_2 = rejilla.obtener_posicion(4).restar(rejilla.obtener_posicion(0))
+si arista_rejilla_1.cruz(arista_rejilla_2).y <= 0.0:
+    fallos += 1
+arista_cubo_1 = cubo.obtener_posicion(1).restar(cubo.obtener_posicion(0))
+arista_cubo_2 = cubo.obtener_posicion(2).restar(cubo.obtener_posicion(0))
+si arista_cubo_1.cruz(arista_cubo_2).z <= 0.0:
+    fallos += 1
+
+imprimir("ARA_BUFFERS_OK", fallos)
