@@ -30,7 +30,7 @@ jobs:
       - name: Comprobar el formato de los ejemplos
         shell: bash
         run: |
-          for f in ejemplos/*.ara ejemplos/modulos/*.ara; do
+          for f in ejemplos/*.ara ejemplos/modulos/*.ara bibliotecas/*.ara; do
             [ "$f" = "ejemplos/errores.ara" ] && continue
             ./target/release/ara formato "$f" --comprobar
           done
@@ -55,8 +55,8 @@ jobs:
         shell: bash
         run: |
           ./target/release/ara comprobar bibliotecas/graficos.ara
-          ./target/release/ara comprobar ejemplos/graficos.ara
-          salida="$(./target/release/ara ejemplos/graficos.ara)"
+          ./target/release/ara comprobar bibliotecas/ejemplo_graficos.ara
+          salida="$(./target/release/ara bibliotecas/ejemplo_graficos.ara)"
           printf '%s\\n' "$salida"
           printf '%s\\n' "$salida" | grep -Fq "ARA_GRAFICOS_OK 0"
 
@@ -79,6 +79,6 @@ jobs:
       - run: npx tree-sitter test
       - name: Todos los ejemplos se analizan sin errores
         run: |
-          for f in ../../ejemplos/*.ara ../../ejemplos/modulos/*.ara ../../bench/*.ara; do
+          for f in ../../ejemplos/*.ara ../../ejemplos/modulos/*.ara ../../bench/*.ara ../../bibliotecas/*.ara; do
             if npx tree-sitter parse "$f" | grep -q 'ERROR\\|MISSING'; then echo "error de sintaxis en $f"; exit 1; fi
           done
