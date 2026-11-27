@@ -47,6 +47,19 @@ JavaScript no es una segunda implementación del motor. Solo podrá actuar como 
 - No se declara una capacidad como compatible hasta que CI la compile y pruebe.
 
 
+
+## ARA-MEM-02: primer bloque de buffers de malla
+
+La rama `codex/ara-buffers-gpu` añade `bibliotecas/buffers.ara` con `BufferMalla`, cuyo estado y operaciones son Ara:
+
+- Flujo por vértice con posición XYZ, normal XYZ, UV y color RGBA (12 valores).
+- Índices de triángulos con comprobación de rango.
+- Lectura y actualización de posición, normal, UV y color por vértice.
+- Validación de longitud, triángulos e índices.
+- Cálculo del tamaño de destino al convertir a `Float32Array` y `Uint32Array`.
+
+El adaptador de GPU seguirá convirtiendo los datos de Ara a los tipos que exige WebGL/WebGPU y subiéndolos al dispositivo. No se ha fingido que una lista de Ara sea ya memoria GPU ni se ha añadido una dependencia de JavaScript al módulo. Esta es la primera capa de datos; quedan pendientes las vistas binarias, alineación, subrangos, reutilización de memoria y sincronización con recursos GPU.
+
 ## Auditoría del Falcon Engine existente
 
 La inspección del repositorio `MixdenYT/Falcon-engine` confirma que ya hay una migración parcial a Ara, pero todavía no cumple el objetivo de que el núcleo sea Ara:
