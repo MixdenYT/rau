@@ -75,7 +75,7 @@ Por tanto, no se debe confundir «los scripts del juego ya se escriben en Ara» 
 
 ## Próximas fases
 
-- **ARA-GFX-01**: primitivas matemáticas gráficas en Ara (vectores 2D/3D, matrices 4×4, traslación, escala, rotaciones, perspectiva, ortográfica, vista, transposición y cuaterniones).
+- **ARA-GFX-01**: primitivas matemáticas gráficas en Ara (vectores 2D/3D/4D, matrices 4×4, coordenadas homogéneas, traslación, escala, rotaciones, perspectiva, ortográfica, vista, transposición y cuaterniones).
 - **ARA-MEM-02**: buffers tipados y vistas de memoria aptas para FFI/GPU.
 - **ARA-FFI-03**: ABI y FFI multiplataforma con pruebas nativas.
 - **ARA-GPU-04**: capa gráfica de comandos y bindings nativos.
