@@ -43,6 +43,23 @@ jobs:
           ./target/release/ara compilar ejemplos/importar.ara -o importar_compilado
           mkdir sin_modulos && mv importar_compilado sin_modulos/ && ./sin_modulos/importar_compilado
 
+  compatibilidad-graficos:
+    name: Compatibilidad gráfica ejecutable en Ara
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - name: Comprobar el módulo y ejecutar las pruebas matemáticas
+        shell: bash
+        run: |
+          ./target/release/ara comprobar bibliotecas/graficos.ara
+          ./target/release/ara comprobar ejemplos/graficos.ara
+          salida="$(./target/release/ara ejemplos/graficos.ara)"
+          printf '%s\\n' "$salida"
+          printf '%s\\n' "$salida" | grep -Fq "ARA_GRAFICOS_OK 0"
+
   tree-sitter:
     name: Gramática tree-sitter
     runs-on: ubuntu-latest
@@ -63,5 +80,5 @@ jobs:
       - name: Todos los ejemplos se analizan sin errores
         run: |
           for f in ../../ejemplos/*.ara ../../ejemplos/modulos/*.ara ../../bench/*.ara; do
-            if npx tree-sitter parse "$f" | grep -q 'ERROR\|MISSING'; then echo "error de sintaxis en $f"; exit 1; fi
+            if npx tree-sitter parse "$f" | grep -q 'ERROR\\|MISSING'; then echo "error de sintaxis en $f"; exit 1; fi
           done
