@@ -64,6 +64,19 @@ estructura BufferMalla:
             devolver falso
         devolver verdadero
 
+    # Plano XZ centrado en el origen, orientado hacia +Y.
+    func agregar_plano(este, ancho: decimal, profundidad: decimal, color: Vector4) -> booleano:
+        normal = Vector3(0.0, 1.0, 0.0)
+        a = este.agregar_vertice(Vector3(0.0 - ancho / 2.0, 0.0, 0.0 - profundidad / 2.0), normal, Vector2(0.0, 0.0), color)
+        b = este.agregar_vertice(Vector3(ancho / 2.0, 0.0, 0.0 - profundidad / 2.0), normal, Vector2(1.0, 0.0), color)
+        c = este.agregar_vertice(Vector3(ancho / 2.0, 0.0, profundidad / 2.0), normal, Vector2(1.0, 1.0), color)
+        d = este.agregar_vertice(Vector3(0.0 - ancho / 2.0, 0.0, profundidad / 2.0), normal, Vector2(0.0, 1.0), color)
+        si no este.agregar_triangulo(a, d, c):
+            devolver falso
+        si no este.agregar_triangulo(a, c, b):
+            devolver falso
+        devolver verdadero
+
     func agregar_triangulo(este, a: entero, b: entero, c: entero) -> booleano:
         si a < 0 o b < 0 o c < 0:
             devolver falso
