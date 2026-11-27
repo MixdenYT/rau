@@ -1,0 +1,68 @@
+importar buffers
+
+fallos = 0
+malla = BufferMalla()
+
+a = malla.agregar_vertice(
+    Vector3(0.0, 0.0, 0.0),
+    Vector3(0.0, 0.0, 1.0),
+    Vector2(0.0, 0.0),
+    Vector4(1.0, 0.0, 0.0, 1.0)
+)
+b = malla.agregar_vertice(
+    Vector3(1.0, 0.0, 0.0),
+    Vector3(0.0, 0.0, 1.0),
+    Vector2(1.0, 0.0),
+    Vector4(0.0, 1.0, 0.0, 1.0)
+)
+c = malla.agregar_vertice(
+    Vector3(0.0, 1.0, 0.0),
+    Vector3(0.0, 0.0, 1.0),
+    Vector2(0.0, 1.0),
+    Vector4(0.0, 0.0, 1.0, 1.0)
+)
+
+si a != 0 o b != 1 o c != 2:
+    fallos += 1
+si no malla.agregar_triangulo(a, b, c):
+    fallos += 1
+si malla.agregar_triangulo(0, 1, 3):
+    fallos += 1
+
+si malla.cantidad_vertices != 3 o malla.cantidad_indices() != 3 o malla.cantidad_triangulos() != 1:
+    fallos += 1
+si malla.bytes_destino_gpu() != 156 o no malla.validar():
+    fallos += 1
+
+si no malla.actualizar_posicion(2, Vector3(2.0, 3.0, 4.0)):
+    fallos += 1
+p = malla.obtener_posicion(2)
+si p.x != 2.0 o p.y != 3.0 o p.z != 4.0:
+    fallos += 1
+
+si no malla.actualizar_normal(1, Vector3(0.0, 1.0, 0.0)):
+    fallos += 1
+n = malla.obtener_normal(1)
+si n.x != 0.0 o n.y != 1.0 o n.z != 0.0:
+    fallos += 1
+
+si no malla.actualizar_uv(0, Vector2(0.25, 0.75)):
+    fallos += 1
+uv = malla.obtener_uv(0)
+si uv.x != 0.25 o uv.y != 0.75:
+    fallos += 1
+
+si no malla.actualizar_color(1, Vector4(0.5, 0.6, 0.7, 1.0)):
+    fallos += 1
+color = malla.obtener_color(1)
+si color.x != 0.5 o color.y != 0.6 o color.z != 0.7 o color.w != 1.0:
+    fallos += 1
+
+si malla.actualizar_posicion(9, Vector3(0.0, 0.0, 0.0)):
+    fallos += 1
+
+malla.limpiar()
+si malla.cantidad_vertices != 0 o malla.cantidad_indices() != 0 o no malla.validar():
+    fallos += 1
+
+imprimir("ARA_BUFFERS_OK", fallos)
