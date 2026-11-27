@@ -216,3 +216,80 @@ estructura Matriz4:
         si w != 0.0 y w != 1.0:
             devolver Vector3(x / w, y_ / w, z / w)
         devolver Vector3(x, y_, z)
+
+
+# Cuaterniones para rotaciones 3D sin bloqueo de ejes (gimbal lock).
+estructura Cuaternion:
+    x: decimal
+    y: decimal
+    z: decimal
+    w: decimal
+
+    func crear(este, x: decimal, y_: decimal, z: decimal, w: decimal):
+        este.x = x
+        este.y = y_
+        este.z = z
+        este.w = w
+
+    func longitud_cuadrada(este) -> decimal:
+        devolver este.x * este.x + este.y * este.y + este.z * este.z + este.w * este.w
+
+    func normalizado(este) -> Cuaternion:
+        l = raiz(este.longitud_cuadrada())
+        si l == 0.0:
+            devolver Cuaternion(0.0, 0.0, 0.0, 1.0)
+        devolver Cuaternion(este.x / l, este.y / l, este.z / l, este.w / l)
+
+    func conjugado(este) -> Cuaternion:
+        devolver Cuaternion(0.0 - este.x, 0.0 - este.y, 0.0 - este.z, este.w)
+
+    func multiplicar(este, otro: Cuaternion) -> Cuaternion:
+        devolver Cuaternion(
+            este.w * otro.x + este.x * otro.w + este.y * otro.z - este.z * otro.y,
+            este.w * otro.y - este.x * otro.z + este.y * otro.w + este.z * otro.x,
+            este.w * otro.z + este.x * otro.y - este.y * otro.x + este.z * otro.w,
+            este.w * otro.w - este.x * otro.x - este.y * otro.y - este.z * otro.z
+        )
+
+    # Ángulos Euler XYZ en radianes.
+    func desde_euler(este, rx: decimal, ry_: decimal, rz: decimal) -> Cuaternion:
+        cx = cos(rx / 2.0)
+        sx = sen(rx / 2.0)
+        cy = cos(ry_ / 2.0)
+        sy = sen(ry_ / 2.0)
+        cz = cos(rz / 2.0)
+        sz = sen(rz / 2.0)
+        devolver Cuaternion(
+            sx * cy * cz + cx * sy * sz,
+            cx * sy * cz - sx * cy * sz,
+            cx * cy * sz + sx * sy * cz,
+            cx * cy * cz - sx * sy * sz
+        )
+
+    func girar_vector(este, vector: Vector3) -> Vector3:
+        q = Cuaternion(vector.x, vector.y, vector.z, 0.0)
+        r = este.multiplicar(q).multiplicar(este.conjugado())
+        devolver Vector3(r.x, r.y, r.z)
+
+    func a_matriz(este) -> Matriz4:
+        q = este.normalizado()
+        xx = q.x * q.x
+        yy = q.y * q.y
+        zz = q.z * q.z
+        xy = q.x * q.y
+        xz = q.x * q.z
+        yz = q.y * q.z
+        wx = q.w * q.x
+        wy = q.w * q.y
+        wz = q.w * q.z
+        r = Matriz4()
+        r.poner(0, 0, 1.0 - 2.0 * (yy + zz))
+        r.poner(0, 1, 2.0 * (xy - wz))
+        r.poner(0, 2, 2.0 * (xz + wy))
+        r.poner(1, 0, 2.0 * (xy + wz))
+        r.poner(1, 1, 1.0 - 2.0 * (xx + zz))
+        r.poner(1, 2, 2.0 * (yz - wx))
+        r.poner(2, 0, 2.0 * (xz - wy))
+        r.poner(2, 1, 2.0 * (yz + wx))
+        r.poner(2, 2, 1.0 - 2.0 * (xx + yy))
+        devolver r
