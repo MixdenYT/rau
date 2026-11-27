@@ -52,7 +52,7 @@ fn programas() -> Vec<PathBuf> {
         }
     }
     let mut todos = Vec::new();
-    for carpeta in ["ejemplos", "bench", "compilador"] {
+    for carpeta in ["ejemplos", "bench", "compilador", "bibliotecas"] {
         buscar(&raiz().join(carpeta), &mut todos);
     }
     todos.sort();
