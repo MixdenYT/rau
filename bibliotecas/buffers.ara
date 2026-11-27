@@ -1,3 +1,5 @@
+importar graficos
+
 # Construcción de buffers de malla para el renderizador.
 # La geometría y su disposición pertenecen a Ara. El anfitrión gráfico solo convierte
 # datos e índices a Float32Array/Uint32Array y los sube a la API de GPU.
