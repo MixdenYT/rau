@@ -69,4 +69,16 @@ transpuesta = traslacion.transpuesta()
 si transpuesta.valor(3, 0) != 10.0:
     fallos += 1
 
+
+# Cuaterniones: la misma rotación aplicada como vector y como matriz.
+cuaternion = Cuaternion(0.0, 0.0, 0.0, 1.0)
+cuaternion = cuaternion.desde_euler(0.0, PI / 2.0, 0.0).normalizado()
+rotado = cuaternion.girar_vector(Vector3(1.0, 0.0, 0.0))
+si rotado.x < -0.00001 o rotado.x > 0.00001 o rotado.z < -1.00001 o rotado.z > -0.99999:
+    fallos += 1
+matriz_cuaternion = cuaternion.a_matriz()
+rotado_matriz = matriz_cuaternion.transformar_direccion(Vector3(1.0, 0.0, 0.0))
+si rotado_matriz.x < -0.00001 o rotado_matriz.x > 0.00001 o rotado_matriz.z < -1.00001 o rotado_matriz.z > -0.99999:
+    fallos += 1
+
 imprimir("ARA_GRAFICOS_OK", fallos)
