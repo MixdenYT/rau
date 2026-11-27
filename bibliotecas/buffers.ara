@@ -77,6 +77,32 @@ estructura BufferMalla:
             devolver falso
         devolver verdadero
 
+    # Rejilla de terreno XZ con normales +Y, UV normalizadas y triángulos orientados hacia arriba.
+    func agregar_rejilla(este, segmentos_x: entero, segmentos_z: entero, ancho: decimal, profundidad: decimal, color: Vector4) -> booleano:
+        si segmentos_x <= 0 o segmentos_z <= 0:
+            devolver falso
+        base = este.cantidad_vertices
+        normal = Vector3(0.0, 1.0, 0.0)
+        para z in rango(segmentos_z + 1):
+            v = decimal(z) / decimal(segmentos_z)
+            para x en rango(segmentos_x + 1):
+                u = decimal(x) / decimal(segmentos_x)
+                px = 0.0 - ancho / 2.0 + u * ancho
+                pz = 0.0 - profundidad / 2.0 + v * profundidad
+                este.agregar_vertice(Vector3(px, 0.0, pz), normal, Vector2(u, v), color)
+        ancho_fila = segmentos_x + 1
+        para z en rango(segmentos_z):
+            para x en rango(segmentos_x):
+                a = base + z * ancho_fila + x
+                b = a + 1
+                d = a + ancho_fila
+                c = d + 1
+                si no este.agregar_triangulo(a, d, c):
+                    devolver falso
+                si no este.agregar_triangulo(a, c, b):
+                    devolver falso
+        devolver verdadero
+
     func agregar_triangulo(este, a: entero, b: entero, c: entero) -> booleano:
         si a < 0 o b < 0 o c < 0:
             devolver falso
