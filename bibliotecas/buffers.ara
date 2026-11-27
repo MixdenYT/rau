@@ -98,6 +98,16 @@ estructura BufferMalla:
         este.datos[base + 3] = color.w
         devolver verdadero
 
+    # Lecturas estables para el adaptador WebGL/WebGPU; no contienen llamadas a APIs externas.
+    func datos_vertices(este) -> lista[decimal]:
+        devolver este.datos
+
+    func indices_triangulos(este) -> lista[entero]:
+        devolver este.indices
+
+    func stride_en_decimales(este) -> entero:
+        devolver DECIMALES_POR_VERTICE
+
     func cantidad_indices(este) -> entero:
         devolver largo(este.indices)
 
