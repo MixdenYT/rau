@@ -46,6 +46,33 @@ JavaScript no es una segunda implementación del motor. Solo podrá actuar como 
 - Los destinos JIT, nativo y WebAssembly deben conservar los mismos resultados dentro de las tolerancias definidas.
 - No se declara una capacidad como compatible hasta que CI la compile y pruebe.
 
+
+## Auditoría del Falcon Engine existente
+
+La inspección del repositorio `MixdenYT/Falcon-engine` confirma que ya hay una migración parcial a Ara, pero todavía no cumple el objetivo de que el núcleo sea Ara:
+
+- `src/motor/ara/fisica2d.ara` contiene el cálculo de física 2D y se compara paso a paso con la implementación anterior.
+- `src/motor/ara/espacio3d.ara` contiene rayos AABB y búsqueda A*; sus pruebas comparan resultados con Three.js/JavaScript.
+- `src/motor/ara/nucleo.ara` expone clases finas para cargar el núcleo WebAssembly desde el anfitrión.
+- `src/ara/motor.ara` describe la API que los scripts de juego usan para acceder a nodos y eventos.
+- Sin embargo, `src/motor/mundo.js` todavía posee el árbol de nodos, el ciclo de vida y parte de la simulación; `src/motor/mundo3d.js` todavía resuelve en JavaScript el movimiento de personajes, la caída de cuerpos empujables y las colisiones 3D. La escena y la presentación dependen de Three.js.
+
+Por tanto, no se debe confundir «los scripts del juego ya se escriben en Ara» con «el motor ya está implementado en Ara». La segunda afirmación aún sería falsa.
+
+### Orden de migración del núcleo
+
+1. Llevar a Ara el solucionador de movimiento y colisiones 3D, manteniendo Three.js únicamente como proveedor de geometrías y cajas de colisión.
+2. Trasladar a Ara la propiedad del estado del mundo, nodos, jerarquía, eventos y ciclo de simulación; el anfitrión solo sincronizará entrada, ventana y presentación.
+3. Convertir el renderizador en una API de comandos y recursos controlada por Ara. El adaptador WebGL/WebGPU o el backend nativo ejecutará esos comandos, sin decidir qué debe dibujarse.
+4. Mover animación, navegación, IA y sistemas de partículas a módulos Ara, con pruebas de equivalencia y rendimiento antes de retirar cada ruta antigua.
+
+### Límites actuales del lenguaje y del anfitrión
+
+- En WebAssembly, las declaraciones `externa` permiten importar funciones del anfitrión. En el destino web, el pequeño adaptador JavaScript seguirá siendo necesario para acceder a Canvas, WebGL/WebGPU, DOM y APIs del navegador.
+- La FFI nativa documentada actualmente se centra en DLL de Windows x64; el acceso directo a memoria y las llamadas indirectas a punteros también están documentados para ese destino.
+- El ejemplo `ejemplos/ventana_cubo.ara` demuestra que Ara ya puede crear una ventana Win32 y llamar a OpenGL moderno mediante punteros de función, sin alojar el bucle del motor en JavaScript.
+- Antes de prometer Vulkan, Direct3D 12, Linux o macOS como backends nativos, deben añadirse sus bindings, ABI y pruebas específicas. No se consideran compatibles solo por existir una FFI genérica.
+
 ## Próximas fases
 
 - **ARA-GFX-01**: primitivas matemáticas gráficas en Ara (vectores, matrices, transformaciones).
