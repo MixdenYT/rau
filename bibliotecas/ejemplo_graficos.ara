@@ -81,4 +81,12 @@ rotado_matriz = matriz_cuaternion.transformar_direccion(Vector3(1.0, 0.0, 0.0))
 si rotado_matriz.x < -0.00001 o rotado_matriz.x > 0.00001 o rotado_matriz.z < -1.00001 o rotado_matriz.z > -0.99999:
     fallos += 1
 
+
+# Vector4 conserva w antes de la división de perspectiva (espacio de clip).
+clip = perspectiva.transformar_vector4(Vector4(0.0, 0.0, -10.0, 1.0))
+si clip.x != 0.0 o clip.y != 0.0 o clip.z < 9.99999 o clip.z > 10.00001 o clip.w != 10.0:
+    fallos += 1
+si Vector4(1.0, 2.0, 3.0, 4.0).producto(Vector4(2.0, 3.0, 4.0, 5.0)) != 40.0:
+    fallos += 1
+
 imprimir("ARA_GRAFICOS_OK", fallos)
