@@ -41,4 +41,32 @@ punto = rotacion.transformar_punto(Vector3(1.0, 0.0, 0.0))
 si punto.x < -0.00001 o punto.x > 0.00001 o punto.z < -1.00001 o punto.z > -0.99999:
     fallos += 1
 
+
+# Cámaras: perspectiva, ortográfica y vista.
+perspectiva = Matriz4()
+perspectiva = perspectiva.proyeccion_perspectiva(PI / 2.0, 1.0, 1.0, 10.0)
+punto = perspectiva.transformar_punto(Vector3(0.0, 0.0, -1.0))
+si punto.x != 0.0 o punto.y != 0.0 o punto.z < -1.00001 o punto.z > -0.99999:
+    fallos += 1
+
+ortografica = Matriz4()
+ortografica = ortografica.proyeccion_ortografica(-1.0, 1.0, -1.0, 1.0, 1.0, 10.0)
+punto = ortografica.transformar_punto(Vector3(0.0, 0.0, -1.0))
+si punto.x != 0.0 o punto.y != 0.0 o punto.z < -1.00001 o punto.z > -0.99999:
+    fallos += 1
+
+vista = Matriz4()
+vista = vista.mirar_hacia(Vector3(0.0, 0.0, 5.0), Vector3(0.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0))
+punto = vista.transformar_punto(Vector3(0.0, 0.0, 0.0))
+si punto.x != 0.0 o punto.y != 0.0 o punto.z != -5.0:
+    fallos += 1
+
+# La traslación no debe afectar a direcciones; la transpuesta intercambia filas y columnas.
+direccion = traslacion.transformar_direccion(Vector3(1.0, 2.0, 3.0))
+si direccion.x != 1.0 o direccion.y != 2.0 o direccion.z != 3.0:
+    fallos += 1
+transpuesta = traslacion.transpuesta()
+si transpuesta.valor(3, 0) != 10.0:
+    fallos += 1
+
 imprimir("ARA_GRAFICOS_OK", fallos)
