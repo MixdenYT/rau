@@ -1,0 +1,15 @@
+importar bibliotecas.graficos
+
+a = Vector3(1.0, 2.0, 3.0)
+b = Vector3(4.0, 5.0, 6.0)
+imprimir("Producto escalar:", a.producto(b))
+imprimir("Producto vectorial:", a.cruz(b))
+imprimir("Longitud:", a.longitud())
+
+transformacion = Matriz4()
+transformacion = transformacion.trasladar(10.0, 0.0, 0.0)
+transformacion = transformacion.rotar_y(0.5)
+transformacion = transformacion.escalar(2.0, 2.0, 2.0)
+
+punto = transformacion.transformar_punto(Vector3(1.0, 0.0, 0.0))
+imprimir("Punto transformado:", punto)
