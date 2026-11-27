@@ -60,6 +60,23 @@ jobs:
           printf '%s\\n' "$salida"
           printf '%s\\n' "$salida" | grep -Fq "ARA_GRAFICOS_OK 0"
 
+  compatibilidad-buffers:
+    name: Buffers de malla ejecutables en Ara
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - name: Comprobar el módulo y ejecutar sus pruebas
+        shell: bash
+        run: |
+          ./target/release/ara comprobar bibliotecas/buffers.ara
+          ./target/release/ara comprobar bibliotecas/ejemplo_buffers.ara
+          salida="$(./target/release/ara bibliotecas/ejemplo_buffers.ara)"
+          printf '%s\\n' "$salida"
+          printf '%s\\n' "$salida" | grep -Fq "ARA_BUFFERS_OK 0"
+
   tree-sitter:
     name: Gramática tree-sitter
     runs-on: ubuntu-latest
