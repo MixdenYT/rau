@@ -105,4 +105,26 @@ si normal_plano.x != 0.0 o normal_plano.y != 1.0 o normal_plano.z != 0.0:
 si posicion_plano.x != 4.0 o posicion_plano.y != 0.0 o posicion_plano.z != 3.0:
     fallos += 1
 
+
+# Rejilla 2×2: 9 vértices compartidos, 8 triángulos y coordenadas UV normalizadas.
+rejilla = BufferMalla()
+si no rejilla.agregar_rejilla(2, 2, 10.0, 8.0, Vector4(0.3, 0.4, 0.2, 1.0)):
+    fallos += 1
+si rejilla.cantidad_vertices != 9 o rejilla.cantidad_indices() != 24 o rejilla.cantidad_triangulos() != 8:
+    fallos += 1
+si rejilla.bytes_destino_gpu() != 528 o no rejilla.validar():
+    fallos += 1
+centro = rejilla.obtener_posicion(4)
+uv_centro = rejilla.obtener_uv(4)
+normal_rejilla = rejilla.obtener_normal(4)
+si centro.x != 0.0 o centro.y != 0.0 o centro.z != 0.0:
+    fallos += 1
+si uv_centro.x != 0.5 o uv_centro.y != 0.5:
+    fallos += 1
+si normal_rejilla.x != 0.0 o normal_rejilla.y != 1.0 o normal_rejilla.z != 0.0:
+    fallos += 1
+invalida = BufferMalla()
+si invalida.agregar_rejilla(0, 2, 1.0, 1.0, Vector4(1.0, 1.0, 1.0, 1.0)) o invalida.cantidad_vertices != 0:
+    fallos += 1
+
 imprimir("ARA_BUFFERS_OK", fallos)
