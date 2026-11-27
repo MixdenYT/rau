@@ -1,0 +1,122 @@
+# Construcción de buffers de malla para el renderizador.
+# La geometría y su disposición pertenecen a Ara. El anfitrión gráfico solo convierte
+# datos e índices a Float32Array/Uint32Array y los sube a la API de GPU.
+#
+# Disposición fija por vértice (12 decimales):
+# posición XYZ (3), normal XYZ (3), UV (2), color RGBA (4).
+const DECIMALES_POR_VERTICE = 12
+
+estructura BufferMalla:
+    datos: lista[decimal]
+    indices: lista[entero]
+    cantidad_vertices: entero
+
+    func crear(este):
+        este.datos = []
+        este.indices = []
+        este.cantidad_vertices = 0
+
+    # Añade un vértice completo y devuelve su índice.
+    func agregar_vertice(este, posicion: Vector3, normal: Vector3, uv: Vector2, color: Vector4) -> entero:
+        indice = este.cantidad_vertices
+        agregar(este.datos, posicion.x)
+        agregar(este.datos, posicion.y)
+        agregar(este.datos, posicion.z)
+        agregar(este.datos, normal.x)
+        agregar(este.datos, normal.y)
+        agregar(este.datos, normal.z)
+        agregar(este.datos, uv.x)
+        agregar(este.datos, uv.y)
+        agregar(este.datos, color.x)
+        agregar(este.datos, color.y)
+        agregar(este.datos, color.z)
+        agregar(este.datos, color.w)
+        este.cantidad_vertices += 1
+        devolver indice
+
+    func agregar_triangulo(este, a: entero, b: entero, c: entero) -> booleano:
+        si a < 0 o b < 0 o c < 0:
+            devolver falso
+        si a >= este.cantidad_vertices o b >= este.cantidad_vertices o c >= este.cantidad_vertices:
+            devolver falso
+        agregar(este.indices, a)
+        agregar(este.indices, b)
+        agregar(este.indices, c)
+        devolver verdadero
+
+    func obtener_posicion(este, indice: entero) -> Vector3:
+        base = indice * DECIMALES_POR_VERTICE
+        devolver Vector3(este.datos[base], este.datos[base + 1], este.datos[base + 2])
+
+    func obtener_normal(este, indice: entero) -> Vector3:
+        base = indice * DECIMALES_POR_VERTICE + 3
+        devolver Vector3(este.datos[base], este.datos[base + 1], este.datos[base + 2])
+
+    func obtener_uv(este, indice: entero) -> Vector2:
+        base = indice * DECIMALES_POR_VERTICE + 6
+        devolver Vector2(este.datos[base], este.datos[base + 1])
+
+    func obtener_color(este, indice: entero) -> Vector4:
+        base = indice * DECIMALES_POR_VERTICE + 8
+        devolver Vector4(este.datos[base], este.datos[base + 1], este.datos[base + 2], este.datos[base + 3])
+
+    func actualizar_posicion(este, indice: entero, posicion: Vector3) -> booleano:
+        si indice < 0 o indice >= este.cantidad_vertices:
+            devolver falso
+        base = indice * DECIMALES_POR_VERTICE
+        este.datos[base] = posicion.x
+        este.datos[base + 1] = posicion.y
+        este.datos[base + 2] = posicion.z
+        devolver verdadero
+
+    func actualizar_normal(este, indice: entero, normal: Vector3) -> booleano:
+        si indice < 0 o indice >= este.cantidad_vertices:
+            devolver falso
+        base = indice * DECIMALES_POR_VERTICE + 3
+        este.datos[base] = normal.x
+        este.datos[base + 1] = normal.y
+        este.datos[base + 2] = normal.z
+        devolver verdadero
+
+    func actualizar_uv(este, indice: entero, uv: Vector2) -> booleano:
+        si indice < 0 o indice >= este.cantidad_vertices:
+            devolver falso
+        base = indice * DECIMALES_POR_VERTICE + 6
+        este.datos[base] = uv.x
+        este.datos[base + 1] = uv.y
+        devolver verdadero
+
+    func actualizar_color(este, indice: entero, color: Vector4) -> booleano:
+        si indice < 0 o indice >= este.cantidad_vertices:
+            devolver falso
+        base = indice * DECIMALES_POR_VERTICE + 8
+        este.datos[base] = color.x
+        este.datos[base + 1] = color.y
+        este.datos[base + 2] = color.z
+        este.datos[base + 3] = color.w
+        devolver verdadero
+
+    func cantidad_indices(este) -> entero:
+        devolver largo(este.indices)
+
+    func cantidad_triangulos(este) -> entero:
+        devolver largo(este.indices) // 3
+
+    # Tamaño al convertir a Float32Array y Uint32Array en el adaptador de GPU.
+    func bytes_destino_gpu(este) -> entero:
+        devolver (largo(este.datos) + largo(este.indices)) * 4
+
+    func validar(este) -> booleano:
+        si largo(este.datos) != este.cantidad_vertices * DECIMALES_POR_VERTICE:
+            devolver falso
+        si largo(este.indices) % 3 != 0:
+            devolver falso
+        para i en rango(largo(este.indices)):
+            si este.indices[i] < 0 o este.indices[i] >= este.cantidad_vertices:
+                devolver falso
+        devolver verdadero
+
+    func limpiar(este):
+        este.datos = []
+        este.indices = []
+        este.cantidad_vertices = 0
