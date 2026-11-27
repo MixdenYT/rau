@@ -1,0 +1,338 @@
+# Primitivas matemáticas para motores gráficos.
+# Todo este módulo está escrito en Ara; no depende de JavaScript ni de una API gráfica concreta.
+#
+# Convención de matrices: columna-vector y almacenamiento por columnas (compatible con OpenGL).
+# La matriz identidad tiene 1 en (0,0), (1,1), (2,2) y (3,3).
+
+estructura Vector2:
+    x: decimal
+    y: decimal
+
+    func crear(este, x: decimal, y_: decimal):
+        este.x = x
+        este.y = y_
+
+    func sumar(este, otro: Vector2) -> Vector2:
+        devolver Vector2(este.x + otro.x, este.y + otro.y)
+
+    func restar(este, otro: Vector2) -> Vector2:
+        devolver Vector2(este.x - otro.x, este.y - otro.y)
+
+    func escalar(este, factor: decimal) -> Vector2:
+        devolver Vector2(este.x * factor, este.y * factor)
+
+    func producto(este, otro: Vector2) -> decimal:
+        devolver este.x * otro.x + este.y * otro.y
+
+    func longitud_cuadrada(este) -> decimal:
+        devolver este.x * este.x + este.y * este.y
+
+    func longitud(este) -> decimal:
+        devolver raiz(este.longitud_cuadrada())
+
+    func normalizado(este) -> Vector2:
+        l = este.longitud()
+        si l == 0.0:
+            devolver Vector2(0.0, 0.0)
+        devolver este.escalar(1.0 / l)
+
+estructura Vector3:
+    x: decimal
+    y: decimal
+    z: decimal
+
+    func crear(este, x: decimal, y_: decimal, z: decimal):
+        este.x = x
+        este.y = y_
+        este.z = z
+
+    func sumar(este, otro: Vector3) -> Vector3:
+        devolver Vector3(este.x + otro.x, este.y + otro.y, este.z + otro.z)
+
+    func restar(este, otro: Vector3) -> Vector3:
+        devolver Vector3(este.x - otro.x, este.y - otro.y, este.z - otro.z)
+
+    func escalar(este, factor: decimal) -> Vector3:
+        devolver Vector3(este.x * factor, este.y * factor, este.z * factor)
+
+    func producto(este, otro: Vector3) -> decimal:
+        devolver este.x * otro.x + este.y * otro.y + este.z * otro.z
+
+    func cruz(este, otro: Vector3) -> Vector3:
+        devolver Vector3(
+            este.y * otro.z - este.z * otro.y,
+            este.z * otro.x - este.x * otro.z,
+            este.x * otro.y - este.y * otro.x
+        )
+
+    func longitud_cuadrada(este) -> decimal:
+        devolver este.producto(este)
+
+    func longitud(este) -> decimal:
+        devolver raiz(este.longitud_cuadrada())
+
+    func normalizado(este) -> Vector3:
+        l = este.longitud()
+        si l == 0.0:
+            devolver Vector3(0.0, 0.0, 0.0)
+        devolver este.escalar(1.0 / l)
+
+
+estructura Vector4:
+    x: decimal
+    y: decimal
+    z: decimal
+    w: decimal
+
+    func crear(este, x: decimal, y_: decimal, z: decimal, w: decimal):
+        este.x = x
+        este.y = y_
+        este.z = z
+        este.w = w
+
+    func sumar(este, otro: Vector4) -> Vector4:
+        devolver Vector4(este.x + otro.x, este.y + otro.y, este.z + otro.z, este.w + otro.w)
+
+    func restar(este, otro: Vector4) -> Vector4:
+        devolver Vector4(este.x - otro.x, este.y - otro.y, este.z - otro.z, este.w - otro.w)
+
+    func escalar(este, factor: decimal) -> Vector4:
+        devolver Vector4(este.x * factor, este.y * factor, este.z * factor, este.w * factor)
+
+    func producto(este, otro: Vector4) -> decimal:
+        devolver este.x * otro.x + este.y * otro.y + este.z * otro.z + este.w * otro.w
+
+    func longitud(este) -> decimal:
+        devolver raiz(este.producto(este))
+
+    func normalizado(este) -> Vector4:
+        l = este.longitud()
+        si l == 0.0:
+            devolver Vector4(0.0, 0.0, 0.0, 0.0)
+        devolver este.escalar(1.0 / l)
+
+# Matriz 4x4, almacenada por columnas: índice = columna * 4 + fila.
+estructura Matriz4:
+    datos: lista[decimal]
+
+    func crear(este):
+        este.datos = [
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0
+        ]
+
+    func valor(este, fila: entero, columna: entero) -> decimal:
+        devolver este.datos[columna * 4 + fila]
+
+    func poner(este, fila: entero, columna: entero, valor: decimal):
+        este.datos[columna * 4 + fila] = valor
+
+    func multiplicar(este, otra: Matriz4) -> Matriz4:
+        resultado = Matriz4()
+        para columna en rango(4):
+            para fila en rango(4):
+                suma = 0.0
+                para k en rango(4):
+                    suma += este.valor(fila, k) * otra.valor(k, columna)
+                resultado.poner(fila, columna, suma)
+        devolver resultado
+
+    func trasladar(este, x: decimal, y_: decimal, z: decimal) -> Matriz4:
+        t = Matriz4()
+        t.poner(0, 3, x)
+        t.poner(1, 3, y_)
+        t.poner(2, 3, z)
+        devolver este.multiplicar(t)
+
+    func escalar(este, x: decimal, y_: decimal, z: decimal) -> Matriz4:
+        s = Matriz4()
+        s.poner(0, 0, x)
+        s.poner(1, 1, y_)
+        s.poner(2, 2, z)
+        devolver este.multiplicar(s)
+
+    func rotar_x(este, radianes: decimal) -> Matriz4:
+        r = Matriz4()
+        c = cos(radianes)
+        s = sen(radianes)
+        r.poner(1, 1, c)
+        r.poner(2, 1, s)
+        r.poner(1, 2, 0.0 - s)
+        r.poner(2, 2, c)
+        devolver este.multiplicar(r)
+
+    func rotar_y(este, radianes: decimal) -> Matriz4:
+        r = Matriz4()
+        c = cos(radianes)
+        s = sen(radianes)
+        r.poner(0, 0, c)
+        r.poner(2, 0, 0.0 - s)
+        r.poner(0, 2, s)
+        r.poner(2, 2, c)
+        devolver este.multiplicar(r)
+
+    func rotar_z(este, radianes: decimal) -> Matriz4:
+        r = Matriz4()
+        c = cos(radianes)
+        s = sen(radianes)
+        r.poner(0, 0, c)
+        r.poner(1, 0, s)
+        r.poner(0, 1, 0.0 - s)
+        r.poner(1, 1, c)
+        devolver este.multiplicar(r)
+
+
+    # Proyección en perspectiva, con profundidad OpenGL (-1 a 1) y ángulos en radianes.
+    func proyeccion_perspectiva(este, campo_vista: decimal, aspecto: decimal, cerca: decimal, lejos: decimal) -> Matriz4:
+        r = Matriz4()
+        f = 1.0 / tan(campo_vista / 2.0)
+        r.poner(0, 0, f / aspecto)
+        r.poner(1, 1, f)
+        r.poner(2, 2, (lejos + cerca) / (cerca - lejos))
+        r.poner(2, 3, (2.0 * lejos * cerca) / (cerca - lejos))
+        r.poner(3, 2, -1.0)
+        r.poner(3, 3, 0.0)
+        devolver r
+
+    # Proyección ortográfica con profundidad OpenGL (-1 a 1).
+    func proyeccion_ortografica(este, izquierda: decimal, derecha: decimal, abajo: decimal, arriba: decimal, cerca: decimal, lejos: decimal) -> Matriz4:
+        r = Matriz4()
+        r.poner(0, 0, 2.0 / (derecha - izquierda))
+        r.poner(1, 1, 2.0 / (arriba - abajo))
+        r.poner(2, 2, -2.0 / (lejos - cerca))
+        r.poner(0, 3, 0.0 - (derecha + izquierda) / (derecha - izquierda))
+        r.poner(1, 3, 0.0 - (arriba + abajo) / (arriba - abajo))
+        r.poner(2, 3, 0.0 - (lejos + cerca) / (lejos - cerca))
+        devolver r
+
+    # Matriz de vista: cámara en posicion, mirando a objetivo, con arriba como orientación vertical.
+    func mirar_hacia(este, posicion: Vector3, objetivo: Vector3, arriba: Vector3) -> Matriz4:
+        hacia_atras = posicion.restar(objetivo).normalizado()
+        derecha = arriba.cruz(hacia_atras).normalizado()
+        vertical = hacia_atras.cruz(derecha)
+        r = Matriz4()
+        r.poner(0, 0, derecha.x)
+        r.poner(0, 1, derecha.y)
+        r.poner(0, 2, derecha.z)
+        r.poner(0, 3, 0.0 - derecha.producto(posicion))
+        r.poner(1, 0, vertical.x)
+        r.poner(1, 1, vertical.y)
+        r.poner(1, 2, vertical.z)
+        r.poner(1, 3, 0.0 - vertical.producto(posicion))
+        r.poner(2, 0, hacia_atras.x)
+        r.poner(2, 1, hacia_atras.y)
+        r.poner(2, 2, hacia_atras.z)
+        r.poner(2, 3, 0.0 - hacia_atras.producto(posicion))
+        devolver r
+
+    # Transforma una dirección sin aplicar la traslación de la matriz.
+    func transformar_direccion(este, direccion: Vector3) -> Vector3:
+        devolver Vector3(
+            este.valor(0, 0) * direccion.x + este.valor(0, 1) * direccion.y + este.valor(0, 2) * direccion.z,
+            este.valor(1, 0) * direccion.x + este.valor(1, 1) * direccion.y + este.valor(1, 2) * direccion.z,
+            este.valor(2, 0) * direccion.x + este.valor(2, 1) * direccion.y + este.valor(2, 2) * direccion.z
+        )
+
+    func transpuesta(este) -> Matriz4:
+        r = Matriz4()
+        para fila en rango(4):
+            para columna en rango(4):
+                r.poner(fila, columna, este.valor(columna, fila))
+        devolver r
+
+    # Multiplica un vector homogéneo sin dividir entre w (útil para coordenadas de clip).
+    func transformar_vector4(este, punto: Vector4) -> Vector4:
+        devolver Vector4(
+            este.valor(0, 0) * punto.x + este.valor(0, 1) * punto.y + este.valor(0, 2) * punto.z + este.valor(0, 3) * punto.w,
+            este.valor(1, 0) * punto.x + este.valor(1, 1) * punto.y + este.valor(1, 2) * punto.z + este.valor(1, 3) * punto.w,
+            este.valor(2, 0) * punto.x + este.valor(2, 1) * punto.y + este.valor(2, 2) * punto.z + este.valor(2, 3) * punto.w,
+            este.valor(3, 0) * punto.x + este.valor(3, 1) * punto.y + este.valor(3, 2) * punto.z + este.valor(3, 3) * punto.w
+        )
+
+    func transformar_punto(este, punto: Vector3) -> Vector3:
+        x = este.valor(0, 0) * punto.x + este.valor(0, 1) * punto.y + este.valor(0, 2) * punto.z + este.valor(0, 3)
+        y_ = este.valor(1, 0) * punto.x + este.valor(1, 1) * punto.y + este.valor(1, 2) * punto.z + este.valor(1, 3)
+        z = este.valor(2, 0) * punto.x + este.valor(2, 1) * punto.y + este.valor(2, 2) * punto.z + este.valor(2, 3)
+        w = este.valor(3, 0) * punto.x + este.valor(3, 1) * punto.y + este.valor(3, 2) * punto.z + este.valor(3, 3)
+        si w != 0.0 y w != 1.0:
+            devolver Vector3(x / w, y_ / w, z / w)
+        devolver Vector3(x, y_, z)
+
+
+# Cuaterniones para rotaciones 3D sin bloqueo de ejes (gimbal lock).
+estructura Cuaternion:
+    x: decimal
+    y: decimal
+    z: decimal
+    w: decimal
+
+    func crear(este, x: decimal, y_: decimal, z: decimal, w: decimal):
+        este.x = x
+        este.y = y_
+        este.z = z
+        este.w = w
+
+    func longitud_cuadrada(este) -> decimal:
+        devolver este.x * este.x + este.y * este.y + este.z * este.z + este.w * este.w
+
+    func normalizado(este) -> Cuaternion:
+        l = raiz(este.longitud_cuadrada())
+        si l == 0.0:
+            devolver Cuaternion(0.0, 0.0, 0.0, 1.0)
+        devolver Cuaternion(este.x / l, este.y / l, este.z / l, este.w / l)
+
+    func conjugado(este) -> Cuaternion:
+        devolver Cuaternion(0.0 - este.x, 0.0 - este.y, 0.0 - este.z, este.w)
+
+    func multiplicar(este, otro: Cuaternion) -> Cuaternion:
+        devolver Cuaternion(
+            este.w * otro.x + este.x * otro.w + este.y * otro.z - este.z * otro.y,
+            este.w * otro.y - este.x * otro.z + este.y * otro.w + este.z * otro.x,
+            este.w * otro.z + este.x * otro.y - este.y * otro.x + este.z * otro.w,
+            este.w * otro.w - este.x * otro.x - este.y * otro.y - este.z * otro.z
+        )
+
+    # Ángulos Euler XYZ en radianes.
+    func desde_euler(este, rx: decimal, ry_: decimal, rz: decimal) -> Cuaternion:
+        cx = cos(rx / 2.0)
+        sx = sen(rx / 2.0)
+        cy = cos(ry_ / 2.0)
+        sy = sen(ry_ / 2.0)
+        cz = cos(rz / 2.0)
+        sz = sen(rz / 2.0)
+        devolver Cuaternion(
+            sx * cy * cz + cx * sy * sz,
+            cx * sy * cz - sx * cy * sz,
+            cx * cy * sz + sx * sy * cz,
+            cx * cy * cz - sx * sy * sz
+        )
+
+    func girar_vector(este, vector: Vector3) -> Vector3:
+        q = Cuaternion(vector.x, vector.y, vector.z, 0.0)
+        r = este.multiplicar(q).multiplicar(este.conjugado())
+        devolver Vector3(r.x, r.y, r.z)
+
+    func a_matriz(este) -> Matriz4:
+        q = este.normalizado()
+        xx = q.x * q.x
+        yy = q.y * q.y
+        zz = q.z * q.z
+        xy = q.x * q.y
+        xz = q.x * q.z
+        yz = q.y * q.z
+        wx = q.w * q.x
+        wy = q.w * q.y
+        wz = q.w * q.z
+        r = Matriz4()
+        r.poner(0, 0, 1.0 - 2.0 * (yy + zz))
+        r.poner(0, 1, 2.0 * (xy - wz))
+        r.poner(0, 2, 2.0 * (xz + wy))
+        r.poner(1, 0, 2.0 * (xy + wz))
+        r.poner(1, 1, 1.0 - 2.0 * (xx + zz))
+        r.poner(1, 2, 2.0 * (yz - wx))
+        r.poner(2, 0, 2.0 * (xz - wy))
+        r.poner(2, 1, 2.0 * (yz + wx))
+        r.poner(2, 2, 1.0 - 2.0 * (xx + yy))
+        devolver r
