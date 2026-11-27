@@ -41,7 +41,7 @@ estructura Vector3:
     y: decimal
     z: decimal
 
-    func crear(este, x: decimal, y: decimal, z: decimal):
+    func crear(este, x: decimal, y_: decimal, z: decimal):
         este.x = x
         este.y = y_
         este.z = z
@@ -112,10 +112,10 @@ estructura Matriz4:
         t.poner(2, 3, z)
         devolver este.multiplicar(t)
 
-    func escalar(este, x: decimal, y: decimal, z: decimal) -> Matriz4:
+    func escalar(este, x: decimal, y_: decimal, z: decimal) -> Matriz4:
         s = Matriz4()
         s.poner(0, 0, x)
-        s.poner(1, 1, y)
+        s.poner(1, 1, y_)
         s.poner(2, 2, z)
         devolver este.multiplicar(s)
 
