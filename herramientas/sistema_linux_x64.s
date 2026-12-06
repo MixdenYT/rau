@@ -1,5 +1,5 @@
 .intel_syntax noprefix
-# __ara_sistema(op, ruta, n_ruta, datos, n_datos): [rbp+48]=op [rbp+40]=ruta [rbp+32]=n_ruta [rbp+24]=datos [rbp+16]=n_datos
+# __rau_sistema(op, ruta, n_ruta, datos, n_datos): [rbp+48]=op [rbp+40]=ruta [rbp+32]=n_ruta [rbp+24]=datos [rbp+16]=n_datos
 sistema:
   push rbp
   mov rbp, rsp
@@ -187,7 +187,7 @@ linea:
   shl r14, 32
   or rax, r14
   jmp fin
-# Pide r13 bytes al runtime (ara_wasm_reservar, con la convención de este generador: el argumento en la pila).
+# Pide r13 bytes al runtime (rau_wasm_reservar, con la convención de este generador: el argumento en la pila).
 pedir:
   push r13
   .byte 0xe8

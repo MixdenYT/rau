@@ -1,0 +1,19 @@
+# La trigonometría (`runtime/trigonometria.rau`): ángulos de todos los tamaños, cerca de los múltiplos de π/2, enormes
+# (la reducción con los bits de 2/π) y los casos especiales de cada función.
+semilla(91)
+inf = 1e308 * 10.0
+especiales = [0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 0.975, 0.4375, 0.6875, 1.1875, 2.4375, 1e-8, 1e-20, 5e-324, 2.2250738585072014e-308, 1e10, -1e10, 1e22, 1e300, -1e300, 1.7976931348623157e308, inf, -inf, inf - inf, PI, -PI, PI / 2, PI / 4, 3 * PI / 2, 2 * PI, 1e16, 1e19, 7.378697629483821e19, 1647099.3291652855, 1647099.3291652858]
+para x en especiales:
+    imprimir(x, sen(x), cos(x), tan(x), asen(x), acos(x), atan(x))
+    para o2 en especiales:
+        imprimir(atan2(o2, x))
+m = 1e-300
+para i en rango(3000):
+    a = aleatorio() * 20.0 - 10.0
+    k = aleatorio_entre(-2000000, 2000000)
+    cerca = decimal(k) * PI / 2.0
+    imprimir(sen(a), cos(a), tan(a), asen(a / 10.0), acos(a / 10.0), atan(a), atan2(a, aleatorio() - 0.5))
+    imprimir(sen(cerca), cos(cerca), tan(cerca), sen(m * a), cos(m * a), tan(m * a), atan(m * a))
+    m = m * 1.6
+    si m > 1e300:
+        m = 1e-300

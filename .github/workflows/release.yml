@@ -1,6 +1,6 @@
 name: Publicar
 
-# Al subir una etiqueta `v*` (por ejemplo `v0.3.0`) compila `ara` para cada sistema
+# Al subir una etiqueta `v*` (por ejemplo `v0.3.0`) compila `rau` para cada sistema
 # y adjunta los binarios a la publicación de GitHub.
 on:
   push:
@@ -21,10 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nombre: linux-x86_64, os: ubuntu-latest, exe: ara, ext: tar.gz }
-          - { nombre: macos-arm64, os: macos-15, exe: ara, ext: tar.gz }
-          - { nombre: macos-x86_64, os: macos-15-intel, exe: ara, ext: tar.gz }
-          - { nombre: windows-x86_64, os: windows-latest, exe: ara.exe, ext: zip }
+          - { nombre: linux-x86_64, os: ubuntu-latest, exe: rau, ext: tar.gz }
+          - { nombre: macos-arm64, os: macos-15, exe: rau, ext: tar.gz }
+          - { nombre: macos-x86_64, os: macos-15-intel, exe: rau, ext: tar.gz }
+          - { nombre: windows-x86_64, os: windows-latest, exe: rau.exe, ext: zip }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           version="${GITHUB_REF_NAME:-dev}"
-          carpeta="ara-${version}-${{ matrix.nombre }}"
+          carpeta="rau-${version}-${{ matrix.nombre }}"
           mkdir "$carpeta"
           cp "target/release/${{ matrix.exe }}" README.md LICENSE "$carpeta"/
           cp -r docs ejemplos "$carpeta"/

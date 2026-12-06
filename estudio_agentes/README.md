@@ -1,8 +1,8 @@
-# Estudio de agentes (en Ara)
+# Estudio de agentes (en Rau)
 
 Un estudio donde un equipo de agentes de IA desarrolla tus ideas. Los ves trabajar como muñequitos en una sala, tocas a uno para ver en qué está, eliges entre sus propuestas y escribes qué cambiar cuando algo no te gusta. Funciona en el móvil (se instala como app desde Chrome en Android).
 
-El servidor y el trabajador están escritos en **Ara**. La página del navegador es HTML, CSS y JavaScript: Ara compila a WebAssembly, pero desde WebAssembly no puede tocar la página (no hay acceso al DOM), así que la interfaz va en JS y todo lo demás en Ara.
+El servidor y el trabajador están escritos en **Rau**. La página del navegador es HTML, CSS y JavaScript: Rau compila a WebAssembly, pero desde WebAssembly no puede tocar la página (no hay acceso al DOM), así que la interfaz va en JS y todo lo demás en Rau.
 
 ## Qué hace
 
@@ -27,36 +27,36 @@ El servidor y el trabajador están escritos en **Ara**. La página del navegador
 ## Cómo está hecho
 
 ```
-servidor.ara        servidor HTTP (tcp_esperar), estado, agentes, tareas, preguntas y guardado
-trabajador.ara      hace las llamadas a la API de Claude (http_pedir)
+servidor.rau        servidor HTTP (tcp_esperar), estado, agentes, tareas, preguntas y guardado
+trabajador.rau      hace las llamadas a la API de Claude (http_pedir)
 trabajador-claude.sh  hace el trabajo con Claude Code (`claude -p`) y tu suscripción
-gitero.ara          hace las operaciones con GitHub (repos, ramas, Pull Requests, capturas, fusiones)
+gitero.rau          hace las operaciones con GitHub (repos, ramas, Pull Requests, capturas, fusiones)
 plantillas/         lo que se sube al crear cada repo (flujo de capturas, capturar.sh, README)
-estudio/textos.ara  utilidades de texto (escapar JSON, leer formularios...)
-estudio/modelo.ara  estructuras: Agente, Tarea, Trabajador...
-estudio/ia.ara      instrucciones para la IA y cómo se entienden sus respuestas
+estudio/textos.rau  utilidades de texto (escapar JSON, leer formularios...)
+estudio/modelo.rau  estructuras: Agente, Tarea, Trabajador...
+estudio/ia.rau      instrucciones para la IA y cómo se entienden sus respuestas
 publico/            la web (index.html, app.js, pizarra.html, pizarra.js, estilos.css, iconos y manifiesto)
 arrancar.sh         lanza los trabajadores y el servidor
 Dockerfile          para Railway o cualquier plataforma con contenedores
 ```
 
-- **Varios agentes a la vez sin hilos.** Una llamada a la IA tarda de segundos a minutos y Ara atiende las conexiones en un solo hilo. Por eso el servidor no llama él mismo: deja el pedido en un archivo (`cola-wN-pedido.txt`) y uno de los procesos `trabajador` lo hace y deja la respuesta (`cola-wN-respuesta.txt`). Con `TRABAJADORES=4`, cuatro agentes trabajan a la vez y la web sigue respondiendo al instante.
-- **Todo el texto se guarda escapado como en JSON** (`\n`, `\"`, `\uXXXX`). Así el archivo de guardado tiene una línea por dato, la API lo recibe tal cual y el navegador lo descodifica. Ara no necesita descodificar `á` y compañía.
-- **La IA responde con etiquetas** (`@@TIPO`, `@@PREGUNTA`, `@@OPCION`, `@@CONTENIDO`...) en vez de JSON, que es mucho más fácil de leer en Ara con `dividir`.
+- **Varios agentes a la vez sin hilos.** Una llamada a la IA tarda de segundos a minutos y Rau atiende las conexiones en un solo hilo. Por eso el servidor no llama él mismo: deja el pedido en un archivo (`cola-wN-pedido.txt`) y uno de los procesos `trabajador` lo hace y deja la respuesta (`cola-wN-respuesta.txt`). Con `TRABAJADORES=4`, cuatro agentes trabajan a la vez y la web sigue respondiendo al instante.
+- **Todo el texto se guarda escapado como en JSON** (`\n`, `\"`, `\uXXXX`). Así el archivo de guardado tiene una línea por dato, la API lo recibe tal cual y el navegador lo descodifica. Rau no necesita descodificar `á` y compañía.
+- **La IA responde con etiquetas** (`@@TIPO`, `@@PREGUNTA`, `@@OPCION`, `@@CONTENIDO`...) en vez de JSON, que es mucho más fácil de leer en Rau con `dividir`.
 - **El estado** se guarda en `DATA_DIR/estado.txt` (ajustes y lista de proyectos) y cada proyecto en `DATA_DIR/proyecto-<id>.txt`, siempre con una copia `.respaldo.txt` por si el programa se corta a mitad de escribir.
 - **Modo Cowork**: en vez de llamar a la API, el servidor deja cada pedido (las mismas instrucciones) en una cola: `GET /api/cowork` la lista y `POST /api/entregar` (campos `id` y `texto`) entrega la respuesta, que se trata igual que una de la API.
 
 ## Ejecutarlo en tu PC
 
-Desde esta carpeta, con Ara compilado (`cargo build --release` en la raíz):
+Desde esta carpeta, con Rau compilado (`cargo build --release` en la raíz):
 
 ```bash
 mkdir datos
-NUMERO=0 ../target/release/ara trabajador.ara &    # uno o más trabajadores (NUMERO = 0, 1, 2...)
-TRABAJADORES=1 ../target/release/ara servidor.ara  # http://localhost:8080
+NUMERO=0 ../target/release/rau trabajador.rau &    # uno o más trabajadores (NUMERO = 0, 1, 2...)
+TRABAJADORES=1 ../target/release/rau servidor.rau  # http://localhost:8080
 ```
 
-O con los ejecutables compilados: `ara compilar servidor.ara -o servidor`, `ara compilar trabajador.ara -o trabajador` y `sh arrancar.sh`.
+O con los ejecutables compilados: `rau compilar servidor.rau -o servidor`, `rau compilar trabajador.rau -o trabajador` y `sh arrancar.sh`.
 
 ## IA propia del servidor
 
@@ -64,7 +64,7 @@ Al arrancar, el servidor lanza Ollama y descarga el modelo una vez al volumen (`
 
 ## Herramientas de los agentes y kit del estudio
 
-Con repositorio, cada agente (con Claude Code o con la IA propia) trabaja dentro de una copia de la rama de su tarea, como el usuario sin privilegios `agente` (no ve `/data` ni el token de GitHub). Según su profesión tiene Bash con Python + Pillow + numpy, Godot 4, Blender, ImageMagick y ffmpeg; lo que cambie en la copia (imágenes, audio y modelos incluidos) se sube a su Pull Request. Todos llevan siempre las habilidades de `estudio/habilidades.ara` (caveman, ponytail, pulido de juegos, arte de verdad).
+Con repositorio, cada agente (con Claude Code o con la IA propia) trabaja dentro de una copia de la rama de su tarea, como el usuario sin privilegios `agente` (no ve `/data` ni el token de GitHub). Según su profesión tiene Bash con Python + Pillow + numpy, Godot 4, Blender, ImageMagick y ffmpeg; lo que cambie en la copia (imágenes, audio y modelos incluidos) se sube a su Pull Request. Todos llevan siempre las habilidades de `estudio/habilidades.rau` (caveman, ponytail, pulido de juegos, arte de verdad).
 
 `plantillas/kit/` va en cada repo como `tools/kit/`: `pixelart.py` (sprites desde texto), `vector2d.py` (animación vectorial por piezas → escena de Godot), `textura.py` (texturas sin costuras), `sfx.py` y `musica.py` (sonido chiptune), `modelo3d.py` (low-poly animado con Blender) y `captura.sh` (ver el juego). En la web, las imágenes y los sonidos de una tarea se ven y se oyen en «Ver archivos».
 
@@ -82,7 +82,7 @@ Es para tu uso personal: no compartas el estudio con otras personas usando tu to
 2. Pégalo en el estudio (Proyecto → GitHub) o ponlo en Railway como `GITHUB_TOKEN`.
 3. Cada proyecto nuevo crea `tu-usuario/estudio-<nombre>` (privado) con el flujo de capturas (`.github/workflows/estudio-capturas.yml`). Las Actions de repos privados gastan minutos de tu cuenta (los gratuitos suelen bastar).
 
-`gitero.ara` hace todas las llamadas a GitHub (una a una) y `plantillas/` tiene lo que se sube al crear cada repo.
+`gitero.rau` hace todas las llamadas a GitHub (una a una) y `plantillas/` tiene lo que se sube al crear cada repo.
 
 ## Variables de entorno
 
@@ -112,4 +112,4 @@ Es para tu uso personal: no compartas el estudio con otras personas usando tu to
 - Una llamada a la IA puede tardar hasta 10 minutos; si no responde, la tarea vuelve a la cola y se reintenta sola.
 - Los modelos 4.5 y anteriores no tienen el parámetro de esfuerzo: con ellos no se manda.
 - El TLS de `http_pedir` (rustls) no se ha podido probar contra la API real en el entorno donde se escribió: usa «Probar conexión» en los ajustes después de desplegar.
-- Los textos muy largos se recortan por palabras antes de mandarlos a la IA (Ara no tiene aún una función para cortar textos por posición).
+- Los textos muy largos se recortan por palabras antes de mandarlos a la IA (Rau no tiene aún una función para cortar textos por posición).

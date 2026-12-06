@@ -1,0 +1,7 @@
+# El runtime de consola: los archivos y la entrada los da el anfitrión (`anfitrion.__rau_sistema`).
+
+func hay_sistema() -> booleano:
+    devolver verdadero
+
+func pedir_al_sistema(op: entero, ruta: entero, n_ruta: entero, datos: entero, n_datos: entero) -> entero:
+    devolver anfitrion_sistema(op, ruta, n_ruta, datos, n_datos)

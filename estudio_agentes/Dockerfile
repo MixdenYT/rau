@@ -1,15 +1,15 @@
-# Estudio de agentes: construye Ara, compila el servidor, el trabajador y el gitero a ejecutables y los sirve con la web.
+# Estudio de agentes: construye Rau, compila el servidor, el trabajador y el gitero a ejecutables y los sirve con la web.
 # Se construye desde la raíz del repositorio:  docker build -f estudio_agentes/Dockerfile -t estudio .
 # En Railway: variable RAILWAY_DOCKERFILE_PATH=estudio_agentes/Dockerfile y un volumen montado en /data.
 FROM rust:slim-bookworm AS construir
-WORKDIR /ara
+WORKDIR /rau
 COPY . .
-RUN cargo build --release -p ara_cli \
+RUN cargo build --release -p rau_cli \
     && mkdir -p /estudio \
     && cd estudio_agentes \
-    && ../target/release/ara compilar servidor.ara -o /estudio/servidor \
-    && ../target/release/ara compilar trabajador.ara -o /estudio/trabajador \
-    && ../target/release/ara compilar gitero.ara -o /estudio/gitero
+    && ../target/release/rau compilar servidor.rau -o /estudio/servidor \
+    && ../target/release/rau compilar trabajador.rau -o /estudio/trabajador \
+    && ../target/release/rau compilar gitero.rau -o /estudio/gitero
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq procps zstd \

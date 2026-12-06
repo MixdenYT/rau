@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🦜 Ara
+# 🦜 Rau
 
 **Un lenguaje de programación en español, con la sencillez de Python y la velocidad de un lenguaje compilado.**
 
@@ -21,20 +21,20 @@ para i en rango(10):
     imprimir("fib(" + texto(i) + ") =", fibonacci(i))
 ```
 
-*Ara* es el nombre científico del guacamayo: un pájaro colorido, latinoamericano… y rápido.
+*Rau* viene de *Ara ararauna*, el nombre científico de la guacamaya azul y amarilla: un pájaro colorido, latinoamericano… y rápido. (Hasta la versión 0.4 el lenguaje se llamaba Ara; los archivos `.ara` y `ara.toml` antiguos se siguen leyendo, con un aviso.)
 
-Ara se compila a sí mismo, genera su propio código máquina sin LLVM ni enlazador y es el lenguaje de [Falcon Engine](https://github.com/MixdenYT/Falcon-engine), un motor de videojuegos 2D y 3D.
+Rau se compila a sí mismo, genera su propio código máquina sin LLVM ni enlazador y es el lenguaje de [Falcon Engine](https://github.com/MixdenYT/Falcon-engine), un motor de videojuegos 2D y 3D.
 
-<p align="center"><img src="docs/img/ventana_cubo.png" alt="Cubo girando con OpenGL 4.6, dibujado por un ejecutable hecho solo con Ara" width="520"></p>
-<p align="center"><sub>Un <code>.exe</code> hecho solo con Ara: ventana de Windows, <code>WndProc</code> escrito en Ara, OpenGL 4.6 con shaders y la matriz calculada con <code>sen</code> y <code>cos</code> (<a href="ejemplos/ventana_cubo.ara">ejemplos/ventana_cubo.ara</a>).</sub></p>
+<p align="center"><img src="docs/img/ventana_cubo.png" alt="Cubo girando con OpenGL 4.6, dibujado por un ejecutable hecho solo con Rau" width="520"></p>
+<p align="center"><sub>Un <code>.exe</code> hecho solo con Rau: ventana de Windows, <code>WndProc</code> escrito en Rau, OpenGL 4.6 con shaders y la matriz calculada con <code>sen</code> y <code>cos</code> (<a href="ejemplos/ventana_cubo.rau">ejemplos/ventana_cubo.rau</a>).</sub></p>
 
 ---
 
-## ¿Por qué Ara?
+## ¿Por qué Rau?
 
-Python es el lenguaje más querido para aprender y para escribir rápido, pero tiene dos problemas para quien habla español: **está en inglés** y **es lento**. Ara resuelve los dos sin sacrificar lo que hace bueno a Python.
+Python es el lenguaje más querido para aprender y para escribir rápido, pero tiene dos problemas para quien habla español: **está en inglés** y **es lento**. Rau resuelve los dos sin sacrificar lo que hace bueno a Python.
 
-| | Python | Ara |
+| | Python | Rau |
 |---|---|---|
 | Palabras clave | En inglés | **En español** (`si`, `mientras`, `para`, `devolver`…) |
 | Sintaxis | Sangría, sin llaves | **Igual**: sangría, sin llaves, sin punto y coma |
@@ -48,21 +48,21 @@ Python es el lenguaje más querido para aprender y para escribir rápido, pero t
 
 ## En qué destaca
 
-**🚀 Los tipos se resuelven una sola vez, no en cada operación.** CPython guarda cada número en una "caja" con su tipo y, cada vez que suma, pregunta: *¿qué eres?, ¿entero?, ¿texto?* Ara lo decide al compilar. En ejecución, `a + b` entre enteros es una suma de `i64`, sin cajas ni preguntas.
+**🚀 Los tipos se resuelven una sola vez, no en cada operación.** CPython guarda cada número en una "caja" con su tipo y, cada vez que suma, pregunta: *¿qué eres?, ¿entero?, ¿texto?* Rau lo decide al compilar. En ejecución, `a + b` entre enteros es una suma de `i64`, sin cajas ni preguntas.
 
-**🪞 Se compila a sí mismo.** El compilador de [`compilador/`](compilador/README.md) (unas 23.000 líneas) está escrito en Ara. Genera WebAssembly idéntico byte a byte al del compilador de referencia en Rust y llega a punto fijo: compilado por sí mismo, vuelve a salir igual. El runtime que va con los programas también está escrito en Ara ([`runtime/`](runtime/)).
+**🪞 Se compila a sí mismo.** El compilador de [`compilador/`](compilador/README.md) (unas 23.000 líneas) está escrito en Rau. Genera WebAssembly idéntico byte a byte al del compilador de referencia en Rust y llega a punto fijo: compilado por sí mismo, vuelve a salir igual. El runtime que va con los programas también está escrito en Rau ([`runtime/`](runtime/)).
 
-**⚙️ Código máquina propio.** [`compilador/nativo.ara`](compilador/nativo.ara) traduce a x86-64 y escribe el ejecutable directamente (PE en Windows, ELF en Linux), sin LLVM ni enlazador. Asigna registros, empareja sumas de decimales en instrucciones SIMD, desenrolla bucles cortos y saca del bucle lo que no cambia. [`compilador/arm64.ara`](compilador/arm64.ara) hace lo mismo para ARM64 (Windows).
+**⚙️ Código máquina propio.** [`compilador/nativo.rau`](compilador/nativo.rau) traduce a x86-64 y escribe el ejecutable directamente (PE en Windows, ELF en Linux), sin LLVM ni enlazador. Asigna registros, empareja sumas de decimales en instrucciones SIMD, desenrolla bucles cortos y saca del bucle lo que no cambia. [`compilador/arm64.rau`](compilador/arm64.rau) hace lo mismo para ARM64 (Windows).
 
-**🔌 Habla con el sistema.** Un ejecutable de Ara puede llamar a cualquier DLL de Windows, pasar búferes de bytes, recibir punteros a función y darle sus propias funciones a una DLL. Con eso abre ventanas y dibuja con OpenGL sin nada más ([`docs/NATIVO.md`](docs/NATIVO.md)).
+**🔌 Habla con el sistema.** Un ejecutable de Rau puede llamar a cualquier DLL de Windows, pasar búferes de bytes, recibir punteros a función y darle sus propias funciones a una DLL. Con eso abre ventanas y dibuja con OpenGL sin nada más ([`docs/NATIVO.md`](docs/NATIVO.md)).
 
-**🧠 Escribes como en Python.** No hay que declarar el tipo de cada variable: `edad = 25` ya es un `entero` y Ara lo recuerda. Solo los parámetros de las funciones llevan tipo, que además sirven como documentación.
+**🧠 Escribes como en Python.** No hay que declarar el tipo de cada variable: `edad = 25` ya es un `entero` y Rau lo recuerda. Solo los parámetros de las funciones llevan tipo, que además sirven como documentación.
 
-**🩺 Errores que te enseñan.** Ara muestra *todos* los errores a la vez, en español, apuntando al lugar exacto:
+**🩺 Errores que te enseñan.** Rau muestra *todos* los errores a la vez, en español, apuntando al lugar exacto:
 
 ```
 Error: no se puede usar `+` entre texto y entero
-   ╭─[ ejemplos/errores.ara:6:10 ]
+   ╭─[ ejemplos/errores.rau:6:10 ]
    │
  6 │ imprimir("Edad: " + edad)
    │          ───────┬───────
@@ -82,7 +82,7 @@ Error: no se puede usar `+` entre texto y entero
 
 El JIT compila **el programa completo a código máquina** justo antes de ejecutarlo, con [Cranelift](https://cranelift.dev). Resultados con el mejor de 5 intentos, contando el arranque del proceso, frente a CPython 3.12 y frente al mismo algoritmo en C (`gcc -O2`):
 
-| Benchmark | CPython 3.12 | **Ara** | C (`gcc -O2`) | Ara frente a Python |
+| Benchmark | CPython 3.12 | **Rau** | C (`gcc -O2`) | Rau frente a Python |
 |---|---|---|---|---|
 | `fibonacci(32)` recursivo | 0,182 s | **0,025 s** | 0,004 s | **≈7× más rápido** |
 | Contar primos < 200 000 | 0,251 s | **0,017 s** | 0,020 s | **≈15× más rápido** |
@@ -91,32 +91,32 @@ El JIT compila **el programa completo a código máquina** justo antes de ejecut
 | Textos y conversiones | 0,090 s | **0,022 s** | — | **≈4× más rápido** |
 | Bandada: una estructura con listas, como en un juego¹ | 0,764 s | **0,043 s** | — | **≈18× más rápido** |
 
-¹ `bench/bandada.ara`, medido más tarde en otra máquina, así que no se compara con las filas de arriba.
+¹ `bench/bandada.rau`, medido más tarde en otra máquina, así que no se compara con las filas de arriba.
 
-Todas las salidas coinciden con las de Python hasta el último decimal. Para repetir la medición: `python3 bench/correr.py '[["python3",["python3"]],["ara",["./target/release/ara"]]]'`.
+Todas las salidas coinciden con las de Python hasta el último decimal. Para repetir la medición: `python3 bench/correr.py '[["python3",["python3"]],["rau",["./target/release/rau"]]]'`.
 
 ### Frente a Rust
 
-[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (17 nov 2026, callgrind), Ara ejecuta de media geométrica **1,32× las instrucciones de Rust**, y 1,23× frente a Rust con comprobación de desbordamiento, que es lo que Ara hace siempre. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust. Donde más se aleja es donde Rust guarda estructuras por valor, algo que Ara todavía no tiene. Detalle por programa en [`bench/README.md`](bench/README.md).
+[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (17 nov 2026, callgrind), Rau ejecuta de media geométrica **1,32× las instrucciones de Rust**, y 1,23× frente a Rust con comprobación de desbordamiento, que es lo que Rau hace siempre. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust. Donde más se aleja es donde Rust guarda estructuras por valor, algo que Rau todavía no tiene. Detalle por programa en [`bench/README.md`](bench/README.md).
 
 Cómo se eligió el motor: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md). Por qué no hay backend LLVM: [`docs/LLVM.md`](docs/LLVM.md).
 
-## Ara habla con el sistema
+## Rau habla con el sistema
 
 En un ejecutable de Windows x64, una `externa` con el nombre de una DLL es una llamada nativa con la convención de Windows:
 
 ```python
 externa "user32.dll" func MessageBoxW(ventana: entero, texto: entero, titulo: entero, tipo: entero) -> i32
 externa "opengl32.dll" func glVertex2f(x: f32, y: f32)
-externa "ara:indirecta" func llamar(f: entero, a: entero) -> entero   # llamar a una dirección
+externa "rau:indirecta" func llamar(f: entero, a: entero) -> entero   # llamar a una dirección
 ```
 
-- Los tipos `f32`, `i32` y `u32` solo existen en la frontera: dentro de Ara son `decimal` y `entero`.
-- `retrollamada(f)` da la dirección de una función de Ara para que una DLL la llame, por ejemplo un `WndProc` o el comparador de `qsort`.
-- Los búferes de bytes están en [`ejemplos/nativo/bufer.ara`](ejemplos/nativo/bufer.ara), con lectura y escritura de u8, i32, f32 y textos, y límites comprobados.
-- Con `externa func f(...):` **con cuerpo**, un programa implementa en Ara las externas que declara. Así, el mismo código de un juego corre en WebAssembly, donde el anfitrión es JavaScript, y en un ejecutable nativo, donde el anfitrión está escrito en Ara.
+- Los tipos `f32`, `i32` y `u32` solo existen en la frontera: dentro de Rau son `decimal` y `entero`.
+- `retrollamada(f)` da la dirección de una función de Rau para que una DLL la llame, por ejemplo un `WndProc` o el comparador de `qsort`.
+- Los búferes de bytes están en [`ejemplos/nativo/bufer.rau`](ejemplos/nativo/bufer.rau), con lectura y escritura de u8, i32, f32 y textos, y límites comprobados.
+- Con `externa func f(...):` **con cuerpo**, un programa implementa en Rau las externas que declara. Así, el mismo código de un juego corre en WebAssembly, donde el anfitrión es JavaScript, y en un ejecutable nativo, donde el anfitrión está escrito en Rau.
 
-Ejemplos: [`ventana_triangulo.ara`](ejemplos/ventana_triangulo.ara) (ventana Win32 y OpenGL 1.1) y [`ventana_cubo.ara`](ejemplos/ventana_cubo.ara) (OpenGL 4.6 con shaders). Límites y decisiones de diseño: [`docs/NATIVO.md`](docs/NATIVO.md). Por ahora la FFI solo existe en Windows x64.
+Ejemplos: [`ventana_triangulo.rau`](ejemplos/ventana_triangulo.rau) (ventana Win32 y OpenGL 1.1) y [`ventana_cubo.rau`](ejemplos/ventana_cubo.rau) (OpenGL 4.6 con shaders). Límites y decisiones de diseño: [`docs/NATIVO.md`](docs/NATIVO.md). Por ahora la FFI solo existe en Windows x64.
 
 ## Instalación
 
@@ -124,34 +124,34 @@ Necesitas [Rust](https://rustup.rs) 1.85 o superior.
 
 ```bash
 git clone https://github.com/MixdenYT/ara.git
-cd ara
-cargo install --path crates/ara_cli
+cd rau
+cargo install --path crates/rau_cli
 ```
 
 En Windows ARM64, compila con `--target x86_64-pc-windows-msvc`: una dependencia necesita clang para ARM64. El binario x64 corre emulado.
 
 ### Binarios y editor
 
-Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `ara` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación. Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-ara/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
+Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `rau` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación. Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
 
 ## Uso
 
 ```bash
-ara ejemplos/hola.ara              # ejecutar (JIT)
-ara comprobar ejemplos/primos.ara  # solo comprobar sintaxis y tipos
-ara compilar ejemplos/hola.ara     # genera ./hola, que no necesita `ara` instalado
-ara wasm ejemplos/hola.ara         # compila a WebAssembly (node hola/ara.mjs hola/programa.wasm)
-ara formato programa.ara           # da formato al código (--comprobar solo avisa, --stdout lo muestra)
-ara instalar                       # descarga las dependencias por git de ara.toml
-ara lsp                            # servidor de lenguaje para editores
-ara --tiempo bench/primos.ara      # ver cuánto tarda cada fase
+rau ejemplos/hola.rau              # ejecutar (JIT)
+rau comprobar ejemplos/primos.rau  # solo comprobar sintaxis y tipos
+rau compilar ejemplos/hola.rau     # genera ./hola, que no necesita `rau` instalado
+rau wasm ejemplos/hola.rau         # compila a WebAssembly (node hola/rau.mjs hola/programa.wasm)
+rau formato programa.rau           # da formato al código (--comprobar solo avisa, --stdout lo muestra)
+rau instalar                       # descarga las dependencias por git de rau.toml
+rau lsp                            # servidor de lenguaje para editores
+rau --tiempo bench/primos.rau      # ver cuánto tarda cada fase
 ```
 
-Para generar un ejecutable con el backend propio se usa el compilador escrito en Ara. Las órdenes le llegan por la entrada estándar (en Windows, desde Git Bash):
+Para generar un ejecutable con el backend propio se usa el compilador escrito en Rau. Las órdenes le llegan por la entrada estándar (en Windows, desde Git Bash):
 
 ```bash
-R=crates/ara_wasm/runtime/ara_runtime.wasm
-printf "runtime $R\nwasm programa.ara p.wasm\nnativo p.wasm $R programa.exe\n" | ara compilador/ara.ara
+R=crates/rau_wasm/runtime/rau_runtime.wasm
+printf "runtime $R\nwasm programa.rau p.wasm\nnativo p.wasm $R programa.exe\n" | rau compilador/rau.rau
 ```
 
 Detalles en [`compilador/README.md`](compilador/README.md).
@@ -162,7 +162,7 @@ Detalles en [`compilador/README.md`](compilador/README.md).
 # Variables: el tipo se infiere del primer valor
 edad = 25                 # entero
 precio = 9.99             # decimal
-nombre = "Ara"            # texto
+nombre = "Rau"            # texto
 listo = verdadero         # booleano
 saldo: decimal = 100      # anotación opcional
 
@@ -192,15 +192,15 @@ imprimir("Área:", area(3, 4))       # los enteros se convierten a decimal solos
 imprimir(sen(PI / 6), atan2(1, 1))  # trigonometría en radianes
 ```
 
-También hay listas, diccionarios, estructuras con métodos, enumeraciones con datos y `segun`, módulos, constantes, globales, archivos, fechas, TCP y HTTP. Hasta una web: [`sitio_mixden/`](sitio_mixden/) es un servidor HTTP escrito en Ara.
+También hay listas, diccionarios, estructuras con métodos, enumeraciones con datos y `segun`, módulos, constantes, globales, archivos, fechas, TCP y HTTP. Hasta una web: [`sitio_mixden/`](sitio_mixden/) es un servidor HTTP escrito en Rau.
 
 La referencia completa está en [`docs/GUIA.md`](docs/GUIA.md), la especificación (borrador) en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) y hay más programas en [`ejemplos/`](ejemplos/).
 
-## Ara para juegos
+## Rau para juegos
 
-Ara es el lenguaje de [Falcon Engine](https://github.com/MixdenYT/Falcon-engine): sus scripts, sus Blueprints visuales, su compilador de Blueprints y el núcleo del motor (física 2D, rayos y búsqueda de caminos 3D) están en Ara.
+Rau es el lenguaje de [Falcon Engine](https://github.com/MixdenYT/Falcon-engine): sus scripts, sus Blueprints visuales, su compilador de Blueprints y el núcleo del motor (física 2D, rayos y búsqueda de caminos 3D) están en Rau.
 - Las clases de script (`clase Jugador extiende Personaje2D:` con `cuando`, `exportar` y `esperar`) se compilan a WebAssembly.
-- Con el anfitrión escrito en Ara, también se compilan a un ejecutable nativo que corre un nivel de Falcon sin Electron, con el mismo resultado bit a bit.
+- Con el anfitrión escrito en Rau, también se compilan a un ejecutable nativo que corre un nivel de Falcon sin Electron, con el mismo resultado bit a bit.
 
 Todo en [`docs/JUEGOS.md`](docs/JUEGOS.md).
 
@@ -208,13 +208,13 @@ Todo en [`docs/JUEGOS.md`](docs/JUEGOS.md).
 
 ```mermaid
 flowchart LR
-    A[código .ara] --> B[Lexer<br/>sangría → bloques]
+    A[código .rau] --> B[Lexer<br/>sangría → bloques]
     B --> C[Parser<br/>AST]
     C --> D[Comprobador de tipos<br/>inferencia + errores]
     D --> E[HIR tipada]
     E --> G[JIT Cranelift]
     E --> W[WebAssembly]
-    W --> N[nativo.ara / arm64.ara<br/>PE y ELF sin enlazador]
+    W --> N[nativo.rau / arm64.rau<br/>PE y ELF sin enlazador]
     E -. pruebas .-> F[Closures tipadas<br/>motor de referencia]
 ```
 
@@ -224,25 +224,25 @@ Hay dos implementaciones del mismo lenguaje, y las pruebas exigen que coincidan:
 
   | Crate | Qué hace |
   |---|---|
-  | [`ara_sintaxis`](crates/ara_sintaxis) | Lexer con sangría significativa y parser de descenso recursivo escrito a mano |
-  | [`ara_semantica`](crates/ara_semantica) | Tipos, inferencia y bajada a la **HIR**, con cada operación especializada por tipo |
-  | [`ara_interprete`](crates/ara_interprete) | JIT con Cranelift y un motor de referencia de closures para verificarlo |
-  | [`ara_runtime`](crates/ara_runtime) | Runtime de referencia: textos, listas, diccionarios y objetos con conteo de referencias, y la biblioteca estándar |
-  | [`ara_wasm`](crates/ara_wasm) | HIR a WebAssembly y el cargador de JavaScript ([`docs/WASM.md`](docs/WASM.md)) |
-  | [`ara_web`](crates/ara_web) | El compilador entero compilado a WebAssembly, que es el que usa el editor de Falcon Engine |
-  | [`ara_lsp`](crates/ara_lsp), [`ara_paquetes`](crates/ara_paquetes), [`ara_cli`](crates/ara_cli) | Servidor de lenguaje, `ara.toml` y la orden `ara` |
+  | [`rau_sintaxis`](crates/rau_sintaxis) | Lexer con sangría significativa y parser de descenso recursivo escrito a mano |
+  | [`rau_semantica`](crates/rau_semantica) | Tipos, inferencia y bajada a la **HIR**, con cada operación especializada por tipo |
+  | [`rau_interprete`](crates/rau_interprete) | JIT con Cranelift y un motor de referencia de closures para verificarlo |
+  | [`rau_runtime`](crates/rau_runtime) | Runtime de referencia: textos, listas, diccionarios y objetos con conteo de referencias, y la biblioteca estándar |
+  | [`rau_wasm`](crates/rau_wasm) | HIR a WebAssembly y el cargador de JavaScript ([`docs/WASM.md`](docs/WASM.md)) |
+  | [`rau_web`](crates/rau_web) | El compilador entero compilado a WebAssembly, que es el que usa el editor de Falcon Engine |
+  | [`rau_lsp`](crates/rau_lsp), [`rau_paquetes`](crates/rau_paquetes), [`rau_cli`](crates/rau_cli) | Servidor de lenguaje, `rau.toml` y la orden `rau` |
 
-- **El compilador en Ara** ([`compilador/`](compilador/README.md)):
+- **El compilador en Rau** ([`compilador/`](compilador/README.md)):
   - el lexer, el parser, el comprobador y el optimizador;
   - el generador de WebAssembly, que da el mismo resultado byte a byte;
-  - los backends `nativo.ara` (x86-64) y `arm64.ara`;
-  - el runtime escrito en Ara ([`runtime/`](runtime/)), que es el que va con los programas.
+  - los backends `nativo.rau` (x86-64) y `arm64.rau`;
+  - el runtime escrito en Rau ([`runtime/`](runtime/)), que es el que va con los programas.
 
 La clave del diseño es la **HIR**: es la frontera entre "entender el programa" y "ejecutarlo". Por qué estas decisiones: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md).
 
 ## Estado y roadmap
 
-Ara está en **versión 0.4**: el núcleo funciona de punta a punta, pero aún no está listo para producción.
+Rau está en **versión 0.4**: el núcleo funciona de punta a punta, pero aún no está listo para producción.
 
 - [x] **Fase 1 — Núcleo:** lexer, parser, errores en español
 - [x] **Fase 2 — Lenguaje básico:** funciones, condiciones, bucles, tipos estáticos con inferencia
@@ -251,9 +251,9 @@ Ara está en **versión 0.4**: el núcleo funciona de punta a punta, pero aún n
 - [x] **Fase 5 — Velocidad máxima:** LLVM estudiado y descartado ([`docs/LLVM.md`](docs/LLVM.md)); backend propio a x86-64 y ARM64
 - [x] **Fase 6 — Ecosistema:** LSP para VS Code, resaltado, formateador y gestor de paquetes
 - [ ] **Fase 7 — Lanzamiento 1.0:** especificación estable
-- [x] **Fase 8 — Juegos:** Ara sustituye a Águila en Falcon Engine ([`docs/JUEGOS.md`](docs/JUEGOS.md))
-- [x] **Autoalojado:** compilador y runtime escritos en Ara, con punto fijo
-- [x] **Sistema:** FFI con DLL de Windows, búferes, llamadas indirectas, retrollamadas y anfitrión en Ara ([`docs/NATIVO.md`](docs/NATIVO.md))
+- [x] **Fase 8 — Juegos:** Rau sustituye a Águila en Falcon Engine ([`docs/JUEGOS.md`](docs/JUEGOS.md))
+- [x] **Autoalojado:** compilador y runtime escritos en Rau, con punto fijo
+- [x] **Sistema:** FFI con DLL de Windows, búferes, llamadas indirectas, retrollamadas y anfitrión en Rau ([`docs/NATIVO.md`](docs/NATIVO.md))
 
 **Lo que aún no tiene:**
 - estructuras por valor, closures, genéricos ni hilos;
@@ -271,7 +271,7 @@ cargo test --release   # 233 pruebas
 Las pruebas cubren:
 - el lexer, los tipos y la semántica de Python;
 - el JIT contra WebAssembly en Node;
-- el compilador en Ara contra el de Rust, byte a byte;
+- el compilador en Rau contra el de Rust, byte a byte;
 - los puntos fijos;
 - el código máquina contra WebAssembly;
 - la FFI;

@@ -1,4 +1,4 @@
-// Contar divisores de muchos números (en un solo hilo, como el ejecutable de Ara hoy).
+// Contar divisores de muchos números (en un solo hilo, como el ejecutable de Rau hoy).
 fn divisores(n: i64) -> i64 {
     let mut total = 0;
     let mut d = 1;

@@ -1,6 +1,6 @@
-# Ara nativo: bibliotecas del sistema
+# Rau nativo: bibliotecas del sistema
 
-Un programa de Ara traducido a un ejecutable de Windows x64 (`nativo programa.wasm runtime.wasm programa.exe`, ver
+Un programa de Rau traducido a un ejecutable de Windows x64 (`nativo programa.wasm runtime.wasm programa.exe`, ver
 [`compilador/README.md`](../compilador/README.md)) puede llamar a funciones de las DLL del sistema: `kernel32.dll`,
 `user32.dll`, `gdi32.dll`, `opengl32.dll`…
 
@@ -42,10 +42,10 @@ vez de `anfitrion`. Un anfitrión de JavaScript puede darla con ese nombre.
 
 ## Tipos de la frontera: `f32`, `i32` y `u32`
 
-Windows y OpenGL usan números de 32 bits que Ara no tiene: `float`, `int`, `UINT`, `DWORD`. En una `externa func`
+Windows y OpenGL usan números de 32 bits que Rau no tiene: `float`, `int`, `UINT`, `DWORD`. En una `externa func`
 (de una biblioteca o del anfitrión), un parámetro o el resultado se pueden declarar con uno de estos tipos:
 
-| Tipo | En Ara es | Cruza como | Al volver |
+| Tipo | En Rau es | Cruza como | Al volver |
 |---|---|---|---|
 | `f32` | `decimal` | `float` (en `xmm`, 32 bits) | el `float`, pasado a `decimal` (exacto) |
 | `i32` | `entero` | los 32 bits bajos | con su signo: `-1` es `-1` |
@@ -77,7 +77,7 @@ En WebAssembly la importación lleva el tipo de verdad (`f32` o `i32`). El progr
 
 ## Cómo se llama (Windows x64)
 
-`nativo.ara` (`funciones_de_bibliotecas`) pone una función pequeña por cada una. Recibe los argumentos como las del
+`nativo.rau` (`funciones_de_bibliotecas`) pone una función pequeña por cada una. Recibe los argumentos como las del
 anfitrión: en la pila, el último encima. Después llama a la de la DLL como pide Windows x64:
 
 - argumentos 1 a 4: en `rcx`, `rdx`, `r8` y `r9`, o en `xmm0` a `xmm3` si son `decimal` o `f32` (se mira la
@@ -92,15 +92,15 @@ función más. Las direcciones de las funciones las pone Windows al cargar, en l
 ejecutable. Va una tabla por biblioteca, detrás de la de kernel32.dll que usa el runtime. Esa tabla de kernel32.dll no
 cambia, así que los programas sin bibliotecas salen idénticos byte a byte.
 
-## Llamadas indirectas: `ara:indirecta`
+## Llamadas indirectas: `rau:indirecta`
 
 Muchas funciones no se importan por su nombre: su dirección se pide en tiempo de ejecución (`GetProcAddress`,
 `wglGetProcAddress` para OpenGL moderno, las tablas de métodos de COM). Para llamarlas se declara su firma con la
-«biblioteca» `ara:indirecta`, con un parámetro más delante: la dirección.
+«biblioteca» `rau:indirecta`, con un parámetro más delante: la dirección.
 
 ```python
 externa "kernel32.dll" func GetProcAddress(modulo: entero, nombre: entero) -> entero
-externa "ara:indirecta" func llamar_muldiv(f: entero, a: i32, b: i32, c: i32) -> i32
+externa "rau:indirecta" func llamar_muldiv(f: entero, a: i32, b: i32, c: i32) -> i32
 
 f = GetProcAddress(kernel32, direccion(b, 0))   # «MulDiv», en un búfer
 imprimir(llamar_muldiv(f, -10, 6, 4))           # -15, como MulDiv(-10, 6, 4)
@@ -116,12 +116,12 @@ imprimir(llamar_muldiv(f, -10, 6, 4))           # -15, como MulDiv(-10, 6, 4)
 - Una dirección mala cierra el programa, como en C.
 
 Por qué así: una llamada indirecta es una externa a la que le falta la dirección. Con `externa` ya se declaran las
-firmas, los tipos de la frontera y la convención, así que basta con decir de dónde sale la dirección. `ara:` marca lo
-que da el propio ejecutable, como `ara:memoria`. Un tipo de función en el lenguaje (`func(i32) -> i32` como valor)
+firmas, los tipos de la frontera y la convención, así que basta con decir de dónde sale la dirección. `rau:` marca lo
+que da el propio ejecutable, como `rau:memoria`. Un tipo de función en el lenguaje (`func(i32) -> i32` como valor)
 sería más general, pero haría falta en el comprobador, en los dos generadores y en el intérprete, y no lo pide nada
 más.
 
-## Funciones de Ara para una DLL: `retrollamada(f)`
+## Funciones de Rau para una DLL: `retrollamada(f)`
 
 Algunas funciones de Windows piden una función propia a la que llamar: la función de ventana (`WNDPROC`),
 `EnumWindows`, `qsort`. `retrollamada(f)` da la dirección de la función `f` del programa, lista para que la llame
@@ -143,22 +143,22 @@ Reglas (las comprueba el compilador):
 - Una misma función da siempre la misma dirección.
 - `retrollamada` es una función integrada: su nombre queda reservado.
 
-Por qué así: lo que se le da a la DLL es una dirección, y en Ara las direcciones son `entero`. No hace falta un tipo de
+Por qué así: lo que se le da a la DLL es una dirección, y en Rau las direcciones son `entero`. No hace falta un tipo de
 función en el lenguaje: la firma ya la tiene `f`. Es una función integrada (como `largo`) y no una declaración,
 porque se usa donde hace falta la dirección, igual que `&f` en C.
 
 ### Cómo funciona
 
-- El comprobador la convierte en una externa sin argumentos de `ara:retrollamada`, que se importa con el nombre de la
+- El comprobador la convierte en una externa sin argumentos de `rau:retrollamada`, que se importa con el nombre de la
   función. El generador exporta además una envoltura de `f` con los tipos de la frontera (como las de las clases de
-  los juegos), con el nombre `ara:retrollamada.f`. Un anfitrión de JavaScript podría usarla igual.
+  los juegos), con el nombre `rau:retrollamada.f`. Un anfitrión de JavaScript podría usarla igual.
 - `nativo` no traduce la envoltura: mira sus tipos y a qué función llama. En su lugar pone dos trozos de código:
   - la externa, que devuelve la dirección del segundo (`lea rax, [rip + 1]; ret`);
   - lo que llama la DLL. Guarda lo que Windows pide conservar (`rbx`, `rbp`, `rsi`, `rdi`, `r12` a `r15` y `xmm6` a
     `xmm15`), deja la pila alineada a 16 y pasa los argumentos (de `rcx`, `rdx`, `r8`, `r9`, `xmm0` a `xmm3` y la
-    pila, detrás de la sombra) a donde los espera una función de Ara. Al volver pone el resultado en `rax` o en
+    pila, detrás de la sombra) a donde los espera una función de Rau. Al volver pone el resultado en `rax` o en
     `xmm0`.
-- Una función de Ara necesita tres registros fijos: la memoria (`r15`), el contexto (`r14`) y la profundidad de las
+- Una función de Rau necesita tres registros fijos: la memoria (`r15`), el contexto (`r14`) y la profundidad de las
   llamadas (`r9`), y la DLL puede haberlos cambiado. Si el programa usa `retrollamada`, el ejecutable reserva 24 bytes
   en sus datos: el arranque guarda ahí `r14` y `r15`, y cada llamada a una DLL guarda `r9`. El código que llama la
   DLL los recupera de ahí. Los programas sin `retrollamada` no cambian.
@@ -176,14 +176,14 @@ porque se usa donde hace falta la dirección, igual que `&f` en C.
   la salida 1, como un error en el programa principal. La DLL no sigue: con un resultado sin sentido no podría, y si
   la llamó una fibra, al volver se cerraría el hilo sin decir nada.
 
-## Un anfitrión escrito en Ara
+## Un anfitrión escrito en Rau
 
 Las declaraciones `externa` de [`JUEGOS.md`](JUEGOS.md) son lo que da el anfitrión, y en WebAssembly el anfitrión es
 JavaScript (Falcon Engine). En un ejecutable no hay JavaScript: el anfitrión puede ser el propio programa, escrito en
-Ara. Hacen falta tres cosas, y sirven a cualquier programa, no solo a Falcon:
+Rau. Hacen falta tres cosas, y sirven a cualquier programa, no solo a Falcon:
 
 **1. Implementar una externa: `externa func ...:` con cuerpo.** Si el programa declara una externa del anfitrión sin
-cuerpo (por ejemplo en el archivo de la API, el `motor.ara` de Falcon) y otra vez con cuerpo, el cuerpo la implementa.
+cuerpo (por ejemplo en el archivo de la API, el `motor.rau` de Falcon) y otra vez con cuerpo, el cuerpo la implementa.
 Las llamadas van a esa función, y la externa no se importa:
 
 ```python
@@ -211,12 +211,12 @@ externa func esperar(segundos: decimal):       # también `esperar` (ver 3)
 - La función se llama como lo que se importaría (`Nodo.mover#2`, `Nodo.y=`); así sale en la HIR.
 - Lo que no se implementa sigue siendo una importación. En WebAssembly la da el anfitrión de JavaScript; un ejecutable
   que la llame no se traduce: «el programa pide `Nodo.mover#3` al anfitrión, y un ejecutable no tiene anfitrión:
-  impleméntala en Ara con `externa func ...:` y su cuerpo».
+  impleméntala en Rau con `externa func ...:` y su cuerpo».
 - **Manejadores.** Un objeto del anfitrión es un número: `entero(nodo)` lo da y `Nodo(n)` (cualquier tipo externo)
   hace el objeto con ese número. No cuestan nada: dentro del programa ya es un entero.
 
 **2. Crear y avisar a las clases de script.** El anfitrión de JavaScript usa `Clase.crear` y `Clase.cuando.evento#n`.
-En Ara:
+En Rau:
 
 - `Jugador(yo)` crea el objeto de la clase de script `Jugador` unido a `yo` (un objeto de su tipo base), con sus
   campos a su valor inicial.
@@ -229,17 +229,17 @@ En Ara:
   iguales.
 
 **3. `esperar`** (`cuando toca(otro): ... esperar(0.4) ...`). En WebAssembly el evento se suspende con JSPI. Un
-anfitrión en Ara la implementa con `externa func esperar(segundos: decimal):` y puede hacer lo mismo con fibras de
+anfitrión en Rau la implementa con `externa func esperar(segundos: decimal):` y puede hacer lo mismo con fibras de
 Windows: cada evento corre en una fibra (`CreateFiber(0, retrollamada(f), 0)` y `SwitchToFiber`); `esperar` apunta la
 fibra y su hora y vuelve a la principal, y el anfitrión la reanuda cuando pasa ese tiempo. Las variables del evento
-siguen vivas en la pila de la fibra. Así lo hace Falcon Engine (`src/motor/ara/anfitrion2d.ara`).
+siguen vivas en la pila de la fibra. Así lo hace Falcon Engine (`src/motor/rau/anfitrion2d.rau`).
 
 Por qué así:
 
 - **Lo que falta es un anfitrión, no otro lenguaje.** Las clases de script ya se compilan a funciones normales
-  (`Clase.crear`, `Clase.cuando.evento#n`). Faltaba poder dar las externas desde Ara y llamar a las clases desde
-  Ara. Con esto, el mismo código de juego compila a WebAssembly (anfitrión de JavaScript, sin cambios: mismo módulo,
-  mismas importaciones y exportaciones si no hay cuerpos) y a un ejecutable (anfitrión en Ara).
+  (`Clase.crear`, `Clase.cuando.evento#n`). Faltaba poder dar las externas desde Rau y llamar a las clases desde
+  Rau. Con esto, el mismo código de juego compila a WebAssembly (anfitrión de JavaScript, sin cambios: mismo módulo,
+  mismas importaciones y exportaciones si no hay cuerpos) y a un ejecutable (anfitrión en Rau).
 - **Alternativas que se descartaron:**
   - *Un paso que convierta las clases en código normal con una tabla de eventos, solo para `nativo`.* Las clases ya
     son código normal: la tabla es lo único que falta, y `avisar` la da sin un modo aparte del compilador. Además
@@ -267,16 +267,16 @@ Por qué así:
 
 - **Linux (ELF) y Windows ARM64** (`arm64`): un programa con bibliotecas no se traduce. Sale el error «las funciones
   de bibliotecas … solo están en los ejecutables de Windows x64».
-- **Funciones de Ara con `f32`, `i32` o `u32`, o con textos, listas u objetos,** no se pueden dar a una DLL.
-- **Punteros a la memoria de Ara.** Una DLL no puede leer un texto, una lista ni un objeto de Ara. Lo que necesite
+- **Funciones de Rau con `f32`, `i32` o `u32`, o con textos, listas u objetos,** no se pueden dar a una DLL.
+- **Punteros a la memoria de Rau.** Una DLL no puede leer un texto, una lista ni un objeto de Rau. Lo que necesite
   leer o escribir va en un búfer (ver abajo).
-- **El intérprete y el JIT** (`ara programa.ara`) no ejecutan programas con `externa`.
+- **El intérprete y el JIT** (`rau programa.rau`) no ejecutan programas con `externa`.
 
 ## Búfer de bytes
 
 Las estructuras de Windows (`WNDCLASSEXW`, `MSG`, `PIXELFORMATDESCRIPTOR`…), los textos UTF-16 y los resultados que
-una función escribe en una dirección van en un búfer de bytes. Está en la memoria de la máquina, no en la de Ara. Lo
-da el módulo [`ejemplos/nativo/bufer.ara`](../ejemplos/nativo/bufer.ara), escrito en Ara. Se copia junto al programa
+una función escribe en una dirección van en un búfer de bytes. Está en la memoria de la máquina, no en la de Rau. Lo
+da el módulo [`ejemplos/nativo/bufer.rau`](../ejemplos/nativo/bufer.rau), escrito en Rau. Se copia junto al programa
 y se importa:
 
 ```python
@@ -299,7 +299,7 @@ soltar_bufer(b)                       # HeapFree
 - Los números van como los guarda x86-64: el byte de menos peso, primero. `leer_i32` da el número con signo;
   `leer_u8` y `leer_u16`, sin signo.
 
-Debajo hay unas funciones que da el propio ejecutable: la «biblioteca» `ara:memoria`. No es una DLL, y su código va
+Debajo hay unas funciones que da el propio ejecutable: la «biblioteca» `rau:memoria`. No es una DLL, y su código va
 dentro del ejecutable:
 
 | Función | Qué hace |
@@ -314,7 +314,7 @@ través del búfer.
 
 ## Ejemplo: una ventana con OpenGL
 
-[`ejemplos/ventana_triangulo.ara`](../ejemplos/ventana_triangulo.ara) abre una ventana de Win32 y dibuja un
+[`ejemplos/ventana_triangulo.rau`](../ejemplos/ventana_triangulo.rau) abre una ventana de Win32 y dibuja un
 triángulo con OpenGL 1.1. Solo usa las DLL del sistema y el búfer:
 
 - **La ventana.** `RegisterClassExW` y `CreateWindowExW`. La función de ventana es `DefWindowProcW`: su dirección se
@@ -328,14 +328,14 @@ triángulo con OpenGL 1.1. Solo usa las DLL del sistema y el búfer:
 
 ## Ejemplo: un cubo con OpenGL moderno
 
-[`ejemplos/ventana_cubo.ara`](../ejemplos/ventana_cubo.ara) junta todo lo anterior:
+[`ejemplos/ventana_cubo.rau`](../ejemplos/ventana_cubo.rau) junta todo lo anterior:
 
-- **Función de ventana en Ara.** `ventana_proc` atiende `WM_PAINT`, `WM_CLOSE` y `WM_DESTROY`, y pasa lo demás a
+- **Función de ventana en Rau.** `ventana_proc` atiende `WM_PAINT`, `WM_CLOSE` y `WM_DESTROY`, y pasa lo demás a
   `DefWindowProcW`. Va en `WNDCLASSEXW` con `retrollamada(ventana_proc)`, y Windows la llama desde
   `DispatchMessageW`. El bucle acaba cuando `WM_DESTROY` marca la ventana como cerrada.
 - **OpenGL moderno.** El contexto de `wglCreateContext` es de compatibilidad, y con el controlador de este equipo da
   OpenGL 4.6. Las funciones de OpenGL 2.0 en adelante (`glCreateShader`, `glBufferData`, `glVertexAttribPointer`,
-  `glUniformMatrix4fv`…) se piden con `wglGetProcAddress` y se llaman con `ara:indirecta`. Basta una declaración
+  `glUniformMatrix4fv`…) se piden con `wglGetProcAddress` y se llaman con `rau:indirecta`. Basta una declaración
   por forma de firma (`gl_u`, `gl_uu`, `gl_uiee`…).
 - **Datos en `float`.** Los 36 vértices (posición y color) van en un búfer con `poner_f32`. La matriz la calcula el
   programa con `sen`, `cos` y `tan` y sube en cada fotograma. `glClearColor` recibe `f32`.
@@ -350,7 +350,7 @@ ejemplo.
 
 ## Pruebas
 
-- `el_codigo_maquina_llama_a_bibliotecas_de_windows` (`crates/ara_interprete/tests/autoalojado.rs`) traduce y
+- `el_codigo_maquina_llama_a_bibliotecas_de_windows` (`crates/rau_interprete/tests/autoalojado.rs`) traduce y
   ejecuta un programa que llama a kernel32.dll y a msvcrt.dll:
   - con enteros, decimales y booleanos;
   - con cinco argumentos (el quinto, en la pila);
@@ -358,13 +358,13 @@ ejemplo.
   - con `f32`, `i32` y `u32` (sqrtf, powf, labs, _rotl y _rotr de msvcrt.dll).
 
   Comprueba también que `arm64` lo rechaza.
-- `el_codigo_maquina_llama_a_una_direccion` llama con `ara:indirecta` a MulDiv, powf, pow y MultiByteToWideChar
+- `el_codigo_maquina_llama_a_una_direccion` llama con `rau:indirecta` a MulDiv, powf, pow y MultiByteToWideChar
   (6 argumentos) por la dirección que da GetProcAddress, y compara con la llamada directa.
-- `el_codigo_maquina_da_funciones_a_una_dll` da funciones de Ara a qsort (msvcrt.dll) y a EnumWindows (user32.dll),
-  y llama a una con seis argumentos (decimales, un booleano y dos en la pila) por `ara:indirecta`, que a su vez llama a
+- `el_codigo_maquina_da_funciones_a_una_dll` da funciones de Rau a qsort (msvcrt.dll) y a EnumWindows (user32.dll),
+  y llama a una con seis argumentos (decimales, un booleano y dos en la pila) por `rau:indirecta`, que a su vez llama a
   una DLL. Comprueba también que `arm64` la rechaza.
-- `el_codigo_maquina_usa_un_anfitrion_en_ara` traduce y ejecuta un programa con una clase de script y su anfitrión
-  en Ara: externas con cuerpo (métodos, una propiedad leída y cambiada con `+=`, `esperar`), `Jugador(yo)`,
+- `el_codigo_maquina_usa_un_anfitrion_en_rau` traduce y ejecuta un programa con una clase de script y su anfitrión
+  en Rau: externas con cuerpo (métodos, una propiedad leída y cambiada con `+=`, `esperar`), `Jugador(yo)`,
   `avisar` con dos `cuando` del mismo evento, y `Nodo(n)`/`entero(nodo)`. Comprueba también el error de una externa
   sin cuerpo que se usa y que un error dentro de una fibra acaba el programa con su mensaje.
 - Las externas con cuerpo, `Clase(yo)` y `avisar` también están en `CASOS_SINTACTICOS`, `CASOS_SEMANTICOS` y
@@ -375,7 +375,7 @@ ejemplo.
   - funciones de kernel32.dll que leen o escriben en él (`lstrlenW`, `QueryPerformanceFrequency`,
     `MultiByteToWideChar`, con 6 argumentos);
   - el error al escribir fuera.
-- Los ejemplos de `ejemplos/nativo/`, `ejemplos/ventana_triangulo.ara` y `ejemplos/ventana_cubo.ara` no se ejecutan en las pruebas que comparan con
+- Los ejemplos de `ejemplos/nativo/`, `ejemplos/ventana_triangulo.rau` y `ejemplos/ventana_cubo.rau` no se ejecutan en las pruebas que comparan con
   WebAssembly (`solo_windows_x64`). Sí se comprueban su árbol, su HIR y su WebAssembly contra el compilador en Rust.
 - Los casos de `CASOS_SINTACTICOS`, `CASOS_SEMANTICOS` y `CASOS_SEMANTICOS_CON_ERROR` comparan el árbol, la HIR, los
   errores y el WebAssembly con el compilador en Rust.

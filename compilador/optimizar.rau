@@ -1,0 +1,714 @@
+# Optimizaciones sobre la HIR, antes de generar código. Son las de `crates/rau_semantica/src/optimizar.rs`, y dan
+# exactamente la misma HIR:
+#
+# - Plegado de constantes: `2 * 3 + 1` pasa a `7`, `"a" + "b"` a `"ab"`, `no falso` a `verdadero`...
+# - Código muerto: `si verdadero` se queda con su rama, `mientras falso` desaparece y lo que sigue a un
+#   `devolver`, `romper` o `continuar` en el mismo bloque se descarta.
+# - Sustituir llamadas: una llamada a una función muy pequeña (sin llamadas, con un único `devolver` de una
+#   expresión corta) se cambia por el cuerpo de la función, si los argumentos son variables o literales. Si la
+#   llamada es todo el valor de una sentencia, los demás argumentos se guardan antes en variables, en su orden.
+# - Objetos que no salen de su función: una variable que se crea con `Estructura(…)` y solo se usa como
+#   `variable.campo` no necesita un objeto: cada campo pasa a ser una variable más y no se reserva memoria.
+#
+# Solo se pliega lo que no puede fallar: una división entre cero o un desbordamiento se dejan como están, para
+# que sigan dando su error al ejecutarse.
+#
+# Los nodos se cambian en su sitio (el número de un nodo no cambia aunque pase a ser otra cosa), así que antes
+# de empezar cada función recibe una copia propia de su cuerpo: el comprobador comparte algunos nodos.
+importar tipos
+importar hir
+importar comprobar
+
+# Nodos máximos del cuerpo de una función para copiarlo en cada llamada.
+const MAX_NODOS_COPIABLES = 16
+
+# Deja en el nodo `destino` lo mismo que hay en `origen`.
+func o_poner(h: Hir, destino: entero, origen: entero):
+    h.tipo[destino] = h.tipo[origen]
+    h.a[destino] = h.a[origen]
+    h.b[destino] = h.b[origen]
+    h.c[destino] = h.c[origen]
+    h.d[destino] = h.d[origen]
+    h.ini[destino] = h.ini[origen]
+    h.fin[destino] = h.fin[origen]
+
+# Un nodo nuevo con lo que hay en `n` (sus hijos pasan a ser del nuevo).
+func o_mover(h: Hir, n: entero) -> entero:
+    devolver hp(h, h.tipo[n], h.a[n], h.b[n], h.c[n], h.d[n], h.ini[n], h.fin[n])
+
+func o_copiar_lista(h: Hir, l: entero) -> entero:
+    copia = sin_nodos()
+    para x en h_elementos(h, l):
+        agregar(copia, o_copiar(h, x))
+    devolver h_lista(h, copia)
+
+# Una copia de la expresión `e` con todo lo que cuelga de ella.
+func o_copiar(h: Hir, e: entero) -> entero:
+    n = o_mover(h, e)
+    segun h.tipo[e]:
+        caso H.h_llamar, H.h_mat, H.h_lib, H.h_nueva, H.h_externa:
+            h.b[n] = o_copiar_lista(h, h.b[e])
+        caso H.h_imprimir, H.h_crear_lista, H.h_dic:
+            h.a[n] = o_copiar_lista(h, h.a[e])
+        caso H.h_indice, H.h_agregar, H.h_extender, H.h_y, H.h_o:
+            h.a[n] = o_copiar(h, h.a[e])
+            h.b[n] = o_copiar(h, h.b[e])
+        caso H.h_binaria, H.h_cmp_profundo, H.h_concat_lista:
+            h.c[n] = o_copiar(h, h.c[e])
+            h.d[n] = o_copiar(h, h.d[e])
+        caso H.h_largo, H.h_campo, H.h_a_texto, H.h_leer, H.h_enum_a_texto, H.h_a_entero, H.h_a_decimal, H.h_neg_entero, H.h_neg_decimal, H.h_no:
+            h.a[n] = o_copiar(h, h.a[e])
+        sino:
+            pasar
+    devolver n
+
+func o_copiar_bloque(h: Hir, l: entero) -> entero:
+    copia = sin_nodos()
+    para s en h_elementos(h, l):
+        n = o_mover(h, s)
+        segun h.tipo[s]:
+            caso H.h_asignar:
+                h.b[n] = o_copiar(h, h.b[s])
+            caso H.h_asignar_global:
+                h.c[n] = o_copiar(h, h.c[s])
+            caso H.h_expr:
+                h.a[n] = o_copiar(h, h.a[s])
+            caso H.h_devolver:
+                si h.a[s] >= 0:
+                    h.a[n] = o_copiar(h, h.a[s])
+            caso H.h_si:
+                h.a[n] = o_copiar(h, h.a[s])
+                h.b[n] = o_copiar_bloque(h, h.b[s])
+                h.c[n] = o_copiar_bloque(h, h.c[s])
+            caso H.h_mientras:
+                h.a[n] = o_copiar(h, h.a[s])
+                h.b[n] = o_copiar_bloque(h, h.b[s])
+            caso H.h_para_rango:
+                h.b[n] = o_copiar(h, h.b[s])
+                h.c[n] = o_copiar(h, h.c[s])
+                h.d[n] = o_copiar_bloque(h, h.d[s])
+            caso H.h_para_lista:
+                h.c[n] = o_copiar_bloque(h, h.c[s])
+            caso H.h_bloque, H.h_paralelo:
+                h.a[n] = o_copiar_bloque(h, h.a[s])
+            caso H.h_asignar_campo:
+                h.a[n] = o_copiar(h, h.a[s])
+                h.c[n] = o_copiar(h, h.c[s])
+            caso H.h_asignar_indice:
+                h.a[n] = o_copiar(h, h.a[s])
+                h.b[n] = o_copiar(h, h.b[s])
+                h.c[n] = o_copiar(h, h.c[s])
+            sino:
+                pasar
+        agregar(copia, n)
+    devolver h_lista(h, copia)
+
+# ---------- Plegado de constantes y código muerto ----------
+
+# El cociente de `a` entre `b` sin decimales (redondeado hacia cero).
+func hacia_cero(a: entero, b: entero) -> entero:
+    q = a // b
+    si a % b != 0 y (a < 0) != (b < 0):
+        q += 1
+    devolver q
+
+# ¿Se puede hacer la operación `op` (0 suma, 1 resta, 2 multiplicación, 4 división entera, 5 resto) entre dos
+# enteros sin que falle (desbordamiento o división entre cero)?
+func cabe(op: entero, x: entero, y2: entero) -> booleano:
+    si op == 0:
+        si y2 > 0:
+            devolver x <= ENTERO_MAXIMO - y2
+        devolver x >= ENTERO_MINIMO - y2
+    si op == 1:
+        si y2 > 0:
+            devolver x >= ENTERO_MINIMO + y2
+        devolver x <= ENTERO_MAXIMO + y2
+    si op == 2:
+        si x == 0 o y2 == 0:
+            devolver verdadero
+        si x > 0:
+            si y2 > 0:
+                devolver x <= ENTERO_MAXIMO // y2
+            devolver y2 >= hacia_cero(ENTERO_MINIMO, x)
+        si y2 > 0:
+            devolver x >= hacia_cero(ENTERO_MINIMO, y2)
+        devolver y2 >= hacia_cero(ENTERO_MAXIMO, x)
+    si op == 4 o op == 5:
+        devolver y2 != 0 y no (x == ENTERO_MINIMO y y2 == -1)
+    devolver falso
+
+# El resultado de la comparación `cmp` (C_…) sabiendo si el primer valor es menor y si los dos son iguales.
+func cumple(cmp: entero, menor: booleano, igual: booleano) -> booleano:
+    devolver [igual, no igual, menor, menor o igual, no menor y no igual, no menor][cmp]
+
+func o_entero(h: Hir, e: entero, valor: entero):
+    h.tipo[e] = H.h_entero
+    h.a[e] = valor
+
+func o_bool(h: Hir, e: entero, valor: booleano):
+    h.tipo[e] = H.h_bool
+    h.a[e] = entero(valor)
+
+func o_decimal(h: Hir, e: entero, valor: decimal):
+    agregar(h.decimales, valor)
+    h.tipo[e] = H.h_decimal
+    h.a[e] = largo(h.decimales) - 1
+
+func o_texto(h: Hir, e: entero, valor: texto):
+    agregar(h.textos, valor)
+    h.tipo[e] = H.h_texto
+    h.a[e] = largo(h.textos) - 1
+
+# Si el valor de `e` se puede calcular ya sin que pueda fallar, deja el nodo convertido en ese valor.
+func o_plegar(h: Hir, e: entero):
+    a = h.a[e]
+    segun h.tipo[e]:
+        caso H.h_binaria:
+            izq = h.c[e]
+            der = h.d[e]
+            op = h.b[e]
+            si h.tipo[izq] == H.h_entero y h.tipo[der] == H.h_entero:
+                x = h.a[izq]
+                y2 = h.a[der]
+                si a == G_ARIT_ENTERO y cabe(op, x, y2):
+                    si op == 0:
+                        o_entero(h, e, x + y2)
+                    sino si op == 1:
+                        o_entero(h, e, x - y2)
+                    sino si op == 2:
+                        o_entero(h, e, x * y2)
+                    sino si op == 4:
+                        o_entero(h, e, x // y2)
+                    sino:
+                        o_entero(h, e, x % y2)
+                sino si a == G_CMP_ENTERO:
+                    o_bool(h, e, cumple(op, x < y2, x == y2))
+            sino si h.tipo[izq] == H.h_decimal y h.tipo[der] == H.h_decimal:
+                xd = h.decimales[h.a[izq]]
+                yd = h.decimales[h.a[der]]
+                si a == G_ARIT_DECIMAL:
+                    si op == 0:
+                        o_decimal(h, e, xd + yd)
+                    sino si op == 1:
+                        o_decimal(h, e, xd - yd)
+                    sino si op == 2:
+                        o_decimal(h, e, xd * yd)
+                    sino si op == 3 y yd != 0.0:
+                        o_decimal(h, e, xd / yd)
+                # Con NaN las comparaciones son delicadas: se dejan para ejecución.
+                sino si a == G_CMP_DECIMAL y xd == xd y yd == yd:
+                    o_bool(h, e, cumple(op, xd < yd, xd == yd))
+            sino si h.tipo[izq] == H.h_bool y h.tipo[der] == H.h_bool:
+                si a == G_CMP_BOOLEANO y op <= C_DISTINTO:
+                    o_bool(h, e, cumple(op, falso, h.a[izq] == h.a[der]))
+            sino si h.tipo[izq] == H.h_texto y h.tipo[der] == H.h_texto y a == G_CONCATENAR:
+                o_texto(h, e, h.textos[h.a[izq]] + h.textos[h.a[der]])
+        caso H.h_neg_entero:
+            si h.tipo[a] == H.h_entero y h.a[a] != ENTERO_MINIMO:
+                o_entero(h, e, -h.a[a])
+        caso H.h_neg_decimal:
+            si h.tipo[a] == H.h_decimal:
+                o_decimal(h, e, -h.decimales[h.a[a]])
+        caso H.h_no:
+            si h.tipo[a] == H.h_bool:
+                o_bool(h, e, h.a[a] == 0)
+        # Si el lado izquierdo ya decide el resultado, el derecho no se evalúa (igual que en ejecución).
+        caso H.h_y:
+            si h.tipo[a] == H.h_bool:
+                si h.a[a] == 0:
+                    o_bool(h, e, falso)
+                sino:
+                    o_poner(h, e, h.b[e])
+        caso H.h_o:
+            si h.tipo[a] == H.h_bool:
+                si h.a[a] == 1:
+                    o_bool(h, e, verdadero)
+                sino:
+                    o_poner(h, e, h.b[e])
+        caso H.h_a_decimal:
+            si h.b[e] == T_ENTERO y h.tipo[a] == H.h_entero:
+                o_decimal(h, e, decimal(h.a[a]))
+        caso H.h_a_texto:
+            si h.tipo[a] == H.h_entero:
+                o_texto(h, e, texto(h.a[a]))
+            sino si h.tipo[a] == H.h_bool:
+                o_texto(h, e, texto(h.a[a] == 1))
+            sino si h.tipo[a] == H.h_texto:
+                o_poner(h, e, a)
+        sino:
+            pasar
+
+# Optimiza primero los hijos y después el propio nodo.
+func o_expr(h: Hir, e: entero):
+    para x en h_hijos(h, e):
+        o_expr(h, x)
+    o_plegar(h, e)
+
+# Optimiza las sentencias del bloque `l` y devuelve el bloque nuevo.
+func o_bloque(h: Hir, l: entero) -> entero:
+    salida = sin_nodos()
+    para s en h_elementos(h, l):
+        o_sentencia(h, s)
+        # Un bloque ya optimizado se mezcla con el de fuera (las variables son de la función entera).
+        si h.tipo[s] == H.h_bloque:
+            salida += h_elementos(h, h.a[s])
+        sino:
+            agregar(salida, s)
+        # Nada de lo que viene después puede ejecutarse.
+        si largo(salida) > 0:
+            ultima = h.tipo[salida[largo(salida) - 1]]
+            si ultima == H.h_devolver o ultima == H.h_romper o ultima == H.h_continuar:
+                romper
+    devolver h_lista(h, salida)
+
+# Convierte la sentencia `s` en un bloque con esas sentencias.
+func o_a_bloque(h: Hir, s: entero, l: entero):
+    h.tipo[s] = H.h_bloque
+    h.a[s] = l
+
+func o_sentencia(h: Hir, s: entero):
+    para e en h_exprs(h, s):
+        o_expr(h, e)
+    segun h.tipo[s]:
+        caso H.h_si:
+            entonces = o_bloque(h, h.b[s])
+            si_no = o_bloque(h, h.c[s])
+            si h.tipo[h.a[s]] != H.h_bool:
+                h.b[s] = entonces
+                h.c[s] = si_no
+            sino si h.a[h.a[s]] == 1:
+                o_a_bloque(h, s, entonces)
+            sino:
+                o_a_bloque(h, s, si_no)
+        caso H.h_mientras:
+            si h.tipo[h.a[s]] == H.h_bool y h.a[h.a[s]] == 0:
+                o_a_bloque(h, s, 0)
+            sino:
+                h.b[s] = o_bloque(h, h.b[s])
+        caso H.h_para_rango:
+            h.d[s] = o_bloque(h, h.d[s])
+        caso H.h_para_lista:
+            h.c[s] = o_bloque(h, h.c[s])
+        caso H.h_bloque, H.h_paralelo:
+            h.a[s] = o_bloque(h, h.a[s])
+        sino:
+            pasar
+
+func plegar_funciones(h: Hir):
+    para f en h.funciones:
+        f.cuerpo = o_bloque(h, f.cuerpo)
+
+# ---------- Sustituir llamadas ----------
+
+# El número de nodos de `e` si se puede copiar en el sitio de una llamada (solo lee sus `n_params` parámetros y
+# globales, sin llamar a nada ni tener efectos: lo único que puede hacer es fallar), o -1 si no se puede.
+func nodos_copiables(h: Hir, e: entero, n_params: entero) -> entero:
+    segun h.tipo[e]:
+        caso H.h_entero, H.h_decimal, H.h_texto, H.h_bool, H.h_global:
+            devolver 1
+        caso H.h_local:
+            si h.a[e] < n_params:
+                devolver 1
+            devolver -1
+        caso H.h_binaria, H.h_cmp_profundo, H.h_concat_lista, H.h_indice, H.h_y, H.h_o, H.h_mat, H.h_nueva, H.h_largo, H.h_campo, H.h_a_entero, H.h_a_decimal, H.h_neg_entero, H.h_neg_decimal, H.h_no:
+            n = 1
+            para x en h_hijos(h, e):
+                hijo = nodos_copiables(h, x, n_params)
+                si hijo < 0:
+                    devolver -1
+                n += hijo
+            devolver n
+        caso H.h_lib:
+            # Las funciones propias del núcleo que solo leen (memoria o sus argumentos): leer, operar con bits,
+            # convertir, `dato`, `fin_datos` y las de decimales. (Las de la biblioteca de Rau, por debajo de 100, no.)
+            cual = h.a[e]
+            si (cual >= 100 y cual <= 104) o (cual >= 110 y cual <= 121) o cual == 126 o cual == 127 o (cual >= 132 y cual <= 135):
+                n = 1
+                para x en h_hijos(h, e):
+                    hijo = nodos_copiables(h, x, n_params)
+                    si hijo < 0:
+                        devolver -1
+                    n += hijo
+                devolver n
+            devolver -1
+        sino:
+            devolver -1
+
+# Un argumento que se puede repetir o mover sin cambiar nada: un literal o una variable local.
+func es_trivial(h: Hir, e: entero) -> booleano:
+    t = h.tipo[e]
+    devolver t == H.h_entero o t == H.h_decimal o t == H.h_bool o t == H.h_texto o t == H.h_local
+
+# Cambia en `e` cada parámetro `i` por una copia de `args[i]`.
+func o_parametros(h: Hir, e: entero, args: lista[entero]):
+    si h.tipo[e] == H.h_local:
+        o_poner(h, e, args[h.a[e]])
+    sino:
+        para x en h_hijos(h, e):
+            o_parametros(h, x, args)
+
+# Deja en el nodo de la llamada `e` una copia del cuerpo de la función, con los argumentos en su sitio.
+func o_sustituir(h: Hir, e: entero, cuerpo: entero):
+    copia = o_copiar(h, cuerpo)
+    o_parametros(h, copia, h_elementos(h, h.b[e]))
+    o_poner(h, e, copia)
+
+# Sustituye, dentro de `e`, las llamadas a funciones pequeñas cuyos argumentos son triviales. Devuelve si
+# cambió algo.
+func o_expandir(h: Hir, e: entero, candidatas: lista[entero]) -> booleano:
+    cambio = falso
+    para x en h_hijos(h, e):
+        si o_expandir(h, x, candidatas):
+            cambio = verdadero
+    si h.tipo[e] == H.h_llamar y candidatas[h.a[e]] >= 0:
+        triviales = verdadero
+        para x en h_elementos(h, h.b[e]):
+            si no es_trivial(h, x):
+                triviales = falso
+        si triviales:
+            o_sustituir(h, e, candidatas[h.a[e]])
+            cambio = verdadero
+    devolver cambio
+
+func o_expandir_bloque(h: Hir, l: entero, candidatas: lista[entero]) -> booleano:
+    cambio = falso
+    para s en h_elementos(h, l):
+        para e en h_exprs(h, s):
+            si o_expandir(h, e, candidatas):
+                cambio = verdadero
+        para b en h_bloques(h, s):
+            si o_expandir_bloque(h, b, candidatas):
+                cambio = verdadero
+    devolver cambio
+
+# Una llamada que es todo el valor de una sentencia (o lo primero que se evalúa de él) evalúa sus argumentos, en
+# orden, antes que nada más de la sentencia. Así que los que no son triviales se pueden guardar antes en variables
+# nuevas (se añaden a `ranuras`) y sustituir la llamada como las demás. En `objeto.campo = f(…)` solo si `objeto` es
+# una variable: los argumentos no pueden cambiarla.
+func o_llamadas_raiz(h: Hir, l: entero, candidatas: lista[entero], ranuras: lista[entero]) -> booleano:
+    cambio = falso
+    para s en h_elementos(h, l):
+        e = -1
+        si h.tipo[s] == H.h_asignar:
+            e = h.b[s]
+        sino si h.tipo[s] == H.h_devolver:
+            e = h.a[s]
+        sino si h.tipo[s] == H.h_asignar_campo y h.tipo[h.a[s]] == H.h_local:
+            e = h.c[s]
+        previas = sin_nodos()
+        # La llamada que se evalúa antes que nada más del valor: dentro de una operación binaria, la del lado
+        # izquierdo; o la del derecho si el izquierdo es trivial (leerlo antes o después da igual).
+        mientras e >= 0 y h.tipo[e] == H.h_binaria:
+            si es_trivial(h, h.c[e]):
+                e = h.d[e]
+            sino:
+                e = h.c[e]
+        si e >= 0 y h.tipo[e] == H.h_llamar y candidatas[h.a[e]] >= 0:
+            destino = h.funciones[h.a[e]]
+            args = h_elementos(h, h.b[e])
+            para k en rango(largo(args)):
+                si no es_trivial(h, args[k]):
+                    agregar(ranuras, destino.tipos_locales[k])
+                    agregar(previas, hn(h, H.h_asignar, largo(ranuras) - 1, o_mover(h, args[k]), 0, 0))
+                    h.tipo[args[k]] = H.h_local
+                    h.a[args[k]] = largo(ranuras) - 1
+            o_sustituir(h, e, candidatas[h.a[e]])
+            cambio = verdadero
+        si largo(previas) > 0:
+            agregar(previas, o_mover(h, s))
+            o_a_bloque(h, s, h_lista(h, previas))
+        # También las llamadas que han quedado en las variables de los argumentos (`f(a, g(h()))`).
+        para b en h_bloques(h, s):
+            si o_llamadas_raiz(h, b, candidatas, ranuras):
+                cambio = verdadero
+    devolver cambio
+
+# Sustituye las llamadas a funciones pequeñas. Devuelve si cambió algo.
+func expandir_llamadas(h: Hir) -> booleano:
+    candidatas = sin_nodos()
+    hay = falso
+    para i en rango(largo(h.funciones)):
+        f = h.funciones[i]
+        cuerpo = -1
+        si i < largo(h.funciones) - 1 y h.listas[f.cuerpo] == 1:
+            s = h.listas[f.cuerpo + 1]
+            si h.tipo[s] == H.h_devolver y h.a[s] >= 0:
+                n = nodos_copiables(h, h.a[s], f.n_params)
+                si n >= 0 y n <= MAX_NODOS_COPIABLES:
+                    cuerpo = h.a[s]
+                    hay = verdadero
+        agregar(candidatas, cuerpo)
+    si no hay:
+        devolver falso
+    cambio = falso
+    para f en h.funciones:
+        si o_expandir_bloque(h, f.cuerpo, candidatas):
+            cambio = verdadero
+        si o_llamadas_raiz(h, f.cuerpo, candidatas, f.tipos_locales):
+            cambio = verdadero
+    devolver cambio
+
+# ---------- Objetos que no salen de su función ----------
+
+# Cómo aparece cada variable de una función: cuántas veces se crea con `Estructura(…)` (o con una lista literal
+# `[a, b]`), cuántas como `variable.campo` (o `variable[k]` con k constante) y si aparece de cualquier otra forma
+# (pasada a una función, guardada, devuelta, comparada, impresa, asignada con otra cosa...). Con `contar` distinto
+# de -1 solo cuenta, en `n`, los usos de esa variable. De las listas, además: su largo (el de todas las veces que se
+# crea: -1 si ninguna, -2 si no es siempre el mismo) y el menor y el mayor de los k.
+estructura Usos:
+    creada: lista[entero]
+    campos: lista[entero]
+    otro: lista[booleano]
+    contar: entero
+    n: entero
+    largo: lista[entero]
+    k_menor: lista[entero]
+    k_mayor: lista[entero]
+
+const USO_CREAR = 0
+const USO_CAMPO = 1
+const USO_OTRO = 2
+
+func o_uso(u: Usos, r: entero, uso: entero):
+    si u.contar >= 0:
+        si r == u.contar:
+            u.n += 1
+    sino si uso == USO_CREAR:
+        u.creada[r] += 1
+    sino si uso == USO_CAMPO:
+        u.campos[r] += 1
+    sino:
+        u.otro[r] = verdadero
+
+# `variable[k]` (leer o asignar) con k constante: como un campo.
+func o_uso_indice(u: Usos, r: entero, k: entero):
+    o_uso(u, r, USO_CAMPO)
+    si u.contar < 0:
+        u.k_menor[r] = minimo(u.k_menor[r], k)
+        u.k_mayor[r] = maximo(u.k_mayor[r], k)
+
+# `variable = [a, b…]`.
+func o_crear_lista(u: Usos, r: entero, n: entero):
+    o_uso(u, r, USO_CREAR)
+    si u.contar < 0:
+        si u.largo[r] == -1:
+            u.largo[r] = n
+        sino si u.largo[r] != n:
+            u.largo[r] = -2
+
+# ¿Es `e` `variable[k]` con k constante?
+func es_indice_fijo(h: Hir, e: entero) -> booleano:
+    devolver h.tipo[e] == H.h_indice y h.tipo[h.a[e]] == H.h_local y h.tipo[h.b[e]] == H.h_entero
+
+# ¿Es `e` una lista literal con algún elemento?
+func es_lista_literal(h: Hir, e: entero) -> booleano:
+    devolver h.tipo[e] == H.h_crear_lista y h.listas[h.a[e]] > 0
+
+func o_usos_expr(h: Hir, e: entero, u: Usos):
+    si h.tipo[e] == H.h_local:
+        o_uso(u, h.a[e], USO_OTRO)
+    sino si h.tipo[e] == H.h_campo y h.tipo[h.a[e]] == H.h_local:
+        o_uso(u, h.a[h.a[e]], USO_CAMPO)
+    sino si es_indice_fijo(h, e):
+        o_uso_indice(u, h.a[h.a[e]], h.a[h.b[e]])
+    sino:
+        para x en h_hijos(h, e):
+            o_usos_expr(h, x, u)
+
+# Apunta en `u` cada uso de una variable en las sentencias `sentencias[desde..]` y en lo que contienen.
+func o_usos(h: Hir, sentencias: lista[entero], desde: entero, u: Usos):
+    para k en rango(desde, largo(sentencias)):
+        s = sentencias[k]
+        segun h.tipo[s]:
+            caso H.h_asignar:
+                si h.tipo[h.b[s]] == H.h_nueva:
+                    o_uso(u, h.a[s], USO_CREAR)
+                sino si es_lista_literal(h, h.b[s]):
+                    o_crear_lista(u, h.a[s], h.listas[h.a[h.b[s]]])
+                sino:
+                    o_uso(u, h.a[s], USO_OTRO)
+                o_usos_expr(h, h.b[s], u)
+            caso H.h_asignar_indice:
+                si h.tipo[h.a[s]] == H.h_local y h.tipo[h.b[s]] == H.h_entero:
+                    o_uso_indice(u, h.a[h.a[s]], h.a[h.b[s]])
+                sino:
+                    o_usos_expr(h, h.a[s], u)
+                    o_usos_expr(h, h.b[s], u)
+                o_usos_expr(h, h.c[s], u)
+            caso H.h_asignar_campo:
+                si h.tipo[h.a[s]] == H.h_local:
+                    o_uso(u, h.a[h.a[s]], USO_CAMPO)
+                sino:
+                    o_usos_expr(h, h.a[s], u)
+                o_usos_expr(h, h.c[s], u)
+            caso H.h_para_rango:
+                o_uso(u, h.a[s], USO_OTRO)
+                o_usos_expr(h, h.b[s], u)
+                o_usos_expr(h, h.c[s], u)
+            caso H.h_para_lista:
+                o_uso(u, h.a[s], USO_OTRO)
+                o_uso(u, h.b[s], USO_OTRO)
+            sino:
+                para e en h_exprs(h, s):
+                    o_usos_expr(h, e, u)
+        para b en h_bloques(h, s):
+            o_usos(h, h_elementos(h, b), 0, u)
+
+# Por cada variable, busca la primera vez que se crea (`variable = Estructura(…)`) y cuenta en `tras` sus usos en
+# lo que queda de ese bloque (-1 mientras no se haya visto crear).
+func o_usos_tras_crear(h: Hir, l: entero, tras: lista[entero]):
+    sentencias = h_elementos(h, l)
+    para k en rango(largo(sentencias)):
+        s = sentencias[k]
+        si h.tipo[s] == H.h_asignar y (h.tipo[h.b[s]] == H.h_nueva o es_lista_literal(h, h.b[s])) y tras[h.a[s]] < 0:
+            u = Usos([], [], [], h.a[s], 0, [], [], [])
+            o_usos(h, sentencias, k + 1, u)
+            tras[h.a[s]] = u.n
+        para b en h_bloques(h, s):
+            o_usos_tras_crear(h, b, tras)
+
+# ¿Lee `e` algún campo (o elemento, si la lista tiene `n`) de la variable `r` anterior al campo `limite`?
+func lee_campo_anterior(h: Hir, e: entero, r: entero, limite: entero, n: entero) -> booleano:
+    si h.tipo[e] == H.h_campo y h.tipo[h.a[e]] == H.h_local y h.a[h.a[e]] == r:
+        devolver h.b[e] < limite
+    si es_indice_fijo(h, e) y h.a[h.a[e]] == r:
+        devolver posicion_fija(h.a[h.b[e]], n) < limite
+    lee = falso
+    para x en h_hijos(h, e):
+        si lee_campo_anterior(h, x, r, limite, n):
+            lee = verdadero
+    devolver lee
+
+# La posición del elemento `k` de una lista de `n` (k negativo cuenta desde el final).
+func posicion_fija(k: entero, n: entero) -> entero:
+    si k < 0:
+        devolver k + n
+    devolver k
+
+# Añade a `ranuras` una variable por cada tipo y devuelve la primera.
+func o_variables(ranuras: lista[entero], de_campos: lista[entero]) -> entero:
+    ranuras += de_campos
+    devolver largo(ranuras) - largo(de_campos)
+
+# Cambia `v = Estructura(a, b)` por `v0 = a; v1 = b` y `v.campo = x` por `vN = x`, para las variables aptas
+# (`base` guarda la primera de las variables nuevas de cada una, que se añaden a `ranuras`).
+func o_repartir(cp: Comprobador, l: entero, base: lista[entero], apta: lista[booleano], ranuras: lista[entero], largos: lista[entero]):
+    h = cp.h
+    para s en h_elementos(h, l):
+        si h.tipo[s] == H.h_asignar y (h.tipo[h.b[s]] == H.h_nueva o es_lista_literal(h, h.b[s])) y apta[h.a[s]]:
+            r = h.a[s]
+            de_campos = sin_nodos()
+            valores = sin_nodos()
+            si h.tipo[h.b[s]] == H.h_nueva:
+                de_campos = cp.estructuras[h.a[h.b[s]]].tipos
+                valores = h_elementos(h, h.b[h.b[s]])
+            sino:
+                valores = h_elementos(h, h.a[h.b[s]])
+                para v en valores:
+                    agregar(de_campos, cp.tipos.elemento[h.b[h.b[s]]])
+            si base[r] < 0:
+                base[r] = o_variables(ranuras, de_campos)
+            # `v = V(v.y, v.x)`: un valor lee un campo que ya se habría cambiado. Entonces se calculan todos antes,
+            # en variables aparte.
+            cruzado = falso
+            para i en rango(largo(valores)):
+                si lee_campo_anterior(h, valores[i], r, i, largos[r]):
+                    cruzado = verdadero
+            destino = base[r]
+            si cruzado:
+                destino = o_variables(ranuras, de_campos)
+            partes = sin_nodos()
+            para i en rango(largo(valores)):
+                agregar(partes, hn(h, H.h_asignar, destino + i, valores[i], 0, 0))
+            si cruzado:
+                para i en rango(largo(de_campos)):
+                    agregar(partes, hn(h, H.h_asignar, base[r] + i, hn(h, H.h_local, destino + i, 0, 0, 0), 0, 0))
+            o_a_bloque(h, s, h_lista(h, partes))
+        sino si h.tipo[s] == H.h_asignar_campo y h.tipo[h.a[s]] == H.h_local y base[h.a[h.a[s]]] >= 0:
+            h.a[s] = base[h.a[h.a[s]]] + h.b[s]
+            h.b[s] = h.c[s]
+            h.tipo[s] = H.h_asignar
+        sino si h.tipo[s] == H.h_asignar_indice y h.tipo[h.a[s]] == H.h_local y h.a[h.a[s]] < largo(base) y base[h.a[h.a[s]]] >= 0 y h.tipo[h.b[s]] == H.h_entero:
+            r = h.a[h.a[s]]
+            h.a[s] = base[r] + posicion_fija(h.a[h.b[s]], largos[r])
+            h.b[s] = h.c[s]
+            h.tipo[s] = H.h_asignar
+        sino:
+            para b en h_bloques(h, s):
+                o_repartir(cp, b, base, apta, ranuras, largos)
+
+# Cambia en `e` cada `variable.campo` (o `variable[k]`) de una variable repartida por la variable de ese campo.
+func o_campos_a_variables(h: Hir, e: entero, base: lista[entero], largos: lista[entero]):
+    si h.tipo[e] == H.h_campo y h.tipo[h.a[e]] == H.h_local y h.a[h.a[e]] < largo(base) y base[h.a[h.a[e]]] >= 0:
+        h.a[e] = base[h.a[h.a[e]]] + h.b[e]
+        h.tipo[e] = H.h_local
+    sino si es_indice_fijo(h, e) y h.a[h.a[e]] < largo(base) y base[h.a[h.a[e]]] >= 0:
+        r = h.a[h.a[e]]
+        h.a[e] = base[r] + posicion_fija(h.a[h.b[e]], largos[r])
+        h.tipo[e] = H.h_local
+    sino:
+        para x en h_hijos(h, e):
+            o_campos_a_variables(h, x, base, largos)
+
+func o_campos_del_bloque(h: Hir, l: entero, base: lista[entero], largos: lista[entero]):
+    para s en h_elementos(h, l):
+        para e en h_exprs(h, s):
+            o_campos_a_variables(h, e, base, largos)
+        para b en h_bloques(h, s):
+            o_campos_del_bloque(h, b, base, largos)
+
+# Quita los objetos que no salen de su función. Una variable sirve si:
+#
+# - solo recibe objetos recién creados con `Estructura(…)` (tampoco es un parámetro);
+# - todos sus demás usos son `variable.campo` (leer o asignar): nadie más puede tener el objeto;
+# - todo eso está después de la primera vez que se crea, en su mismo bloque (o dentro de él): así siempre tiene
+#   valor cuando se usa y no se pierde el error de «esta variable todavía no tiene valor».
+#
+# Devuelve si cambió algo.
+func desarmar_objetos(cp: Comprobador) -> booleano:
+    h = cp.h
+    cambio = falso
+    para f en h.funciones:
+        n = largo(f.tipos_locales)
+        u = Usos([], [], [], -1, 0, [], [], [])
+        tras = sin_nodos()
+        base = sin_nodos()
+        para r en rango(n):
+            agregar(u.creada, 0)
+            agregar(u.campos, 0)
+            agregar(u.otro, falso)
+            agregar(u.largo, -1)
+            agregar(u.k_menor, 0)
+            agregar(u.k_mayor, 0)
+            agregar(tras, -1)
+            agregar(base, -1)
+        o_usos(h, h_elementos(h, f.cuerpo), 0, u)
+        o_usos_tras_crear(h, f.cuerpo, tras)
+        apta: lista[booleano] = []
+        alguna = falso
+        para r en rango(n):
+            vale = r >= f.n_params y u.creada[r] >= 1 y no u.otro[r] y tras[r] == u.campos[r] + u.creada[r] - 1
+            # Una lista, siempre del mismo largo, y sus k dentro (si no, el error de índice tiene que seguir ahí).
+            si vale y u.largo[r] != -1:
+                vale = u.largo[r] > 0 y u.k_menor[r] >= -u.largo[r] y u.k_mayor[r] < u.largo[r]
+            agregar(apta, vale)
+            si vale:
+                alguna = verdadero
+        si alguna:
+            o_repartir(cp, f.cuerpo, base, apta, f.tipos_locales, u.largo)
+            o_campos_del_bloque(h, f.cuerpo, base, u.largo)
+            cambio = verdadero
+    devolver cambio
+
+# Optimiza el programa comprobado en `cp` (sin errores): cambia los cuerpos de sus funciones.
+func optimizar(cp: Comprobador):
+    h = cp.h
+    para f en h.funciones:
+        f.cuerpo = o_copiar_bloque(h, f.cuerpo)
+    plegar_funciones(h)
+    # Tras sustituir llamadas hay nuevas constantes que plegar (`cuadrado(3)` pasa a `3 * 3` y a `9`), y
+    # `d = restar(a, b)` ya es `d = Vector(…)`, que quizá no necesite un objeto.
+    si expandir_llamadas(h):
+        plegar_funciones(h)
+    si desarmar_objetos(cp):
+        plegar_funciones(h)

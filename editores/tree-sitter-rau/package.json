@@ -1,0 +1,9 @@
+{
+  "name": "tree-sitter-rau",
+  "version": "0.1.0",
+  "description": "Gramática tree-sitter del lenguaje de programación Rau",
+  "license": "MIT",
+  "main": "bindings/node",
+  "tree-sitter": [{ "scope": "source.rau", "file-types": ["rau"], "highlights": "queries/highlights.scm" }],
+  "devDependencies": { "tree-sitter-cli": "^0.27.2" }
+}

@@ -1,6 +1,0 @@
-# Tu primer programa en Ara
-imprimir("¡Hola, mundo!")
-
-nombre = "Ara"
-version = 0.1
-imprimir("Bienvenido a", nombre, "versión", version)

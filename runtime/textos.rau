@@ -1,0 +1,273 @@
+# Los textos. Un texto es un bloque con su cuenta de referencias (4 bytes), su largo en bytes, cuántos caben y,
+# detrás, sus bytes en UTF-8. El texto vacío es la dirección 0.
+#
+# Las funciones que reciben textos los *consumen* (sueltan su referencia), salvo que digan otra cosa.
+importar memoria
+
+const TX_LARGO = 4
+const TX_CAPACIDAD = 8
+const TX_BYTES = 12
+# La cuenta de lo que nunca se libera: los literales del programa y la lista vacía compartida.
+const INMORTAL = 1073741824
+
+# Textos, listas, diccionarios y objetos que siguen en memoria (para comprobar que no hay fugas).
+global vivos = 0
+# 24 bytes donde escribir un entero en decimal.
+global cifras = 0
+
+# Un texto nuevo de `n` bytes (`n` > 0) todavía sin escribir, con una referencia.
+func texto_sin_escribir(n: entero) -> entero:
+    devolver texto_con_sitio(n, n)
+
+# Lo mismo, con sitio para al menos `sitio` bytes (`sitio` >= `n`).
+func texto_con_sitio(n: entero, sitio: entero) -> entero:
+    tamano = tamano_de(TX_BYTES + sitio)
+    p = reservar(tamano)
+    poner32(p, 1)
+    poner32(p + TX_LARGO, n)
+    poner32(p + TX_CAPACIDAD, tamano - TX_BYTES)
+    vivos += 1
+    devolver p
+
+# Un texto nuevo con una copia de los `n` bytes que hay en `dir`.
+func texto_copiado(dir: entero, n: entero) -> entero:
+    si n == 0:
+        devolver 0
+    p = texto_sin_escribir(n)
+    copiar(p + TX_BYTES, dir, n)
+    devolver p
+
+# Un texto nuevo a partir de un dato fijo (`dato("...")`).
+func texto_de_dato(d: entero) -> entero:
+    devolver texto_copiado(d + 4, leer32(d))
+
+func largo_de_texto(p: entero) -> entero:
+    si p == 0:
+        devolver 0
+    devolver leer32(p + TX_LARGO)
+
+func rau_retener(p: entero):
+    si p != 0:
+        poner32(p, leer32(p) + 1)
+
+func rau_soltar(p: entero):
+    si p == 0:
+        devolver
+    cuenta = leer32(p) - 1
+    poner32(p, cuenta)
+    si cuenta == 0:
+        liberar(p, TX_BYTES + leer32(p + TX_CAPACIDAD))
+        vivos -= 1
+
+# El texto `a` (de `la` bytes y con una sola referencia) en un bloque donde caben `capacidad` bytes.
+func texto_ampliado(a: entero, la: entero, capacidad: entero) -> entero:
+    p = texto_sin_escribir(capacidad)
+    poner32(p + TX_LARGO, la)
+    copiar(p + TX_BYTES, a + TX_BYTES, la)
+    rau_soltar(a)
+    devolver p
+
+func rau_concatenar(a: entero, b: entero) -> entero:
+    si b == 0:
+        devolver a
+    si a == 0:
+        devolver b
+    la = leer32(a + TX_LARGO)
+    lb = leer32(b + TX_LARGO)
+    # Si `a` no lo comparte nadie, se amplía en el sitio: `s = s + "x"` no copia cada vez.
+    si leer32(a) == 1 y a != b:
+        si la + lb > leer32(a + TX_CAPACIDAD):
+            a = texto_ampliado(a, la, maximo(la + lb, la * 2))
+        copiar(a + TX_BYTES + la, b + TX_BYTES, lb)
+        poner32(a + TX_LARGO, la + lb)
+        rau_soltar(b)
+        devolver a
+    # Con algo de sitio de más: casi siempre se le sigue añadiendo (`"a" + x + "b"`, `"{x} y {y}"`), y así se hace
+    # en el sitio.
+    p = texto_con_sitio(la + lb, la + lb + 24)
+    copiar(p + TX_BYTES, a + TX_BYTES, la)
+    copiar(p + TX_BYTES + la, b + TX_BYTES, lb)
+    rau_soltar(a)
+    rau_soltar(b)
+    devolver p
+
+# Negativo, cero o positivo según `a` vaya antes que `b`, sean iguales o vaya después (byte a byte). No los consume.
+func comparar_textos(a: entero, b: entero) -> entero:
+    la = largo_de_texto(a)
+    lb = largo_de_texto(b)
+    n = minimo(la, lb)
+    i = 0
+    # De ocho en ocho bytes mientras sean iguales.
+    mientras i + 8 <= n y leer64(a + TX_BYTES + i) == leer64(b + TX_BYTES + i):
+        i += 8
+    mientras i < n:
+        x = leer8(a + TX_BYTES + i)
+        z = leer8(b + TX_BYTES + i)
+        si x != z:
+            devolver x - z
+        i += 1
+    devolver la - lb
+
+# `op`: 0 ==, 1 !=, 2 <, 3 <=, 4 > y 5 >=.
+func rau_comparar_textos(a: entero, b: entero, op: entero) -> entero:
+    r = comparar_textos(a, b)
+    rau_soltar(a)
+    rau_soltar(b)
+    si op == 0:
+        devolver entero(r == 0)
+    si op == 1:
+        devolver entero(r != 0)
+    si op == 2:
+        devolver entero(r < 0)
+    si op == 3:
+        devolver entero(r <= 0)
+    si op == 4:
+        devolver entero(r > 0)
+    devolver entero(r >= 0)
+
+# Escribe `n` en decimal de forma que acabe justo antes de `fin`, y devuelve dónde empieza (caben en 20 bytes).
+func escribir_cifras(n: entero, fin: entero) -> entero:
+    # Las cifras van de dos en dos, copiadas de una tabla con «00» a «99»: la mitad de divisiones.
+    pares = dato("00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899") + 4
+    i = fin
+    v = n
+    si n < 0:
+        # Sin signo, el opuesto del entero mínimo es su valor absoluto.
+        v = 0 - n
+    # Mientras no quepa en 32 bits, de nueve en nueve cifras: así solo se divide de verdad una vez por trozo.
+    mientras menor_sin_signo(4294967295, v):
+        cociente = dividir_sin_signo(v, 1000000000)
+        resto = v - cociente * 1000000000
+        v = cociente
+        para k en rango(4):
+            # Dividir entre cien un número de 32 bits es multiplicar y desplazar.
+            arriba = bits_der(resto * 1374389535, 37)
+            i -= 2
+            poner16(i, leer16(pares + (resto - arriba * 100) * 2))
+            resto = arriba
+        i -= 1
+        poner8(i, 48 + resto)
+    mientras v >= 100:
+        arriba = bits_der(v * 1374389535, 37)
+        i -= 2
+        poner16(i, leer16(pares + (v - arriba * 100) * 2))
+        v = arriba
+    si v >= 10:
+        i -= 2
+        poner16(i, leer16(pares + v * 2))
+    sino:
+        i -= 1
+        poner8(i, 48 + v)
+    si n < 0:
+        i -= 1
+        poner8(i, 45)
+    devolver i
+
+func rau_texto_de_entero(n: entero) -> entero:
+    ini = escribir_cifras(n, cifras + 24)
+    devolver texto_copiado(ini, cifras + 24 - ini)
+
+func nombre_de_booleano(b: entero) -> entero:
+    si b != 0:
+        devolver dato("verdadero")
+    devolver dato("falso")
+
+func rau_texto_de_booleano(b: entero) -> entero:
+    devolver texto_de_dato(nombre_de_booleano(b))
+
+# El bit de arriba de cada byte, y un 1 en cada byte (para sumar los ocho bytes con una multiplicación).
+const BITS_ALTOS = -9187201950435737472
+const UNO_POR_BYTE = 72340172838076673
+
+# Cuántos caracteres tiene: los bytes que no son la continuación de otro (10xxxxxx). De 8 en 8 bytes: los de
+# continuación tienen el bit 7 y no el 6, y se cuentan sumando esos bits (si no hay ninguno, lo normal, nada).
+func rau_lib_largo_texto(ctx: entero, t: entero) -> entero:
+    n = largo_de_texto(t)
+    p = t + TX_BYTES
+    continuan = 0
+    i = 0
+    mientras i + 8 <= n:
+        w = leer64(p + i)
+        x = bits_y(bits_y(w, bits_xor(bits_izq(w, 1), -1)), BITS_ALTOS)
+        si x != 0:
+            continuan += bits_der(bits_der(x, 7) * UNO_POR_BYTE, 56)
+        i += 8
+    mientras i < n:
+        si bits_y(leer8(p + i), 192) == 128:
+            continuan += 1
+        i += 1
+    rau_soltar(t)
+    devolver n - continuan
+
+# El carácter que empieza en `dir`: su código por 8, más los bytes que ocupa.
+func caracter_en(dir: entero) -> entero:
+    b = leer8(dir)
+    si b < 128:
+        devolver b * 8 + 1
+    c = bits_y(leer8(dir + 1), 63)
+    si b < 224:
+        devolver (bits_y(b, 31) * 64 + c) * 8 + 2
+    c = c * 64 + bits_y(leer8(dir + 2), 63)
+    si b < 240:
+        devolver (bits_y(b, 15) * 4096 + c) * 8 + 3
+    devolver (bits_y(b, 7) * 262144 + c * 64 + bits_y(leer8(dir + 3), 63)) * 8 + 4
+
+# Los espacios de Unicode (la propiedad `White_Space`).
+func es_espacio(c: entero) -> booleano:
+    si c < 128:
+        devolver c == 32 o (c >= 9 y c <= 13)
+    devolver c == 133 o c == 160 o c == 5760 o (c >= 8192 y c <= 8202) o c == 8232 o c == 8233 o c == 8239 o c == 8287 o c == 12288
+
+# Dónde empieza lo que hay entre `ini` y `fin` sin los espacios de delante.
+func sin_espacios_delante(ini: entero, fin: entero) -> entero:
+    mientras ini < fin:
+        c = caracter_en(ini)
+        si no es_espacio(bits_der(c, 3)):
+            romper
+        ini += bits_y(c, 7)
+    devolver ini
+
+# Dónde acaba sin los espacios de detrás.
+func sin_espacios_detras(ini: entero, fin: entero) -> entero:
+    mientras fin > ini:
+        j = fin - 1
+        mientras j > ini y bits_y(leer8(j), 192) == 128:
+            j -= 1
+        si no es_espacio(bits_der(caracter_en(j), 3)):
+            romper
+        fin = j
+    devolver fin
+
+# ---------- Lo que usa el anfitrión ----------
+
+# Un literal de texto del programa: nunca se libera, y no cuenta como vivo.
+func rau_wasm_literal(dir: entero, n: entero) -> entero:
+    si n == 0:
+        devolver 0
+    p = texto_copiado(dir, n)
+    poner32(p, INMORTAL)
+    vivos -= 1
+    devolver p
+
+# Un texto nuevo (con una referencia propia) a partir de bytes que copió el anfitrión.
+# shortcut: se dan por buenos (UTF-8 válido); el runtime de referencia cambia los bytes inválidos por U+FFFD.
+func rau_wasm_texto(dir: entero, n: entero) -> entero:
+    devolver texto_copiado(dir, n)
+
+func rau_wasm_texto_puntero(t: entero) -> entero:
+    si t == 0:
+        devolver 0
+    devolver t + TX_BYTES
+
+func rau_wasm_texto_largo(t: entero) -> entero:
+    devolver largo_de_texto(t)
+
+# Memoria para que el anfitrión copie bytes dentro del módulo, y su devolución.
+func rau_wasm_reservar(n: entero) -> entero:
+    devolver reservar(maximo(n, 1))
+
+func rau_wasm_liberar(p: entero, n: entero):
+    liberar(p, maximo(n, 1))
+
+func rau_wasm_vivos() -> entero:
+    devolver vivos

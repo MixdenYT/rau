@@ -1,4 +1,4 @@
-# Roadmap de Ara
+# Roadmap de Rau
 
 Plan para llegar a la versión 1.0. Cada fase termina con un hito comprobable.
 
@@ -33,7 +33,7 @@ Plan para llegar a la versión 1.0. Cada fase termina con un hito comprobable.
 - [x] JIT del programa completo, con comprobación de desbordamiento, división entre cero y recursión
 - [x] Textos con conteo de referencias en el código nativo, concatenación en el sitio y pruebas sin fugas
 - [x] Hito: benchmark publicado contra Python (de 4× a 29× más rápido) y contra C
-- [x] `ara compilar archivo.ara` genera un ejecutable independiente (copia de `ara` con el programa incrustado; sigue usando el JIT al arrancar, alrededor de 1 ms en programas pequeños; ver [`docs/AOT.md`](docs/AOT.md))
+- [x] `rau compilar archivo.rau` genera un ejecutable independiente (copia de `rau` con el programa incrustado; sigue usando el JIT al arrancar, alrededor de 1 ms en programas pequeños; ver [`docs/AOT.md`](docs/AOT.md))
 - [x] Ubicación (línea y columna) en los errores de ejecución, con el código subrayado como en los de compilación
 
 ## ✅ Fase 4 — Lenguaje real
@@ -49,7 +49,7 @@ Hecha, incluidos los detalles que quedaban (ver «Pendiente de la fase 4», ya c
 - [x] Listas de listas (`lista[lista[entero]]`)
 - [x] Diccionarios (`diccionario[texto, entero]`, `{}`, `claves`, `valores`, `tiene`, `quitar`)
 - [x] Aleatorios (`aleatorio`, `aleatorio_entre`, `semilla`) y tiempo (`ahora`, `esperar`)
-- [x] Red mínima (`tcp_*`, `entorno`) y una web servida por un programa en Ara (`sitio_mixden/`)
+- [x] Red mínima (`tcp_*`, `entorno`) y una web servida por un programa en Rau (`sitio_mixden/`)
 - [x] Cliente HTTP(S) (`http_obtener`, con TLS por rustls; el TLS real no se ha probado de extremo a extremo), archivos binarios (`tcp_enviar_archivo`), fechas con calendario (`crear_fecha`, `formatear_fecha`, en UTC)
 - [x] Compresión gzip al enviar archivos (`tcp_enviar_archivo_gzip`)
 - [x] Cliente HTTP con `POST`, `PUT`, `PATCH`, `DELETE` y cabeceras (`http_pedir`)
@@ -63,21 +63,21 @@ Hecha, incluidos los detalles que quedaban (ver «Pendiente de la fase 4», ya c
 - [x] Estudio del backend LLVM ([`docs/LLVM.md`](docs/LLVM.md)): no compensa por ahora; de él salió la división rápida de 32 bits en el JIT (`primos` ×3,7)
 - [x] `agregar` en línea cuando la lista tiene sitio y `//`/`%` sin comprobaciones con divisor constante (`criba` de 107 a 86 ms, al nivel de C); `pi` y `fib` estudiados (ver `docs/LLVM.md`)
 - [x] Análisis de rangos estudiado y descartado: quitar **todas** las comprobaciones de desbordamiento e índice gana menos del 2 % salvo en `pi` (11 %, y ahí un análisis correcto no podría quitarlas); ver `docs/LLVM.md`
-- [x] Optimizaciones propias sobre la HIR: plegado de constantes y eliminación de código muerto (`ara_semantica/src/optimizar.rs`; no pliega lo que puede fallar)
-- [x] *Inlining* de funciones pequeñas (un único `devolver` de una expresión corta, sin llamadas, y argumentos que sean variables o literales; `bench/inline.ara` va 1,7× más rápido)
-- [x] Compilación incremental con `salsa`: **descartada por ahora**. Comprobar un programa tarda entre 0,04 y 0,15 ms (`ara --tiempo`, programas de `bench/`; generar el código máquina, que `salsa` no evitaría, entre 0,4 y 1,2 ms), así que no hay nada que ahorrar; `salsa` añadiría una dependencia y mucha complejidad. Se retomará si los programas llegan a miles de líneas o si el servidor de lenguaje (que ya re-analiza todo en cada edición, sin que se note) lo necesita
+- [x] Optimizaciones propias sobre la HIR: plegado de constantes y eliminación de código muerto (`rau_semantica/src/optimizar.rs`; no pliega lo que puede fallar)
+- [x] *Inlining* de funciones pequeñas (un único `devolver` de una expresión corta, sin llamadas, y argumentos que sean variables o literales; `bench/inline.rau` va 1,7× más rápido)
+- [x] Compilación incremental con `salsa`: **descartada por ahora**. Comprobar un programa tarda entre 0,04 y 0,15 ms (`rau --tiempo`, programas de `bench/`; generar el código máquina, que `salsa` no evitaría, entre 0,4 y 1,2 ms), así que no hay nada que ahorrar; `salsa` añadiría una dependencia y mucha complejidad. Se retomará si los programas llegan a miles de líneas o si el servidor de lenguaje (que ya re-analiza todo en cada edición, sin que se note) lo necesita
 
 ## ✅ Fase 6 — Ecosistema
 
 Hecha; sin probar en real: el cliente de VS Code, la publicación de la web en GitHub Pages y la de la gramática tree-sitter.
 
-- [x] Servidor de lenguaje mínimo (`ara lsp`, crate `ara_lsp` sobre `lsp-server`): errores en vivo y formato del documento
+- [x] Servidor de lenguaje mínimo (`rau lsp`, crate `rau_lsp` sobre `lsp-server`): errores en vivo y formato del documento
 - [x] Servidor de lenguaje: autocompletado y cliente en la extensión de VS Code (el cliente no se ha probado en un VS Code real)
 - [x] Servidor de lenguaje: «ir a la definición» (solo dentro del documento abierto)
 - [x] Extensión de VS Code con resaltado de sintaxis (gramática TextMate en `editores/vscode`)
-- [x] Gramática de tree-sitter (`editores/tree-sitter-ara`: escáner de sangría, resaltado y pruebas; falta publicarla)
-- [x] Formateador `ara formato` (sangría, espacios, comas, comentarios y líneas en blanco; no reescribe operadores)
-- [x] Gestor de paquetes mínimo: `ara.toml` con dependencias por ruta o git y `ara instalar` (crate `ara_paquetes`; sin registro central ni versiones)
+- [x] Gramática de tree-sitter (`editores/tree-sitter-rau`: escáner de sangría, resaltado y pruebas; falta publicarla)
+- [x] Formateador `rau formato` (sangría, espacios, comas, comentarios y líneas en blanco; no reescribe operadores)
+- [x] Gestor de paquetes mínimo: `rau.toml` con dependencias por ruta o git y `rau instalar` (crate `rau_paquetes`; sin registro central ni versiones)
 - [x] Web y documentación: sitio estático generado desde los documentos (`web/construir.py`, tema claro/oscuro, enlaces comprobados) y flujo de GitHub Pages (`.github/workflows/web.yml`; sin ejecutar de verdad ni activar Pages)
 
 ## ✅ Pendiente de la fase 4
@@ -87,14 +87,14 @@ Hecha; sin probar en real: el cliente de VS Code, la publicación de la web en G
 - [x] Constructores propios en las estructuras (método `crear`, como `__init__`)
 - [x] Listas de enumeraciones (`lista[Color]`, también como valores de diccionario y campos)
 - [x] Enumeraciones con datos (`circulo(radio: decimal)`, `caso Forma.circulo(r):`, `==`, listas, campos y diccionarios)
-- [x] Ejecutable nativo puro (AOT) con `cranelift-object`: **estudiado y descartado por ahora** ([`docs/AOT.md`](docs/AOT.md)). Ahorraría alrededor de 1 ms al arrancar un programa pequeño, a cambio de exigir un enlazador en el ordenador de cada usuario; si llegan programas de miles de líneas, antes se probará compilar cada función la primera vez que se llama. `ara --tiempo` separa ahora comprobar, generar código y ejecutar
+- [x] Ejecutable nativo puro (AOT) con `cranelift-object`: **estudiado y descartado por ahora** ([`docs/AOT.md`](docs/AOT.md)). Ahorraría alrededor de 1 ms al arrancar un programa pequeño, a cambio de exigir un enlazador en el ordenador de cada usuario; si llegan programas de miles de líneas, antes se probará compilar cada función la primera vez que se llama. `rau --tiempo` separa ahora comprobar, generar código y ejecutar
 
 ## ✅ Fase 5b — Más velocidad para juegos
 
-Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/bandada.ara` (nuevo: una estructura con listas, como en un juego).
+Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/bandada.rau` (nuevo: una estructura con listas, como en un juego).
 
 - [x] Leer un campo sin contar referencias cuando nada puede cambiarlo mientras se usa (`Expr::sin_efectos`, en el JIT y en WebAssembly): la bandada va 4,3 veces más rápido con el JIT y 4,7 en WebAssembly
-- [x] Cuentas de referencias en línea en el código generado (JIT y WebAssembly); solo se llama al runtime para liberar: `bench/objetos.ara` (nuevo: recorrer una lista de objetos con textos) va el doble de rápido
+- [x] Cuentas de referencias en línea en el código generado (JIT y WebAssembly); solo se llama al runtime para liberar: `bench/objetos.rau` (nuevo: recorrer una lista de objetos con textos) va el doble de rápido
 - [x] Runtime ligero para la web (`herramientas/runtime-web.sh`: 96 KB en vez de 226 KB, mismo resultado), módulos fusionados con el runtime en mixden.net
 - [x] Enteros a texto sin pasar por `fmt` (`soporte::escribir_entero`)
 - [x] Puente de Falcon: tablas por nombre, convertidores preparados y lo ya compilado reutilizado al volver a jugar (shooter con 300 drones de 0,56 a 0,25 ms por fotograma; volver a jugar sin cambios, de 50–80 ms a 2–6 ms)
@@ -102,7 +102,7 @@ Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/b
 
 ## ✅ Fase 5c — Memoria y varios núcleos
 
-- [x] Reservador propio: los bloques pequeños se reutilizan sin pasar por el sistema (`ara_runtime/src/reserva.rs`)
+- [x] Reservador propio: los bloques pequeños se reutilizan sin pasar por el sistema (`rau_runtime/src/reserva.rs`)
 - [x] Diccionarios: quitar una clave ya no recorre todo el diccionario, y las claves de texto no se guardan dos veces
 - [x] Los objetos que no salen de su función no reservan memoria: sus campos pasan a ser variables (`optimizar.rs`)
 - [x] `paralelo para`: bucles que se reparten entre los núcleos, con el mismo resultado que en orden (comprobado al compilar; ver [la guía](docs/GUIA.md#bucles-paralelos)). En WebAssembly, en un solo hilo
@@ -116,31 +116,31 @@ Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/b
 - [ ] Recolector de ciclos opcional, solo para los tipos que pueden formarlos (como ORC de Nim)
 - [ ] Arenas por fotograma: objetos sin contador que se liberan juntos al acabar el fotograma
 
-## 🟡 Fase 9 — Ara escrito en Ara
+## 🟡 Fase 9 — Rau escrito en Rau
 
 El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), comprobado contra el de Rust en cada paso.
 
 - [x] Bytes, caracteres y archivos binarios en el lenguaje
-- [x] Analizador léxico y sintáctico en Ara: mismos tokens, mismo árbol y mismos errores que el de Rust
-- [x] Comprobador de tipos en Ara: misma HIR y mismos errores que el de Rust
+- [x] Analizador léxico y sintáctico en Rau: mismos tokens, mismo árbol y mismos errores que el de Rust
+- [x] Comprobador de tipos en Rau: misma HIR y mismos errores que el de Rust
   - [x] Números, textos, booleanos, listas, constantes, funciones, control de flujo y la biblioteca
-  - [x] Estructuras, enumeraciones y `segun`, diccionarios, módulos y variables globales: el comprobador en Ara se comprueba a sí mismo
-- [x] Generador de WebAssembly en Ara: el compilador se compila a sí mismo, y el módulo es idéntico byte a byte al del compilador en Rust
-- [x] Optimizador en Ara: la misma HIR optimizada que el de Rust
+  - [x] Estructuras, enumeraciones y `segun`, diccionarios, módulos y variables globales: el comprobador en Rau se comprueba a sí mismo
+- [x] Generador de WebAssembly en Rau: el compilador se compila a sí mismo, y el módulo es idéntico byte a byte al del compilador en Rust
+- [x] Optimizador en Rau: la misma HIR optimizada que el de Rust
 - [x] El compilador compilado por sí mismo se ejecuta (Node, con el runtime de consola, que da archivos y entrada) y se vuelve a compilar igual, byte a byte
-- [x] `paralelo para` en el compilador en Ara
-- [x] Las clases de los juegos (`externa`, `clase`) en el compilador en Ara: mismos módulos que el de Rust
-- [ ] Usar el compilador en Ara desde Falcon (cargar un proyecto de varios archivos sin programa principal)
-- [x] El «núcleo»: Ara de bajo nivel (memoria, bits) para escribir el runtime, y su compilador (`compilador/nucleo.ara`)
-- [x] Runtime en Ara (`runtime/`): memoria, textos, listas, objetos, diccionarios, decimales, `imprimir`, archivos y casi toda la biblioteca. Sustituye al de Rust sin cambiar los programas ni el cargador; mismo resultado en los programas del repositorio y en sus pruebas, y el compilador compilado por sí mismo corre sobre él
+- [x] `paralelo para` en el compilador en Rau
+- [x] Las clases de los juegos (`externa`, `clase`) en el compilador en Rau: mismos módulos que el de Rust
+- [ ] Usar el compilador en Rau desde Falcon (cargar un proyecto de varios archivos sin programa principal)
+- [x] El «núcleo»: Rau de bajo nivel (memoria, bits) para escribir el runtime, y su compilador (`compilador/nucleo.rau`)
+- [x] Runtime en Rau (`runtime/`): memoria, textos, listas, objetos, diccionarios, decimales, `imprimir`, archivos y casi toda la biblioteca. Sustituye al de Rust sin cambiar los programas ni el cargador; mismo resultado en los programas del repositorio y en sus pruebas, y el compilador compilado por sí mismo corre sobre él
 - [x] Todo lo que tenía el runtime de Rust: también la potencia de decimales, Unicode (letras, mayúsculas y minúsculas), fechas y red
-- [x] El runtime en Ara es el que va con los programas (`ara wasm`, el cargador, lo que se copia a Falcon); el de Rust queda como referencia de las pruebas
-- [ ] Probar el runtime en Ara dentro de Falcon y en el navegador, y retirar el de Rust (también del JIT)
-- [x] Foto de la memoria en el cargador (`foto`, `ara.foto()`, `ara.restaurar()`): guardar y cargar el estado entero de un juego, y arrancar de un nivel ya construido
-- [x] Fotos más pequeñas: sin los ceros y, con el runtime en Ara, sin la memoria libre
+- [x] El runtime en Rau es el que va con los programas (`rau wasm`, el cargador, lo que se copia a Falcon); el de Rust queda como referencia de las pruebas
+- [ ] Probar el runtime en Rau dentro de Falcon y en el navegador, y retirar el de Rust (también del JIT)
+- [x] Foto de la memoria en el cargador (`foto`, `rau.foto()`, `rau.restaurar()`): guardar y cargar el estado entero de un juego, y arrancar de un nivel ya construido
+- [x] Fotos más pequeñas: sin los ceros y, con el runtime en Rau, sin la memoria libre
 - [ ] Comprimir las fotos y elegir el modo de memoria de cada juego desde Falcon
 - [ ] Código máquina propio (x86-64 y ARM64), sin Cranelift
-  - [x] De WebAssembly a un ejecutable de Linux para x86-64 (`compilador/nativo.ara`), con el runtime en Ara dentro: los programas de prueba hacen lo mismo que en WebAssembly
+  - [x] De WebAssembly a un ejecutable de Linux para x86-64 (`compilador/nativo.rau`), con el runtime en Rau dentro: los programas de prueba hacen lo mismo que en WebAssembly
   - [x] Archivos y entrada en el ejecutable: el compilador es un ejecutable que se traduce a sí mismo igual byte a byte
   - [x] Registros para los valores de la pila, banderas en los saltos, variables más usadas en registros propios, temporales sin memoria, comprobaciones de desbordamiento con la bandera y división entre constantes con multiplicaciones
   - [x] Decimales en registros de decimales (cuentas, temporales y variables con registro fijo), índices de lista y divisiones entre variables con menos instrucciones, comprobaciones de nulo que no se repiten
@@ -151,7 +151,7 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
   - [x] Sacar de los bucles que no llaman ni escriben lo que no cambia (campos de objetos, largo y datos de listas)
   - [x] Copiar en el sitio las funciones pequeñas del programa (llamadas dentro de bucles) al traducir a código máquina
   - [x] Variables de cada vuelta de un bucle que comparten registros fijos, y «no es nulo» comprobado una vez en las variables que se escriben una sola vez
-  - [x] `si` y `mientras` con `y`/`o` como saltos al generar el WebAssembly (en Ara y en Rust), sin guardar la condición
+  - [x] `si` y `mientras` con `y`/`o` como saltos al generar el WebAssembly (en Rau y en Rust), sin guardar la condición
   - [x] Comparación con Rust (`bench/contra-rust.sh`); y, para acercarse: sacar de los bucles con escrituras en listas, copias que no cambian, el resto comparado con cero sin ajuste y listas literales sin `push`
   - [x] Segunda tanda contra Rust (de 3,0× a 2,2× sus instrucciones): variables de bucle y parámetros prestados, el contexto en r14, decimales en el registro de su variable, direcciones recordadas, divisiones de variables que nunca son negativas, cabecera de los bucles abajo y crear listas cortas en una sola función
   - [x] Tercera tanda (2,1× las instrucciones de Rust): variables que nunca bajan de 1, índices que nunca son negativos, el resultado en rax, `largo` de textos de 8 en 8 bytes, concatenar con sitio de más y `memory.copy` de 8 en 8
@@ -170,11 +170,11 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
   - [x] Decimosexta tanda: decimales leídos directo al registro de su destino y `k * i + c` en un `lea`: `bandada` de 1,3× a 1,2× las instrucciones de Rust, `pi` de 1,4× a 1,3×. Lo que más queda en `bandada`: un valor que no cabe en los registros fijos dentro del bucle (el reparto es por función, no por bucle) y las comprobaciones de `xs[j]`
   - [x] Decimoséptima tanda: bucles de contador que lo usan, desenrollados de 2 en 2 (`pi` de 1,3× a 1,1× las instrucciones de Rust; `memoria/locales`, un 2,6 % menos)
   - [x] Decimoctava tanda: decimales que solo cambian de signo, constantes en cada cuerpo del bucle desenrollado (`pi`: de 16 a 14 instrucciones cada 2 vueltas, las mismas que Rust); bucles con índices de lista duplicados, uno sin comprobarlos si n no pasa de los largos (`bandada`: de 21 a 17 instrucciones por vuelta, 92 → 81 ms en Windows; Rust, 82). Contado sobre el código desensamblado: falta medir con callgrind en Linux y guardar la nueva base (`herramientas/medir-nativo.sh --guardar`)
-  - [x] Decimonovena tanda: el resto de Ara entre una constante d vale de 0 a d - 1 (`inline`: el cuadrado de `i % 1000` ya no comprueba el desbordamiento; 186 → 171 ms en Windows), `mul` sin signo para dividir lo que no es negativo, `si n < K: (sale)` deja n ≥ K hasta el final de su bloque (`fib`: `n - 1` y `n - 2` sin comprobar) y `mov r, x; add r, k` sin comprobar en un `lea` (`fib`: de unas 31 a 27 instrucciones por llamada)
+  - [x] Decimonovena tanda: el resto de Rau entre una constante d vale de 0 a d - 1 (`inline`: el cuadrado de `i % 1000` ya no comprueba el desbordamiento; 186 → 171 ms en Windows), `mul` sin signo para dividir lo que no es negativo, `si n < K: (sale)` deja n ≥ K hasta el final de su bloque (`fib`: `n - 1` y `n - 2` sin comprobar) y `mov r, x; add r, k` sin comprobar en un `lea` (`fib`: de unas 31 a 27 instrucciones por llamada)
   - [x] Vigésima tanda: la condición abajo también en bucles cuya cabecera multiplica con comprobación (`mientras d * d <= n`) y la división de 32 bits sin salto detrás: el bucle de `memoria/paralelo`, de 18 a 16 instrucciones por vuelta, las mismas que Rust
-  - [x] Listas compactas: las de booleanos, un byte por elemento, en los dos generadores, los dos runtimes, el JIT y el código máquina (`criba`: de 40 MB a 5 MB, 140 → 116 ms en Windows; Rust, 106). Además, las tablas de Unicode del runtime en Ara, regeneradas con el Rust de ahora (las de su biblioteca estándar cambiaron)
+  - [x] Listas compactas: las de booleanos, un byte por elemento, en los dos generadores, los dos runtimes, el JIT y el código máquina (`criba`: de 40 MB a 5 MB, 140 → 116 ms en Windows; Rust, 106). Además, las tablas de Unicode del runtime en Rau, regeneradas con el Rust de ahora (las de su biblioteca estándar cambiaron)
   - [x] Windows x64: PE propio con `kernel32.dll`; pasa la misma batería que en Linux (los programas de prueba y el compilador que se traduce a sí mismo igual byte a byte, como `.exe`)
-  - [x] ARM64 en Windows (`compilador/arm64.ara`): mismas pasadas sobre el WebAssembly que x86-64, la pila de WebAssembly en registros según la profundidad, las variables más usadas en registros que se conservan, comparaciones en las banderas, el anfitrión en ensamblador (`herramientas/sistema_windows_arm64.asm`) imitando las llamadas de Linux ARM64 y código que no depende de dónde se cargue. Pasa la batería: los programas de prueba y el compilador que se traduce a sí mismo igual byte a byte
+  - [x] ARM64 en Windows (`compilador/arm64.rau`): mismas pasadas sobre el WebAssembly que x86-64, la pila de WebAssembly en registros según la profundidad, las variables más usadas en registros que se conservan, comparaciones en las banderas, el anfitrión en ensamblador (`herramientas/sistema_windows_arm64.asm`) imitando las llamadas de Linux ARM64 y código que no depende de dónde se cargue. Pasa la batería: los programas de prueba y el compilador que se traduce a sí mismo igual byte a byte
   - [ ] Optimizar ARM64 (lo que ya hace x86-64: registros fijos de bucle, cabecera abajo, comprobaciones que no hacen falta, `lea`/`madd`…): hoy, de 0,9× a 3,2× Rust ARM64
   - [ ] Linux ARM64 (ELF, con `svc #0` en vez de la llamada al anfitrión) y x86 de 32 bits
 
@@ -186,13 +186,13 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] Flujo de release para binarios de Windows, macOS y Linux (`.github/workflows/release.yml`; se activa al subir una etiqueta `v*`)
 - [ ] Vídeo de presentación del proceso
 
-## ✅ Fase 8 — Juegos: Ara en Falcon Engine
+## ✅ Fase 8 — Juegos: Rau en Falcon Engine
 
-Ara sustituye a Águila, el lenguaje de Falcon Engine, para que los juegos (también los exportados) estén programados del todo en Ara y vayan mucho más rápido. Falcon es una aplicación de Electron que dibuja con three.js, así que Ara llega a él compilado a WebAssembly.
+Rau sustituye a Águila, el lenguaje de Falcon Engine, para que los juegos (también los exportados) estén programados del todo en Rau y vayan mucho más rápido. Falcon es una aplicación de Electron que dibuja con three.js, así que Rau llega a él compilado a WebAssembly.
 
-- [x] **Parte 1 — Ara compila a WebAssembly** ([`docs/WASM.md`](docs/WASM.md)): `ara wasm`, crate `ara_wasm`, el runtime compartido con el JIT (`ara_runtime`, también compilado a `wasm32`) y el cargador `ara.mjs`. Cada programa de las pruebas se ejecuta con el JIT y con WebAssembly y debe dar la misma salida, el mismo error en la misma posición y ninguna fuga. En Node, `fib(25)` tarda 3 ms frente a 249 ms con el intérprete de Águila (unas 75 veces más rápido)
-- [x] **Parte 2 — Ara para juegos** ([`docs/JUEGOS.md`](docs/JUEGOS.md)): declaraciones `externa` (tipos con subtipos, funciones y métodos con varias aridades, propiedades y eventos que da el anfitrión), clases `clase Jugador extiende Personaje2D:` con campos (tipo inferido), `exportar`, `cuando` (con filtro: `cuando se_pulsa("saltar"):`) y nombres sin prefijo, y `esperar` dentro de eventos sin parar el juego con JSPI. El módulo describe sus clases en la sección `ara.juego`; probado con un motor de juguete en Node
-- [x] **Parte 3 — Conectado a Falcon** ([`docs/JUEGOS.md`](docs/JUEGOS.md#4-ara-dentro-de-falcon-engine)): el compilador entero compilado a WebAssembly (`ara_web`, 1,6 MB) va dentro del editor; `motor.ara` declara toda la API de Falcon (24 tipos de nodo, sus propiedades y métodos, las funciones del motor y los 10 eventos) y una prueba comprueba que no falte nada. El mundo del juego ejecuta los `.ara` junto a los de Águila y los Blueprints (errores con archivo y línea, recarga en caliente que conserva los campos, `nodo.llamar` y las señales llaman a funciones de Ara). El editor abre los `.ara` con resaltado, autocompletado, errores en vivo del proyecto entero y «Ordenar código»; los scripts nuevos son de Ara. Al exportar, los scripts se compilan una vez (si alguno tiene errores, la exportación se para) y el juego no lleva el compilador
-- [x] **Parte 4 — Todo en Ara** ([`docs/JUEGOS.md`](docs/JUEGOS.md#4-ara-dentro-de-falcon-engine)): cada Blueprint se compila a una clase de Ara con tipos (conversiones automáticas y errores en el bloque), y las plantillas (plataformas, top-down, puzle, mazmorra, luz, shooters), la Academia (67 laboratorios), el CQB y el curso del editor están escritos en Ara. Las pruebas de Falcon juegan con ellos de verdad: el combate y la IA del CQB y del shooter, las puertas y el puzle de cajas hasta ganar. Además: `pasar` en una clase vacía, campos y funciones de otro nodo por su nombre, y la misma regla de métodos para Águila y Ara
-- [x] **Parte 5 — Conversor y velocidad real** ([`docs/JUEGOS.md`](docs/JUEGOS.md#5-de-águila-a-ara)): al abrir un proyecto con scripts de Águila, Falcon explica la conversión y, si se acepta, guarda una copia, convierte cada `.agl` en un `.ara` con tipos y cambia las escenas; lo que no sabe convertir se queda en Águila con el motivo en `CONVERSION_ARA.md`. Los 17 scripts de Águila de Falcon 1.2 se convierten y compilan, y el shooter convertido juega exactamente igual que el original. Medido con juegos de verdad: con scripts que sobre todo llaman al motor (el shooter), Ara va 1,2–1,4 veces más rápido; con lógica propia (una bandada), entre 36 y 54 veces
+- [x] **Parte 1 — Rau compila a WebAssembly** ([`docs/WASM.md`](docs/WASM.md)): `rau wasm`, crate `rau_wasm`, el runtime compartido con el JIT (`rau_runtime`, también compilado a `wasm32`) y el cargador `rau.mjs`. Cada programa de las pruebas se ejecuta con el JIT y con WebAssembly y debe dar la misma salida, el mismo error en la misma posición y ninguna fuga. En Node, `fib(25)` tarda 3 ms frente a 249 ms con el intérprete de Águila (unas 75 veces más rápido)
+- [x] **Parte 2 — Rau para juegos** ([`docs/JUEGOS.md`](docs/JUEGOS.md)): declaraciones `externa` (tipos con subtipos, funciones y métodos con varias aridades, propiedades y eventos que da el anfitrión), clases `clase Jugador extiende Personaje2D:` con campos (tipo inferido), `exportar`, `cuando` (con filtro: `cuando se_pulsa("saltar"):`) y nombres sin prefijo, y `esperar` dentro de eventos sin parar el juego con JSPI. El módulo describe sus clases en la sección `rau.juego`; probado con un motor de juguete en Node
+- [x] **Parte 3 — Conectado a Falcon** ([`docs/JUEGOS.md`](docs/JUEGOS.md#4-rau-dentro-de-falcon-engine)): el compilador entero compilado a WebAssembly (`rau_web`, 1,6 MB) va dentro del editor; `motor.rau` declara toda la API de Falcon (24 tipos de nodo, sus propiedades y métodos, las funciones del motor y los 10 eventos) y una prueba comprueba que no falte nada. El mundo del juego ejecuta los `.rau` junto a los de Águila y los Blueprints (errores con archivo y línea, recarga en caliente que conserva los campos, `nodo.llamar` y las señales llaman a funciones de Rau). El editor abre los `.rau` con resaltado, autocompletado, errores en vivo del proyecto entero y «Ordenar código»; los scripts nuevos son de Rau. Al exportar, los scripts se compilan una vez (si alguno tiene errores, la exportación se para) y el juego no lleva el compilador
+- [x] **Parte 4 — Todo en Rau** ([`docs/JUEGOS.md`](docs/JUEGOS.md#4-rau-dentro-de-falcon-engine)): cada Blueprint se compila a una clase de Rau con tipos (conversiones automáticas y errores en el bloque), y las plantillas (plataformas, top-down, puzle, mazmorra, luz, shooters), la Academia (67 laboratorios), el CQB y el curso del editor están escritos en Rau. Las pruebas de Falcon juegan con ellos de verdad: el combate y la IA del CQB y del shooter, las puertas y el puzle de cajas hasta ganar. Además: `pasar` en una clase vacía, campos y funciones de otro nodo por su nombre, y la misma regla de métodos para Águila y Rau
+- [x] **Parte 5 — Conversor y velocidad real** ([`docs/JUEGOS.md`](docs/JUEGOS.md#5-de-águila-a-rau)): al abrir un proyecto con scripts de Águila, Falcon explica la conversión y, si se acepta, guarda una copia, convierte cada `.agl` en un `.rau` con tipos y cambia las escenas; lo que no sabe convertir se queda en Águila con el motivo en `CONVERSION_RAU.md`. Los 17 scripts de Águila de Falcon 1.2 se convierten y compilan, y el shooter convertido juega exactamente igual que el original. Medido con juegos de verdad: con scripts que sobre todo llaman al motor (el shooter), Rau va 1,2–1,4 veces más rápido; con lógica propia (una bandada), entre 36 y 54 veces
 

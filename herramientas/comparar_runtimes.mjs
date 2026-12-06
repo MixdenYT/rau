@@ -1,5 +1,5 @@
 // Ejecuta cada programa compilado con dos runtimes y compara lo que escribe, el error con el que acaba y los
-// objetos que deja vivos. Sirve para comprobar que el runtime escrito en Ara (`runtime/`) hace lo mismo que el
+// objetos que deja vivos. Sirve para comprobar que el runtime escrito en Rau (`runtime/`) hace lo mismo que el
 // de Rust.
 //
 //     node --stack-size=7800 herramientas/comparar_runtimes.mjs referencia.wasm otro.wasm programa.wasm...
@@ -7,7 +7,7 @@
 // Escribe `iguales N de M` y `distintos:` con los programas que no coinciden (y en qué, de los primeros).
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { ejecutar } from '../crates/ara_wasm/js/ara.mjs';
+import { ejecutar } from '../crates/rau_wasm/js/rau.mjs';
 
 const [referencia, otro, ...programas] = process.argv.slice(2);
 if (!otro) {

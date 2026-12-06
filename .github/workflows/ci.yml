@@ -21,26 +21,26 @@ jobs:
       - name: Ejecutar los ejemplos
         shell: bash
         run: |
-          for f in ejemplos/*.ara; do
-            [ "$f" = "ejemplos/errores.ara" ] && continue
+          for f in ejemplos/*.rau; do
+            [ "$f" = "ejemplos/errores.rau" ] && continue
             # Los que llaman a DLL del sistema solo son ejecutables de Windows x64 (docs/NATIVO.md); el intérprete no los ejecuta.
             grep -q '^externa "' "$f" && continue
-            echo "== $f" && ./target/release/ara "$f"
+            echo "== $f" && ./target/release/rau "$f"
           done
       - name: Comprobar el formato de los ejemplos
         shell: bash
         run: |
-          for f in ejemplos/*.ara ejemplos/modulos/*.ara; do
-            [ "$f" = "ejemplos/errores.ara" ] && continue
-            ./target/release/ara formato "$f" --comprobar
+          for f in ejemplos/*.rau ejemplos/modulos/*.rau; do
+            [ "$f" = "ejemplos/errores.rau" ] && continue
+            ./target/release/rau formato "$f" --comprobar
           done
       - name: Compilar a ejecutable
         shell: bash
         run: |
-          ./target/release/ara compilar ejemplos/hola.ara -o hola_compilado
+          ./target/release/rau compilar ejemplos/hola.rau -o hola_compilado
           ./hola_compilado
           # Un programa con módulos lleva todos sus archivos dentro del ejecutable
-          ./target/release/ara compilar ejemplos/importar.ara -o importar_compilado
+          ./target/release/rau compilar ejemplos/importar.rau -o importar_compilado
           mkdir sin_modulos && mv importar_compilado sin_modulos/ && ./sin_modulos/importar_compilado
 
   tree-sitter:
@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: editores/tree-sitter-ara
+        working-directory: editores/tree-sitter-rau
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,6 +62,6 @@ jobs:
       - run: npx tree-sitter test
       - name: Todos los ejemplos se analizan sin errores
         run: |
-          for f in ../../ejemplos/*.ara ../../ejemplos/modulos/*.ara ../../bench/*.ara; do
+          for f in ../../ejemplos/*.rau ../../ejemplos/modulos/*.rau ../../bench/*.rau; do
             if npx tree-sitter parse "$f" | grep -q 'ERROR\|MISSING'; then echo "error de sintaxis en $f"; exit 1; fi
           done

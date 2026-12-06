@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ara contra Rust, quitando el ruido de la medida.
+"""Rau contra Rust, quitando el ruido de la medida.
 
 Los tiempos de reloj bailan (otros procesos, la frecuencia del procesador, la caché) y en los programas cortos pesa
 sobre todo el arranque. Aquí, dos medidas:
@@ -22,37 +22,37 @@ sobre todo el arranque. Aquí, dos medidas:
 import ctypes, os, shutil, statistics, struct, subprocess, sys, tempfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUNTIME = os.path.join(RAIZ, "crates/ara_wasm/runtime/ara_runtime.wasm")
+RUNTIME = os.path.join(RAIZ, "crates/rau_wasm/runtime/rau_runtime.wasm")
 VECES = int(os.environ.get("VECES", "21"))
 # El último núcleo: el primero suele llevar más interrupciones del sistema.
 NUCLEO = max(os.sched_getaffinity(0))
 
 
 def construir(nombres, carpeta):
-    """Los ejecutables de Ara (código máquina propio) y de Rust de cada benchmark, más los dos vacíos."""
-    subprocess.run(["cargo", "build", "--release", "-q", "-p", "ara_cli"], cwd=RAIZ, check=True)
-    ara = os.path.join(RAIZ, "target/release/ara")
+    """Los ejecutables de Rau (código máquina propio) y de Rust de cada benchmark, más los dos vacíos."""
+    subprocess.run(["cargo", "build", "--release", "-q", "-p", "rau_cli"], cwd=RAIZ, check=True)
+    rau = os.path.join(RAIZ, "target/release/rau")
     ordenes = [f"runtime {RUNTIME}"]
-    vacio_ara = os.path.join(carpeta, "vacio.ara")
-    with open(vacio_ara, "w") as f:
+    vacio_rau = os.path.join(carpeta, "vacio.rau")
+    with open(vacio_rau, "w") as f:
         f.write("x = 0\n")
     vacio_rs = os.path.join(carpeta, "vacio.rs")
     with open(vacio_rs, "w") as f:
         f.write("fn main() {}\n")
-    fuentes = {"vacio": (vacio_ara, vacio_rs)}
+    fuentes = {"vacio": (vacio_rau, vacio_rs)}
     for n in nombres:
-        fuentes[n] = (os.path.join(RAIZ, "bench", n.replace("memoria_", "memoria/") + ".ara"), os.path.join(RAIZ, "bench/rust", n + ".rs"))
+        fuentes[n] = (os.path.join(RAIZ, "bench", n.replace("memoria_", "memoria/") + ".rau"), os.path.join(RAIZ, "bench/rust", n + ".rs"))
     for n, (fa, fr) in fuentes.items():
         w = os.path.join(carpeta, "w_" + n)
-        subprocess.run([ara, "wasm", fa, "-o", w], cwd=RAIZ, check=True, capture_output=True)
-        ordenes.append(f"nativo {w}/programa.wasm {RUNTIME} {carpeta}/ara_{n}")
+        subprocess.run([rau, "wasm", fa, "-o", w], cwd=RAIZ, check=True, capture_output=True)
+        ordenes.append(f"nativo {w}/programa.wasm {RUNTIME} {carpeta}/rau_{n}")
         subprocess.run(["rustc", "-C", "opt-level=3", "-o", f"{carpeta}/rust_{n}", fr], check=True)
-    r = subprocess.run([ara, "compilador/ara.ara"], cwd=RAIZ, input="\n".join(ordenes) + "\n", capture_output=True, text=True, check=True)
+    r = subprocess.run([rau, "compilador/rau.rau"], cwd=RAIZ, input="\n".join(ordenes) + "\n", capture_output=True, text=True, check=True)
     for linea in r.stdout.splitlines():
         if linea.startswith("error"):
             raise SystemExit(f"no se pudo traducir: {linea}")
     for n in fuentes:
-        os.chmod(f"{carpeta}/ara_{n}", 0o755)
+        os.chmod(f"{carpeta}/rau_{n}", 0o755)
 
 
 def reloj_de_tareas():
@@ -127,26 +127,26 @@ def main():
         construir(nombres, carpeta)
         # Que escriban lo mismo.
         for n in nombres:
-            a = subprocess.run([f"{carpeta}/ara_{n}"], capture_output=True, text=True).stdout
+            a = subprocess.run([f"{carpeta}/rau_{n}"], capture_output=True, text=True).stdout
             r = subprocess.run([f"{carpeta}/rust_{n}"], capture_output=True, text=True).stdout
             if a != r:
-                raise SystemExit(f"¡{n} escribe distinto! Ara: {a!r} / Rust: {r!r}")
+                raise SystemExit(f"¡{n} escribe distinto! Rau: {a!r} / Rust: {r!r}")
         if modo_ciclos:
-            print(f"{'':24} {'Ara (M ciclos)':>15} {'Rust':>10} {'Ara/Rust':>9}   (estimados con la caché simulada: deterministas)")
+            print(f"{'':24} {'Rau (M ciclos)':>15} {'Rust':>10} {'Rau/Rust':>9}   (estimados con la caché simulada: deterministas)")
             for n in nombres:
-                a, r = ciclos(f"{carpeta}/ara_{n}", carpeta), ciclos(f"{carpeta}/rust_{n}", carpeta)
+                a, r = ciclos(f"{carpeta}/rau_{n}", carpeta), ciclos(f"{carpeta}/rust_{n}", carpeta)
                 print(f"{n:24} {a:15.1f} {r:10.1f} {a / r:8.2f}×", flush=True)
         else:
-            arranque_ara = medir_tiempo(f"{carpeta}/ara_vacio")[0]
+            arranque_rau = medir_tiempo(f"{carpeta}/rau_vacio")[0]
             arranque_rust = medir_tiempo(f"{carpeta}/rust_vacio")[0]
             fuente = "contador task-clock" if RELOJ >= 0 else "wait4"
-            print(f"Arranque (programa vacío, restado): Ara {arranque_ara:.2f} ms, Rust {arranque_rust:.2f} ms")
+            print(f"Arranque (programa vacío, restado): Rau {arranque_rau:.2f} ms, Rust {arranque_rust:.2f} ms")
             print(f"Núcleo {NUCLEO}, {VECES} veces cada uno, tiempo de CPU ({fuente}): el mínimo, la mediana y su dispersión.")
-            print(f"{'':24} {'Ara mín':>8} {'mediana':>8} {'±':>4} {'Rust mín':>9} {'mediana':>8} {'±':>4} {'Ara/Rust':>9}")
+            print(f"{'':24} {'Rau mín':>8} {'mediana':>8} {'±':>4} {'Rust mín':>9} {'mediana':>8} {'±':>4} {'Rau/Rust':>9}")
             for n in nombres:
-                am, amed, da = medir_tiempo(f"{carpeta}/ara_{n}")
+                am, amed, da = medir_tiempo(f"{carpeta}/rau_{n}")
                 rm, rmed, dr = medir_tiempo(f"{carpeta}/rust_{n}")
-                am, amed = max(am - arranque_ara, 0.01), max(amed - arranque_ara, 0.01)
+                am, amed = max(am - arranque_rau, 0.01), max(amed - arranque_rau, 0.01)
                 rm, rmed = max(rm - arranque_rust, 0.01), max(rmed - arranque_rust, 0.01)
                 print(f"{n:24} {am:8.2f} {amed:8.2f} {da * 100:3.0f}% {rm:9.2f} {rmed:8.2f} {dr * 100:3.0f}% {am / rm:8.2f}×", flush=True)
     finally:

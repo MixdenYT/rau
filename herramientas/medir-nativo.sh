@@ -1,5 +1,5 @@
 #!/bin/sh
-# Mide el código máquina propio (`compilador/nativo.ara`): las instrucciones que ejecuta cada benchmark de `bench/`
+# Mide el código máquina propio (`compilador/nativo.rau`): las instrucciones que ejecuta cada benchmark de `bench/`
 # (con callgrind: una medida exacta, sin el ruido de los tiempos) y las compara con `bench/nativo-base.txt`.
 # Falla si alguno empeora más de un 2 %. Con `--guardar`, apunta las de ahora como la nueva base.
 #
@@ -9,22 +9,22 @@ set -e
 cd "$(dirname "$0")/.."
 command -v valgrind >/dev/null || { echo "falta valgrind (callgrind cuenta las instrucciones)"; exit 2; }
 BASE=bench/nativo-base.txt
-R=crates/ara_wasm/runtime/ara_runtime.wasm
+R=crates/rau_wasm/runtime/rau_runtime.wasm
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-cargo build --release -q -p ara_cli
+cargo build --release -q -p rau_cli
 
-# Cada benchmark, a WebAssembly (`ara wasm`) y de ahí a un ejecutable (el compilador en Ara, orden `nativo`).
+# Cada benchmark, a WebAssembly (`rau wasm`) y de ahí a un ejecutable (el compilador en Rau, orden `nativo`).
 ordenes="runtime $R"
 nombres=""
-for f in bench/*.ara bench/memoria/*.ara; do
-    n=$(echo "$f" | sed 's#^bench/##; s#/#_#; s#\.ara$##')
-    ./target/release/ara wasm "$f" -o "$T/w_$n" >/dev/null
+for f in bench/*.rau bench/memoria/*.rau; do
+    n=$(echo "$f" | sed 's#^bench/##; s#/#_#; s#\.rau$##')
+    ./target/release/rau wasm "$f" -o "$T/w_$n" >/dev/null
     ordenes="$ordenes
 nativo $T/w_$n/programa.wasm $R $T/$n"
     nombres="$nombres $n"
 done
-printf '%s\n' "$ordenes" | ./target/release/ara compilador/ara.ara | grep -v '^=== fin$' | grep -v '^hecho$' || true
+printf '%s\n' "$ordenes" | ./target/release/rau compilador/rau.rau | grep -v '^=== fin$' | grep -v '^hecho$' || true
 
 for n in $nombres; do
     chmod +x "$T/$n"

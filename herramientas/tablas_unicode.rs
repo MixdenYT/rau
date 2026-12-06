@@ -1,11 +1,11 @@
-//! Genera `runtime/unicode_tablas.ara`: las tablas de Unicode que usa el runtime escrito en Ara para `mayusculas`,
+//! Genera `runtime/unicode_tablas.rau`: las tablas de Unicode que usa el runtime escrito en Rau para `mayusculas`,
 //! `minusculas`, `es_letra` y `es_alfanumerico`. Salen de la biblioteca estándar de Rust, así que coinciden con las
 //! del runtime de Rust si se genera con el mismo compilador con el que se construye este.
 //!
-//!     rustc -O herramientas/tablas_unicode.rs -o /tmp/tablas_unicode && /tmp/tablas_unicode > runtime/unicode_tablas.ara
+//!     rustc -O herramientas/tablas_unicode.rs -o /tmp/tablas_unicode && /tmp/tablas_unicode > runtime/unicode_tablas.rau
 //!
 //! Cada número va en 4 letras (6 bits cada una, desde el `0`, saltando la barra invertida), para que las tablas
-//! sean textos normales de Ara y se pueda buscar en ellas sin convertirlas antes.
+//! sean textos normales de Rau y se pueda buscar en ellas sin convertirlas antes.
 
 fn numero(n: u32, s: &mut String) {
     for k in (0..4).rev() {
@@ -90,7 +90,7 @@ fn main() {
     let (mayusculas, mayusculas_especiales) = cajas(|c| c.to_uppercase().collect());
     let (minusculas, minusculas_especiales) = cajas(|c| c.to_lowercase().collect());
     println!("# Generado por `herramientas/tablas_unicode.rs` (no tocar a mano): las tablas de Unicode de la biblioteca de Rust.");
-    println!("# Cada número va en 4 letras; `unicode.ara` dice cómo se leen.");
+    println!("# Cada número va en 4 letras; `unicode.rau` dice cómo se leen.");
     let tablas = [
         ("tabla_letras", "Tramos de caracteres que son letras", tramos(char::is_alphabetic)),
         ("tabla_alfanumericos", "Tramos de letras y números", tramos(char::is_alphanumeric)),

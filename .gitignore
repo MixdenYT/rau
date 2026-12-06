@@ -3,8 +3,8 @@
 .DS_Store
 .idea/
 .vscode/
-ara_ejemplo.txt
-.ara/
+rau_ejemplo.txt
+.rau/
 web/sitio/
 
 # Datos locales del estudio de agentes

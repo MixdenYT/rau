@@ -1,6 +1,6 @@
 # Investigación: cómo hacer un "Python rápido"
 
-Este documento resume la investigación que guió el diseño de Ara.
+Este documento resume la investigación que guió el diseño de Rau.
 
 ## 1. ¿Por qué es lento Python?
 
@@ -19,9 +19,9 @@ CPython compila el código a *bytecode* y lo interpreta con un bucle que despach
 
 **La lección:** la velocidad no sale de un intérprete más listo, sino de **conocer los tipos antes de ejecutar**.
 
-## 3. Decisiones de Ara
+## 3. Decisiones de Rau
 
-| Problema de Python | Decisión en Ara |
+| Problema de Python | Decisión en Rau |
 |---|---|
 | Tipos dinámicos | Tipos estáticos; las variables locales se **infieren** del primer valor, así que el código se ve igual que en Python |
 | Cada operación pregunta el tipo | La HIR guarda operaciones **ya especializadas** (`suma de enteros`, `comparación de textos`…) |
@@ -29,7 +29,7 @@ CPython compila el código a *bytecode* y lo interpreta con un bucle que despach
 | Búsqueda de variables por nombre | Las variables se convierten en **ranuras numéricas** al compilar |
 | Enteros ilimitados (lentos) | Enteros de 64 bits, como Codon, pero **detectando el desbordamiento** en lugar de dar un resultado incorrecto |
 | `if x:` acepta cualquier cosa | Las condiciones deben ser booleanas: más rápido y menos errores |
-| GIL | Ara no tiene intérprete global: la concurrencia real queda abierta para el futuro |
+| GIL | Rau no tiene intérprete global: la concurrencia real queda abierta para el futuro |
 | Sangría significativa | Se conserva, con el mismo algoritmo de pila que usa CPython: cada línea con más sangría genera `SANGRIA` y cada nivel cerrado genera `DESANGRIA` |
 
 ## 4. Backend de la fase 1: closures tipadas
@@ -72,7 +72,7 @@ Desde la versión 0.3, el JIT compila también el código de nivel superior, los
 - **Sin fugas.** Un contador de textos vivos debe volver a 0 al terminar cada programa de prueba.
 - **Las closures quedan como motor de referencia.** Cada prueba ejecuta el programa con el JIT y con las closures, y exige el mismo resultado.
 
-Como referencia del techo práctico, el mismo algoritmo de `primos` en C con `gcc -O2` tarda 0,020 s, frente a 0,042 s de Ara. La diferencia se explica por las comprobaciones de seguridad (desbordamiento, recursión) y la división con redondeo de Python.
+Como referencia del techo práctico, el mismo algoritmo de `primos` en C con `gcc -O2` tarda 0,020 s, frente a 0,042 s de Rau. La diferencia se explica por las comprobaciones de seguridad (desbordamiento, recursión) y la división con redondeo de Python.
 
 ## 7. Barrido de 100 variantes del JIT
 

@@ -5,7 +5,7 @@
 #
 #   NUMERO=0 sh trabajador-claude.sh      (uno por número, como los trabajadores de la API)
 #
-# Mismo protocolo que trabajador.ara, con sus propios archivos: cola-cN-pedido.txt y cola-cN-numero.txt los escribe
+# Mismo protocolo que trabajador.rau, con sus propios archivos: cola-cN-pedido.txt y cola-cN-numero.txt los escribe
 # el servidor; cola-cN-respuesta.txt y cola-cN-hecho.txt los escribe este trabajador. El pedido es el mismo que se
 # mandaría a la API (URL, cabeceras y cuerpo JSON) y la respuesta imita la de la API, así el servidor no cambia.
 #

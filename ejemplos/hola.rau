@@ -1,0 +1,6 @@
+# Tu primer programa en Rau
+imprimir("¡Hola, mundo!")
+
+nombre = "Rau"
+version = 0.1
+imprimir("Bienvenido a", nombre, "versión", version)

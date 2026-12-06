@@ -1,0 +1,252 @@
+# Un cubo que gira, con OpenGL moderno (shaders y búferes de vértices), en una ventana de Windows. Todo en Rau, con
+# las DLL del sistema. Solo como ejecutable de Windows x64 (ver `docs/NATIVO.md`):
+#
+#     printf "runtime $R\nwasm ejemplos/ventana_cubo.rau c.wasm\nnativo c.wasm $R c.exe\n" | rau compilador/rau.rau
+#
+# - La función de ventana es de Rau (`ventana_proc`, que se da a Windows con `retrollamada`): atiende WM_PAINT,
+#   WM_CLOSE y WM_DESTROY.
+# - Las funciones de OpenGL 2.0 en adelante no se importan por su nombre: su dirección la da `wglGetProcAddress` y se
+#   llaman con `rau:indirecta`.
+# - La matriz del cubo la calcula el programa (con `sen` y `cos`) y va a OpenGL en `float` (`f32`), como los vértices.
+# - A los 5 segundos la ventana se cierra sola (o antes, si se cierra a mano).
+importar nativo.bufer
+
+externa "kernel32.dll" func GetModuleHandleW(nombre: entero) -> entero
+externa "kernel32.dll" func GetTickCount64() -> entero
+externa "kernel32.dll" func Sleep(milisegundos: u32)
+externa "user32.dll" func LoadCursorW(instancia: entero, cursor: entero) -> entero
+externa "user32.dll" func RegisterClassExW(descripcion: entero) -> u32
+externa "user32.dll" func CreateWindowExW(estilo_ext: u32, nombre_clase: entero, titulo: entero, estilo: u32, x: i32, y_: i32, ancho: i32, alto: i32, padre: entero, menu: entero, instancia: entero, datos: entero) -> entero
+externa "user32.dll" func DefWindowProcW(ventana: entero, mensaje: u32, w: entero, l: entero) -> entero
+externa "user32.dll" func DestroyWindow(ventana: entero) -> booleano
+externa "user32.dll" func PostQuitMessage(codigo: i32)
+externa "user32.dll" func PostMessageW(ventana: entero, mensaje: u32, w: entero, l: entero) -> booleano
+externa "user32.dll" func ValidateRect(ventana: entero, rect: entero) -> booleano
+externa "user32.dll" func PeekMessageW(mensaje: entero, ventana: entero, desde: u32, hasta: u32, quitar: u32) -> booleano
+externa "user32.dll" func TranslateMessage(mensaje: entero) -> booleano
+externa "user32.dll" func DispatchMessageW(mensaje: entero) -> entero
+externa "user32.dll" func GetDC(ventana: entero) -> entero
+externa "gdi32.dll" func ChoosePixelFormat(dc: entero, formato: entero) -> i32
+externa "gdi32.dll" func SetPixelFormat(dc: entero, n: i32, formato: entero) -> booleano
+externa "gdi32.dll" func SwapBuffers(dc: entero) -> booleano
+externa "opengl32.dll" func wglCreateContext(dc: entero) -> entero
+externa "opengl32.dll" func wglMakeCurrent(dc: entero, contexto: entero) -> booleano
+externa "opengl32.dll" func wglDeleteContext(contexto: entero) -> booleano
+externa "opengl32.dll" func wglGetProcAddress(nombre: entero) -> entero
+externa "opengl32.dll" func glGetString(que: u32) -> entero
+externa "opengl32.dll" func glEnable(que: u32)
+externa "opengl32.dll" func glClearColor(r: f32, g: f32, b: f32, a: f32)
+externa "opengl32.dll" func glClear(que: u32)
+externa "opengl32.dll" func glDrawArrays(modo: u32, primero: i32, cuantos: i32)
+
+# Las de OpenGL moderno, por su dirección (el primer parámetro): una declaración por forma de la firma.
+externa "rau:indirecta" func gl_u(f: entero, a: u32)
+externa "rau:indirecta" func gl_uu(f: entero, a: u32, b: u32)
+externa "rau:indirecta" func gl_a_u(f: entero) -> u32
+externa "rau:indirecta" func gl_u_a_u(f: entero, a: u32) -> u32
+externa "rau:indirecta" func gl_ue(f: entero, a: u32, b: entero)
+externa "rau:indirecta" func gl_uue(f: entero, a: u32, b: u32, c: entero)
+externa "rau:indirecta" func gl_uiee(f: entero, a: u32, b: i32, c: entero, d: entero)
+externa "rau:indirecta" func gl_ueeu(f: entero, a: u32, b: entero, c: entero, d: u32)
+externa "rau:indirecta" func gl_ue_a_i(f: entero, a: u32, b: entero) -> i32
+externa "rau:indirecta" func gl_iiue(f: entero, a: i32, b: i32, c: u32, d: entero)
+externa "rau:indirecta" func gl_atributo(f: entero, indice: u32, n: i32, tipo: u32, normalizar: u32, paso: i32, desde: entero)
+externa "rau:indirecta" func gl_intervalo(f: entero, intervalo: i32) -> booleano
+
+const WM_DESTROY = 2
+const WM_PAINT = 15
+const WM_CLOSE = 16
+const CS_VREDRAW_HREDRAW_OWNDC = 35
+const WS_OVERLAPPEDWINDOW_VISIBLE = 281673728
+const IDC_ARROW = 32512
+const PM_REMOVE = 1
+const GL_TRIANGLES = 4
+const GL_FLOAT = 5126
+const GL_VERSION = 7938
+const GL_DEPTH_TEST = 2929
+const GL_COLOR_DEPTH_BUFFER_BIT = 16640
+const GL_ARRAY_BUFFER = 34962
+const GL_STATIC_DRAW = 35044
+const GL_FRAGMENT_SHADER = 35632
+const GL_VERTEX_SHADER = 35633
+const GL_LINK_STATUS = 35714
+const SEGUNDOS = 5
+
+const VERTICES = "#version 330\nlayout(location = 0) in vec3 posicion;\nlayout(location = 1) in vec3 color;\nuniform mat4 mvp;\nout vec3 c;\nvoid main() {{ c = color; gl_Position = mvp * vec4(posicion, 1.0); }}\n"
+const FRAGMENTOS = "#version 330\nin vec3 c;\nout vec4 salida;\nvoid main() {{ salida = vec4(c, 1.0); }}\n"
+
+global cerrada = falso
+global pintadas = 0
+
+# La función de ventana: la llama Windows (desde DispatchMessageW) con la convención de Windows x64.
+func ventana_proc(ventana: entero, mensaje: entero, w: entero, l: entero) -> entero:
+    # Un UINT llega con la mitad alta sin definir.
+    m = mensaje % 4294967296
+    si m == WM_PAINT:
+        pintadas += 1
+        ValidateRect(ventana, 0)
+        devolver 0
+    si m == WM_CLOSE:
+        DestroyWindow(ventana)
+        devolver 0
+    si m == WM_DESTROY:
+        cerrada = verdadero
+        PostQuitMessage(0)
+        devolver 0
+    devolver DefWindowProcW(ventana, m, w, l)
+
+# Un texto de C (de una DLL), hasta su 0.
+func texto_de_c(dir: entero) -> texto:
+    si dir == 0:
+        devolver "(nada)"
+    b = Bufer(dir, 256)
+    letras: lista[entero] = []
+    mientras largo(letras) < 256 y leer_u8(b, largo(letras)) != 0:
+        agregar(letras, leer_u8(b, largo(letras)))
+    devolver texto_de_bytes(letras, 0, largo(letras))
+
+# La dirección de una función de OpenGL (el nombre se escribe en el búfer, en 3072).
+func gl(b: Bufer, nombre: texto) -> entero:
+    poner_texto(b, 3072, nombre)
+    f = wglGetProcAddress(direccion(b, 3072))
+    si f == 0:
+        imprimir("OpenGL no tiene `{nombre}`")
+    devolver f
+
+# Un shader compilado, con su código en el búfer (en 2048; su dirección, en 3584).
+func shader(b: Bufer, tipo: entero, codigo: texto) -> entero:
+    s = gl_u_a_u(gl(b, "glCreateShader"), tipo)
+    poner_texto(b, 2048, codigo)
+    poner_i64(b, 3584, direccion(b, 2048))
+    gl_uiee(gl(b, "glShaderSource"), s, 1, direccion(b, 3584), 0)
+    gl_u(gl(b, "glCompileShader"), s)
+    devolver s
+
+# a × b, matrices de 4 × 4 por columnas.
+func por(a: lista[decimal], b: lista[decimal]) -> lista[decimal]:
+    r: lista[decimal] = []
+    para col en rango(4):
+        para fila en rango(4):
+            s = 0.0
+            para k en rango(4):
+                s += a[4 * k + fila] * b[4 * col + k]
+            agregar(r, s)
+    devolver r
+
+# Perspectiva (60° de alto, 4:3) × alejar 3 × girar `a` alrededor de y y `b` alrededor de x.
+func matriz(a: decimal, b: decimal) -> lista[decimal]:
+    f = 1.0 / tan(PI / 6)
+    cerca = 0.5
+    lejos = 10.0
+    p = [f * 0.75, 0, 0, 0, 0, f, 0, 0, 0, 0, (lejos + cerca) / (cerca - lejos), -1, 0, 0, 2 * lejos * cerca / (cerca - lejos), 0]
+    t = [1.0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -3, 1]
+    ry = [cos(a), 0, -sen(a), 0, 0, 1, 0, 0, sen(a), 0, cos(a), 0, 0, 0, 0, 1]
+    rx = [1.0, 0, 0, 0, 0, cos(b), sen(b), 0, 0, -sen(b), cos(b), 0, 0, 0, 0, 1]
+    devolver por(por(p, t), por(ry, rx))
+
+# Los 36 vértices del cubo (6 caras de 2 triángulos), cada uno con su posición y su color: 6 floats.
+func poner_cubo(b: Bufer):
+    caras = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]
+    colores = [[0.9, 0.3, 0.2], [0.2, 0.8, 0.3], [0.2, 0.4, 0.9], [0.9, 0.8, 0.2], [0.8, 0.3, 0.8], [0.2, 0.8, 0.9]]
+    n = 0
+    para c en rango(6):
+        q = caras[c]
+        para esquina en [q[0], q[1], q[2], q[0], q[2], q[3]]:
+            poner_f32(b, n, decimal(esquina % 2) - 0.5)
+            poner_f32(b, n + 4, decimal(esquina // 2 % 2) - 0.5)
+            poner_f32(b, n + 8, decimal(esquina // 4) - 0.5)
+            para k en rango(3):
+                poner_f32(b, n + 12 + 4 * k, colores[c][k])
+            n += 24
+
+b = bufer(4096)
+poner_texto_ancho(b, 96, "AraCubo")
+poner_texto_ancho(b, 160, "Rau: un cubo con OpenGL moderno")
+instancia = GetModuleHandleW(0)
+
+# WNDCLASSEXW (80 bytes), con la función de ventana escrita en Rau.
+poner_i32(b, 0, 80)
+poner_i32(b, 4, CS_VREDRAW_HREDRAW_OWNDC)
+poner_i64(b, 8, retrollamada(ventana_proc))
+poner_i64(b, 24, instancia)
+poner_i64(b, 40, LoadCursorW(0, IDC_ARROW))
+poner_i64(b, 64, direccion(b, 96))
+si RegisterClassExW(direccion(b, 0)) == 0:
+    imprimir("no se pudo registrar la clase de ventana")
+ventana = CreateWindowExW(0, direccion(b, 96), direccion(b, 160), WS_OVERLAPPEDWINDOW_VISIBLE, 100, 100, 640, 480, 0, 0, instancia, 0)
+
+# PIXELFORMATDESCRIPTOR (40 bytes): RGBA de 32 bits, profundidad de 24, doble búfer, para OpenGL.
+dc = GetDC(ventana)
+poner_u16(b, 256, 40)
+poner_u16(b, 258, 1)
+poner_i32(b, 260, 37)
+poner_u8(b, 265, 32)
+poner_u8(b, 279, 24)
+SetPixelFormat(dc, ChoosePixelFormat(dc, direccion(b, 256)), direccion(b, 256))
+contexto = wglCreateContext(dc)
+wglMakeCurrent(dc, contexto)
+imprimir("OpenGL", texto_de_c(glGetString(GL_VERSION)))
+
+# El programa de shaders.
+programa = gl_a_u(gl(b, "glCreateProgram"))
+gl_uu(gl(b, "glAttachShader"), programa, shader(b, GL_VERTEX_SHADER, VERTICES))
+gl_uu(gl(b, "glAttachShader"), programa, shader(b, GL_FRAGMENT_SHADER, FRAGMENTOS))
+gl_u(gl(b, "glLinkProgram"), programa)
+gl_uue(gl(b, "glGetProgramiv"), programa, GL_LINK_STATUS, direccion(b, 3584))
+si leer_i32(b, 3584) == 0:
+    imprimir("no se pudo enlazar el programa de shaders")
+gl_u(gl(b, "glUseProgram"), programa)
+poner_texto(b, 2048, "mvp")
+mvp = gl_ue_a_i(gl(b, "glGetUniformLocation"), programa, direccion(b, 2048))
+
+# Los vértices, en un búfer de OpenGL: posición (atributo 0) y color (atributo 1).
+gl_ue(gl(b, "glGenVertexArrays"), 1, direccion(b, 3584))
+gl_u(gl(b, "glBindVertexArray"), leer_i32(b, 3584))
+gl_ue(gl(b, "glGenBuffers"), 1, direccion(b, 3584))
+gl_uu(gl(b, "glBindBuffer"), GL_ARRAY_BUFFER, leer_i32(b, 3584))
+cubo = bufer(36 * 24)
+poner_cubo(cubo)
+gl_ueeu(gl(b, "glBufferData"), GL_ARRAY_BUFFER, cubo.largo, direccion(cubo, 0), GL_STATIC_DRAW)
+soltar_bufer(cubo)
+atributo = gl(b, "glVertexAttribPointer")
+gl_atributo(atributo, 0, 3, GL_FLOAT, 0, 24, 0)
+gl_atributo(atributo, 1, 3, GL_FLOAT, 0, 24, 12)
+habilitar = gl(b, "glEnableVertexAttribArray")
+gl_u(habilitar, 0)
+gl_u(habilitar, 1)
+matriz_4fv = gl(b, "glUniformMatrix4fv")
+
+# Un fotograma por refresco de la pantalla, si el controlador tiene wglSwapIntervalEXT.
+intervalo = gl(b, "wglSwapIntervalEXT")
+con_sincronia = intervalo != 0 y gl_intervalo(intervalo, 1)
+glEnable(GL_DEPTH_TEST)
+glClearColor(0.08, 0.09, 0.12, 1)
+
+# El bucle: los mensajes (la función de ventana los atiende) y un fotograma. MSG (48 bytes) va en 1024.
+inicio = GetTickCount64()
+fotogramas = 0
+pedido = falso
+mientras no cerrada:
+    mientras PeekMessageW(direccion(b, 1024), 0, 0, 0, PM_REMOVE):
+        TranslateMessage(direccion(b, 1024))
+        DispatchMessageW(direccion(b, 1024))
+    t = (GetTickCount64() - inicio) / 1000.0
+    si t >= SEGUNDOS y no pedido:
+        PostMessageW(ventana, WM_CLOSE, 0, 0)
+        pedido = verdadero
+    si no cerrada:
+        m = matriz(t * 1.3, t * 0.7 + 0.5)
+        para k en rango(16):
+            poner_f32(b, 3584 + 4 * k, m[k])
+        gl_iiue(matriz_4fv, mvp, 1, 0, direccion(b, 3584))
+        glClear(GL_COLOR_DEPTH_BUFFER_BIT)
+        glDrawArrays(GL_TRIANGLES, 0, 36)
+        SwapBuffers(dc)
+        fotogramas += 1
+        si no con_sincronia:
+            Sleep(16)
+
+wglMakeCurrent(0, 0)
+wglDeleteContext(contexto)
+soltar_bufer(b)
+imprimir("ventana cerrada:", fotogramas > 0, pintadas > 0)

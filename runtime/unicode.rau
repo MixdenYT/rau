@@ -1,0 +1,151 @@
+# Lo que el runtime sabe de Unicode: qué caracteres son letras o números, y sus mayúsculas y minúsculas.
+#
+# Las tablas están en `unicode_tablas.rau` (generado). Son textos: cada número ocupa 4 letras, de 6 bits cada una
+# (desde el `0`, saltando la barra invertida), así que se busca en ellas tal cual, sin convertirlas antes.
+importar textos
+importar contexto
+importar unicode_tablas
+
+# El número escrito en las 4 letras que hay en `dir`.
+func numero_en(dir: entero) -> entero:
+    n = 0
+    para i en rango(4):
+        letra = leer8(dir + i)
+        si letra > 92:
+            letra -= 1
+        n = n * 64 + letra - 48
+    devolver n
+
+# Dónde está, en una tabla de registros de `ancho` letras ordenados por su último número (o por el primero, si
+# `ancho` es 16 y son especiales), el primer registro cuyo número en `clave` no es menor que `c`; el final de la
+# tabla si no hay ninguno.
+func buscar_registro(tabla: entero, ancho: entero, clave: entero, c: entero) -> entero:
+    base = tabla + 4
+    desde = 0
+    hasta = dividir_sin_signo(leer32(tabla), ancho)
+    mientras desde < hasta:
+        medio = bits_der(desde + hasta, 1)
+        si numero_en(base + medio * ancho + clave) < c:
+            desde = medio + 1
+        sino:
+            hasta = medio
+    devolver base + desde * ancho
+
+# ¿Está `c` en alguno de los tramos (primero, último) de la tabla?
+func en_tramos(tabla: entero, c: entero) -> booleano:
+    r = buscar_registro(tabla, 8, 4, c)
+    devolver r < tabla + 4 + leer32(tabla) y numero_en(r) <= c
+
+# ¿Es `codigo` el de un carácter? (Hasta U+10FFFF, sin las mitades sueltas de UTF-16.)
+func es_caracter(codigo: entero) -> booleano:
+    devolver codigo >= 0 y codigo <= 1114111 y (codigo < 55296 o codigo > 57343)
+
+func rau_lib_es_letra(ctx: entero, codigo: entero) -> entero:
+    si codigo < 128:
+        devolver entero((codigo >= 65 y codigo <= 90) o (codigo >= 97 y codigo <= 122))
+    devolver entero(es_caracter(codigo) y en_tramos(tabla_letras(), codigo))
+
+func rau_lib_es_alfanumerico(ctx: entero, codigo: entero) -> entero:
+    si codigo < 128:
+        devolver entero((codigo >= 48 y codigo <= 57) o (codigo >= 65 y codigo <= 90) o (codigo >= 97 y codigo <= 122))
+    devolver entero(es_caracter(codigo) y en_tramos(tabla_alfanumericos(), codigo))
+
+# Añade a la tira el carácter de código `c`, en UTF-8.
+func tira_caracter(t: entero, c: entero):
+    si c < 128:
+        tira_byte(t, c)
+    sino si c < 2048:
+        tira_byte(t, 192 + bits_der(c, 6))
+        tira_byte(t, 128 + bits_y(c, 63))
+    sino si c < 65536:
+        tira_byte(t, 224 + bits_der(c, 12))
+        tira_byte(t, 128 + bits_y(bits_der(c, 6), 63))
+        tira_byte(t, 128 + bits_y(c, 63))
+    sino:
+        tira_byte(t, 240 + bits_der(c, 18))
+        tira_byte(t, 128 + bits_y(bits_der(c, 12), 63))
+        tira_byte(t, 128 + bits_y(bits_der(c, 6), 63))
+        tira_byte(t, 128 + bits_y(c, 63))
+
+# Añade a la tira el carácter `c` (que no es ASCII) con la caja cambiada. `series` son los que cambian sumándoles
+# lo mismo (primero, último, a dónde va el primero y de cuánto en cuánto); `especiales`, los que se convierten en
+# varios caracteres (el carácter y hasta tres, con ceros si son menos).
+func tira_con_otra_caja(t: entero, c: entero, series: entero, especiales: entero):
+    r = buscar_registro(especiales, 16, 0, c)
+    si r < especiales + 4 + leer32(especiales) y numero_en(r) == c:
+        para k en rango(1, 4):
+            si numero_en(r + k * 4) != 0:
+                tira_caracter(t, numero_en(r + k * 4))
+        devolver
+    r = buscar_registro(series, 16, 4, c)
+    si r < series + 4 + leer32(series):
+        primero = numero_en(r)
+        si primero <= c y resto_sin_signo(c - primero, numero_en(r + 12)) == 0:
+            c += numero_en(r + 8) - primero
+    tira_caracter(t, c)
+
+func rau_lib_mayusculas(ctx: entero, t: entero) -> entero:
+    r = tira_temporal
+    tira_vaciar(r)
+    p = t + TX_BYTES
+    fin = p + largo_de_texto(t)
+    mientras p < fin:
+        c = leer8(p)
+        si c < 128:
+            si c >= 97 y c <= 122:
+                c -= 32
+            tira_byte(r, c)
+            p += 1
+        sino:
+            c = caracter_en(p)
+            tira_con_otra_caja(r, bits_der(c, 3), tabla_mayusculas(), tabla_mayusculas_especiales())
+            p += bits_y(c, 7)
+    rau_soltar(t)
+    devolver texto_de_tira(r)
+
+# Lo primero que no se ignora desde `p`, hacia delante (`paso` 1) o hacia atrás (`paso` -1) sin salir de
+# `[ini, fin)`, ¿es un carácter con mayúscula o minúscula?
+func sigue_una_letra(ini: entero, fin: entero, p: entero, paso: entero) -> booleano:
+    mientras verdadero:
+        si paso < 0:
+            si p <= ini:
+                devolver falso
+            p -= 1
+            mientras p > ini y bits_y(leer8(p), 192) == 128:
+                p -= 1
+        sino si p >= fin:
+            devolver falso
+        c = caracter_en(p)
+        si no en_tramos(tabla_ignorables(), bits_der(c, 3)):
+            devolver en_tramos(tabla_con_caja(), bits_der(c, 3))
+        si paso > 0:
+            p += bits_y(c, 7)
+    devolver falso
+
+func rau_lib_minusculas(ctx: entero, t: entero) -> entero:
+    r = tira_temporal
+    tira_vaciar(r)
+    ini = t + TX_BYTES
+    fin = ini + largo_de_texto(t)
+    p = ini
+    mientras p < fin:
+        c = leer8(p)
+        si c < 128:
+            si c >= 65 y c <= 90:
+                c += 32
+            tira_byte(r, c)
+            p += 1
+        sino:
+            c = caracter_en(p)
+            si bits_der(c, 3) == 931:
+                # La sigma mayúscula es «ς» al final de una palabra (tiene una letra antes y no la tiene después) y «σ»
+                # en los demás sitios.
+                si sigue_una_letra(ini, fin, p, -1) y no sigue_una_letra(ini, fin, p + 2, 1):
+                    tira_caracter(r, 962)
+                sino:
+                    tira_caracter(r, 963)
+            sino:
+                tira_con_otra_caja(r, bits_der(c, 3), tabla_minusculas(), tabla_minusculas_especiales())
+            p += bits_y(c, 7)
+    rau_soltar(t)
+    devolver texto_de_tira(r)

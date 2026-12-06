@@ -1,10 +1,10 @@
-# Web de Mixden, servida por un programa en Ara
+# Web de Mixden, servida por un programa en Rau
 
-`servidor.ara` es un servidor HTTP escrito en Ara (usa las funciones `tcp_*` y `entorno` de la biblioteca estándar). Sirve cualquier archivo de `publico/` (páginas, estilos, scripts, datos e imágenes, con su tipo y su `Content-Length`; `/tienda` encuentra `tienda.html`). Trae una web de ejemplo (inicio, proyectos, tienda y 404, con tema negro, verde y morado): para servir otra, basta con cambiar el contenido de `publico/`.
+`servidor.rau` es un servidor HTTP escrito en Rau (usa las funciones `tcp_*` y `entorno` de la biblioteca estándar). Sirve cualquier archivo de `publico/` (páginas, estilos, scripts, datos e imágenes, con su tipo y su `Content-Length`; `/tienda` encuentra `tienda.html`). Trae una web de ejemplo (inicio, proyectos, tienda y 404, con tema negro, verde y morado): para servir otra, basta con cambiar el contenido de `publico/`.
 
 ```bash
-ara sitio_mixden/servidor.ara                    # desde esta carpeta: cd sitio_mixden && ara servidor.ara
-ara compilar servidor.ara -o mixden && ./mixden  # o como ejecutable independiente
+rau sitio_mixden/servidor.rau                    # desde esta carpeta: cd sitio_mixden && rau servidor.rau
+rau compilar servidor.rau -o mixden && ./mixden  # o como ejecutable independiente
 PORT=3000 ./mixden                               # el puerto sale de PORT (8080 por defecto)
 ```
 
@@ -12,7 +12,7 @@ El servidor debe ejecutarse desde la carpeta que contiene `publico/`.
 
 ## Despliegue
 
-El `Dockerfile` construye Ara, compila el servidor a un ejecutable y lo empaqueta con `publico/`. Escucha en `$PORT`, así que sirve para Railway, Fly.io o cualquier plataforma con contenedores:
+El `Dockerfile` construye Rau, compila el servidor a un ejecutable y lo empaqueta con `publico/`. Escucha en `$PORT`, así que sirve para Railway, Fly.io o cualquier plataforma con contenedores:
 
 ```bash
 docker build -f sitio_mixden/Dockerfile -t mixden .   # desde la raíz del repositorio

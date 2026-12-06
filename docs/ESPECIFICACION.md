@@ -1,6 +1,6 @@
-# Especificación del lenguaje Ara
+# Especificación del lenguaje Rau
 
-Versión de trabajo (borrador previo a la 1.0; implementación 0.4.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `crates/ara_interprete/tests` y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
+Versión de trabajo (borrador previo a la 1.0; implementación 0.4.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `crates/rau_interprete/tests` y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
 
 Notación: `A | B` alternativa, `[A]` opcional, `{A}` cero o más, `"x"` texto literal, `NL` salto de línea, `SANGRIA`/`DESANGRIA` inicio y fin de un bloque.
 
@@ -279,7 +279,7 @@ Detienen el programa con código de salida distinto de cero y muestran línea, c
 | raíz de negativo | `raiz(x)` con `x < 0` |
 | entrada/salida | `leer_archivo`, `escribir_archivo`, `agregar_archivo` que fallan |
 
-Los errores de ejecución no se pueden capturar: Ara no tiene excepciones por ahora.
+Los errores de ejecución no se pueden capturar: Rau no tiene excepciones por ahora.
 
 ## 7. Funciones integradas
 
@@ -296,11 +296,11 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 - **Red y entorno:** `tcp_escuchar(puerto)` (servidor en todas las interfaces; el puerto 0 elige uno), `tcp_puerto(servidor)`, `tcp_aceptar(servidor)` (espera una conexión y vacía antes la salida pendiente), `tcp_esperar(servidor, milisegundos)` (de 0 a 3600000; acepta y lee sin bloquearse de todas las conexiones que van llegando y devuelve la primera cuya petición está completa, llega al límite, se cierra o pasa de 2 s, ya leída para el siguiente `tcp_leer`; -1 si no hay ninguna a tiempo; en las conexiones que devuelve, los envíos no se bloquean: lo que el cliente aún no acepta espera en una cola de hasta 4 MiB que vacían los siguientes `tcp_esperar`, también tras `tcp_cerrar`, y un cliente que no avanza en 2 s se abandona; al cerrar el servidor se termina de enviar lo pendiente y, si el programa acaba sin cerrarlo, lo pendiente se pierde), `tcp_leer(conexion)` (la petición hasta la línea en blanco, máximo 16 KiB; vacío si el otro lado se va o tarda más de 2 s), `tcp_enviar(conexion, texto)` (los fallos de envío se ignoran), `tcp_enviar_archivo(conexion, ruta)` (envía los bytes de un archivo, binario o de texto), `tcp_enviar_archivo_gzip(conexion, ruta)` (igual, pero comprimido en gzip sobre la marcha), `tamano_archivo(ruta)` (sus bytes), `modificado_archivo(ruta)` (su última modificación, en segundos desde 1970), `crear_fecha(año, mes, día, hora, minuto, segundo)` y `formatear_fecha(segundos, formato)` (calendario gregoriano en UTC, años 1 a 9999; códigos `%Y %m %d %H %M %S %j %u %A %B %z %%`, cualquier otro es un error), `formatear_fecha_en(segundos, formato, desfase)` (con la hora de una zona de desfase fijo, en minutos respecto a UTC, de -1439 a 1439; sin horarios de verano ni zonas por nombre; la fecha local también debe caer en los años 1 a 9999), `http_pedir(método, url, cuerpo, cabeceras)` (igual con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`; cuerpo solo con `POST`, `PUT` y `PATCH`; cabeceras una por línea; un método o una cabecera no válidos dan un texto vacío), `http_obtener(url)` (GET de una dirección `http://` o `https://` con TLS; devuelve el cuerpo, o un texto vacío si falla, tarda más de 5 s, no responde 2xx o pasa de 1 MiB), `tcp_cerrar(h)` y `entorno(nombre)` (variable de entorno, vacío si no existe). Un servidor o una conexión es un `entero`; usar uno cerrado o inexistente es un error. Todo corre en un solo hilo (el recuento de referencias no es atómico): `tcp_aceptar` atiende de uno en uno y `tcp_esperar` reparte entre varias conexiones. Los servidores no hablan TLS (el HTTPS lo pone quien los aloja); el cliente HTTP sí.
 - **Bucles:** `rango` (solo en `para`).
 - **Código nativo:** `retrollamada(f)` (la dirección de la función `f` del programa, para dársela a una DLL; solo en los ejecutables de Windows x64, ver [`NATIVO.md`](NATIVO.md)).
-- **Anfitrión escrito en Ara:** `avisar(objeto, "evento", datos...)` (ejecuta en orden los `cuando evento` de la clase de script del objeto; ver [`NATIVO.md`](NATIVO.md)).
+- **Anfitrión escrito en Rau:** `avisar(objeto, "evento", datos...)` (ejecuta en orden los `cuando evento` de la clase de script del objeto; ver [`NATIVO.md`](NATIVO.md)).
 
 ## 8. Módulos
 
-`importar carpeta.archivo` carga `carpeta/archivo.ara`, relativo a la carpeta del archivo principal. Un módulo solo puede contener `importar`, `const`, `global`, `func`, `estructura` y `enumeracion`; las sentencias sueltas son un error. Todos los archivos se unen en un solo programa: sus miembros quedan en el mismo espacio de nombres y las `global` de los módulos se inicializan antes que las del importador. Cada miembro también puede nombrarse con el nombre del archivo como prefijo (`archivo.nombre`, `archivo.Tipo`). Un módulo se carga una sola vez aunque se importe varias veces, y los ciclos de importaciones se toleran por eso mismo. Dos miembros con el mismo nombre en archivos distintos son un error de nombre duplicado. Importar un módulo que no existe es un error. Si hay un `ara.toml` con `[dependencias]` (ver la [guía](GUIA.md#paquetes-y-dependencias)), el primer componente de una ruta que no existe junto al programa puede ser el nombre de una dependencia, y el resto se busca dentro de su carpeta.
+`importar carpeta.archivo` carga `carpeta/archivo.rau`, relativo a la carpeta del archivo principal. Un módulo solo puede contener `importar`, `const`, `global`, `func`, `estructura` y `enumeracion`; las sentencias sueltas son un error. Todos los archivos se unen en un solo programa: sus miembros quedan en el mismo espacio de nombres y las `global` de los módulos se inicializan antes que las del importador. Cada miembro también puede nombrarse con el nombre del archivo como prefijo (`archivo.nombre`, `archivo.Tipo`). Un módulo se carga una sola vez aunque se importe varias veces, y los ciclos de importaciones se toleran por eso mismo. Dos miembros con el mismo nombre en archivos distintos son un error de nombre duplicado. Importar un módulo que no existe es un error. Si hay un `rau.toml` con `[dependencias]` (ver la [guía](GUIA.md#paquetes-y-dependencias)), el primer componente de una ruta que no existe junto al programa puede ser el nombre de una dependencia, y el resto se busca dentro de su carpeta.
 
 ## 9. Garantías de implementación
 
@@ -330,13 +330,13 @@ Un programa que solo usa esto y compila con una 1.x seguirá compilando y hacien
 
 Se puede usar, pero una 1.x podrá cambiarlo avisando en las notas de la versión:
 
-- **Red:** `tcp_*`, `http_obtener`, `http_pedir` y `entorno`. Son la base de los servidores escritos en Ara y aún les falta, por ejemplo, cabeceras de respuesta en el cliente o TLS en los servidores; puede que acaben en un módulo de la biblioteca en vez de como integradas.
+- **Red:** `tcp_*`, `http_obtener`, `http_pedir` y `entorno`. Son la base de los servidores escritos en Rau y aún les falta, por ejemplo, cabeceras de respuesta en el cliente o TLS en los servidores; puede que acaben en un módulo de la biblioteca en vez de como integradas.
 - **`global`:** las variables globales que cambian de valor solo funcionan con el JIT (el motor de referencia no las soporta).
-- **Paquetes:** `ara.toml`, `[dependencias]` y `ara instalar` (hoy solo descargan por git, sin versiones ni registro).
+- **Paquetes:** `rau.toml`, `[dependencias]` y `rau instalar` (hoy solo descargan por git, sin versiones ni registro).
 - **La salida de `imprimir` para decimales** muy grandes o muy pequeños.
 - **Juegos** (`externa`, `clase … extiende`, `cuando`, `exportar` y `esperar` dentro de eventos): solo con WebAssembly; diseño y reglas en [`JUEGOS.md`](JUEGOS.md).
-- **WebAssembly** (`ara wasm`): mismo lenguaje y mismas comprobaciones que el JIT, pero sin archivos, red, `leer`, `esperar` ni variables de entorno; la recursión puede quedarse sin pila antes de las 10 000 llamadas. Ver [`WASM.md`](WASM.md).
-- **Las herramientas:** opciones de la línea de órdenes, el formateador (`ara formato`), el servidor de lenguaje y la extensión de VS Code. No forman parte del lenguaje.
+- **WebAssembly** (`rau wasm`): mismo lenguaje y mismas comprobaciones que el JIT, pero sin archivos, red, `leer`, `esperar` ni variables de entorno; la recursión puede quedarse sin pila antes de las 10 000 llamadas. Ver [`WASM.md`](WASM.md).
+- **Las herramientas:** opciones de la línea de órdenes, el formateador (`rau formato`), el servidor de lenguaje y la extensión de VS Code. No forman parte del lenguaje.
 
 ### 10.3 Política de versiones y compatibilidad
 

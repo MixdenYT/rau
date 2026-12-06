@@ -1,0 +1,16 @@
+# Mide cuánto tarda el compilador en Rau en analizar un archivo muchas veces (para compararlo con el de Rust).
+importar lexico
+importar arbol
+importar sintaxis
+
+fuente = leer_archivo(leer())
+veces = 300
+nodos = 0
+t0 = ahora()
+para v en rango(veces):
+    ar = arbol_nuevo()
+    err = diagnostico_nuevo()
+    prog = analizar(fuente, ar, err)
+    nodos = largo(ar.tipo)
+t1 = ahora()
+imprimir("{(t1 - t0) / veces * 1000.0} ms por vez; {nodos} nodos; {largo(bytes(fuente))} bytes")

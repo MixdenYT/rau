@@ -1,7 +1,7 @@
 {
-  "name": "ara-lang",
-  "displayName": "Ara",
-  "description": "Resaltado de sintaxis, errores en vivo, autocompletado y formato para el lenguaje de programación Ara",
+  "name": "rau-lang",
+  "displayName": "Rau",
+  "description": "Resaltado de sintaxis, errores en vivo, autocompletado y formato para el lenguaje de programación Rau",
   "version": "0.2.0",
   "publisher": "mixdenyt",
   "license": "MIT",
@@ -14,38 +14,38 @@
   "contributes": {
     "languages": [
       {
-        "id": "ara",
+        "id": "rau",
         "aliases": [
-          "Ara",
-          "ara"
+          "Rau",
+          "rau"
         ],
         "extensions": [
-          ".ara"
+          ".rau"
         ],
         "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [
       {
-        "language": "ara",
-        "scopeName": "source.ara",
-        "path": "./syntaxes/ara.tmLanguage.json"
+        "language": "rau",
+        "scopeName": "source.rau",
+        "path": "./syntaxes/rau.tmLanguage.json"
       }
     ],
     "configuration": {
-      "title": "Ara",
+      "title": "Rau",
       "properties": {
-        "ara.servidor.ruta": {
+        "rau.servidor.ruta": {
           "type": "string",
-          "default": "ara",
-          "description": "Ruta del ejecutable `ara` que se lanza como `ara lsp` (errores en vivo, autocompletado y formato)."
+          "default": "rau",
+          "description": "Ruta del ejecutable `rau` que se lanza como `rau lsp` (errores en vivo, autocompletado y formato)."
         }
       }
     }
   },
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:ara"
+    "onLanguage:rau"
   ],
   "dependencies": {
     "vscode-languageclient": "^9.0.1"

@@ -1,6 +1,6 @@
 // Pizarra del estudio: el roadmap del proyecto que mantiene el director.
 // Este archivo pinta la pizarra en la pestaña «Pizarra» del estudio, en la página aparte /pizarra (pantalla completa)
-// y en el .html que se descarga. El servidor (servidor.ara) manda las fases ya con su estado real según las tareas.
+// y en el .html que se descarga. El servidor (servidor.rau) manda las fases ya con su estado real según las tareas.
 "use strict";
 
 const Pizarra = (() => {
@@ -132,7 +132,7 @@ ${f.detalle ? `<div class="pz-detalle">${esc(f.detalle)}</div>` : ""}
 <div class="pz-ahora"><div><b>Ahora mismo</b><span class="pz-mano">${esc(pz.actual || "…")}</span></div>
 <div class="siguiente"><b>Lo siguiente</b><span class="pz-mano">${esc(pz.siguiente || "…")}</span></div></div>
 <div class="pz-camino">${fasesHtml}${finalHtml}</div>
-<div class="pz-meta"><span>${estado}</span><span>Hecho en Ara</span></div></div>`;
+<div class="pz-meta"><span>${estado}</span><span>Hecho en Rau</span></div></div>`;
   }
 
   // Una página .html suelta con la pizarra tal cual está ahora (para guardarla o enviarla).

@@ -1,0 +1,187 @@
+# El árbol de sintaxis de un programa, tal como se escribió (sin tipos resueltos).
+#
+# Los nodos no son objetos sueltos: viven en listas paralelas, y un nodo es su posición en ellas. Así el árbol
+# entero son unas pocas listas de enteros, compactas y rápidas de recorrer. El nodo `n` es del tipo `tipo[n]`,
+# ocupa los bytes de `ini[n]` a `fin[n]` del código y guarda hasta cuatro datos (`a`, `b`, `c` y `d`), que
+# según el tipo son un número, otro nodo, un texto (posición en `textos`) o una lista de nodos (posición en
+# `listas`, donde va cuántos son y después cada uno). `-1` significa «no hay».
+#
+#   Expresiones
+#     n_entero           a: el valor
+#     n_decimal          a: posición en `decimales`
+#     n_texto            a: texto
+#     n_bool             a: 1 si es verdadero
+#     n_var              a: texto con el nombre
+#     n_llamada          a: nombre (nodo n_nombre), b: argumentos (lista)
+#     n_campo            a: objeto, b: nombre
+#     n_metodo           a: objeto, b: nombre, c: argumentos (lista)
+#     n_lista            a: elementos (lista)
+#     n_dic              a: clave, valor, clave, valor... (lista)
+#     n_indice           a: contenedor, b: índice
+#     n_binaria          a: operador (OP_…), b: izquierda, c: derecha
+#     n_unaria           a: operador (UN_…), b: operando
+#   Sentencias
+#     n_asignar_campo    a: destino, b: operador o -1, c: valor
+#     n_asignar_indice   a: destino, b: operador o -1, c: valor
+#     n_asignar          a: nombre, b: tipo o -1, c: valor, d: operador o -1
+#     n_expr             a: expresión
+#     n_si               a: condición, bloque, condición, bloque... (lista), b: bloque del `sino` o -1
+#     n_segun            a: sujeto, b: patrones (lista), bloque, patrones, bloque... (lista), c: bloque del `sino` o -1
+#     n_mientras         a: condición, b: bloque
+#     n_para             a: nombre, b: lo que se recorre, c: bloque, d: 1 si es paralelo
+#     n_devolver         a: valor o -1
+#     n_romper, n_continuar, n_pasar
+#   Piezas
+#     n_nombre           a: texto (su posición es la del nombre en el código)
+#     n_tipo             a: texto (`entero`, `lista[entero]`, `modulo.Tipo`...)
+#     n_param            a: texto con el nombre, b: tipo
+#   Declaraciones
+#     n_importar         a: texto como se escribió (`util.mates`), b: texto con la ruta (`util/mates.rau`)
+#     n_const            a: nombre, b: tipo o -1, c: valor (también las `global`)
+#     n_estructura       a: nombre, b: campos (lista de n_param), c: métodos (lista de n_func)
+#     n_enumeracion      a: nombre, b: variante (n_nombre), datos (lista de n_param), variante, datos... (lista)
+#     n_func             a: nombre, b: parámetros (lista), c: tipo que devuelve o -1, d: bloque
+#     n_externa          a: nombre, b: qué es (EXT_…), c y d: según sea
+#                          EXT_TIPO: c: tipo base (n_nombre) o -1
+#                          EXT_FUNC: c: parámetros (lista), d: tipo que devuelve o -1; si es de una biblioteca
+#                            (`externa "user32.dll" func ...`), su nombre es b del nombre (texto; 0 si no)
+#                            En c del nombre, la función con su cuerpo (n_func) si la implementa el programa
+#                            (`externa func f():` y un bloque); si no, -1
+#                          EXT_PROPIEDAD: c: tipo
+#                          EXT_EVENTO: c: parámetros (lista)
+#     n_clase            a: nombre, b: tipo base (n_nombre) o -1, c: campos, eventos y métodos (lista de tres listas)
+#     n_campo_clase      a: texto con el nombre, b: 1 si es `exportar`, c: tipo o -1, d: valor
+#     n_cuando           a: nombre del evento, b: parámetros (lista de expresiones), c: bloque
+#
+# Un bloque es una lista de sentencias.
+
+enumeracion Nodo:
+    n_nada
+    n_entero
+    n_decimal
+    n_texto
+    n_bool
+    n_var
+    n_llamada
+    n_campo
+    n_metodo
+    n_lista
+    n_dic
+    n_indice
+    n_binaria
+    n_unaria
+    n_asignar_campo
+    n_asignar_indice
+    n_asignar
+    n_expr
+    n_si
+    n_segun
+    n_mientras
+    n_para
+    n_devolver
+    n_romper
+    n_continuar
+    n_pasar
+    n_nombre
+    n_tipo
+    n_param
+    n_importar
+    n_const
+    n_estructura
+    n_enumeracion
+    n_func
+    n_externa
+    n_clase
+    n_campo_clase
+    n_cuando
+
+const OP_SUMA = 0
+const OP_RESTA = 1
+const OP_MULT = 2
+const OP_DIV = 3
+const OP_DIV_ENTERA = 4
+const OP_MODULO = 5
+const OP_IGUAL = 6
+const OP_DISTINTO = 7
+const OP_MENOR = 8
+const OP_MENOR_IG = 9
+const OP_MAYOR = 10
+const OP_MAYOR_IG = 11
+const OP_Y = 12
+const OP_O = 13
+
+const UN_NEG = 0
+const UN_NO = 1
+
+const EXT_TIPO = 0
+const EXT_FUNC = 1
+const EXT_PROPIEDAD = 2
+const EXT_EVENTO = 3
+
+estructura Arbol:
+    tipo: lista[Nodo]
+    ini: lista[entero]
+    fin: lista[entero]
+    a: lista[entero]
+    b: lista[entero]
+    c: lista[entero]
+    d: lista[entero]
+    listas: lista[entero]
+    textos: lista[texto]
+    decimales: lista[decimal]
+
+# Lo que hay en el nivel superior de un archivo, en el orden en que aparece cada cosa.
+estructura Programa:
+    importaciones: lista[entero]
+    constantes: lista[entero]
+    globales: lista[entero]
+    estructuras: lista[entero]
+    enumeraciones: lista[entero]
+    funciones: lista[entero]
+    externas: lista[entero]
+    clases: lista[entero]
+    sentencias: lista[entero]
+    # En un programa de varios archivos (`modulos.rau`): el nombre de cada módulo y lo que define.
+    modulos: lista[texto]
+    miembros: lista[lista[texto]]
+
+func programa_nuevo() -> Programa:
+    devolver Programa([], [], [], [], [], [], [], [], [], [], [])
+
+# Un árbol vacío. El nodo 0 es el «no hay nada» que se devuelve tras un error y la lista 0 es la lista vacía.
+func arbol_nuevo() -> Arbol:
+    ar = Arbol([], [], [], [], [], [], [], [], [], [])
+    nodo(ar, Nodo.n_nada, 0, 0, 0, 0, 0, 0)
+    agregar(ar.listas, 0)
+    # El nodo 0 apunta al texto 0 y al decimal 0: existen para que leerlo nunca falle.
+    agregar(ar.textos, "")
+    agregar(ar.decimales, 0.0)
+    devolver ar
+
+func nodo(ar: Arbol, tipo: Nodo, ini: entero, fin: entero, a: entero, b: entero, c: entero, d: entero) -> entero:
+    agregar(ar.tipo, tipo)
+    agregar(ar.ini, ini)
+    agregar(ar.fin, fin)
+    agregar(ar.a, a)
+    agregar(ar.b, b)
+    agregar(ar.c, c)
+    agregar(ar.d, d)
+    devolver largo(ar.tipo) - 1
+
+# Guarda una lista de nodos y devuelve su posición en `listas`.
+func lista_de(ar: Arbol, elementos: lista[entero]) -> entero:
+    si largo(elementos) == 0:
+        devolver 0
+    posicion = largo(ar.listas)
+    agregar(ar.listas, largo(elementos))
+    para e en elementos:
+        agregar(ar.listas, e)
+    devolver posicion
+
+func texto_en(ar: Arbol, s: texto) -> entero:
+    agregar(ar.textos, s)
+    devolver largo(ar.textos) - 1
+
+func sin_nodos() -> lista[entero]:
+    vacia: lista[entero] = []
+    devolver vacia

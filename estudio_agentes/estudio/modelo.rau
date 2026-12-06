@@ -1,0 +1,181 @@
+# Datos del estudio: agentes, tareas y su estado. Todos los textos van escapados como en JSON (ver textos.rau).
+
+estructura Agente:
+    id: texto
+    nombre: texto
+    tipo: texto
+    titulo: texto
+    habilidad: texto
+    color: texto
+    figura: texto
+    estado: texto  # libre, trabajando o esperando
+    tarea: texto  # la tarea en la que está ("" si ninguna)
+    frase: texto
+    modelo: texto  # modelo de IA propio ("" = el general del estudio)
+    esfuerzo: texto  # esfuerzo propio: low, medium, high, xhigh o max ("" = el general)
+
+    func crear(este, id: texto):
+        este.id = id
+        este.estado = "libre"
+        este.frase = "Esperando una idea…"
+
+estructura Opcion:
+    titulo: texto
+    detalle: texto
+
+estructura Respuesta:
+    pregunta: texto
+    respuesta: texto
+
+estructura Nota:
+    contenido: texto
+    aplicada: booleano
+    momento: decimal
+
+# Un archivo que un agente entrega para el repositorio de GitHub del proyecto (contenido escapado).
+estructura Archivo:
+    ruta: texto
+    contenido: texto
+
+estructura Tarea:
+    id: texto
+    titulo: texto
+    descripcion: texto
+    rol: texto  # id del agente que la hace
+    tipo: texto  # normal, plan, final o revision
+    estado: texto  # pendiente, en_curso, esperando, revisando (en GitHub), hecha o error
+    depende: lista[texto]
+    resultado: texto
+    resumen: texto
+    avance: texto
+    error: texto
+    pregunta: texto  # "" si no hay pregunta abierta
+    opciones: lista[Opcion]
+    recomendada: entero
+    respuestas: lista[Respuesta]
+    notas: lista[Nota]
+    versiones: entero
+    ya_pregunto: booleano
+    fase: entero  # número de la fase de la pizarra a la que pertenece (0 = ninguna)
+    parcial: texto  # lo que la IA escribió antes de quedarse sin espacio; se continúa desde aquí
+    continuaciones: entero
+    # GitHub: cada tarea es una rama y una Pull Request que GitHub Actions captura, el QA revisa y se fusiona
+    archivos: lista[Archivo]
+    borrar: lista[texto]
+    rama: texto
+    pr: entero
+    sha: texto
+    git_estado: texto  # "", publicando, ci (esperando capturas), qa, fusionando, fusionada o fallo
+    ci_texto: texto  # lo que dejó GitHub Actions (resultado, capturas y registro), escapado
+    ci_ok: booleano
+    ci_desde: decimal
+    capturas: lista[texto]
+    rondas: entero  # veces que el QA pidió cambios
+    ci_fallos: entero  # veces seguidas que GitHub Actions dijo que no compila
+    local_fallos: entero  # veces que la IA propia falló con esta tarea (a la segunda, la termina Claude)
+    guia: texto  # la guía de trabajo que Claude le prepara a la IA propia ("-" = no hay; "" = aún no pedida)
+    guia_pedida: booleano  # el pedido en marcha de esta tarea es la guía, no el trabajo
+    espera_desde: decimal  # desde cuándo espera turno en la IA propia (0 = no espera)
+    aviso: texto  # si se dio por terminada con algún problema (el QA no la aprobó, no se pudo comprobar...)
+    revisa: texto  # en una tarea de revisión: la tarea que revisa
+    git_intentos: entero
+    solo_fusionar: booleano
+    creada: decimal
+    actualizada: decimal
+
+    func crear(este, id: texto, titulo: texto, descripcion: texto, rol: texto, tipo: texto):
+        este.id = id
+        este.titulo = titulo
+        este.descripcion = descripcion
+        este.rol = rol
+        este.tipo = tipo
+        este.estado = "pendiente"
+        este.creada = ahora()
+        este.actualizada = ahora()
+
+# Lo que se ve de cada proyecto en la lista de proyectos (el abierto y los que esperan guardados).
+estructura ResumenProyecto:
+    id: texto
+    nombre: texto
+    idea: texto
+    fase: texto
+    hechas: entero
+    total: entero
+    fecha: decimal
+
+# Una columna de la pizarra (el roadmap que lleva el director).
+estructura Fase:
+    titulo: texto
+    estado: texto  # pendiente, en_curso o hecha
+    detalle: texto
+
+estructura Entrada:
+    momento: decimal
+    agente: texto
+    mensaje: texto
+
+# Un trabajador es un proceso aparte que hace las llamadas a la IA (cada llamada tarda segundos y Rau atiende las
+# conexiones en un solo hilo). El servidor le deja el pedido en un archivo y recoge la respuesta en otro.
+estructura Trabajador:
+    numero: entero
+    ocupado: booleano
+    trabajo: entero  # número del pedido en curso
+    agente: texto
+    tarea: texto
+    generacion: entero
+    desde: decimal
+    fin_demo: decimal  # en modo demo no hay trabajador real: la respuesta "llega" a esta hora
+    motor: texto  # "w" = API (trabajador.rau), "c" = Claude Code en el servidor (trabajador-claude.sh)
+    proyecto: texto  # de qué proyecto es el pedido (si cambias de proyecto, la respuesta se le guarda a ese)
+    # Solo en modo Cowork (el trabajo lo hace Claude desde Cowork en vez de la API): lo que hay que pedirle
+    sistema: texto
+    mensajes: texto
+    reserva: texto  # qué proceso de Cowork lo está haciendo ("" = nadie)
+    reserva_hasta: decimal
+    modelo: texto
+    esfuerzo: texto
+
+    func crear(este, numero: entero):
+        este.numero = numero
+
+# Lo que entiende el estudio de la respuesta de la IA.
+estructura PlanTarea:
+    titulo: texto
+    asignado: texto
+    depende: texto
+    descripcion: texto
+    fase: entero
+
+estructura Salida:
+    tipo: texto
+    resumen: texto
+    contenido: texto
+    pregunta: texto
+    opciones: lista[Opcion]
+    recomendada: entero
+    avance: texto
+    nombre: texto
+    tareas: lista[PlanTarea]
+    fases: lista[Fase]
+    actual: texto
+    siguiente: texto
+    archivos: lista[Archivo]
+    borrar: lista[texto]
+    veredicto: texto
+    error: texto
+
+    func crear(este):
+        este.recomendada = 1
+
+# Una operación pendiente con GitHub (la hace el proceso gitero, de una en una).
+estructura OpGit:
+    numero: entero
+    tipo: texto  # crear_repo, publicar, ci, fusionar, comentar, arbol
+    proyecto: texto
+    tarea: texto
+    generacion: entero
+    pedido: texto  # dato extra (nombre del repo o texto de un comentario)
+    desde: decimal
+
+    func crear(este):
+        este.desde = ahora()

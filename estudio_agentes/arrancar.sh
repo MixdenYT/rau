@@ -1,5 +1,5 @@
 #!/bin/sh
-# Arranca el estudio: varios trabajadores (llamadas a la IA), el gitero (GitHub) y el servidor web, todos escritos en Ara.
+# Arranca el estudio: varios trabajadores (llamadas a la IA), el gitero (GitHub) y el servidor web, todos escritos en Rau.
 # Si un trabajador se cae, se vuelve a lanzar; si se cae el servidor, se cae el contenedor y la plataforma lo reinicia.
 set -e
 cd "$(dirname "$0")"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mide cada variante de Ara (y Python como referencia). Se queda con el mejor de N intentos."""
+"""Mide cada variante de Rau (y Python como referencia). Se queda con el mejor de N intentos."""
 import subprocess, sys, time, json, os
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -24,7 +24,7 @@ def main():
     for nombre, cmd in variantes:
         fila = {}
         for p in PROGRAMAS:
-            ruta = f"bench/{p}.py" if cmd[0] == "python3" else f"bench/{p}.ara"
+            ruta = f"bench/{p}.py" if cmd[0] == "python3" else f"bench/{p}.rau"
             fila[p] = medir(cmd + [ruta])
         resultados[nombre] = fila
         print(nombre.ljust(26), "  ".join(f"{p}={fila[p][0]:.3f}s" for p in PROGRAMAS), flush=True)

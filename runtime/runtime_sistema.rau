@@ -1,0 +1,7 @@
+# El runtime de Rau de consola (`rau_runtime_sistema.wasm`): como `runtime.rau`, con archivos y entrada.
+#
+#     nucleo runtime/runtime_sistema.rau salida.wasm      (una orden de `compilador/rau.rau`)
+importar todo
+importar con_sistema
+
+iniciar()

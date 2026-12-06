@@ -1,0 +1,21 @@
+[package]
+name = "rau_cli"
+description = "La herramienta de línea de comandos `rau`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "rau"
+path = "src/main.rs"
+
+[dependencies]
+rau_sintaxis.workspace = true
+rau_semantica.workspace = true
+rau_interprete.workspace = true
+rau_wasm.workspace = true
+rau_lsp.workspace = true
+rau_paquetes.workspace = true
+ariadne.workspace = true

@@ -1,0 +1,83 @@
+# Las cuentas con enteros que el código generado deja al runtime, y el paso de texto a entero.
+importar textos
+importar contexto
+
+const ENTERO_MINIMO = -9223372036854775807 - 1
+const ENTERO_MAXIMO = 9223372036854775807
+
+func rau_abs_entero(ctx: entero, n: entero) -> entero:
+    si n == ENTERO_MINIMO:
+        fallar(ctx, desbordamiento())
+        devolver 0
+    si n < 0:
+        devolver 0 - n
+    devolver n
+
+# ¿Cabe `a * b` en un entero?
+func cabe_producto(a: entero, b: entero) -> booleano:
+    si a == 0 o b == 0:
+        devolver verdadero
+    si a == -1:
+        devolver b != ENTERO_MINIMO
+    si b == -1:
+        devolver a != ENTERO_MINIMO
+    # Si no cabe, el producto ha dado la vuelta y al dividirlo no sale `b`.
+    devolver a * b // a == b
+
+func rau_pot_entero(ctx: entero, a: entero, b: entero) -> entero:
+    si b < 0:
+        fallar(ctx, dato("la potencia de enteros necesita un exponente que no sea negativo; usa decimales, por ejemplo `potencia(2.0, -1)`"))
+        devolver 0
+    si b > 4294967295:
+        fallar(ctx, desbordamiento())
+        devolver 0
+    # Elevando al cuadrado: la base solo se vuelve a multiplicar si todavía hace falta.
+    base = a
+    resultado = 1
+    exponente = b
+    mientras exponente > 0:
+        si bits_y(exponente, 1) == 1:
+            si no cabe_producto(resultado, base):
+                fallar(ctx, desbordamiento())
+                devolver 0
+            resultado = resultado * base
+        exponente = bits_der(exponente, 1)
+        si exponente > 0:
+            si no cabe_producto(base, base):
+                fallar(ctx, desbordamiento())
+                devolver 0
+            base = base * base
+    devolver resultado
+
+# `entero("42")`: consume el texto. Admite espacios alrededor y un signo delante.
+func rau_texto_a_entero(ctx: entero, p: entero) -> entero:
+    fin = p + TX_BYTES + largo_de_texto(p)
+    i = sin_espacios_delante(p + TX_BYTES, fin)
+    fin = sin_espacios_detras(i, fin)
+    negativo = falso
+    si i < fin y (leer8(i) == 45 o leer8(i) == 43):
+        negativo = leer8(i) == 45
+        i += 1
+    # El valor absoluto: como mucho 2^63 - 1 (acaba en 7), o 2^63 (en 8) si es negativo.
+    ultima = 7
+    si negativo:
+        ultima = 8
+    valido = i < fin
+    v = 0
+    mientras valido y i < fin:
+        cifra = leer8(i) - 48
+        si cifra < 0 o cifra > 9 o v > 922337203685477580 o (v == 922337203685477580 y cifra > ultima):
+            valido = falso
+        sino:
+            v = v * 10 + cifra
+            i += 1
+    si no valido:
+        m = fallo(ctx)
+        tira_dato(m, dato("no se puede convertir el texto \""))
+        tira_texto(m, p)
+        tira_dato(m, dato("\" a entero"))
+        v = 0
+    rau_soltar(p)
+    si negativo:
+        devolver 0 - v
+    devolver v

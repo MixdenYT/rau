@@ -1,5 +1,5 @@
 // Estudio de agentes — interfaz del navegador.
-// El servidor (servidor.ara) guarda todo y hace el trabajo; esta página solo lo muestra y manda tus decisiones.
+// El servidor (servidor.rau) guarda todo y hace el trabajo; esta página solo lo muestra y manda tus decisiones.
 "use strict";
 
 const $ = (sel) => document.querySelector(sel);
@@ -686,7 +686,7 @@ function panelProyecto() {
     const a = agentePorId(r.agente);
     html.push(`<div class="registro-linea" style="--c:${a ? a.color : "#999"}"><time>${horaTexto(r.t)}</time><b>${esc(a ? a.nombre : "Estudio")}</b> ${esc(r.texto)}</div>`);
   }
-  html.push(`<p class="muted" style="font-size:12px;margin-top:12px">Hecho en Ara · ${datos.trabajadores} agentes pueden trabajar a la vez · ${datos.uso.entrada + datos.uso.salida} tokens en total</p>`);
+  html.push(`<p class="muted" style="font-size:12px;margin-top:12px">Hecho en Rau · ${datos.trabajadores} agentes pueden trabajar a la vez · ${datos.uso.entrada + datos.uso.salida} tokens en total</p>`);
   return html.join("");
 }
 
@@ -811,7 +811,7 @@ function pedirClave() {
   $("#texto-clave").focus();
 }
 
-// El servidor (en Ara) recibe una línea por campo: `clave<TAB>valor`, con el valor escapado como en JSON.
+// El servidor (en Rau) recibe una línea por campo: `clave<TAB>valor`, con el valor escapado como en JSON.
 function formulario(campos) {
   return Object.entries(campos).map(([k, v]) => {
     const valor = typeof v === "boolean" ? (v ? "1" : "0") : String(v == null ? "" : v);

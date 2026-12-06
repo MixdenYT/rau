@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera el sitio web de Ara (HTML estático) a partir de los documentos del repositorio.
+"""Genera el sitio web de Rau (HTML estático) a partir de los documentos del repositorio.
 
 Uso:  python3 web/construir.py [carpeta_de_salida]      (por defecto web/sitio)
 Necesita el paquete `markdown` (pip install markdown). No hay JavaScript externo ni fuentes remotas.
@@ -41,7 +41,7 @@ TOKEN = re.compile(
 
 
 def resaltar(codigo: str) -> str:
-    """Colorea código Ara con <span class="t-…">; el resto se escapa tal cual."""
+    """Colorea código Rau con <span class="t-…">; el resto se escapa tal cual."""
     salida, pos = [], 0
     for m in TOKEN.finditer(codigo):
         salida.append(html.escape(codigo[pos : m.start()]))
@@ -64,15 +64,15 @@ def resaltar(codigo: str) -> str:
     return "".join(salida)
 
 
-def parece_ara(codigo: str) -> bool:
+def parece_rau(codigo: str) -> bool:
     return re.search(r"^\s*(func|si|sino|para|mientras|estructura|enumeracion|segun|imprimir|importar|const|global)\b", codigo, re.M) is not None
 
 
 def bloques_de_codigo(cuerpo: str) -> str:
     def cambiar(m):
         lang, codigo = m.group(1), html.unescape(m.group(2))
-        if lang in ("python", "ara") or (lang is None and parece_ara(codigo)):
-            return f'<pre class="ara"><code>{resaltar(codigo)}</code></pre>'
+        if lang in ("python", "rau") or (lang is None and parece_rau(codigo)):
+            return f'<pre class="rau"><code>{resaltar(codigo)}</code></pre>'
         return m.group(0)
 
     return re.sub(r'<pre><code(?: class="language-(\w+)")?>(.*?)</code></pre>', cambiar, cuerpo, flags=re.S)
@@ -152,14 +152,14 @@ try{var g=localStorage.getItem('tema');if(g)r.dataset.tema=g}catch(e){}
 function oscuro(){return r.dataset.tema?r.dataset.tema==='oscuro':matchMedia('(prefers-color-scheme: dark)').matches}
 b.onclick=function(){var n=oscuro()?'claro':'oscuro';r.dataset.tema=n;try{localStorage.setItem('tema',n)}catch(e){}}})();"""
 
-FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6fd1'/%3E%3Cpath d='M16 6 7 26h5l1.6-4h4.8l1.6 4h5L16 6zm0 8.5 1.7 4.5h-3.4L16 14.5z' fill='%23f2b705'/%3E%3C/svg%3E"
+FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6fd1'/%3E%3Cpath d='M9 6h9a6 6 0 0 1 1.5 11.8L24 26h-5.4l-4-8H14v8H9V6zm5 4.5v3.5h3.5a1.75 1.75 0 0 0 0-3.5H14z' fill='%23f2b705'/%3E%3C/svg%3E"
 
 
 def pagina(titulo: str, cuerpo: str, actual: str, descripcion: str, clase: str = "") -> str:
     menu = "".join(
         f'<a href="{d}"{" aria-current=\"page\"" if d == actual else ""}>{html.escape(m)}</a>' for _, d, _, m in PAGINAS
     )
-    nombre = "Ara" if titulo == "Ara" else f"{titulo} · Ara"
+    nombre = "Rau" if titulo == "Rau" else f"{titulo} · Rau"
     return f"""<!doctype html>
 <html lang="es">
 <head>
@@ -171,11 +171,11 @@ def pagina(titulo: str, cuerpo: str, actual: str, descripcion: str, clase: str =
 <style>{CSS}</style>
 </head>
 <body>
-<header><div class="barra"><a class="logo" href="index.html">🦜 Ara</a><nav>{menu}<a href="{REPO}">GitHub</a></nav><button id="tema" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button></div></header>
+<header><div class="barra"><a class="logo" href="index.html">🦜 Rau</a><nav>{menu}<a href="{REPO}">GitHub</a></nav><button id="tema" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button></div></header>
 <main class="{clase}">
 {cuerpo}
 </main>
-<footer><div>Ara es software libre (licencia MIT). <a href="{REPO}">Código en GitHub</a>.</div></footer>
+<footer><div>Rau es software libre (licencia MIT). <a href="{REPO}">Código en GitHub</a>.</div></footer>
 <script>{JS}</script>
 </body>
 </html>
@@ -184,7 +184,7 @@ def pagina(titulo: str, cuerpo: str, actual: str, descripcion: str, clase: str =
 
 INICIO = """
 <section class="heroe">
-<h1>🦜 Ara</h1>
+<h1>🦜 Rau</h1>
 <p class="lema">Un lenguaje de programación en español, con la sencillez de Python y la velocidad de un lenguaje compilado.</p>
 <div class="botones"><a class="boton primario" href="guia.html">Empezar con la guía</a><a class="boton" href="especificacion.html">Especificación</a><a class="boton" href="__REPO__">Código</a></div>
 </section>
@@ -227,20 +227,20 @@ para i en rango(10):
 """
 
 INSTALAR = """git clone https://github.com/MixdenYT/ara.git
-cd ara
-cargo install --path crates/ara_cli"""
+cd rau
+cargo install --path crates/rau_cli"""
 
-USO = """ara programa.ara              # ejecutar
-ara comprobar programa.ara    # solo sintaxis y tipos
-ara compilar programa.ara     # ejecutable independiente
-ara formato programa.ara      # dar formato al código
-ara instalar                  # descargar las dependencias de ara.toml
-ara lsp                       # servidor de lenguaje para editores"""
+USO = """rau programa.rau              # ejecutar
+rau comprobar programa.rau    # solo sintaxis y tipos
+rau compilar programa.rau     # ejecutable independiente
+rau formato programa.rau      # dar formato al código
+rau instalar                  # descargar las dependencias de rau.toml
+rau lsp                       # servidor de lenguaje para editores"""
 
 
-def bloque(codigo: str, ara: bool = False) -> str:
-    contenido = resaltar(codigo) if ara else html.escape(codigo)
-    return f'<pre{" class=\"ara\"" if ara else ""}><code>{contenido}</code></pre>'
+def bloque(codigo: str, rau: bool = False) -> str:
+    contenido = resaltar(codigo) if rau else html.escape(codigo)
+    return f'<pre{" class=\"rau\"" if rau else ""}><code>{contenido}</code></pre>'
 
 
 def construir() -> list[str]:
@@ -248,18 +248,18 @@ def construir() -> list[str]:
     escritas = []
     inicio = (
         INICIO.replace("__REPO__", REPO)
-        .replace("__CODIGO__", bloque(EJEMPLO, ara=True))
+        .replace("__CODIGO__", bloque(EJEMPLO, rau=True))
         .replace("__INSTALAR__", bloque(INSTALAR))
         .replace("__USO__", bloque(USO))
     )
     (SALIDA / "index.html").write_text(
-        pagina("Ara", inicio, "index.html", "Ara: un lenguaje de programación en español, con sintaxis tipo Python, tipos estáticos y compilación a código máquina."),
+        pagina("Rau", inicio, "index.html", "Rau: un lenguaje de programación en español, con sintaxis tipo Python, tipos estáticos y compilación a código máquina."),
         encoding="utf-8",
     )
     escritas.append("index.html")
     for origen, destino, titulo, _ in PAGINAS:
         cuerpo, _toc = convertir(RAIZ / origen)
-        (SALIDA / destino).write_text(pagina(titulo, cuerpo, destino, f"{titulo} del lenguaje de programación Ara."), encoding="utf-8")
+        (SALIDA / destino).write_text(pagina(titulo, cuerpo, destino, f"{titulo} del lenguaje de programación Rau."), encoding="utf-8")
         escritas.append(destino)
     return escritas
 

@@ -1,0 +1,575 @@
+# Los decimales: cómo se escriben (igual que `repr` de Python) y las cuentas que el código generado deja al runtime.
+importar memoria
+importar textos
+importar contexto
+importar numeros
+
+# ---------- Números grandes ----------
+#
+# Para leer un decimal escrito con muchas cifras, y para calcular las potencias de diez con las que se escriben,
+# hacen falta enteros de miles de bits. Un número grande es un bloque con
+# cuántos trozos tiene y sus trozos, del de menos peso al de más (8 bytes cada cosa); cada trozo guarda 32 bits.
+# El de más peso nunca es cero.
+# Caben 128 trozos (4096 bits): lo que hace falta para leer un decimal de 768 cifras.
+const GR_BYTES = 1040
+const TROZO = 4294967295
+const INFINITO = 9218868437227405312
+
+global gr_mant = 0
+global gr_escala = 0
+# Los dos con los que se calculan las potencias de diez (que hacen falta en mitad de otras cuentas).
+global gr_potencia = 0
+global gr_divisor = 0
+# Dónde están las cifras del último decimal convertido (como mucho 17) y cuántas son.
+global cifras_decimal = 0
+global n_cifras = 0
+# La tabla de potencias de diez de 128 bits (16 bytes cada una; a cero, las que aún no se han calculado) y la
+# mitad baja del último producto de `por_alto`.
+global potencias = 0
+global producto_bajo = 0
+
+func iniciar_decimales():
+    gr_mant = reservar(GR_BYTES)
+    gr_escala = reservar(GR_BYTES)
+    gr_potencia = reservar(GR_BYTES)
+    gr_divisor = reservar(GR_BYTES)
+    potencias = reservar(617 * 16)
+    llenar_memoria(potencias, 0, 617 * 16)
+
+# a = v (`v` no es negativo).
+func gr_poner(a: entero, v: entero):
+    poner64(a + 8, bits_y(v, TROZO))
+    poner64(a + 16, bits_der(v, 32))
+    n = 2
+    si bits_der(v, 32) == 0:
+        n = 1
+    si v == 0:
+        n = 0
+    poner64(a, n)
+
+# a = a * m (`m` cabe en 32 bits).
+func gr_por(a: entero, m: entero):
+    n = leer64(a)
+    acarreo = 0
+    para i en rango(n):
+        v = leer64(a + 8 + i * 8) * m + acarreo
+        poner64(a + 8 + i * 8, bits_y(v, TROZO))
+        acarreo = bits_der(v, 32)
+    si acarreo != 0:
+        poner64(a + 8 + n * 8, acarreo)
+        poner64(a, n + 1)
+
+# a = a + v (`v` cabe en 32 bits).
+func gr_sumar_pequeno(a: entero, v: entero):
+    n = leer64(a)
+    i = 0
+    mientras v != 0:
+        si i == n:
+            poner64(a + 8 + n * 8, v)
+            poner64(a, n + 1)
+            devolver
+        v += leer64(a + 8 + i * 8)
+        poner64(a + 8 + i * 8, bits_y(v, TROZO))
+        v = bits_der(v, 32)
+        i += 1
+
+# Cuántos bits tiene `a` (0 si es cero).
+func gr_bits(a: entero) -> entero:
+    n = leer64(a)
+    si n == 0:
+        devolver 0
+    devolver n * 32 + 32 - ceros_delante(leer64(a + n * 8))
+
+# a = a * 10^k
+func gr_por_diez_a(a: entero, k: entero):
+    mientras k >= 9:
+        gr_por(a, 1000000000)
+        k -= 9
+    m = 1
+    para i en rango(k):
+        m = m * 10
+    gr_por(a, m)
+
+# a = a * 2^cuantos
+func gr_desplazar(a: entero, cuantos: entero):
+    n = leer64(a)
+    si n == 0 o cuantos == 0:
+        devolver
+    trozos = bits_der(cuantos, 5)
+    resto = bits_y(cuantos, 31)
+    si resto == 0:
+        copiar_memoria(a + 8 + trozos * 8, a + 8, n * 8)
+    sino:
+        arriba = bits_der(leer64(a + n * 8), 32 - resto)
+        # De arriba abajo: cada trozo se escribe más arriba de donde se lee.
+        i = n - 1
+        mientras i >= 0:
+            v = bits_izq(leer64(a + 8 + i * 8), resto)
+            si i > 0:
+                v = bits_o(v, bits_der(leer64(a + i * 8), 32 - resto))
+            poner64(a + 8 + (i + trozos) * 8, bits_y(v, TROZO))
+            i -= 1
+        si arriba != 0:
+            poner64(a + 8 + (n + trozos) * 8, arriba)
+            n += 1
+    llenar_memoria(a + 8, 0, trozos * 8)
+    poner64(a, n + trozos)
+
+# Negativo, cero o positivo según `a` sea menor, igual o mayor que `b`.
+func gr_comparar(a: entero, b: entero) -> entero:
+    n = leer64(a)
+    si n != leer64(b):
+        devolver n - leer64(b)
+    i = n
+    mientras i > 0:
+        x = leer64(a + i * 8)
+        z = leer64(b + i * 8)
+        si x != z:
+            devolver x - z
+        i -= 1
+    devolver 0
+
+# a = a - b (`a` no es menor que `b`).
+func gr_restar(a: entero, b: entero):
+    n = leer64(a)
+    nb = leer64(b)
+    presta = 0
+    para i en rango(n):
+        v = leer64(a + 8 + i * 8) - presta
+        si i < nb:
+            v -= leer64(b + 8 + i * 8)
+        presta = 0
+        si v < 0:
+            v += TROZO + 1
+            presta = 1
+        poner64(a + 8 + i * 8, v)
+    mientras n > 0 y leer64(a + n * 8) == 0:
+        n -= 1
+    poner64(a, n)
+
+# ---------- Las cifras de un decimal ----------
+#
+# El algoritmo «Schubfach» (Raffaello Giulietti): con el decimal en binario (c × 2^q) y una potencia de diez
+# aproximada con 128 bits, tres multiplicaciones dan el decimal y sus dos límites en la escala 10^k, con la
+# precisión justa para elegir bien entre los candidatos.
+
+# a × b, de 64 bits cada uno: devuelve la mitad alta del producto y deja la baja en `producto_bajo`.
+func por_alto(a: entero, b: entero) -> entero:
+    a0 = bits_y(a, TROZO)
+    a1 = bits_der(a, 32)
+    b0 = bits_y(b, TROZO)
+    b1 = bits_der(b, 32)
+    p00 = a0 * b0
+    p01 = a0 * b1
+    p10 = a1 * b0
+    medio = bits_der(p00, 32) + bits_y(p01, TROZO) + bits_y(p10, TROZO)
+    producto_bajo = bits_o(bits_izq(medio, 32), bits_y(p00, TROZO))
+    devolver a1 * b1 + bits_der(p01, 32) + bits_der(p10, 32) + bits_der(medio, 32)
+
+# Los 128 bits del cociente de `gr_potencia` entre `gr_divisor` (que está entre 2^127 y 2^128), en `entrada`.
+func gr_dividir_128(entrada: entero):
+    gr_desplazar(gr_divisor, 127)
+    alto = 0
+    bajo = 0
+    para vuelta en rango(128):
+        alto = bits_o(bits_izq(alto, 1), bits_der(bajo, 63))
+        bajo = bits_izq(bajo, 1)
+        si gr_comparar(gr_potencia, gr_divisor) >= 0:
+            gr_restar(gr_potencia, gr_divisor)
+            bajo += 1
+        gr_desplazar(gr_potencia, 1)
+    poner64(entrada, alto)
+    poner64(entrada + 8, bajo)
+
+# Dónde está 10^k (con k entre -292 y 324) con 128 bits: su mitad alta y su mitad baja, con el bit de más peso a
+# uno y redondeada hacia arriba. Cada potencia se calcula, con números grandes, la primera vez que hace falta.
+func potencia_de_10(k: entero) -> entero:
+    entrada = potencias + (k + 292) * 16
+    si leer64(entrada) != 0:
+        devolver entrada
+    exacta = verdadero
+    gr_poner(gr_potencia, 1)
+    gr_poner(gr_divisor, 1)
+    si k >= 0:
+        gr_por_diez_a(gr_potencia, k)
+        n = gr_bits(gr_potencia)
+        si n <= 128:
+            gr_desplazar(gr_potencia, 128 - n)
+        sino:
+            # 10^k acaba en k ceros en binario: los bits que se quitan son ceros si no pasan de k.
+            gr_desplazar(gr_divisor, n - 128)
+            exacta = n - 128 <= k
+    sino:
+        gr_por_diez_a(gr_divisor, 0 - k)
+        gr_desplazar(gr_potencia, 127 + gr_bits(gr_divisor))
+        exacta = falso
+    gr_dividir_128(entrada)
+    si no exacta:
+        poner64(entrada + 8, leer64(entrada + 8) + 1)
+        si leer64(entrada + 8) == 0:
+            poner64(entrada, leer64(entrada) + 1)
+    devolver entrada
+
+# cp × g (la potencia de 128 bits que hay en `g`), quedándose con los 64 bits de arriba; el último bit queda a uno
+# si se ha perdido algo (así se sabe que el valor no es exacto).
+func redondear_a_impar(g: entero, cp: entero) -> entero:
+    x1 = por_alto(cp, leer64(g + 8))
+    y1 = por_alto(cp, leer64(g))
+    y0 = producto_bajo + x1
+    si menor_sin_signo(y0, x1):
+        y1 += 1
+    si menor_sin_signo(1, y0):
+        devolver bits_o(y1, 1)
+    devolver y1
+
+# Las cifras más cortas que distinguen de sus vecinos al decimal (finito y mayor que cero) de bits `patron`: deja
+# en `cifras_decimal` dónde están (y cuántas son, en `n_cifras`) y devuelve `k`, donde el decimal vale
+# 0.cifras × 10^k. De varias igual de cortas, las más cercanas; si dos empatan, las mayores.
+func cifras_del_decimal(patron: entero) -> entero:
+    fraccion = bits_y(patron, 4503599627370495)
+    sesgado = bits_der(patron, 52)
+    c = fraccion
+    q = -1074
+    si sesgado != 0:
+        c = fraccion + 4503599627370496
+        q = sesgado - 1075
+    # Si la mantisa es par, el decimal también se lee de quien cae justo en un límite.
+    par = bits_y(c, 1) == 0
+    # En una potencia de dos, el vecino de abajo está a la mitad de distancia.
+    cerca = 0
+    si fraccion == 0 y sesgado != 0:
+        cerca = 1
+    # k es el exponente de diez de la última cifra: piso(log10(2^q)), o de 3/4 de eso si el de abajo está cerca.
+    k = bits_der_signo(q * 1262611 - cerca * 524031, 22)
+    h = q + bits_der_signo((0 - k) * 1741647, 19) + 1
+    g = potencia_de_10(0 - k)
+    # El decimal y sus dos límites, por cuatro, en unidades de 10^k.
+    abajo = redondear_a_impar(g, bits_izq(4 * c - 2 + cerca, h))
+    vb = redondear_a_impar(g, bits_izq(4 * c, h))
+    arriba = redondear_a_impar(g, bits_izq(4 * c + 2, h))
+    si no par:
+        abajo += 1
+        arriba -= 1
+    s = bits_der(vb, 2)
+    d = -1
+    si s >= 10:
+        # ¿Vale con una cifra menos? Solo si uno de los dos candidatos cae dentro.
+        sp = dividir_sin_signo(s, 10)
+        corto_abajo = abajo <= 40 * sp
+        corto_arriba = 40 * sp + 40 <= arriba
+        si corto_abajo != corto_arriba:
+            d = sp + entero(corto_arriba)
+            k += 1
+    si d < 0:
+        dentro_abajo = abajo <= 4 * s
+        dentro_arriba = 4 * s + 4 <= arriba
+        si dentro_abajo != dentro_arriba:
+            d = s + entero(dentro_arriba)
+        sino:
+            # Los dos valen (o ninguno): el más cercano, y en el empate el de arriba.
+            d = s + entero(vb >= 4 * s + 2)
+    mientras resto_sin_signo(d, 10) == 0:
+        d = dividir_sin_signo(d, 10)
+        k += 1
+    # En el mismo sitio donde se escriben los enteros: hay que usarlas antes de escribir otro.
+    cifras_decimal = escribir_cifras(d, cifras + 24)
+    n_cifras = cifras + 24 - cifras_decimal
+    devolver n_cifras + k
+
+# Como `repr` de Python: `2.0` en vez de `2`, y notación científica (`1e+16`, `1.5e-05`) fuera de [1e-4, 1e16).
+func escribir_decimal(t: entero, x: decimal):
+    si x != x:
+        tira_dato(t, dato("nan"))
+        devolver
+    patron = bits_de_decimal(x)
+    si patron < 0:
+        tira_byte(t, 45)
+    patron = bits_y(patron, ENTERO_MAXIMO)
+    si bits_der(patron, 52) == 2047:
+        tira_dato(t, dato("inf"))
+        devolver
+    a = decimal_de_bits(patron)
+    cientifico = a != 0.0 y (a < 0.0001 o a >= 10000000000000000.0)
+    n = 0
+    si no cientifico:
+        n = entero(a)
+        si decimal(n) == a:
+            tira_entero(t, n)
+            tira_dato(t, dato(".0"))
+            devolver
+    k = cifras_del_decimal(patron)
+    n = n_cifras
+    si cientifico:
+        tira_byte(t, leer8(cifras_decimal))
+        si n > 1:
+            tira_byte(t, 46)
+            tira_bytes(t, cifras_decimal + 1, n - 1)
+        tira_byte(t, 101)
+        exponente = k - 1
+        si exponente < 0:
+            tira_byte(t, 45)
+            exponente = 0 - exponente
+        sino:
+            tira_byte(t, 43)
+        si exponente < 10:
+            tira_byte(t, 48)
+        tira_entero(t, exponente)
+    sino si k <= 0:
+        tira_dato(t, dato("0."))
+        para i en rango(0 - k):
+            tira_byte(t, 48)
+        tira_bytes(t, cifras_decimal, n)
+    sino:
+        tira_bytes(t, cifras_decimal, k)
+        tira_byte(t, 46)
+        tira_bytes(t, cifras_decimal + k, n - k)
+
+func rau_texto_de_decimal(x: decimal) -> entero:
+    tira_vaciar(tira_temporal)
+    escribir_decimal(tira_temporal, x)
+    devolver texto_de_tira(tira_temporal)
+
+func rau_imprimir_decimal(ctx: entero, x: decimal):
+    escribir_decimal(ctx + CTX_LINEA, x)
+
+# ---------- Cuentas ----------
+
+# Pasa a entero un decimal ya redondeado, comprobando que cabe.
+func a_entero(ctx: entero, original: decimal, redondeado: decimal) -> entero:
+    si redondeado >= -9223372036854775808.0 y redondeado < 9223372036854775808.0:
+        devolver entero(redondeado)
+    m = fallo(ctx)
+    tira_dato(m, dato("no se puede convertir "))
+    escribir_decimal(m, original)
+    tira_dato(m, dato(" a entero"))
+    devolver 0
+
+func rau_piso(ctx: entero, x: decimal) -> entero:
+    devolver a_entero(ctx, x, piso_decimal(x))
+
+func rau_techo(ctx: entero, x: decimal) -> entero:
+    devolver a_entero(ctx, x, techo_decimal(x))
+
+# Como `round` de Python: los empates van al par (`redondear(2.5)` es 2).
+func rau_redondear(ctx: entero, x: decimal) -> entero:
+    devolver a_entero(ctx, x, cercano_decimal(x))
+
+func rau_raiz(ctx: entero, x: decimal) -> decimal:
+    si x < 0.0:
+        m = fallo(ctx)
+        tira_dato(m, dato("no existe la raíz cuadrada real de "))
+        escribir_decimal(m, x)
+        devolver 0.0
+    devolver raiz_decimal(x)
+
+# ---------- De texto a decimal ----------
+
+# ¿Son los bytes `[ini, fin)` la palabra `d` (un dato fijo en minúsculas), sin mirar mayúsculas?
+func es_palabra(ini: entero, fin: entero, d: entero) -> booleano:
+    si fin - ini != leer32(d):
+        devolver falso
+    para i en rango(fin - ini):
+        si bits_o(leer8(ini + i), 32) != leer8(d + 4 + i):
+            devolver falso
+    devolver verdadero
+
+# El decimal (sus bits) más cercano a N × 10^e10, donde N es el entero que hay en `gr_mant`; el empate, al par.
+# Lo que no cabe es infinito, y lo demasiado pequeño, cero.
+#
+# Con enteros exactos: el valor es N / M; se dobla uno u otro hasta que el cociente tiene 53 bits (o los que quepan,
+# si es más pequeño que el menor decimal normal) y se divide bit a bit; lo que sobra dice hacia dónde redondear.
+func decimal_mas_cercano(e10: entero) -> entero:
+    gr_poner(gr_escala, 1)
+    si e10 >= 0:
+        gr_por_diez_a(gr_mant, e10)
+    sino:
+        gr_por_diez_a(gr_escala, 0 - e10)
+    # `doblar` es cuántas veces hay que doblar N: el valor es cociente × 2^-doblar.
+    doblar = minimo(52 - gr_bits(gr_mant) + gr_bits(gr_escala), 1074)
+    si doblar <= -972:
+        devolver INFINITO
+    si doblar >= 0:
+        gr_desplazar(gr_mant, doblar)
+    sino:
+        gr_desplazar(gr_escala, 0 - doblar)
+    gr_desplazar(gr_escala, 52)
+    si doblar < 1074 y gr_comparar(gr_mant, gr_escala) < 0:
+        gr_desplazar(gr_mant, 1)
+        doblar += 1
+    cociente = 0
+    bit = 4503599627370496
+    mientras bit > 0:
+        si gr_comparar(gr_mant, gr_escala) >= 0:
+            gr_restar(gr_mant, gr_escala)
+            cociente += bit
+        gr_desplazar(gr_mant, 1)
+        bit = bits_der(bit, 1)
+    # Lo que sobra, doblado, frente al divisor: más de la mitad sube; la mitad justa, solo si deja un par.
+    c = gr_comparar(gr_mant, gr_escala)
+    si c > 0 o (c == 0 y bits_y(cociente, 1) == 1):
+        cociente += 1
+    # El exponente va en los bits de arriba; si el cociente llega a 2^53, él solo le suma uno.
+    devolver minimo(bits_izq(1074 - doblar, 52) + cociente, INFINITO)
+
+# El decimal (sus bits) más cercano a mantisa × 10^e10 (con la mantisa mayor que cero y `e10` entre -292 y 324),
+# o -1 si con los 128 bits de la potencia de diez no se sabe hacia dónde redondear (queda justo entre dos
+# decimales) o si no es un decimal normal: eso lo resuelve `decimal_mas_cercano`.
+func decimal_rapido(mantisa: entero, e10: entero) -> entero:
+    ceros = ceros_delante(mantisa)
+    w = bits_izq(mantisa, ceros)
+    g = potencia_de_10(e10)
+    # Los 128 bits de arriba de w × g. Como la potencia está redondeada (por menos de una unidad) y se desprecia
+    # la parte baja, el valor de verdad queda a menos de una unidad de `medio`.
+    alto = por_alto(w, leer64(g))
+    medio = producto_bajo
+    x1 = por_alto(w, leer64(g + 8))
+    medio += x1
+    si menor_sin_signo(medio, x1):
+        alto += 1
+    # La mantisa del decimal son los 53 bits de arriba; lo demás dice hacia dónde redondear.
+    sobran = 10
+    si alto < 0:
+        sobran = 11
+    m = bits_der(alto, sobran)
+    resto = bits_y(alto, bits_izq(1, sobran) - 1)
+    mitad = bits_izq(1, sobran - 1)
+    si resto == mitad y medio == 0:
+        devolver -1
+    si resto > mitad o (resto == mitad y medio != 0):
+        m += 1
+    # 10^e10 es g × 2^(piso(log2(10^e10)) - 127): el exponente del último bit de la mantisa.
+    exponente = bits_der_signo(e10 * 1741647, 19) + 1 - ceros + sobran
+    si m == 9007199254740992:
+        m = 4503599627370496
+        exponente += 1
+    si exponente < -1074 o exponente > 971:
+        devolver -1
+    devolver bits_izq(exponente + 1074, 52) + m
+
+# Deja en `gr_mant` el entero que forman las cifras escritas entre `ini` y `fin` (sin el punto ni los ceros de
+# delante; como mucho, las 768 primeras), de nueve en nueve.
+func cifras_a_grande(ini: entero, fin: entero):
+    gr_poner(gr_mant, 0)
+    significativas = 0
+    trozo = 0
+    peso = 1
+    mientras ini < fin:
+        b = leer8(ini) - 48
+        si b >= 0 y (significativas > 0 o b != 0) y significativas < 768:
+            significativas += 1
+            trozo = trozo * 10 + b
+            peso = peso * 10
+            si peso == 1000000000:
+                gr_por(gr_mant, peso)
+                gr_sumar_pequeno(gr_mant, trozo)
+                trozo = 0
+                peso = 1
+        ini += 1
+    gr_por(gr_mant, peso)
+    gr_sumar_pequeno(gr_mant, trozo)
+
+# `decimal("3.5")`: consume el texto. Admite espacios alrededor, un signo, un exponente (`1e-3`), `inf` y `nan`.
+# Da el decimal más cercano a lo escrito, tenga las cifras que tenga.
+func rau_texto_a_decimal(ctx: entero, p: entero) -> decimal:
+    fin = p + TX_BYTES + largo_de_texto(p)
+    i = sin_espacios_delante(p + TX_BYTES, fin)
+    fin = sin_espacios_detras(i, fin)
+    negativo = falso
+    si i < fin y (leer8(i) == 45 o leer8(i) == 43):
+        negativo = leer8(i) == 45
+        i += 1
+    valor = 0.0
+    valido = verdadero
+    si es_palabra(i, fin, dato("inf")) o es_palabra(i, fin, dato("infinity")):
+        valor = decimal_de_bits(INFINITO)
+    sino si es_palabra(i, fin, dato("nan")):
+        valor = decimal_de_bits(9221120237041090560)
+    sino:
+        # Las 18 primeras cifras (sin los ceros de delante ni el punto) van a `mantisa`; `exponente` es el de diez
+        # que les toca a todas las que cuentan (como mucho 768: más no cambian el resultado).
+        ini_cifras = i
+        mantisa = 0
+        exponente = 0
+        cifras_leidas = 0
+        significativas = 0
+        tras_el_punto = falso
+        sobra = falso
+        mientras i < fin:
+            b = leer8(i) - 48
+            si b == -2 y no tras_el_punto:
+                tras_el_punto = verdadero
+            sino si b >= 0 y b <= 9:
+                cifras_leidas += 1
+                si significativas == 0 y b == 0:
+                    si tras_el_punto:
+                        exponente -= 1
+                sino si significativas < 768:
+                    significativas += 1
+                    si significativas <= 18:
+                        mantisa = mantisa * 10 + b
+                    si tras_el_punto:
+                        exponente -= 1
+                sino:
+                    # De las demás basta saber si alguna no es cero.
+                    sobra = sobra o b != 0
+                    si no tras_el_punto:
+                        exponente += 1
+            sino:
+                romper
+            i += 1
+        fin_cifras = i
+        valido = cifras_leidas > 0
+        si valido y i < fin y bits_o(leer8(i), 32) == 101:
+            i += 1
+            resta = falso
+            si i < fin y (leer8(i) == 45 o leer8(i) == 43):
+                resta = leer8(i) == 45
+                i += 1
+            escrito = 0
+            valido = i < fin
+            mientras i < fin y leer8(i) >= 48 y leer8(i) <= 57:
+                escrito = minimo(escrito * 10 + leer8(i) - 48, 100000)
+                i += 1
+            si resta:
+                escrito = 0 - escrito
+            exponente += escrito
+        valido = valido y i == fin
+        si valido y significativas > 0:
+            si significativas <= 15 y exponente >= -22 y exponente <= 22:
+                # Lo habitual: la mantisa y las potencias de diez hasta 10^22 son exactas, y una sola operación
+                # redondea bien.
+                potencia_de_diez = 1.0
+                para k en rango(maximo(exponente, 0 - exponente)):
+                    potencia_de_diez = potencia_de_diez * 10.0
+                si exponente < 0:
+                    valor = decimal(mantisa) / potencia_de_diez
+                sino:
+                    valor = decimal(mantisa) * potencia_de_diez
+            sino:
+                patron = -1
+                si no sobra y significativas <= 18 y exponente >= -292 y exponente <= 324:
+                    patron = decimal_rapido(mantisa, exponente)
+                si patron < 0:
+                    si exponente + significativas > 310:
+                        patron = INFINITO
+                    sino si exponente + significativas < -326:
+                        patron = 0
+                    sino:
+                        cifras_a_grande(ini_cifras, fin_cifras)
+                        si sobra:
+                            gr_por(gr_mant, 10)
+                            gr_sumar_pequeno(gr_mant, 1)
+                            exponente -= 1
+                        patron = decimal_mas_cercano(exponente)
+                valor = decimal_de_bits(patron)
+    si no valido:
+        m = fallo(ctx)
+        tira_dato(m, dato("no se puede convertir el texto \""))
+        tira_texto(m, p)
+        tira_dato(m, dato("\" a decimal"))
+        valor = 0.0
+        negativo = falso
+    rau_soltar(p)
+    si negativo:
+        devolver -valor
+    devolver valor

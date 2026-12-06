@@ -1,5 +1,5 @@
 // Ensambla `herramientas/sistema_windows_arm64.asm` con armasm64 (de las Build Tools de Visual Studio) y escribe sus
-// bytes en `compilador/arm64.ara`, entre las líneas `# --- anfitrion_arm64 ---` y `# --- fin de anfitrion_arm64 ---`:
+// bytes en `compilador/arm64.rau`, entre las líneas `# --- anfitrion_arm64 ---` y `# --- fin de anfitrion_arm64 ---`:
 // los bytes (con los saltos entre sus funciones ya resueltos) y dónde empieza cada función que se exporta.
 //
 //     node herramientas/sistema-arm64.mjs [ruta/a/armasm64.exe]
@@ -27,7 +27,7 @@ function buscarArmasm() {
 }
 
 const armasm = process.argv[2] ?? buscarArmasm();
-const tmp = mkdtempSync(join(tmpdir(), 'ara_arm64_'));
+const tmp = mkdtempSync(join(tmpdir(), 'rau_arm64_'));
 const obj = join(tmp, 'sistema.obj');
 execFileSync(armasm, ['-nologo', join(raiz, 'herramientas/sistema_windows_arm64.asm'), '-o', obj], { stdio: 'inherit' });
 
@@ -83,9 +83,9 @@ const bloque = [
   '# --- fin de anfitrion_arm64 ---',
 ].join('\n');
 
-const ruta = join(raiz, 'compilador/arm64.ara');
+const ruta = join(raiz, 'compilador/arm64.rau');
 const texto = existsSync(ruta) ? readFileSync(ruta, 'utf8') : '';
 const nuevo = texto.replace(/# --- anfitrion_arm64 ---[\s\S]*# --- fin de anfitrion_arm64 ---/, () => bloque);
-if (nuevo === texto && !texto.includes(bloque)) throw new Error('faltan las marcas `# --- anfitrion_arm64 ---` en arm64.ara');
+if (nuevo === texto && !texto.includes(bloque)) throw new Error('faltan las marcas `# --- anfitrion_arm64 ---` en arm64.rau');
 writeFileSync(ruta, nuevo);
 console.log(`anfitrión ARM64: ${codigo.length} bytes; ${JSON.stringify(donde)}`);

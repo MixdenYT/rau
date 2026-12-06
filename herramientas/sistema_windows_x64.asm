@@ -1,5 +1,5 @@
-; Lo del anfitrión en los ejecutables de Windows (x64) de `compilador/nativo.ara`. Se ensambla con ml64 y sus bytes
-; van en `sistema_windows` de `nativo.ara` (ver `herramientas/sistema-windows.mjs`).
+; Lo del anfitrión en los ejecutables de Windows (x64) de `compilador/nativo.rau`. Se ensambla con ml64 y sus bytes
+; van en `sistema_windows` de `nativo.rau` (ver `herramientas/sistema-windows.mjs`).
 ;
 ; `llamada` imita la instrucción `syscall` de Linux con las funciones de kernel32.dll: recibe el número en eax y los
 ; argumentos en rdi, rsi, rdx; devuelve en rax (un negativo si falla) y, como `syscall`, solo cambia rax, rcx y r11.
@@ -8,7 +8,7 @@
 ; confirma memoria ya reservada, que Windows no da hasta que se pide), exit (60) y clock_gettime (228).
 ;
 ; Detrás va `sistema`: `herramientas/sistema_linux_x64.s` con `call llamada` en vez de `syscall`. Acaba en `push r13`:
-; la llamada a `ara_wasm_reservar` y el `ret` los pone `nativo.ara`.
+; la llamada a `rau_wasm_reservar` y el `ret` los pone `nativo.rau`.
 ;
 ; Las direcciones son fijas: el ejecutable se carga en 3F0000h y la tabla de importaciones (IAT) de kernel32.dll
 ; empieza en 3F10D0h, una entrada de 8 bytes por función, en este orden. La entrada de la consola se guarda en un
@@ -611,7 +611,7 @@ x_linea:
     shl r14, 32
     or rax, r14
     jmp x_fin
-; Pide r13 bytes al runtime: `nativo.ara` pone detrás la llamada a `ara_wasm_reservar` y el `ret`.
+; Pide r13 bytes al runtime: `nativo.rau` pone detrás la llamada a `rau_wasm_reservar` y el `ret`.
 x_pedir:
     push r13
 todo ENDP

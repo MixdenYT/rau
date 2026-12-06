@@ -1,0 +1,300 @@
+# Los diccionarios: recuerdan el orden en que se añadió cada clave. La clave es un entero o un texto.
+#
+# Un diccionario guarda sus entradas (clave, valor) en orden, y un índice para encontrarlas: una tabla de casillas
+# con el número de la entrada (más uno) en el sitio que dice el hash de su clave, o en el siguiente libre. Quitar
+# una entrada deja un hueco, para no mover las demás; cuando hay más huecos que entradas se rehace todo de una vez.
+#
+# Las funciones que reciben una clave de texto la *consumen*, como el resto de funciones con textos.
+importar memoria
+importar textos
+importar contexto
+importar listas
+
+# Los campos de un diccionario (4 bytes cada uno, salvo la clase de los valores): su cuenta de referencias, si la
+# clave es un texto, la clase de los valores, dónde están las entradas, cuántas hay (con los huecos), cuántas
+# caben, cuántos huecos hay, dónde está el índice y cuántas casillas tiene (una potencia de dos).
+const DI_CLAVE_TEXTO = 4
+const DI_ELEM = 8
+const DI_ENTRADAS = 16
+const DI_USADAS = 20
+const DI_CAPACIDAD = 24
+const DI_HUECOS = 28
+const DI_INDICE = 32
+const DI_CASILLAS = 36
+# Una entrada: la clave y el valor (8 bytes cada uno), el hash de la clave y si sigue viva (4 bytes cada uno).
+const ENTRADA = 24
+# La casilla de una entrada que se quitó: ahí no se acaba la búsqueda.
+const BORRADA = 4294967295
+const MEZCLA = -7046029254386353131
+
+func mezclar(h: entero) -> entero:
+    # En una sola expresión: así se copia en el sitio de cada llamada.
+    devolver bits_xor(h * MEZCLA, bits_der(h * MEZCLA, 32))
+
+# El hash (de 32 bits) de la clave `k` del diccionario `d`.
+func hash_de_clave(d: entero, k: entero) -> entero:
+    h = k
+    si leer32(d + DI_CLAVE_TEXTO) != 0:
+        n = largo_de_texto(k)
+        h = n
+        i = 0
+        mientras i + 8 <= n:
+            h = mezclar(bits_xor(h, leer64(k + TX_BYTES + i)))
+            i += 8
+        mientras i < n:
+            h = mezclar(bits_xor(h, leer8(k + TX_BYTES + i)))
+            i += 1
+    devolver bits_y(mezclar(h), 4294967295)
+
+func soltar_clave(d: entero, k: entero):
+    si leer32(d + DI_CLAVE_TEXTO) != 0:
+        rau_soltar(k)
+
+# La casilla del índice que lleva a la clave `k` (de hash `h`), o -1 si no está. No consume la clave.
+func dic_buscar(d: entero, k: entero, h: entero) -> entero:
+    casillas = leer32(d + DI_CASILLAS)
+    si casillas == 0:
+        devolver -1
+    indice = leer32(d + DI_INDICE)
+    entradas = leer32(d + DI_ENTRADAS)
+    es_texto = leer32(d + DI_CLAVE_TEXTO) != 0
+    i = bits_y(h, casillas - 1)
+    mientras verdadero:
+        e = leer32(indice + i * 4)
+        si e == 0:
+            devolver -1
+        si e != BORRADA:
+            entrada = entradas + (e - 1) * ENTRADA
+            si leer32(entrada + 16) == h:
+                si es_texto:
+                    si comparar_textos(leer64(entrada), k) == 0:
+                        devolver i
+                sino si leer64(entrada) == k:
+                    devolver i
+        i = bits_y(i + 1, casillas - 1)
+    devolver -1
+
+# La entrada a la que lleva la casilla `casilla` del índice.
+func entrada_de(d: entero, casilla: entero) -> entero:
+    devolver leer32(d + DI_ENTRADAS) + (leer32(leer32(d + DI_INDICE) + casilla * 4) - 1) * ENTRADA
+
+# Apunta en el índice que la clave de hash `h` (que no está) es la entrada número `pos`.
+func dic_indexar(d: entero, h: entero, pos: entero):
+    casillas = leer32(d + DI_CASILLAS)
+    indice = leer32(d + DI_INDICE)
+    i = bits_y(h, casillas - 1)
+    mientras leer32(indice + i * 4) != 0 y leer32(indice + i * 4) != BORRADA:
+        i = bits_y(i + 1, casillas - 1)
+    poner32(indice + i * 4, pos + 1)
+
+# Junta las entradas vivas (sin cambiar su orden) y rehace el índice, con sitio para una más sin llenarlo.
+func dic_rehacer(d: entero):
+    entradas = leer32(d + DI_ENTRADAS)
+    vivas = 0
+    para i en rango(leer32(d + DI_USADAS)):
+        origen = entradas + i * ENTRADA
+        si leer32(origen + 20) != 0:
+            si vivas != i:
+                copiar_memoria(entradas + vivas * ENTRADA, origen, ENTRADA)
+            vivas += 1
+    poner32(d + DI_USADAS, vivas)
+    poner32(d + DI_HUECOS, 0)
+    casillas = leer32(d + DI_CASILLAS)
+    nuevas = maximo(casillas, 8)
+    mientras (vivas + 1) * 2 > nuevas:
+        nuevas = nuevas * 2
+    si nuevas != casillas:
+        si casillas > 0:
+            liberar(leer32(d + DI_INDICE), casillas * 4)
+        poner32(d + DI_INDICE, reservar(nuevas * 4))
+        poner32(d + DI_CASILLAS, nuevas)
+    llenar_memoria(leer32(d + DI_INDICE), 0, nuevas * 4)
+    para i en rango(vivas):
+        dic_indexar(d, leer32(entradas + i * ENTRADA + 16), i)
+
+func rau_dic_nuevo(clave_texto: entero, elem: entero) -> entero:
+    d = reservar(40)
+    limpiar(d, 40)
+    poner32(d, 1)
+    poner32(d + DI_CLAVE_TEXTO, entero(clave_texto != 0))
+    poner64(d + DI_ELEM, elem)
+    vivos += 1
+    devolver d
+
+func dic_sin_valor() -> entero:
+    devolver dato("este diccionario todavía no tiene valor: asígnale uno antes de usarlo")
+
+# `d[k] = v` y los literales: `d` se presta; `k` y `v` pasan a ser del diccionario.
+func rau_dic_poner(ctx: entero, d: entero, k: entero, v: entero):
+    si d == 0:
+        fallar(ctx, dic_sin_valor())
+        devolver
+    h = hash_de_clave(d, k)
+    casilla = dic_buscar(d, k, h)
+    si casilla >= 0:
+        entrada = entrada_de(d, casilla)
+        viejo = leer64(entrada + 8)
+        poner64(entrada + 8, v)
+        soltar_ranura(leer64(d + DI_ELEM), viejo)
+        # Ya había una clave igual.
+        soltar_clave(d, k)
+        devolver
+    # El índice se rehace antes de pasar de tres cuartos (los huecos también ocupan casilla).
+    si (leer32(d + DI_USADAS) + 1) * 4 > leer32(d + DI_CASILLAS) * 3:
+        dic_rehacer(d)
+    usadas = leer32(d + DI_USADAS)
+    capacidad = leer32(d + DI_CAPACIDAD)
+    si usadas == capacidad:
+        nuevas = reservar(maximo(capacidad * 2, 4) * ENTRADA)
+        si capacidad > 0:
+            copiar_memoria(nuevas, leer32(d + DI_ENTRADAS), usadas * ENTRADA)
+            liberar(leer32(d + DI_ENTRADAS), capacidad * ENTRADA)
+        poner32(d + DI_ENTRADAS, nuevas)
+        poner32(d + DI_CAPACIDAD, maximo(capacidad * 2, 4))
+    entrada = leer32(d + DI_ENTRADAS) + usadas * ENTRADA
+    poner64(entrada, k)
+    poner64(entrada + 8, v)
+    poner32(entrada + 16, h)
+    poner32(entrada + 20, 1)
+    poner32(d + DI_USADAS, usadas + 1)
+    dic_indexar(d, h, usadas)
+
+func clase_de_clave(d: entero) -> entero:
+    si leer32(d + DI_CLAVE_TEXTO) != 0:
+        devolver ELEM_TEXTO
+    devolver ELEM_ENTERO
+
+func falta_la_clave(ctx: entero, d: entero, k: entero):
+    m = fallo(ctx)
+    tira_dato(m, dato("la clave "))
+    escribir_valor(m, clase_de_clave(d), k)
+    tira_dato(m, dato(" no existe en el diccionario"))
+
+# `d[k]`: devuelve el valor sin contarlo (el código generado lo retiene). Falla si la clave no existe.
+func rau_dic_obtener(ctx: entero, d: entero, k: entero) -> entero:
+    si d == 0:
+        fallar(ctx, dic_sin_valor())
+        devolver 0
+    casilla = dic_buscar(d, k, hash_de_clave(d, k))
+    r = 0
+    si casilla >= 0:
+        r = leer64(entrada_de(d, casilla) + 8)
+    sino:
+        falta_la_clave(ctx, d, k)
+    soltar_clave(d, k)
+    devolver r
+
+func rau_dic_largo(d: entero) -> entero:
+    si d == 0:
+        devolver 0
+    devolver leer32(d + DI_USADAS) - leer32(d + DI_HUECOS)
+
+func rau_dic_retener(d: entero):
+    si d != 0:
+        poner32(d, leer32(d) + 1)
+
+func rau_dic_soltar(d: entero):
+    si d == 0:
+        devolver
+    cuenta = leer32(d) - 1
+    poner32(d, cuenta)
+    si cuenta != 0:
+        devolver
+    entradas = leer32(d + DI_ENTRADAS)
+    elem = leer64(d + DI_ELEM)
+    para i en rango(leer32(d + DI_USADAS)):
+        entrada = entradas + i * ENTRADA
+        si leer32(entrada + 20) != 0:
+            soltar_clave(d, leer64(entrada))
+            soltar_ranura(elem, leer64(entrada + 8))
+    si leer32(d + DI_CAPACIDAD) > 0:
+        liberar(entradas, leer32(d + DI_CAPACIDAD) * ENTRADA)
+    si leer32(d + DI_CASILLAS) > 0:
+        liberar(leer32(d + DI_INDICE), leer32(d + DI_CASILLAS) * 4)
+    liberar(d, 40)
+    vivos -= 1
+
+func rau_lib_tiene(ctx: entero, d: entero, k: entero) -> entero:
+    si d == 0:
+        fallar(ctx, dic_sin_valor())
+        devolver 0
+    hay = dic_buscar(d, k, hash_de_clave(d, k)) >= 0
+    soltar_clave(d, k)
+    devolver entero(hay)
+
+func rau_lib_quitar(ctx: entero, d: entero, k: entero) -> entero:
+    si d == 0:
+        fallar(ctx, dic_sin_valor())
+        devolver 0
+    casilla = dic_buscar(d, k, hash_de_clave(d, k))
+    si casilla < 0:
+        falta_la_clave(ctx, d, k)
+    sino:
+        entrada = entrada_de(d, casilla)
+        clave = leer64(entrada)
+        valor = leer64(entrada + 8)
+        poner32(entrada + 20, 0)
+        poner32(leer32(d + DI_INDICE) + casilla * 4, BORRADA)
+        huecos = leer32(d + DI_HUECOS) + 1
+        poner32(d + DI_HUECOS, huecos)
+        si huecos * 2 > leer32(d + DI_USADAS):
+            dic_rehacer(d)
+        soltar_clave(d, clave)
+        soltar_ranura(leer64(d + DI_ELEM), valor)
+    soltar_clave(d, k)
+    devolver 0
+
+# `claves(d)` (si `de_claves`) o `valores(d)`: una lista nueva con referencias propias a lo que contiene.
+func lista_del_dic(ctx: entero, d: entero, de_claves: booleano) -> entero:
+    si d == 0:
+        fallar(ctx, dic_sin_valor())
+        devolver rau_lista_nueva(ELEM_ENTERO, 0)
+    elem = leer64(d + DI_ELEM)
+    desplazamiento = 8
+    si de_claves:
+        elem = clase_de_clave(d)
+        desplazamiento = 0
+    l = rau_lista_nueva(elem, rau_dic_largo(d))
+    para i en rango(leer32(d + DI_USADAS)):
+        entrada = leer32(d + DI_ENTRADAS) + i * ENTRADA
+        si leer32(entrada + 20) != 0:
+            x = leer64(entrada + desplazamiento)
+            retener_ranura(elem, x)
+            rau_lista_push(l, x)
+    devolver l
+
+func rau_lib_claves(ctx: entero, d: entero) -> entero:
+    devolver lista_del_dic(ctx, d, verdadero)
+
+func rau_lib_valores(ctx: entero, d: entero) -> entero:
+    devolver lista_del_dic(ctx, d, falso)
+
+# ---------- Como texto ----------
+
+# `{'a': 1, 'b': 2}`
+func escribir_dic(t: entero, d: entero):
+    si d == 0:
+        tira_dato(t, dato("<sin valor>"))
+        devolver
+    tira_byte(t, 123)
+    primera = verdadero
+    para i en rango(leer32(d + DI_USADAS)):
+        entrada = leer32(d + DI_ENTRADAS) + i * ENTRADA
+        si leer32(entrada + 20) != 0:
+            si no primera:
+                tira_dato(t, dato(", "))
+            primera = falso
+            escribir_valor(t, clase_de_clave(d), leer64(entrada))
+            tira_dato(t, dato(": "))
+            escribir_valor(t, leer64(d + DI_ELEM), leer64(entrada + 8))
+    tira_byte(t, 125)
+
+func rau_texto_de_dic(d: entero) -> entero:
+    tira_vaciar(tira_temporal)
+    escribir_dic(tira_temporal, d)
+    rau_dic_soltar(d)
+    devolver texto_de_tira(tira_temporal)
+
+func rau_imprimir_dic(ctx: entero, d: entero):
+    escribir_dic(ctx + CTX_LINEA, d)
+    rau_dic_soltar(d)

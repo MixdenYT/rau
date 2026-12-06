@@ -1,0 +1,14 @@
+# Una constante es un valor fijo, visible en todo el programa (también dentro de las funciones).
+# Su valor usa literales y otras constantes definidas antes.
+const ANCHO = 4
+const ALTO = 3
+const AREA = ANCHO * ALTO
+const PI: decimal = 3.14159
+const NOMBRE = "Rau"
+const SALUDO = "Hola, {NOMBRE}"
+
+func perimetro() -> entero:
+    devolver 2 * (ANCHO + ALTO)
+
+imprimir(SALUDO, AREA, perimetro(), PI * 2)
+# ANCHO = 5     # error: `ANCHO` es una constante y no se puede cambiar

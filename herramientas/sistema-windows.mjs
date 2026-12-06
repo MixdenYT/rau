@@ -1,5 +1,5 @@
 // Ensambla `herramientas/sistema_windows_x64.asm` con ml64 (de las Build Tools de Visual Studio) y escribe sus bytes
-// en `compilador/nativo.ara`, entre las líneas `# --- sistema_windows ---` y `# --- fin de sistema_windows ---`.
+// en `compilador/nativo.rau`, entre las líneas `# --- sistema_windows ---` y `# --- fin de sistema_windows ---`.
 //
 //     node herramientas/sistema-windows.mjs [ruta/a/ml64.exe]
 import { execFileSync } from 'node:child_process';
@@ -26,7 +26,7 @@ function buscarMl64() {
 }
 
 const ml64 = process.argv[2] ?? buscarMl64();
-const tmp = mkdtempSync(join(tmpdir(), 'ara_asm_'));
+const tmp = mkdtempSync(join(tmpdir(), 'rau_asm_'));
 const obj = join(tmp, 'sistema.obj');
 execFileSync(ml64, ['/nologo', '/c', '/Fo' + obj, join(raiz, 'herramientas/sistema_windows_x64.asm')], { stdio: 'inherit' });
 
@@ -73,9 +73,9 @@ const bloque = [
   '# --- fin de sistema_windows ---',
 ].join('\n');
 
-const ruta = join(raiz, 'compilador/nativo.ara');
+const ruta = join(raiz, 'compilador/nativo.rau');
 const texto = readFileSync(ruta, 'utf8');
 const nuevo = texto.replace(/# --- sistema_windows ---[\s\S]*# --- fin de sistema_windows ---/, () => bloque);
-if (nuevo === texto && !texto.includes(bloque)) throw new Error('faltan las marcas `# --- sistema_windows ---` en nativo.ara');
+if (nuevo === texto && !texto.includes(bloque)) throw new Error('faltan las marcas `# --- sistema_windows ---` en nativo.rau');
 writeFileSync(ruta, nuevo);
 console.log(`llamada: ${inicioSistema} bytes; sistema: ${codigo.length - inicioSistema} bytes`);

@@ -1,30 +1,30 @@
-# Guía del lenguaje Ara (v0.1)
+# Guía del lenguaje Rau (v0.1)
 
 ## Estructura de un programa
 
-Un archivo `.ara` se ejecuta de arriba abajo, como un script de Python. Las funciones pueden definirse en cualquier parte del archivo y usarse antes de su definición.
+Un archivo `.rau` se ejecuta de arriba abajo, como un script de Python. Las funciones pueden definirse en cualquier parte del archivo y usarse antes de su definición.
 
 Los bloques se marcan con `:` al final de la línea y **sangría** en las líneas siguientes. Se recomiendan 4 espacios por nivel. Los comentarios empiezan por `#`.
 
 ## Módulos
 
-Un programa puede repartirse en varios archivos. `importar carpeta.archivo` carga `carpeta/archivo.ara` (la ruta se cuenta desde la carpeta del programa principal) y deja disponibles sus funciones, estructuras y enumeraciones:
+Un programa puede repartirse en varios archivos. `importar carpeta.archivo` carga `carpeta/archivo.rau` (la ruta se cuenta desde la carpeta del programa principal) y deja disponibles sus funciones, estructuras y enumeraciones:
 
 ```python
-# geometria.ara  (un módulo solo contiene definiciones)
+# geometria.rau  (un módulo solo contiene definiciones)
 importar texto
 
 estructura Rectangulo:
     ancho: entero
     alto: entero
 
-# principal.ara
+# principal.rau
 importar geometria
 
 r = Rectangulo(3, 4)
 ```
 
-Cada módulo se carga una sola vez aunque se importe desde varios sitios, y las importaciones circulares no dan problemas. Los errores, de compilación o de ejecución, señalan el archivo y la línea del módulo donde ocurren. `ara compilar` incrusta en el ejecutable el programa y todos sus módulos.
+Cada módulo se carga una sola vez aunque se importe desde varios sitios, y las importaciones circulares no dan problemas. Los errores, de compilación o de ejecución, señalan el archivo y la línea del módulo donde ocurren. `rau compilar` incrusta en el ejecutable el programa y todos sus módulos.
 
 Los nombres importados se pueden usar directamente o con el nombre del módulo por delante (`geometria.Rectangulo(3, 4)`, `texto.rotular(...)`, `config.MAXIMO`, `forma.Color.verde`, y también como tipo: `p: geometria.Punto`). El prefijo es el nombre del archivo; una variable propia con ese nombre lo tapa. Las variables `global` de un módulo se pueden cambiar con `modulo.nombre = valor`. Dos módulos no pueden definir el mismo nombre. Un módulo no puede tener código suelto, y `importar` solo va en el nivel superior.
 
@@ -203,7 +203,7 @@ Los datos solo se leen con `segun` (no con `.`), y un `caso` que toma datos tien
 
 ## Juegos y WebAssembly
 
-Ara compila a WebAssembly con `ara wasm` ([WASM.md](WASM.md)) y puede hacer de lenguaje de scripts de un motor de juegos. El motor declara lo que da con `externa` (tipos, funciones, propiedades y eventos), y los scripts son clases que responden a eventos:
+Rau compila a WebAssembly con `rau wasm` ([WASM.md](WASM.md)) y puede hacer de lenguaje de scripts de un motor de juegos. El motor declara lo que da con `externa` (tipos, funciones, propiedades y eventos), y los scripts son clases que responden a eventos:
 
 ```python
 clase Jugador extiende Personaje2D:
@@ -320,7 +320,7 @@ Da siempre el mismo resultado que un `para` normal, también cuando una vuelta f
 
 Para sumar o contar, guarda el resultado de cada vuelta en una lista y súmala después con un `para` normal.
 
-Merece la pena cuando cada vuelta trabaja bastante: repartir un bucle cuesta unas decenas de microsegundos. La variable de entorno `ARA_HILOS` fija el número de hilos (por defecto, los núcleos del equipo). En WebAssembly (y por tanto en Falcon Engine) el bucle funciona igual, pero en un solo hilo.
+Merece la pena cuando cada vuelta trabaja bastante: repartir un bucle cuesta unas decenas de microsegundos. La variable de entorno `RAU_HILOS` fija el número de hilos (por defecto, los núcleos del equipo). En WebAssembly (y por tanto en Falcon Engine) el bucle funciona igual, pero en un solo hilo.
 
 ## Funciones
 
@@ -374,7 +374,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `texto_de_bytes(lista, desde, hasta)` | El texto que forman los bytes de las posiciones `desde` a `hasta - 1`; error si no son UTF-8 válido |
 | `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)` | Lee o escribe un archivo tal cual, byte a byte (cada elemento entre 0 y 255) |
 | `retrollamada(f)` | La dirección de la función `f` del programa, para que la llame una DLL (función de ventana, `qsort`…). Solo en ejecutables de Windows x64: ver [NATIVO.md](NATIVO.md) |
-| `avisar(objeto, "evento", datos...)` | Ejecuta los `cuando evento` del objeto de una clase de script, en orden. Para un anfitrión escrito en Ara: ver [NATIVO.md](NATIVO.md) |
+| `avisar(objeto, "evento", datos...)` | Ejecuta los `cuando evento` del objeto de una clase de script, en orden. Para un anfitrión escrito en Rau: ver [NATIVO.md](NATIVO.md) |
 | `es_letra(código)`, `es_alfanumerico(código)` | ¿Es una letra (o una letra o cifra) el carácter con ese código Unicode? Vale para cualquier alfabeto |
 | `aleatorio()`, `aleatorio_entre(a, b)` | Un decimal en [0, 1); un entero entre `a` y `b`, los dos incluidos (error si `a > b`) |
 | `semilla(n)` | Fija la semilla: con la misma, los aleatorios salen siempre iguales (útil para pruebas). No sirve para claves ni seguridad |
@@ -409,21 +409,21 @@ Los nombres de las funciones integradas están reservados: no se pueden usar par
 
 ## Paquetes y dependencias
 
-Un proyecto puede usar código de otras carpetas o repositorios con un archivo `ara.toml` junto al programa principal (o en una carpeta superior):
+Un proyecto puede usar código de otras carpetas o repositorios con un archivo `rau.toml` junto al programa principal (o en una carpeta superior):
 
 ```toml
 [dependencias]
-mates  = { ruta = "../mates" }                                   # una carpeta del disco, relativa al ara.toml
+mates  = { ruta = "../mates" }                                   # una carpeta del disco, relativa al rau.toml
 utiles = { git = "https://github.com/usuario/utiles", rev = "v1.0" }   # un repositorio git (rev: rama o etiqueta, opcional)
 ```
 
-Con eso, `importar mates.vectores` carga `vectores.ara` de la carpeta de `mates`, y `importar utiles.cadenas`, el archivo `cadenas.ara` del repositorio. Una carpeta propia con el mismo nombre que la dependencia tiene prioridad. Las dependencias por git se descargan con `ara instalar` en `.ara/paquetes/<nombre>` (añade `.ara/` a tu `.gitignore`); las que ya están descargadas no se tocan, y para actualizar una basta con borrar su carpeta. Un ejecutable hecho con `ara compilar` lleva dentro los módulos de sus dependencias.
+Con eso, `importar mates.vectores` carga `vectores.rau` de la carpeta de `mates`, y `importar utiles.cadenas`, el archivo `cadenas.rau` del repositorio. Una carpeta propia con el mismo nombre que la dependencia tiene prioridad. Las dependencias por git se descargan con `rau instalar` en `.rau/paquetes/<nombre>` (añade `.rau/` a tu `.gitignore`); las que ya están descargadas no se tocan, y para actualizar una basta con borrar su carpeta. Un ejecutable hecho con `rau compilar` lleva dentro los módulos de sus dependencias.
 
-No hay registro central ni versiones: cada dependencia es una carpeta con archivos `.ara`. Dentro de un paquete, importa a sus hermanos con el nombre completo de la dependencia (`importar mates.otro`). El editor (`ara lsp`) también encuentra las dependencias.
+No hay registro central ni versiones: cada dependencia es una carpeta con archivos `.rau`. Dentro de un paquete, importa a sus hermanos con el nombre completo de la dependencia (`importar mates.otro`). El editor (`rau lsp`) también encuentra las dependencias.
 
 ## Formato del código
 
-`ara formato programa.ara` reescribe el archivo con el estilo habitual: sangría de 4 espacios (las tabulaciones se convierten), sin espacios al final de línea, comas como `a, b`, comentarios al final de línea separados por dos espacios, como mucho dos líneas en blanco seguidas y un único salto de línea al final. Conserva los comentarios y no cambia lo que hace el programa; darle formato dos veces da lo mismo que una. Con `--comprobar` no escribe nada y falla si el archivo necesita formato (útil en CI); con `--stdout` muestra el resultado. Por ahora no reescribe los espacios alrededor de los operadores ni parte líneas largas, y rechaza los programas que tienen errores.
+`rau formato programa.rau` reescribe el archivo con el estilo habitual: sangría de 4 espacios (las tabulaciones se convierten), sin espacios al final de línea, comas como `a, b`, comentarios al final de línea separados por dos espacios, como mucho dos líneas en blanco seguidas y un único salto de línea al final. Conserva los comentarios y no cambia lo que hace el programa; darle formato dos veces da lo mismo que una. Con `--comprobar` no escribe nada y falla si el archivo necesita formato (útil en CI); con `--stdout` muestra el resultado. Por ahora no reescribe los espacios alrededor de los operadores ni parte líneas largas, y rechaza los programas que tienen errores.
 
 ## Palabras reservadas
 

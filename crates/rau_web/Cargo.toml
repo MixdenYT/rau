@@ -1,0 +1,18 @@
+[package]
+name = "rau_web"
+description = "El compilador de Rau (a WebAssembly) compilado a WebAssembly, para usarlo dentro de un navegador o de Electron (Falcon Engine)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+# `cdylib` para WebAssembly (`herramientas/compilador-wasm.sh`); `rlib` para las pruebas.
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+rau_sintaxis.workspace = true
+rau_semantica.workspace = true
+rau_wasm.workspace = true
+serde_json = "1"

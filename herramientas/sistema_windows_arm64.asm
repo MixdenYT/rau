@@ -1,5 +1,5 @@
-; Lo del anfitrión en los ejecutables de Windows ARM64 de `compilador/arm64.ara`. Se ensambla con armasm64 y sus bytes
-; van en `arm64.ara` (ver `herramientas/sistema-windows.mjs --arm64`).
+; Lo del anfitrión en los ejecutables de Windows ARM64 de `compilador/arm64.rau`. Se ensambla con armasm64 y sus bytes
+; van en `arm64.rau` (ver `herramientas/sistema-windows.mjs --arm64`).
 ;
 ; `llamada` imita `svc #0` de Linux ARM64 con las funciones de kernel32.dll: el número en x8 (los de Linux ARM64) y los
 ; argumentos en x0…x5; devuelve en x0 (un negativo si falla) y, como `svc`, no cambia ningún otro registro. Así el
@@ -8,9 +8,9 @@
 ; (62), mmap (222, solo reserva), mprotect (226: aquí confirma memoria ya reservada), exit y exit_group (93, 94) y
 ; clock_gettime (113).
 ;
-; Detrás van las funciones del anfitrión que llama el código traducido, con la convención de `arm64.ara` (argumentos
+; Detrás van las funciones del anfitrión que llama el código traducido, con la convención de `arm64.rau` (argumentos
 ; en x0…x7, resultado en x0; pueden cambiar x0…x17 y d0…d7, d16…d31): escribir, ahora, crecer, copiar, llenar,
-; iniciar y sistema. `sistema` pide memoria al runtime (`ara_wasm_reservar`) con un salto que pone `arm64.ara`: la
+; iniciar y sistema. `sistema` pide memoria al runtime (`rau_wasm_reservar`) con un salto que pone `arm64.rau`: la
 ; última instrucción (`DCD 0x14000000`, `b .`).
 ;
 ; Nada va en direcciones fijas (el código no depende de dónde se cargue): todo se alcanza desde x26, que apunta a
@@ -458,7 +458,7 @@ w_reloj
     stp x2, x3, [x19]
     b w_cero
 
-; ---------- Las funciones del anfitrión (convención de arm64.ara) ----------
+; ---------- Las funciones del anfitrión (convención de arm64.rau) ----------
 
 ; escribir(dirección, largo): write(1, x28 + dirección, largo)
 escribir
@@ -570,7 +570,7 @@ in_otro
 in_fin
     ret
 
-; ---------- __ara_sistema(op, ruta, n_ruta, datos, n_datos): archivos y entrada ----------
+; ---------- __rau_sistema(op, ruta, n_ruta, datos, n_datos): archivos y entrada ----------
 ; Como `herramientas/sistema_linux_x64.s`, con las llamadas de Linux ARM64. [sp] x19…x24, [sp+64] la ruta (acabada en
 ; 0), [sp+4176] el `stat`.
 sistema
@@ -762,7 +762,7 @@ s_copiar_l
 s_copiado
     orr x0, x24, x21, lsl #32
     b s_fin
-; Pide x0 bytes al runtime: `arm64.ara` cambia esta instrucción por un salto a `ara_wasm_reservar`.
+; Pide x0 bytes al runtime: `arm64.rau` cambia esta instrucción por un salto a `rau_wasm_reservar`.
 pedir
     DCD 0x14000000
 

@@ -1,0 +1,119 @@
+# El compilador de Rau, escrito en Rau. De momento sabe convertir un archivo en tokens (`lexico.rau`) y en su
+# árbol de sintaxis (`sintaxis.rau`), y un programa entero (con sus módulos, `modulos.rau`) en su HIR ya
+# comprobada (`comprobar.rau`); y los vuelca como texto. Recibe por la entrada qué hacer y con qué archivo, una orden por
+# línea, y responde a cada una (la respuesta acaba en una línea `=== fin`):
+#
+#     tokens ruta/al/archivo.rau
+#     arbol ruta/al/archivo.rau
+#     hir ruta/al/archivo.rau              (la HIR tal como sale del comprobador)
+#     hiro ruta/al/archivo.rau             (la HIR optimizada, que es la que se compila)
+#     runtime ruta/a/rau_runtime.wasm      (lo necesita `wasm`: de ahí salen las funciones que importa el programa)
+#     wasm ruta/al/archivo.rau ruta/del/modulo.wasm
+#     nucleo ruta/al/runtime.rau ruta/del/runtime.wasm   (el runtime, escrito en el Rau de bajo nivel de `nucleo.rau`;
+#                                                         el de `runtime` es el de referencia, del que toma las firmas)
+#     nativo programa.wasm runtime.wasm ruta/del/ejecutable   (código máquina propio, `nativo.rau`: un ejecutable para
+#                                                          x86-64 con el programa y el runtime; de Windows si la
+#                                                          ruta acaba en `.exe`, si no de Linux)
+#     arm64 programa.wasm runtime.wasm ruta/del/ejecutable    (lo mismo, para Windows ARM64: `arm64.rau`)
+importar lexico
+importar arbol
+importar sintaxis
+importar modulos
+importar comprobar
+importar optimizar
+importar wasm
+importar generar
+importar nucleo
+importar nativo
+importar arm64
+importar volcar
+
+rt = Runtime([], {}, {})
+
+mientras verdadero:
+    orden = leer()
+    si orden == "":
+        romper
+    letras = bytes(orden)
+    espacio = 0
+    mientras espacio < largo(letras) y letras[espacio] != 32:
+        espacio += 1
+    que = texto_de_bytes(letras, 0, espacio)
+    ruta = texto_de_bytes(letras, minimo(espacio + 1, largo(letras)), largo(letras))
+    # `wasm` y `nucleo` llevan dos rutas: el programa y dónde escribir el módulo.
+    salida = ""
+    si que == "wasm" o que == "nucleo":
+        partes = dividir(ruta, " ")
+        ruta = partes[0]
+        salida = partes[1]
+    err = diagnostico_nuevo()
+    si que == "tokens":
+        lx = lexico_nuevo(leer_archivo(ruta), err)
+        toks = tokens_nuevos()
+        si tokenizar(lx, 0, largo(lx.cs), toks):
+            volcar_tokens(toks, "")
+    sino si que == "runtime":
+        rt = leer_runtime(leer_bytes(ruta))
+    sino si que == "arm64":
+        rutas = dividir(ruta, " ")
+        sin_arm64: lista[texto] = []
+        ejecutable_arm64 = compilar_arm64(leer_bytes(rutas[0]), leer_bytes(rutas[1]), sin_arm64)
+        para falta en sin_arm64:
+            imprimir("error {falta}")
+        si largo(sin_arm64) == 0:
+            escribir_bytes(rutas[2], ejecutable_arm64)
+            imprimir("hecho")
+    sino si que == "nativo":
+        # Tres rutas: el programa y el runtime (dos módulos de WebAssembly) y dónde escribir el ejecutable.
+        rutas = dividir(ruta, " ")
+        no_traducido: lista[texto] = []
+        # Si la ruta acaba en `.exe`, el ejecutable es de Windows; si no, de Linux.
+        destino = bytes(rutas[2])
+        windows = largo(destino) >= 4 y minusculas(texto_de_bytes(destino, largo(destino) - 4, largo(destino))) == ".exe"
+        ejecutable = compilar_nativo(leer_bytes(rutas[0]), leer_bytes(rutas[1]), no_traducido, windows)
+        para falta en no_traducido:
+            imprimir("error {falta}")
+        si largo(no_traducido) == 0:
+            escribir_bytes(rutas[2], ejecutable)
+            imprimir("hecho")
+    sino si que == "arbol":
+        ar = arbol_nuevo()
+        prog = analizar(leer_archivo(ruta), ar, err)
+        si no err.hay:
+            volcar_programa(ar, prog)
+    sino:
+        # La HIR es la del programa entero: el archivo y los módulos que importa.
+        ar = arbol_nuevo()
+        prog = cargar(ruta, ar, err)
+        si no err.hay:
+            c = comprobador_nuevo(ar)
+            si que == "nucleo":
+                activar_nucleo(c)
+            comprobar(c, prog)
+            si c.pendiente != "":
+                imprimir("pendiente {c.pendiente}")
+            sino si largo(c.errores) > 0:
+                para e en c.errores:
+                    volcar_error(e)
+            sino si que == "hir":
+                volcar_comprobado(c)
+            sino si que == "nucleo":
+                optimizar(c)
+                fallos: lista[texto] = []
+                faltan: lista[texto] = []
+                modulo = compilar_nucleo(c, rt, fallos, faltan)
+                para fallo en fallos:
+                    imprimir("error {fallo}")
+                si largo(fallos) == 0:
+                    escribir_bytes(salida, modulo)
+                    imprimir("hecho, faltan {largo(faltan)}: {unir(faltan, " ")}")
+            sino:
+                optimizar(c)
+                si que == "hiro":
+                    volcar_comprobado(c)
+                sino:
+                    escribir_bytes(salida, compilar_wasm(c, rt))
+                    imprimir("hecho")
+    si err.hay:
+        volcar_error(err)
+    imprimir("=== fin")

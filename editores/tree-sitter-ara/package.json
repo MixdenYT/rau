@@ -1,9 +1,0 @@
-{
-  "name": "tree-sitter-ara",
-  "version": "0.1.0",
-  "description": "Gramática tree-sitter del lenguaje de programación Ara",
-  "license": "MIT",
-  "main": "bindings/node",
-  "tree-sitter": [{ "scope": "source.ara", "file-types": ["ara"], "highlights": "queries/highlights.scm" }],
-  "devDependencies": { "tree-sitter-cli": "^0.27.2" }
-}

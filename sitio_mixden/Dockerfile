@@ -1,10 +1,10 @@
-# Construye el servidor (Ara compila el programa a un ejecutable) y lo sirve junto a la carpeta publico/.
+# Construye el servidor (Rau compila el programa a un ejecutable) y lo sirve junto a la carpeta publico/.
 # Se construye desde la raíz del repositorio:  docker build -f sitio_mixden/Dockerfile -t mixden .
 FROM rust:slim-bookworm AS construir
-WORKDIR /ara
+WORKDIR /rau
 COPY . .
-RUN cargo build --release -p ara_cli \
-    && ./target/release/ara compilar sitio_mixden/servidor.ara -o /mixden
+RUN cargo build --release -p rau_cli \
+    && ./target/release/rau compilar sitio_mixden/servidor.rau -o /mixden
 
 FROM debian:bookworm-slim
 RUN useradd --system --create-home mixden

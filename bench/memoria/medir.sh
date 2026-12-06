@@ -1,15 +1,15 @@
 #!/bin/bash
 # Mide los programas de memoria con el JIT y en WebAssembly (mejor de 3). Uso: bench/memoria/medir.sh [programa...]
 cd "$(dirname "$0")"
-A=../../target/release/ara
+A=../../target/release/rau
 T=$(mktemp -d)
 for f in ${@:-vectores locales marcador listas_cortas oleadas dic}; do
   for modo in jit wasm; do
-    [ $modo = wasm ] && $A wasm $f.ara -o "$T/$f" >/dev/null 2>&1
+    [ $modo = wasm ] && $A wasm $f.rau -o "$T/$f" >/dev/null 2>&1
     mejor=999
     for k in 1 2 3; do
       s=$(date +%s.%N)
-      if [ $modo = jit ]; then salida=$($A $f.ara 2>&1); else salida=$(node "$T/$f/ara.mjs" "$T/$f/programa.wasm" 2>&1); fi
+      if [ $modo = jit ]; then salida=$($A $f.rau 2>&1); else salida=$(node "$T/$f/rau.mjs" "$T/$f/programa.wasm" 2>&1); fi
       t=$(echo "$(date +%s.%N) - $s" | bc)
       mejor=$(echo "if ($t < $mejor) $t else $mejor" | bc)
     done

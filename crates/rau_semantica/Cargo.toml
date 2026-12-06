@@ -1,0 +1,11 @@
+[package]
+name = "rau_semantica"
+description = "Comprobación de tipos de Rau y bajada a la IR tipada (HIR)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+rau_sintaxis.workspace = true

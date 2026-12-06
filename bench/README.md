@@ -1,10 +1,10 @@
 # Benchmarks
 
-Programas equivalentes en Ara y Python: recursión (`fib`), bucles con llamadas (`primos`), aritmética decimal (`pi`), textos (`textos`), listas (`criba`), una estructura con listas como las de un juego (`bandada`), una lista de objetos con textos (`objetos`), un bucle de juego con métodos pequeños (`juego`) y llamadas a funciones pequeñas que el optimizador sustituye por su cuerpo (`inline.ara`, solo en Ara).
+Programas equivalentes en Rau y Python: recursión (`fib`), bucles con llamadas (`primos`), aritmética decimal (`pi`), textos (`textos`), listas (`criba`), una estructura con listas como las de un juego (`bandada`), una lista de objetos con textos (`objetos`), un bucle de juego con métodos pequeños (`juego`) y llamadas a funciones pequeñas que el optimizador sustituye por su cuerpo (`inline.rau`, solo en Rau).
 
 ```bash
 cargo build --release
-python3 bench/correr.py '[["python3",["python3"]],["ara",["./target/release/ara"]]]'
+python3 bench/correr.py '[["python3",["python3"]],["rau",["./target/release/rau"]]]'
 ```
 
 El script se queda con el mejor de 5 intentos (variable `INTENTOS`) y comprueba que las salidas coinciden.
@@ -15,11 +15,11 @@ El script se queda con el mejor de 5 intentos (variable `INTENTOS`) y comprueba 
 
 ## Contra Rust
 
-`bench/rust/` tiene cada benchmark escrito en Rust como lo escribiría alguien de Rust (estructuras por valor, `&str` prestados, `Vec`, `HashMap` de la biblioteca estándar; `paralelo` en un solo hilo, como el ejecutable de Ara hoy). `bench/contra-rust.sh` traduce los de Ara a código máquina (`compilador/nativo.ara`), compila los de Rust con `rustc -C opt-level=3` tal cual y con `-C overflow-checks=on` (Ara comprueba cada suma y cada producto), comprueba que los tres escriben lo mismo y da el mejor de 7 (con `--instrucciones`, también las instrucciones con callgrind).
+`bench/rust/` tiene cada benchmark escrito en Rust como lo escribiría alguien de Rust (estructuras por valor, `&str` prestados, `Vec`, `HashMap` de la biblioteca estándar; `paralelo` en un solo hilo, como el ejecutable de Rau hoy). `bench/contra-rust.sh` traduce los de Rau a código máquina (`compilador/nativo.rau`), compila los de Rust con `rustc -C opt-level=3` tal cual y con `-C overflow-checks=on` (Rau comprueba cada suma y cada producto), comprueba que los tres escriben lo mismo y da el mejor de 7 (con `--instrucciones`, también las instrucciones con callgrind).
 
 Medido el 17 nov 2026 (Linux x86-64, rustc 1.97, el mejor de 15). La máquina tiene mucho ruido: por debajo de ~20 ms pesa sobre todo el arranque y los tiempos bailan un 20 %; las instrucciones (callgrind) son la medida fiable.
 
-| | Ara (ms) | Rust | Rust con comprobaciones | Ara / Rust | Instrucciones, Ara / Rust |
+| | Rau (ms) | Rust | Rust con comprobaciones | Rau / Rust | Instrucciones, Rau / Rust |
 | --- | --- | --- | --- | --- | --- |
 | `fib` | 18 | 8 | 11 | 2,2× | 2,3× |
 | `primos` | 15 | 15 | 15 | 1,0× | 1,1× |
@@ -39,19 +39,19 @@ Medido el 17 nov 2026 (Linux x86-64, rustc 1.97, el mejor de 15). La máquina ti
 | `memoria/vectores` | 4 | 5 | 5 | 0,8× | 1,0× |
 | `memoria/campos` | 9 | 6 | 7 | 1,5× | 1,4× |
 
-Media geométrica de las instrucciones: Ara ejecuta 1,32× las de Rust (1,23× contra Rust con comprobaciones de desbordamiento); al hacer la primera comparación eran 3,0×. Con las variables prestadas de campos, `objetos` pasó de 6,6× a 2,6×; sacando de los bucles las cuentas de decimales que no cambian y desenrollando los bucles cortos de vueltas fijas, `vectores` de 7,5× a 1,0×: x e y van juntas en un registro y se suman con una instrucción (`addpd`, como Rust), y el bucle hace 16 vueltas en cada una (en tiempo ya iban parejos: la suma de decimales tarda 4 ciclos y cada vuelta espera a la anterior). Donde más se aleja es donde Rust no reserva memoria (estructuras por valor en `juego`, `vectores`), en las comprobaciones que Ara hace siempre (desbordamiento, profundidad de las llamadas y errores en `fib`) y en las listas con comprobación de índice (`criba`). Con textos, diccionarios, divisiones y objetos que se crean y se sueltan, Ara va igual o mejor.
+Media geométrica de las instrucciones: Rau ejecuta 1,32× las de Rust (1,23× contra Rust con comprobaciones de desbordamiento); al hacer la primera comparación eran 3,0×. Con las variables prestadas de campos, `objetos` pasó de 6,6× a 2,6×; sacando de los bucles las cuentas de decimales que no cambian y desenrollando los bucles cortos de vueltas fijas, `vectores` de 7,5× a 1,0×: x e y van juntas en un registro y se suman con una instrucción (`addpd`, como Rust), y el bucle hace 16 vueltas en cada una (en tiempo ya iban parejos: la suma de decimales tarda 4 ciclos y cada vuelta espera a la anterior). Donde más se aleja es donde Rust no reserva memoria (estructuras por valor en `juego`, `vectores`), en las comprobaciones que Rau hace siempre (desbordamiento, profundidad de las llamadas y errores en `fib`) y en las listas con comprobación de índice (`criba`). Con textos, diccionarios, divisiones y objetos que se crean y se sueltan, Rau va igual o mejor.
 
 ### En Windows
 
-`bench/contra-rust.sh` también va en Git Bash, con ejecutables `.exe` (`ARA` es el `ara` que se usa y
+`bench/contra-rust.sh` también va en Git Bash, con ejecutables `.exe` (`RAU` es el `rau` que se usa y
 `RUST_TARGET`, el objetivo de rustc):
 
-    ARA=target/x86_64-pc-windows-msvc/release/ara.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
+    RAU=target/x86_64-pc-windows-msvc/release/rau.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
 
 Medido el 19 nov 2026 (hasta la vigésima tanda) en Windows 11 ARM64 (Snapdragon X Plus), los dos en x64 emulado (Prism), el mejor de 7, en ms.
 Unos 70 ms de cada medida son el arranque de un proceso emulado, así que los programas cortos salen parejos:
 
-| | Ara | Rust | Rust con comprobaciones | Ara / Rust |
+| | Rau | Rust | Rust con comprobaciones | Rau / Rust |
 | --- | --- | --- | --- | --- |
 | `bandada` | 85 | 85 | 85 | 1,0× |
 | `criba` | 140 | 98 | 100 | 1,4× |
@@ -73,22 +73,22 @@ Unos 70 ms de cada medida son el arranque de un proceso emulado, así que los pr
 
 ### ARM64
 
-Con `ORDEN=arm64` (y sin `RUST_TARGET`), Ara en ARM64 nativo (`compilador/arm64.ara`) contra Rust ARM64:
+Con `ORDEN=arm64` (y sin `RUST_TARGET`), Rau en ARM64 nativo (`compilador/arm64.rau`) contra Rust ARM64:
 
-    ARA=target/x86_64-pc-windows-msvc/release/ara.exe ORDEN=arm64 sh bench/contra-rust.sh
+    RAU=target/x86_64-pc-windows-msvc/release/rau.exe ORDEN=arm64 sh bench/contra-rust.sh
 
 La primera versión (19 nov 2026, sin optimizar todavía): `objetos`, `textos`, `listas_cortas`, `vectores` 0,9×; `pi`,
 `oleadas` 1,0×; `locales` 1,1×; `primos`, `dic`, `marcador` 1,2×; `juego` 1,3×; `fib`, `campos` 1,5×; `bandada`,
 `criba` 1,6×; `inline` 2,6×; `paralelo` 3,2×.
 
 Con las optimizaciones de ARM64 (comprobaciones de desbordamiento con banderas, registros repartidos por intervalos de
-vida, división y resto de Ara con `udiv`/número mágico/`and`, `ccmp`, bucles con la condición abajo, cuentas e
+vida, división y resto de Rau con `udiv`/número mágico/`and`, `ccmp`, bucles con la condición abajo, cuentas e
 índices que no pueden salirse sin comprobar, la profundidad de las llamadas en un registro, los errores al final de
 cada función, constantes sin escribir hasta que hacen falta, una tabla de constantes y el largo de una lista en un registro en los
 bucles que la llenan), el mejor de 11 en ms (unos
 60 ms son el arranque del proceso; en `paralelo`, Rust con comprobaciones de desbordamiento tarda 173):
 
-| | Ara | Rust | Ara / Rust |
+| | Rau | Rust | Rau / Rust |
 | --- | --- | --- | --- |
 | `bandada` | 75 | 76 | 1,0× |
 | `criba` | 86 | 84 | 1,0× |
@@ -111,7 +111,7 @@ bucles que la llenan), el mejor de 11 en ms (unos
 ## Sin ruido
 
 Los tiempos de reloj bailan en una máquina compartida (otros procesos, frecuencia, caché fría) y en los programas
-de pocos milisegundos pesa más el arranque que el trabajo. `herramientas/medir-sin-ruido.py` compara Ara con Rust
+de pocos milisegundos pesa más el arranque que el trabajo. `herramientas/medir-sin-ruido.py` compara Rau con Rust
 de dos formas:
 
 - `--ciclos`: callgrind con la caché simulada; ciclos estimados = instrucciones + 10 × fallos de L1 + 100 × fallos
@@ -126,7 +126,7 @@ de dos formas:
     python3 herramientas/medir-sin-ruido.py --ciclos fib criba
     VECES=41 python3 herramientas/medir-sin-ruido.py          # tiempo de CPU
 
-Ciclos estimados Ara/Rust (la última medida): bandada 1,19× (antes 1,67×), criba 1,97×, fib 2,27×, inline 1,83×, juego 1,92×,
+Ciclos estimados Rau/Rust (la última medida): bandada 1,19× (antes 1,67×), criba 1,97×, fib 2,27×, inline 1,83×, juego 1,92×,
 objetos 1,84×, pi 1,12× (antes 1,68×), primos 1,13×, textos 0,82×, campos 1,24×, dic 1,02×, listas_cortas 2,04×, locales 1,66×,
 marcador 0,95×, oleadas 0,66×, paralelo 0,83×, vectores 0,89× (antes 6,55×). Media geométrica: 1,28×.
 

@@ -1,9 +1,0 @@
-# Este archivo tiene errores a propósito: mira cómo te los explica Ara.
-func doble(n: entero) -> entero:
-    devolver n * 2
-
-edad = 30
-imprimir("Edad: " + edad)
-resultado = doble("diez")
-si edad:
-    imprimir("sí")
