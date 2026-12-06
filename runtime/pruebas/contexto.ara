@@ -1,0 +1,38 @@
+# Llamadas entre funciones del programa (el código máquina propio lleva el contexto en r14 y no lo pasa): funciones
+# que llaman a otras y funciones que no (en esas r14 es un registro más, y al volver tiene que seguir siendo el
+# contexto), más de cuatro parámetros, recursión, y soltar objetos dentro de un bucle que recorre una lista.
+estructura Caja:
+    l: lista[entero]
+
+func mezcla(a: entero, b: entero, c: entero, d: entero, e: entero, f: entero) -> entero:
+    # Sin llamadas y con muchas variables vivas a la vez: usa todos los registros fijos.
+    t1 = a + b
+    t2 = c * d
+    t3 = e - f
+    t4 = t1 * 3 + t2
+    t5 = t4 - t3 * 2
+    para i en rango(3):
+        t1 += t2 + i
+        t3 += t4 - t5
+        t5 += t1 % 7
+    devolver t1 + t2 + t3 + t4 + t5
+
+func hasta(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver mezcla(n, 1, 2, 3, 4, 5) % 100 + hasta(n - 1)
+
+func repetir(n: entero) -> entero:
+    total = 0
+    para i en rango(n):
+        total += hasta(i % 5) + mezcla(i, i, 1, 2, 3, 4)
+    devolver total
+
+imprimir(mezcla(1, 2, 3, 4, 5, 6), hasta(6), repetir(20))
+c = Caja([1, 2, 3, 4])
+suma = 0
+para x en c.l:
+    # La caja de antes se suelta en cada vuelta; su lista sigue viva mientras dura el bucle.
+    c = Caja([x, 9])
+    suma += x + largo(c.l)
+imprimir(suma, c.l)

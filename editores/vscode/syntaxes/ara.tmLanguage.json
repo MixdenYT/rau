@@ -145,7 +145,7 @@
       "patterns": [
         {
           "name": "keyword.control.ara",
-          "match": "\\b(si|sino|segun|caso|mientras|para|en|romper|continuar|devolver|pasar|cuando)\\b"
+          "match": "\\b(si|sino|segun|caso|mientras|para|en|romper|continuar|devolver|pasar|cuando|paralelo(?=\\s+para\\b))\\b"
         },
         {
           "name": "keyword.other.ara",
@@ -163,11 +163,11 @@
     },
     "tipos": {
       "name": "support.type.ara",
-      "match": "\\b(entero|decimal|texto|booleano|lista|diccionario|nada)\\b"
+      "match": "\\b(entero|decimal|texto|booleano|lista|diccionario|nada|f32|i32|u32)\\b"
     },
     "integradas": {
       "name": "support.function.builtin.ara",
-      "match": "\\b(imprimir|texto|entero|decimal|rango|largo|agregar|leer|abs|raiz|potencia|minimo|maximo|piso|techo|redondear|leer_archivo|escribir_archivo|agregar_archivo|existe_archivo|mayusculas|minusculas|recortar|contiene|reemplazar|dividir|unir|ordenar|invertir|sacar|claves|valores|tiene|quitar|aleatorio|aleatorio_entre|semilla|ahora|esperar|tcp_escuchar|tcp_puerto|tcp_aceptar|tcp_leer|tcp_enviar|tcp_enviar_archivo|tcp_cerrar|entorno|tamano_archivo|modificado_archivo|http_obtener|crear_fecha|formatear_fecha|tcp_enviar_archivo_gzip|http_pedir|formatear_fecha_en|tcp_esperar)\\b(?=\\s*\\()"
+      "match": "\\b(imprimir|texto|entero|decimal|rango|largo|agregar|leer|abs|raiz|potencia|minimo|maximo|piso|techo|redondear|sen|cos|tan|asen|acos|atan|atan2|leer_archivo|escribir_archivo|agregar_archivo|existe_archivo|mayusculas|minusculas|recortar|contiene|reemplazar|dividir|unir|ordenar|invertir|sacar|claves|valores|tiene|quitar|aleatorio|aleatorio_entre|semilla|ahora|esperar|tcp_escuchar|tcp_puerto|tcp_aceptar|tcp_leer|tcp_enviar|tcp_enviar_archivo|tcp_cerrar|entorno|tamano_archivo|modificado_archivo|http_obtener|crear_fecha|formatear_fecha|tcp_enviar_archivo_gzip|http_pedir|formatear_fecha_en|tcp_esperar|bytes|texto_de_bytes|leer_bytes|escribir_bytes|es_letra|es_alfanumerico|retrollamada|avisar)\\b(?=\\s*\\()"
     },
     "operadores": {
       "patterns": [

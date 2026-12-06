@@ -1,0 +1,820 @@
+# Lo que Ara añade para los juegos (ver `docs/JUEGOS.md`): las declaraciones `externa` (lo que da el anfitrión de
+# un programa de WebAssembly) y las clases de script (`clase Jugador extiende Personaje2D:`, con `cuando`).
+importar lexico
+importar arbol
+importar tipos
+importar hir
+importar comprobar
+
+# Una función, un método o una propiedad del anfitrión: se importa con este nombre, del módulo `anfitrion` o, si es
+# de una biblioteca (`externa "user32.dll" func ...`), del de la biblioteca.
+estructura ExternaH:
+    nombre: texto
+    params: lista[entero]
+    retorno: entero
+    biblioteca: texto
+    # De cada parámetro y, al final, del resultado: el tipo de la frontera con el que cruza si no es el de su tipo
+    # (`f32`, `i32` o `u32`, ver `docs/NATIVO.md`), o "".
+    frontera: lista[texto]
+    # La función del programa que la implementa (`externa func f(...):` con cuerpo, ver `docs/NATIVO.md`), o -1:
+    # entonces no se importa y las llamadas van a esa función.
+    implementada: entero
+
+# Un campo de una clase: las funciones que lo leen y lo cambian desde fuera (`poner` es -1 si no se puede).
+estructura CampoClase:
+    nombre: texto
+    tipo: entero
+    exportado: booleano
+    leer: entero
+    poner: entero
+
+# Un `cuando`: la función `(objeto, datos del evento…)` y, si lo tiene, el valor que filtra el primer dato.
+estructura EventoClase:
+    evento: texto
+    con_filtro: booleano
+    filtro: texto
+    funcion: entero
+
+# Una clase de script. Sus objetos son la estructura `estr`, cuyo campo 0 es `yo`. Todas las funciones que el
+# anfitrión llama son funciones del programa.
+estructura ClaseH:
+    nombre: texto
+    base: texto
+    estr: entero
+    crear: entero
+    campos: lista[CampoClase]
+    eventos: lista[EventoClase]
+    # Las funciones de la clase que el anfitrión puede llamar por su nombre.
+    func_nombres: lista[texto]
+    func_indices: lista[entero]
+
+# Todo lo de los juegos que guarda el comprobador.
+estructura Juego:
+    # Los tipos externos, por su nombre.
+    ext_tipos: diccionario[texto, entero]
+    lista: lista[ExternaH]
+    # Funciones y métodos (`f`, `Tipo.m`): sus números en `lista`, uno por cada número de parámetros.
+    funciones: diccionario[texto, lista[entero]]
+    # Propiedades (`Tipo.p`): la externa que la lee (la que la cambia es la siguiente) y su tipo.
+    prop_leer: diccionario[texto, entero]
+    prop_tipo: diccionario[texto, entero]
+    # Eventos: los tipos de sus datos.
+    eventos: diccionario[texto, lista[entero]]
+    # Las clases de script aceptadas, la que se está comprobando ("" si ninguna) y lo que sale de ellas.
+    clases_de_script: lista[texto]
+    actual: texto
+    clases: lista[ClaseH]
+    # Los cuerpos de las externas que implementa el programa: de cada uno (su nodo n_func), qué externa implementa
+    # (-2: `esperar`). Y la función que implementa `esperar`, o -1.
+    cuerpos: diccionario[entero, entero]
+    esperar: entero
+    # `avisar(objeto, "evento", ...)`: las funciones que reparten un evento a los `cuando` de una clase
+    # (`Clase.avisar.evento`), en el orden en que aparecen; la primera es la número `avisos_base` (-1 mientras se
+    # comprueban las clases y los valores iniciales: ahí no se pueden usar ni `avisar` ni `Clase(yo)`).
+    avisos: lista[texto]
+    avisos_clase: lista[entero]
+    avisos_evento: lista[texto]
+    avisos_base: entero
+
+func juego_nuevo() -> Juego:
+    devolver Juego({}, [], {}, {}, {}, {}, [], "", [], {}, -1, [], [], [], -1)
+
+# El tipo externo que se llama así, o -1.
+func ext_de(c: Comprobador, nombre: texto) -> entero:
+    si tiene(c.juego.ext_tipos, nombre):
+        devolver c.juego.ext_tipos[nombre]
+    devolver -1
+
+# La parte de `Tipo.nombre` que va antes del primer punto ("" si no hay punto) o después.
+func antes_del_punto(nombre: texto) -> texto:
+    partes = dividir(nombre, ".")
+    si largo(partes) < 2:
+        devolver ""
+    devolver partes[0]
+
+func tras_el_punto(nombre: texto) -> texto:
+    partes = dividir(nombre, ".")
+    devolver partes[largo(partes) - 1]
+
+# Los objetos del anfitrión no se pueden imprimir ni pasar a texto (Ara no sabe cómo se llaman).
+func comprobar_imprimible(c: Comprobador, t: entero, n: entero):
+    tp = c.tipos
+    mientras verdadero:
+        si tp.base[t] != -1:
+            informar_en(c, "no se puede convertir a texto un `{tp.nombre[t]}`, que es un objeto del anfitrión", n, "no se puede imprimir", "imprime alguna de sus propiedades, por ejemplo su nombre")
+            devolver
+        si tp.elemento[t] >= 0:
+            t = tp.elemento[t]
+        sino si tp.valor[t] >= 0:
+            t = tp.valor[t]
+        sino:
+            devolver
+
+# `externa tipo`: antes que las estructuras, que pueden tener campos de esos tipos.
+func registrar_tipos_externos(c: Comprobador, prog: Programa):
+    ar = c.ar
+    registradas = sin_nodos()
+    para e en prog.externas:
+        si ar.b[e] != EXT_TIPO:
+            continuar
+        nombre = texto_de_nodo(ar, ar.a[e])
+        si es_integrado(c, nombre):
+            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "")
+            continuar
+        si ext_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0:
+            informar_en(c, "el tipo `{nombre}` ya está definido", ar.a[e], "nombre repetido", "")
+            continuar
+        t = tipo_nuevo(c.tipos, nombre)
+        c.tipos.base[t] = -2
+        c.juego.ext_tipos[nombre] = t
+        agregar(registradas, e)
+    para e en registradas:
+        si ar.c[e] >= 0 y ext_de(c, texto_de_nodo(ar, ar.c[e])) >= 0:
+            c.tipos.base[ext_de(c, texto_de_nodo(ar, ar.a[e]))] = ext_de(c, texto_de_nodo(ar, ar.c[e]))
+    # Las bases deben ser tipos externos y no formar ciclos.
+    para e en prog.externas:
+        si ar.b[e] != EXT_TIPO o ar.c[e] < 0:
+            continuar
+        nombre = texto_de_nodo(ar, ar.a[e])
+        base = texto_de_nodo(ar, ar.c[e])
+        si ext_de(c, base) < 0:
+            informar_en(c, "`{base}` no es un tipo externo", ar.c[e], "base desconocida", "un tipo externo solo puede extender otro tipo externo")
+            continuar
+        visto = [nombre]
+        actual = ext_de(c, base)
+        mientras actual >= 0:
+            si contiene(visto, c.tipos.nombre[actual]):
+                informar_en(c, "el tipo `{nombre}` se extiende a sí mismo", ar.c[e], "ciclo de tipos", "")
+                si ext_de(c, nombre) >= 0:
+                    c.tipos.base[ext_de(c, nombre)] = -2
+                romper
+            agregar(visto, c.tipos.nombre[actual])
+            actual = c.tipos.base[actual]
+
+# Los tipos que una función de una biblioteca recibe o devuelve: los que caben en un registro de la máquina.
+func de_la_maquina(tipos: lista[entero]) -> booleano:
+    para t en tipos:
+        si t != T_ENTERO y t != T_DECIMAL y t != T_BOOLEANO y t != T_NADA y t != T_ERROR:
+            devolver falso
+    devolver verdadero
+
+# Si la anotación `n` (o -1) es un tipo de la frontera con una DLL que Ara no tiene (ver `docs/NATIVO.md`): cuál
+# (`f32`, `i32` o `u32`); si no, "".
+func de_la_frontera(ar: Arbol, n: entero) -> texto:
+    si n < 0:
+        devolver ""
+    nombre = texto_de_nodo(ar, n)
+    si nombre == "f32" o nombre == "i32" o nombre == "u32":
+        devolver nombre
+    devolver ""
+
+# El tipo de un parámetro o del resultado de una `externa func`, donde valen también los de la frontera: `f32` es un
+# `decimal`; `i32` y `u32`, un `entero`.
+func tipo_anot_frontera(c: Comprobador, n: entero) -> entero:
+    f = de_la_frontera(c.ar, n)
+    si f == "f32":
+        devolver T_DECIMAL
+    si f != "":
+        devolver T_ENTERO
+    devolver tipo_anot(c, n)
+
+# `externa func`, `externa propiedad` y `externa evento`, cuando ya se conocen todos los tipos.
+func registrar_externas(c: Comprobador, prog: Programa):
+    ar = c.ar
+    j = c.juego
+    para e en prog.externas:
+        nombre = texto_de_nodo(ar, ar.a[e])
+        dueno = antes_del_punto(nombre)
+        si ar.b[e] == EXT_FUNC y ar.c[ar.a[e]] >= 0:
+            continuar
+        si ar.b[e] == EXT_FUNC:
+            si dueno != "":
+                si ext_de(c, dueno) < 0:
+                    informar_en(c, "`{dueno}` no es un tipo externo", ar.a[e], "tipo desconocido", "declara antes el tipo: `externa tipo {dueno}`")
+                    continuar
+            sino si tiene(c.integradas, nombre):
+                informar_en(c, "`{nombre}` es una función integrada", ar.a[e], "elige otro nombre", "")
+                continuar
+            params = ar.c[e]
+            tipos_params = sin_nodos()
+            frontera: lista[texto] = []
+            para k en rango(ar.listas[params]):
+                si k == 0 y dueno != "":
+                    agregar(tipos_params, ext_de(c, dueno))
+                    agregar(frontera, "")
+                sino:
+                    anot = ar.b[ar.listas[params + 1 + k]]
+                    agregar(tipos_params, tipo_anot_frontera(c, anot))
+                    agregar(frontera, de_la_frontera(ar, anot))
+            si dueno != "" y ar.listas[params] == 0:
+                informar_en(c, "un método externo recibe primero `este`", ar.a[e], "falta `este`", "por ejemplo: `externa func {nombre}(este)`")
+                continuar
+            retorno = T_NADA
+            si ar.d[e] >= 0:
+                retorno = tipo_anot_frontera(c, ar.d[e])
+            agregar(frontera, de_la_frontera(ar, ar.d[e]))
+            biblioteca = ar.textos[ar.b[ar.a[e]]]
+            si biblioteca != "" y no de_la_maquina(tipos_params + [retorno]):
+                informar_en(c, "`{nombre}` es de una biblioteca: solo recibe y devuelve `entero`, `decimal` o `booleano`", ar.a[e], "tipo que no cruza", "las direcciones y los manejadores son `entero`")
+                continuar
+            si no tiene(j.funciones, nombre):
+                j.funciones[nombre] = []
+            repetida = falso
+            para i en j.funciones[nombre]:
+                si largo(j.lista[i].params) == largo(tipos_params):
+                    repetida = verdadero
+            si repetida:
+                informar_en(c, "`{nombre}` ya está declarada con {largo(tipos_params)} parámetro(s)", ar.a[e], "declaración repetida", "las externas solo se pueden repetir con otro número de parámetros")
+                continuar
+            agregar(j.funciones[nombre], largo(j.lista))
+            agregar(j.lista, ExternaH(nombre, tipos_params, retorno, biblioteca, frontera, -1))
+        sino si ar.b[e] == EXT_PROPIEDAD:
+            si ext_de(c, dueno) < 0:
+                informar_en(c, "`{dueno}` no es un tipo externo", ar.a[e], "tipo desconocido", "")
+                continuar
+            si tiene(j.prop_leer, nombre):
+                informar_en(c, "la propiedad `{nombre}` ya está declarada", ar.a[e], "declaración repetida", "")
+                continuar
+            tipo = tipo_anot(c, ar.c[e])
+            j.prop_leer[nombre] = largo(j.lista)
+            j.prop_tipo[nombre] = tipo
+            agregar(j.lista, ExternaH(nombre, [ext_de(c, dueno)], tipo, "", ["", ""], -1))
+            agregar(j.lista, ExternaH(nombre + "=", [ext_de(c, dueno), tipo], T_NADA, "", ["", "", ""], -1))
+        sino si ar.b[e] == EXT_EVENTO:
+            si tiene(j.eventos, nombre):
+                informar_en(c, "el evento `{nombre}` ya está declarado", ar.a[e], "declaración repetida", "")
+                continuar
+            params = ar.c[e]
+            tipos_params = sin_nodos()
+            para k en rango(params + 1, params + 1 + ar.listas[params]):
+                agregar(tipos_params, tipo_anot(c, ar.b[ar.listas[k]]))
+            j.eventos[nombre] = tipos_params
+    # Las externas se importan con su nombre, más `#n` si las hay con distinto número de parámetros.
+    para nombre en j.funciones:
+        si largo(j.funciones[nombre]) > 1:
+            para i en j.funciones[nombre]:
+                j.lista[i].nombre = "{nombre}#{largo(j.lista[i].params)}"
+    registrar_cuerpos(c, prog)
+
+# `externa func f(...):` con cuerpo implementa la externa `f` del anfitrión, ya declarada sin cuerpo con los mismos
+# parámetros y el mismo resultado (ver `docs/NATIVO.md`). Una propiedad `Tipo.p` se implementa con `Tipo.p(este) -> T`
+# (la lee) y `Tipo.p(este, valor: T)` (la cambia); `esperar(segundos: decimal)` también.
+func registrar_cuerpos(c: Comprobador, prog: Programa):
+    ar = c.ar
+    j = c.juego
+    hechas: diccionario[entero, booleano] = {}
+    para e en prog.externas:
+        si ar.b[e] != EXT_FUNC o ar.c[ar.a[e]] < 0:
+            continuar
+        nombre = texto_de_nodo(ar, ar.a[e])
+        dueno = antes_del_punto(nombre)
+        params = ar.c[e]
+        n = ar.listas[params]
+        si dueno != "" y (ext_de(c, dueno) < 0 o n == 0):
+            informar_en(c, "`{nombre}` no es un método de un tipo externo", ar.a[e], "tipo desconocido o falta `este`", "por ejemplo: `externa func Nodo.mover(este, x: decimal):`")
+            continuar
+        tipos_params = sin_nodos()
+        para k en rango(n):
+            si k == 0 y dueno != "":
+                agregar(tipos_params, ext_de(c, dueno))
+            sino:
+                agregar(tipos_params, tipo_anot_frontera(c, ar.b[ar.listas[params + 1 + k]]))
+        retorno = T_NADA
+        si ar.d[e] >= 0:
+            retorno = tipo_anot_frontera(c, ar.d[e])
+        i = -1
+        esperados = [T_DECIMAL]
+        retorno_esperado = T_NADA
+        si tiene(j.prop_leer, nombre) y (n == 1 o n == 2):
+            i = j.prop_leer[nombre] + n - 1
+        sino si nombre == "esperar":
+            i = -2
+        sino si tiene(j.funciones, nombre):
+            para k en j.funciones[nombre]:
+                si largo(j.lista[k].params) == n:
+                    i = k
+        si i == -1:
+            informar_en(c, "`{nombre}` no está declarada con {n} parámetro(s)", ar.a[e], "no hay nada que implementar", "un cuerpo implementa una externa del anfitrión ya declarada sin cuerpo: `externa func {nombre}(...)` o `externa propiedad`")
+            continuar
+        si i >= 0:
+            esperados = j.lista[i].params
+            retorno_esperado = j.lista[i].retorno
+            si j.lista[i].biblioteca != "":
+                informar_en(c, "`{nombre}` es de una biblioteca: la da la DLL", ar.a[e], "no se puede implementar", "")
+                continuar
+        si tipos_params != esperados o retorno != retorno_esperado:
+            informar_en(c, "el cuerpo de `{nombre}` no tiene los tipos de su declaración", ar.a[e], "tipos distintos", "los parámetros y el resultado son los de la declaración sin cuerpo")
+            continuar
+        si tiene(hechas, i):
+            informar_en(c, "`{nombre}` ya tiene cuerpo", ar.a[e], "cuerpo repetido", "")
+            continuar
+        hechas[i] = verdadero
+        j.cuerpos[ar.c[ar.a[e]]] = i
+
+# La llamada a la externa `i` con los argumentos `args` (lista de la HIR); si el programa la implementa, una
+# llamada a esa función.
+func h_externa(c: Comprobador, i: entero, args: entero, t: entero, ini: entero, fin: entero) -> entero:
+    f = c.juego.lista[i].implementada
+    si f >= 0:
+        devolver hn(c.h, H.h_llamar, f, args, 0, 0)
+    devolver hp(c.h, H.h_externa, i, args, t, 0, ini, fin)
+
+# El miembro `nombre` (un método o una propiedad) del tipo externo `t` o de sus bases: `Tipo.nombre`, o "".
+func miembro_externo(c: Comprobador, t: entero, nombre: texto, metodo: booleano) -> texto:
+    mientras t >= 0:
+        completo = "{c.tipos.nombre[t]}.{nombre}"
+        si (metodo y tiene(c.juego.funciones, completo)) o (no metodo y tiene(c.juego.prop_leer, completo)):
+            devolver completo
+        t = c.tipos.base[t]
+    devolver ""
+
+# `retrollamada(f)`: la dirección de la función `f` del programa, para dársela a una DLL, que la llamará con la
+# convención de Windows x64 (ver `docs/NATIVO.md`). Es una externa de `ara:retrollamada` sin argumentos, que se
+# importa con el nombre de la función (una sola por función); el generador exporta además la envoltura de `f`.
+func c_retrollamada(c: Comprobador, e: entero) -> entero:
+    ar = c.ar
+    args = ar.b[e]
+    n_args = ar.listas[args]
+    si n_args != 1:
+        informar_en(c, "`retrollamada` espera 1 argumento (una función), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    a = ar.listas[args + 1]
+    nombre = ""
+    si ar.tipo[a] == Nodo.n_var:
+        nombre = ar.textos[ar.a[a]]
+    si nombre == "" o no tiene(c.firmas, nombre):
+        informar_en(c, "`retrollamada` necesita el nombre de una función del programa", a, "esto no es una función", "")
+        devolver c_error(c)
+    firma = c.firmas[nombre]
+    si no de_la_maquina(firma.params + [firma.retorno]):
+        informar_en(c, "`{nombre}` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal` o `booleano`", a, "tipo que no cruza", "")
+        devolver c_error(c)
+    j = c.juego
+    i = -1
+    para k en rango(largo(j.lista)):
+        si j.lista[k].biblioteca == "ara:retrollamada" y j.lista[k].nombre == nombre:
+            i = k
+    si i < 0:
+        i = largo(j.lista)
+        agregar(j.lista, ExternaH(nombre, sin_nodos(), T_ENTERO, "ara:retrollamada", [""], -1))
+    c.t = T_ENTERO
+    devolver hp(c.h, H.h_externa, i, h_lista(c.h, sin_nodos()), T_ENTERO, 0, ar.ini[e], ar.fin[e])
+
+# Llama a la externa `nombre` (una función o un método ya resuelto) con `previos` (el objeto, si es un método) y
+# los argumentos de la lista `args`, eligiendo la que tiene ese número de parámetros.
+func llamar_externa(c: Comprobador, nombre: texto, previos: lista[entero], args: entero, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    j = c.juego
+    n_args = ar.listas[args]
+    opciones = sin_nodos()
+    si tiene(j.funciones, nombre):
+        opciones = j.funciones[nombre]
+    elegida = -1
+    para i en opciones:
+        si elegida < 0 y largo(j.lista[i].params) == largo(previos) + n_args:
+            elegida = i
+    simple = tras_el_punto(nombre)
+    si elegida < 0:
+        c_descartar(c, args, amb)
+        cuantos = sin_nodos()
+        para i en opciones:
+            agregar(cuantos, largo(j.lista[i].params) - largo(previos))
+        ordenar(cuantos)
+        escritos: lista[texto] = []
+        para n en cuantos:
+            agregar(escritos, texto(n))
+        informar_en(c, "`{simple}` espera {unir(escritos, " o ")} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    ext = j.lista[elegida]
+    hs = previos
+    para k en rango(n_args):
+        a = ar.listas[args + 1 + k]
+        esperado = ext.params[largo(hs)]
+        h = c_expr_esperado(c, a, amb, esperado)
+        si no encaja(c.tipos, c.t, esperado):
+            tipos_incompatibles(c, c.t, esperado, a, "el argumento {k + 1} de `{simple}` es de tipo {nombre_tipo(c, esperado)}")
+        agregar(hs, ajustar(c, h, c.t, esperado))
+    c.t = ext.retorno
+    devolver h_externa(c, elegida, h_lista(c.h, hs), ext.retorno, ar.ini[e], ar.fin[e])
+
+# La variable `este` de la función de clase que se está comprobando, o -1.
+func este_de(c: Comprobador, amb: Ambito) -> entero:
+    si tiene(amb.locales, "este"):
+        devolver hn(c.h, H.h_local, amb.locales["este"], 0, 0, 0)
+    devolver -1
+
+# `este.yo`: el objeto del anfitrión de la clase que se está comprobando (-1 si no hay `este`).
+func yo_de(c: Comprobador, amb: Ambito) -> entero:
+    este = este_de(c, amb)
+    si este < 0 o c.juego.actual == "":
+        devolver -1
+    devolver hn(c.h, H.h_campo, este, 0, c.estructuras[estr_de(c, c.juego.actual)].tipos[0], 0)
+
+# `f(args)` cuando `f` no es una función del programa: una externa o, dentro de una clase, una función de la
+# clase o un método del tipo base sobre `yo`. Devuelve -1 si no es nada de eso.
+func llamada_de_juego(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    j = c.juego
+    args = ar.b[e]
+    si j.actual != "":
+        si tiene(c.firmas, "{j.actual}.{nombre}"):
+            este = este_de(c, amb)
+            si este < 0:
+                devolver -1
+            firma = c.firmas["{j.actual}.{nombre}"]
+            si ar.listas[args] + 1 != largo(firma.params):
+                c_descartar(c, args, amb)
+                informar_en(c, "`{nombre}` espera {largo(firma.params) - 1} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+                devolver c_error(c)
+            hs = [este]
+            c_argumentos(c, nombre, args, firma.params, 1, hs, amb)
+            c.t = firma.retorno
+            devolver hn(c.h, H.h_llamar, firma.indice, h_lista(c.h, hs), 0, 0)
+        base = c.estructuras[estr_de(c, j.actual)].tipos[0]
+        si c.tipos.base[base] != -1:
+            completo = miembro_externo(c, base, nombre, verdadero)
+            si completo != "":
+                yo = yo_de(c, amb)
+                si yo < 0:
+                    devolver -1
+                devolver llamar_externa(c, completo, [yo], args, e, amb)
+    si tiene(j.funciones, nombre) y no contiene(nombre, "."):
+        devolver llamar_externa(c, nombre, [], args, e, amb)
+    devolver -1
+
+# `objeto.metodo(args)` sobre un objeto de un tipo externo (`ho`, de tipo `t`).
+func metodo_externo(c: Comprobador, ho: entero, t: entero, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    nombre = texto_de_nodo(ar, ar.b[e])
+    completo = miembro_externo(c, t, nombre, verdadero)
+    si completo == "":
+        c_descartar(c, ar.c[e], amb)
+        informar_en(c, "el tipo `{c.tipos.nombre[t]}` no tiene el método `{nombre}`", ar.b[e], "método desconocido", "")
+        devolver c_error(c)
+    devolver llamar_externa(c, completo, [ho], ar.c[e], e, amb)
+
+# `objeto.propiedad` sobre un objeto de un tipo externo: la externa que la lee (la que la cambia es la siguiente)
+# o -1 si no existe; su tipo queda en `c.t`.
+func propiedad_externa(c: Comprobador, t: entero, nombre_n: entero) -> entero:
+    nombre = texto_de_nodo(c.ar, nombre_n)
+    completo = miembro_externo(c, t, nombre, falso)
+    si completo == "":
+        nota = ""
+        si miembro_externo(c, t, nombre, verdadero) != "":
+            nota = "`{nombre}` es un método: escribe `.{nombre}(...)`"
+        informar_en(c, "el tipo `{c.tipos.nombre[t]}` no tiene la propiedad `{nombre}`", nombre_n, "propiedad desconocida", nota)
+        devolver -1
+    c.t = c.juego.prop_tipo[completo]
+    devolver c.juego.prop_leer[completo]
+
+# Un nombre suelto dentro de una clase que no es una variable local: un campo (`yo` es el campo 0) o una propiedad
+# del tipo base. Devuelve la lectura, o -1 si no es nada de eso.
+func nombre_de_clase(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    j = c.juego
+    n = c.ar.textos[c.ar.a[e]]
+    si j.actual == "" o tiene(amb.locales, n) o no tiene(amb.locales, "este"):
+        devolver -1
+    est = c.estructuras[estr_de(c, j.actual)]
+    i = posicion_de(est.campos, n)
+    si i >= 0:
+        c.t = est.tipos[i]
+        devolver hp(c.h, H.h_campo, este_de(c, amb), i, est.tipos[i], 0, c.ar.ini[e], c.ar.fin[e])
+    si c.tipos.base[est.tipos[0]] != -1:
+        completo = miembro_externo(c, est.tipos[0], n, falso)
+        si completo != "":
+            c.t = j.prop_tipo[completo]
+            devolver h_externa(c, j.prop_leer[completo], h_lista(c.h, [yo_de(c, amb)]), c.t, c.ar.ini[e], c.ar.fin[e])
+    devolver -1
+
+# `nombre = valor` dentro de una clase, si `nombre` es un campo o una propiedad del tipo base (y no una variable
+# local). Devuelve la sentencia, -1 si hay un error o -2 si no es nada de eso.
+func asignar_de_clase(c: Comprobador, nombre_n: entero, valor: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    j = c.juego
+    nombre = texto_de_nodo(ar, nombre_n)
+    si j.actual == "" o tiene(amb.locales, nombre) o no tiene(amb.locales, "este"):
+        devolver -2
+    este = este_de(c, amb)
+    est = c.estructuras[estr_de(c, j.actual)]
+    i = posicion_de(est.campos, nombre)
+    si i == 0:
+        informar_en(c, "`yo` no se puede cambiar", nombre_n, "es el objeto del anfitrión de esta clase", "")
+        devolver -1
+    si i > 0:
+        tc = est.tipos[i]
+        h = c_expr_esperado(c, valor, amb, tc)
+        si no encaja(c.tipos, c.t, tc):
+            tipos_incompatibles(c, c.t, tc, valor, "el campo `{nombre}` es de tipo {nombre_tipo(c, tc)}")
+        devolver hp(c.h, H.h_asignar_campo, este, i, ajustar(c, h, c.t, tc), tc, ar.ini[nombre_n], ar.fin[nombre_n])
+    si c.tipos.base[est.tipos[0]] != -1:
+        completo = miembro_externo(c, est.tipos[0], nombre, falso)
+        si completo != "":
+            tp = j.prop_tipo[completo]
+            yo = yo_de(c, amb)
+            h = c_expr_esperado(c, valor, amb, tp)
+            si no encaja(c.tipos, c.t, tp):
+                tipos_incompatibles(c, c.t, tp, valor, "la propiedad `{nombre}` es de tipo {nombre_tipo(c, tp)}")
+            poner = h_externa(c, j.prop_leer[completo] + 1, h_lista(c.h, [yo, ajustar(c, h, c.t, tp)]), T_NADA, ar.ini[nombre_n], ar.fin[nombre_n])
+            devolver hn(c.h, H.h_expr, poner, 0, 0, 0)
+    devolver -2
+
+# Las clases de script se registran como estructuras: su campo 0 es `yo`, del tipo externo que extienden.
+func registrar_clases(c: Comprobador, prog: Programa):
+    ar = c.ar
+    para k en prog.clases:
+        nombre = texto_de_nodo(ar, ar.a[k])
+        si es_integrado(c, nombre):
+            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "")
+            continuar
+        si estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o ext_de(c, nombre) >= 0:
+            informar_en(c, "`{nombre}` ya es el nombre de otro tipo", ar.a[k], "nombre repetido", "")
+            continuar
+        base = -1
+        si ar.b[k] >= 0:
+            base = ext_de(c, texto_de_nodo(ar, ar.b[k]))
+            si base < 0:
+                informar_en(c, "`{texto_de_nodo(ar, ar.b[k])}` no es un tipo del anfitrión", ar.b[k], "una clase extiende un tipo externo", "los tipos que puede extender una clase se declaran con `externa tipo`")
+                continuar
+        sino:
+            base = ext_de(c, "Nodo")
+            si base < 0:
+                informar_en(c, "la clase `{nombre}` no dice qué tipo extiende", ar.a[k], "falta `extiende`", "por ejemplo: `clase {nombre} extiende Nodo:`")
+                continuar
+        t = tipo_nuevo(c.tipos, nombre)
+        c.tipos.estr[t] = largo(c.estructuras)
+        agregar(c.estructuras, Estr(nombre, t, ["yo"], [base], [], [], []))
+        agregar(c.juego.clases_de_script, nombre)
+
+# Cómo escribe Rust un decimal (`2`, `1.5`): así se guarda el filtro de un `cuando` con un decimal.
+func decimal_sin_cero(x: decimal) -> texto:
+    letras = bytes(texto(x))
+    n = largo(letras)
+    si n > 2 y letras[n - 2] == 46 y letras[n - 1] == 48:
+        devolver texto_de_bytes(letras, 0, n - 2)
+    devolver texto(x)
+
+# ¿Puede cruzar un valor de este tipo entre el anfitrión y una función de una clase?
+func cruza(tp: Tipos, t: entero) -> booleano:
+    devolver (t >= T_ENTERO y t <= T_BOOLEANO) o tp.base[t] != -1
+
+# Comprueba un `cuando` (el nodo `ev`) de la clase `nombre` y devuelve su función, o -1 si tiene un error que
+# impide hacerla. `numero` dice cuántos `cuando` de ese evento lleva la clase.
+func c_cuando(c: Comprobador, nombre: texto, t_clase: entero, ev: entero, numero: entero, indice: entero, eventos: lista[EventoClase], funciones: lista[FuncionH]):
+    ar = c.ar
+    evento = texto_de_nodo(ar, ar.a[ev])
+    datos = c.juego.eventos[evento]
+    params = ar.b[ev]
+    amb = ambito_nuevo(T_NADA, falso)
+    declarar(amb, "este", t_clase)
+    para i en rango(largo(datos)):
+        declarar(amb, "%dato{i}", datos[i])
+    cuerpo = sin_nodos()
+    con_filtro = falso
+    filtro = ""
+    para i en rango(ar.listas[params]):
+        p = ar.listas[params + 1 + i]
+        dato = hn(c.h, H.h_local, 1 + i, 0, 0, 0)
+        literal = ar.tipo[p] == Nodo.n_texto o ar.tipo[p] == Nodo.n_entero o ar.tipo[p] == Nodo.n_decimal o ar.tipo[p] == Nodo.n_bool
+        si ar.tipo[p] == Nodo.n_var:
+            n = ar.textos[ar.a[p]]
+            si n != "_":
+                si tiene(amb.locales, n):
+                    informar_en(c, "el dato `{n}` está repetido", p, "nombre repetido", "")
+                agregar(cuerpo, hn(c.h, H.h_asignar, declarar(amb, n, datos[i]), dato, 0, 0))
+        sino si literal y i == 0:
+            # `cuando se_pulsa("saltar"):` solo con ese valor.
+            h = c_expr(c, p, amb)
+            distinto = c_binaria(c, OP_DISTINTO, dato, datos[0], h, c.t, ar.ini[p], ar.fin[p])
+            sale = hn(c.h, H.h_devolver, -1, 0, 0, 0)
+            agregar(cuerpo, hn(c.h, H.h_si, distinto, h_lista(c.h, [sale]), 0, 0))
+            con_filtro = verdadero
+            si ar.tipo[p] == Nodo.n_texto:
+                filtro = ar.textos[ar.a[p]]
+            sino si ar.tipo[p] == Nodo.n_entero:
+                filtro = texto(ar.a[p])
+            sino si ar.tipo[p] == Nodo.n_decimal:
+                filtro = decimal_sin_cero(ar.decimales[ar.a[p]])
+            sino:
+                filtro = texto(ar.a[p] == 1)
+        sino:
+            informar_en(c, "en un `cuando` van nombres para los datos del evento (o un literal el primero)", p, "aquí se esperaba un nombre", "por ejemplo: `cuando {evento}(otro):`")
+    cuerpo += c_sentencias(c, ar.c[ev], amb)
+    agregar(funciones, FuncionH("{nombre}.cuando.{evento}#{numero}", ar.ini[ar.a[ev]], ar.fin[ar.a[ev]], 1 + largo(datos), amb.tipos, T_NADA, h_lista(c.h, cuerpo)))
+    agregar(eventos, EventoClase(evento, con_filtro, filtro, indice))
+
+# Comprueba las clases (campos, `cuando` y lo que llama el anfitrión) y devuelve sus funciones generadas, que
+# empiezan en el número `base`. Va antes de los cuerpos de las funciones de las clases, que necesitan los tipos
+# de los campos.
+func c_clases(c: Comprobador, prog: Programa, base: entero) -> lista[FuncionH]:
+    ar = c.ar
+    h = c.h
+    j = c.juego
+    funciones: lista[FuncionH] = []
+    para k en prog.clases:
+        nombre = texto_de_nodo(ar, ar.a[k])
+        si no contiene(j.clases_de_script, nombre):
+            continuar
+        j.actual = nombre
+        i_estr = estr_de(c, nombre)
+        est = c.estructuras[i_estr]
+        t_clase = est.tipo
+        partes = ar.c[k]
+
+        # crear(yo): el objeto con todos los campos a su valor inicial y luego cada `campo = valor`, en orden.
+        amb = ambito_nuevo(t_clase, falso)
+        r_yo = declarar(amb, "%yo", est.tipos[0])
+        r_este = declarar(amb, "este", t_clase)
+        asignaciones = sin_nodos()
+        campos: lista[CampoClase] = []
+        l = ar.listas[partes + 1]
+        para m en rango(l + 1, l + 1 + ar.listas[l]):
+            campo = ar.listas[m]
+            n = ar.textos[ar.a[campo]]
+            si contiene(est.campos, n):
+                informar_en(c, "el campo `{n}` está repetido", campo, "nombre repetido", "")
+                continuar
+            esperado = -1
+            si ar.c[campo] >= 0:
+                esperado = tipo_anot(c, ar.c[campo])
+            valor = c_expr_esperado(c, ar.d[campo], amb, esperado)
+            t_campo = c.t
+            si esperado >= 0:
+                t_campo = esperado
+            si no encaja(c.tipos, c.t, t_campo):
+                tipos_incompatibles(c, c.t, t_campo, ar.d[campo], "el campo `{n}` es de tipo {nombre_tipo(c, t_campo)}")
+            valor = ajustar(c, valor, c.t, t_campo)
+            si t_campo == T_NADA:
+                informar_en(c, "un campo no puede guardar `nada`", ar.d[campo], "esta expresión no da ningún valor", "")
+            si ar.b[campo] == 1 y t_campo != T_ERROR y (t_campo < T_ENTERO o t_campo > T_BOOLEANO):
+                informar_en(c, "solo se pueden exportar números, textos y booleanos, y `{n}` es {nombre_tipo(c, t_campo)}", campo, "no se puede exportar", "el Inspector solo sabe editar esos tipos")
+            i = largo(est.campos)
+            agregar(est.campos, n)
+            agregar(est.tipos, t_campo)
+            agregar(asignaciones, hp(h, H.h_asignar_campo, hn(h, H.h_local, r_este, 0, 0, 0), i, valor, t_campo, ar.ini[campo], ar.fin[campo]))
+            agregar(campos, CampoClase(n, t_campo, ar.b[campo] == 1, i, -1))
+        iniciales = [hn(h, H.h_local, r_yo, 0, 0, 0)]
+        para m en rango(1, largo(est.tipos)):
+            agregar(iniciales, valor_inicial(c, est.tipos[m], amb.tipos))
+        cuerpo = [hn(h, H.h_asignar, r_este, hn(h, H.h_nueva, i_estr, h_lista(h, iniciales), t_clase, 0), 0, 0)]
+        cuerpo += asignaciones
+        agregar(cuerpo, hn(h, H.h_devolver, hn(h, H.h_local, r_este, 0, 0, 0), 0, 0, 0))
+        crear = base + largo(funciones)
+        agregar(funciones, FuncionH("{nombre}.crear", ar.ini[ar.a[k]], ar.fin[ar.a[k]], 1, amb.tipos, t_clase, h_lista(h, cuerpo)))
+
+        # Leer y poner cada campo (para el Inspector, «valores en vivo» y la recarga en caliente). Los de tipos
+        # simples se pueden cambiar desde fuera.
+        para campo_h en campos:
+            i = campo_h.leer
+            t = campo_h.tipo
+            campo_h.leer = base + largo(funciones)
+            lee = hn(h, H.h_devolver, hn(h, H.h_campo, hn(h, H.h_local, 0, 0, 0, 0), i, t, 0), 0, 0, 0)
+            agregar(funciones, FuncionH("{nombre}.leer.{campo_h.nombre}", 0, 0, 1, [t_clase], t, h_lista(h, [lee])))
+            si t >= T_ENTERO y t <= T_BOOLEANO:
+                campo_h.poner = base + largo(funciones)
+                pone = hn(h, H.h_asignar_campo, hn(h, H.h_local, 0, 0, 0, 0), i, hn(h, H.h_local, 1, 0, 0, 0), t)
+                agregar(funciones, FuncionH("{nombre}.poner.{campo_h.nombre}", 0, 0, 2, [t_clase, t], T_NADA, h_lista(h, [pone])))
+
+        # Cada `cuando` es una función (objeto, datos del evento…).
+        eventos: lista[EventoClase] = []
+        cuantos: diccionario[texto, entero] = {}
+        l = ar.listas[partes + 2]
+        para m en rango(l + 1, l + 1 + ar.listas[l]):
+            ev = ar.listas[m]
+            evento = texto_de_nodo(ar, ar.a[ev])
+            si no tiene(j.eventos, evento):
+                conocidos = claves(j.eventos)
+                ordenar(conocidos)
+                nota = "no hay eventos declarados (`externa evento ...`)"
+                si largo(conocidos) > 0:
+                    nota = "los eventos son: {unir(conocidos, ", ")}"
+                informar_en(c, "el evento `{evento}` no existe", ar.a[ev], "evento desconocido", nota)
+                continuar
+            si ar.listas[ar.b[ev]] > largo(j.eventos[evento]):
+                informar_en(c, "el evento `{evento}` da {largo(j.eventos[evento])} dato(s), pero aquí se nombran {ar.listas[ar.b[ev]]}", ar.a[ev], "demasiados datos", "")
+                continuar
+            si no tiene(cuantos, evento):
+                cuantos[evento] = 0
+            cuantos[evento] += 1
+            c_cuando(c, nombre, t_clase, ev, cuantos[evento], base + largo(funciones), eventos, funciones)
+
+        # Las funciones que se pueden llamar desde fuera por su nombre: las que solo reciben números, booleanos,
+        # textos y objetos externos y no devuelven textos, listas ni objetos de Ara.
+        func_nombres: lista[texto] = []
+        func_indices = sin_nodos()
+        l = ar.listas[partes + 3]
+        para m en rango(l + 1, l + 1 + ar.listas[l]):
+            completo = texto_de_nodo(ar, ar.a[ar.listas[m]])
+            si no tiene(c.firmas, completo):
+                continuar
+            firma = c.firmas[completo]
+            llamable = firma.retorno == T_NADA o (cruza(c.tipos, firma.retorno) y firma.retorno != T_TEXTO)
+            para p en rango(1, largo(firma.params)):
+                si no cruza(c.tipos, firma.params[p]):
+                    llamable = falso
+            si llamable:
+                agregar(func_nombres, unir(sacar_primero(dividir(completo, ".")), "."))
+                agregar(func_indices, firma.indice)
+        nombre_base = ""
+        si c.tipos.base[est.tipos[0]] != -1:
+            nombre_base = c.tipos.nombre[est.tipos[0]]
+        agregar(j.clases, ClaseH(nombre, nombre_base, i_estr, crear, campos, eventos, func_nombres, func_indices))
+    j.actual = ""
+    devolver funciones
+
+# La lista sin su primer elemento.
+func sacar_primero(partes: lista[texto]) -> lista[texto]:
+    resto: lista[texto] = []
+    para i en rango(1, largo(partes)):
+        agregar(resto, partes[i])
+    devolver resto
+
+# `Clase(yo)`: un objeto de la clase de script unido al objeto del anfitrión `yo`, con sus campos a su valor
+# inicial (lo que el anfitrión de WebAssembly hace con `Clase.crear`). Lo usa un anfitrión escrito en Ara.
+func c_crear_de_clase(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    args = ar.b[e]
+    est = c.estructuras[estr_de(c, nombre)]
+    si ar.listas[args] != 1:
+        c_descartar(c, args, amb)
+        informar_en(c, "`{nombre}` es una clase de script: se crea con el objeto del anfitrión al que se une, `{nombre}(yo)`", e, "número de argumentos incorrecto", "")
+        devolver c_error(c)
+    hs = sin_nodos()
+    c_argumentos(c, nombre, args, [est.tipos[0]], 0, hs, amb)
+    si c.juego.avisos_base < 0:
+        devolver solo_en_funciones(c, "`{nombre}(yo)`", e)
+    para cl en c.juego.clases:
+        si cl.nombre == nombre:
+            c.t = est.tipo
+            devolver hn(c.h, H.h_llamar, cl.crear, h_lista(c.h, hs), 0, 0)
+    devolver c_error(c)
+
+func solo_en_funciones(c: Comprobador, que: texto, e: entero) -> entero:
+    informar_en(c, "{que} solo se puede usar en funciones y en el código del programa", e, "aquí no", "no en los `cuando` ni en los valores iniciales de campos y variables globales, que se comprueban antes que las clases")
+    devolver c_error(c)
+
+# `avisar(objeto, "evento", datos...)`: ejecuta los `cuando evento` de la clase del objeto, en orden (con sus
+# filtros), como hace el anfitrión con cada nodo. Va a la función `Clase.avisar.evento`, que se crea la primera vez.
+func c_avisar(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    j = c.juego
+    args = ar.b[e]
+    n = ar.listas[args]
+    si n < 2 o ar.tipo[ar.listas[args + 2]] != Nodo.n_texto:
+        c_descartar(c, args, amb)
+        informar_en(c, "`avisar` recibe un objeto de una clase de script, el nombre de un evento (un texto tal cual) y los datos del evento", e, "argumentos incorrectos", "por ejemplo: `avisar(jugador, \"toca\", otro)`")
+        devolver c_error(c)
+    hs = [c_expr(c, ar.listas[args + 1], amb)]
+    t = c.t
+    cl = -1
+    si t >= 0 y c.tipos.estr[t] >= 0:
+        para k en rango(largo(j.clases)):
+            si j.clases[k].estr == c.tipos.estr[t]:
+                cl = k
+    evento = ar.textos[ar.a[ar.listas[args + 2]]]
+    si cl < 0 o no tiene(j.eventos, evento) o n - 2 != largo(j.eventos[evento]):
+        para k en rango(3, n + 1):
+            c_expr(c, ar.listas[args + k], amb)
+        si t == T_ERROR:
+            devolver c_error(c)
+        si cl < 0:
+            informar_en(c, "`avisar` necesita un objeto de una clase de script", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+        sino si no tiene(j.eventos, evento):
+            informar_en(c, "el evento `{evento}` no existe", ar.listas[args + 2], "evento desconocido", "")
+        sino:
+            informar_en(c, "el evento `{evento}` da {largo(j.eventos[evento])} dato(s), pero `avisar` recibe {n - 2}", e, "número de datos incorrecto", "")
+        devolver c_error(c)
+    datos = j.eventos[evento]
+    para k en rango(2, n):
+        a = ar.listas[args + 1 + k]
+        h = c_expr_esperado(c, a, amb, datos[k - 2])
+        si no encaja(c.tipos, c.t, datos[k - 2]):
+            tipos_incompatibles(c, c.t, datos[k - 2], a, "el dato {k - 1} de `{evento}` es de tipo {nombre_tipo(c, datos[k - 2])}")
+        agregar(hs, ajustar(c, h, c.t, datos[k - 2]))
+    si j.avisos_base < 0:
+        devolver solo_en_funciones(c, "`avisar`", e)
+    nombre = "{j.clases[cl].nombre}.avisar.{evento}"
+    i = posicion_de(j.avisos, nombre)
+    si i < 0:
+        i = largo(j.avisos)
+        agregar(j.avisos, nombre)
+        agregar(j.avisos_clase, cl)
+        agregar(j.avisos_evento, evento)
+    c.t = T_NADA
+    devolver hn(c.h, H.h_llamar, j.avisos_base + i, h_lista(c.h, hs), 0, 0)
+
+# Las funciones de `avisar` (ver `c_avisar`): cada una llama, en orden, a los `cuando` de su evento en su clase.
+func funciones_de_avisos(c: Comprobador) -> lista[FuncionH]:
+    j = c.juego
+    funciones: lista[FuncionH] = []
+    para k en rango(largo(j.avisos)):
+        cl = j.clases[j.avisos_clase[k]]
+        tipos = [c.estructuras[cl.estr].tipo] + j.eventos[j.avisos_evento[k]]
+        cuerpo = sin_nodos()
+        para ev en cl.eventos:
+            si ev.evento == j.avisos_evento[k]:
+                locales = sin_nodos()
+                para m en rango(largo(tipos)):
+                    agregar(locales, hn(c.h, H.h_local, m, 0, 0, 0))
+                agregar(cuerpo, hn(c.h, H.h_expr, hn(c.h, H.h_llamar, ev.funcion, h_lista(c.h, locales), 0, 0), 0, 0, 0))
+        agregar(funciones, FuncionH(j.avisos[k], 0, 0, largo(tipos), tipos, T_NADA, h_lista(c.h, cuerpo)))
+    devolver funciones

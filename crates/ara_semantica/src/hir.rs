@@ -30,6 +30,14 @@ pub struct Externa {
     pub nombre: String,
     pub params: Vec<Tipo>,
     pub retorno: Tipo,
+    /// La biblioteca de la que se importa (`externa "user32.dll" func ...`); si no, del anfitrión.
+    pub biblioteca: Option<String>,
+    /// De cada parámetro y, al final, del resultado: el tipo de la frontera con el que cruza si no es el de su tipo
+    /// (`f32`, `i32` o `u32`, ver `docs/NATIVO.md`), o "".
+    pub frontera: Vec<&'static str>,
+    /// La función del programa que la implementa (`externa func f(...):` con cuerpo, ver `docs/NATIVO.md`): entonces
+    /// no se importa y las llamadas van a esa función.
+    pub implementada: Option<u32>,
 }
 
 /// Una clase de script (`clase Jugador extiende Personaje2D:`). Sus objetos son la estructura `estructura`, cuyo
@@ -134,6 +142,12 @@ pub enum Sent {
     Mientras(Expr, Vec<Sent>),
     /// `para var en rango(desde, hasta)`, sin crear ninguna lista.
     ParaRango { var: u32, desde: Expr, hasta: Expr, cuerpo: Vec<Sent> },
+    /// `paralelo para var en rango(desde, hasta)`: hace lo mismo que `ParaRango`, y el comprobador garantiza que
+    /// las vueltas no dependen unas de otras, así que un backend puede repartirlas entre hilos. Del exterior solo
+    /// lee números, booleanos y elementos de listas de números; solo escribe en sus propias variables y en
+    /// `lista[var]` de las listas de `escritas`. `leidas` son las demás listas que usa. Si en ejecución una de
+    /// `escritas` es la misma lista que otra de las dos, las vueltas van en orden, en un solo hilo.
+    Paralelo { var: u32, desde: Expr, hasta: Expr, cuerpo: Vec<Sent>, escritas: Vec<u32>, leidas: Vec<u32> },
     /// `para var en lista`: `oculta` es la ranura donde se guarda la lista durante el bucle.
     ParaLista { var: u32, oculta: u32, cuerpo: Vec<Sent> },
     /// `objeto.campo = valor`; guarda el tipo del campo.
@@ -160,12 +174,27 @@ pub enum Mat {
     AbsEntero, AbsDecimal, Raiz, PotEntero, PotDecimal,
     MinEntero, MaxEntero, MinDecimal, MaxDecimal,
     Piso, Techo, Redondear,
+    Sen, Cos, Tan, Asen, Acos, Atan, Atan2,
 }
 
 impl Mat {
     /// ¿Sus argumentos son enteros? Si no, son decimales.
     pub fn args_enteros(self) -> bool {
         matches!(self, Mat::AbsEntero | Mat::PotEntero | Mat::MinEntero | Mat::MaxEntero)
+    }
+
+    /// Las trigonométricas no fallan: el runtime las da sin contexto. Su función en el runtime.
+    pub fn trigonometrica(self) -> Option<&'static str> {
+        Some(match self {
+            Mat::Sen => "ara_sen",
+            Mat::Cos => "ara_cos",
+            Mat::Tan => "ara_tan",
+            Mat::Asen => "ara_asen",
+            Mat::Acos => "ara_acos",
+            Mat::Atan => "ara_atan",
+            Mat::Atan2 => "ara_atan2",
+            _ => return None,
+        })
     }
 
     pub fn resultado(self) -> Tipo {
@@ -191,6 +220,9 @@ pub enum Lib {
     TcpEscuchar, TcpPuerto, TcpAceptar, TcpLeer, TcpEnviar, TcpEnviarArchivo, TcpCerrar, Entorno, TamanoArchivo, ModificadoArchivo, HttpObtener,
     /// Fechas: `crear_fecha(a, m, d, h, mi, s)` y `formatear_fecha(segundos, formato)`.
     CrearFecha, FormatearFecha, TcpEnviarArchivoGzip, HttpPedir, FormatearFechaEn, TcpEsperar,
+    /// Bytes: `bytes(texto)`, `texto_de_bytes(lista, desde, hasta)`, `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)`,
+    /// y caracteres por su código Unicode: `es_letra(código)` y `es_alfanumerico(código)`.
+    Bytes, TextoDeBytes, LeerBytes, EscribirBytes, EsLetra, EsAlfanumerico,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

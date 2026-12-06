@@ -159,7 +159,10 @@ fn correr(fuentes: &Fuentes, hir: &ara_semantica::hir::Programa, tiempo: Option<
         eprintln!("[ara] comprobación: {:.2?} · código máquina: {:.2?} · ejecución: {:.2?}", t1 - t0, codigo, total.saturating_sub(codigo));
     }
     match resultado {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => {
+            avisar_de_fugas(ara_interprete::objetos_vivos());
+            ExitCode::SUCCESS
+        }
         // Con ubicación, el error sale igual que los de compilación: archivo:línea:columna y el código subrayado.
         Err(ErrorEjecucion(mensaje, Some(span))) => {
             mostrar(fuentes, &Diagnostico::new(format!("error en ejecución: {mensaje}"), span, "falló aquí"));
@@ -167,6 +170,18 @@ fn correr(fuentes: &Fuentes, hir: &ara_semantica::hir::Programa, tiempo: Option<
         }
         Err(e) => { eprintln!("error en ejecución: {e}"); ExitCode::FAILURE }
     }
+}
+
+/// Un programa que termina bien no deja nada en memoria: lo que quede son datos que se apuntan en círculo (a través
+/// de listas), que el conteo de referencias no libera. Se avisa, para poder encontrarlos y romper el círculo.
+fn avisar_de_fugas(vivos: i64) {
+    if vivos > 0 {
+        eprintln!("{}", aviso_de_fugas(vivos));
+    }
+}
+
+fn aviso_de_fugas(vivos: i64) -> String {
+    format!("aviso: al terminar quedaron {vivos} objeto(s) sin liberar: datos que se apuntan en círculo (a través de listas)")
 }
 
 /// Compila a WebAssembly: deja en la carpeta `salida` (por defecto, una con el nombre del programa) el módulo del

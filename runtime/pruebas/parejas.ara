@@ -1,0 +1,81 @@
+# Parejas de decimales que cambian juntas en un bucle (`x = x + dx; y = y + dy`): van en un solo registro y cada par
+# de sentencias es una instrucción. Detrás del bucle, las dos tienen que valer lo de siempre.
+estructura V:
+    x: decimal
+    y: decimal
+
+func sumar(a: V, b: V) -> V:
+    devolver V(a.x + b.x, a.y + b.y)
+
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y)
+
+func por(a: V, k: decimal) -> V:
+    devolver V(a.x * k, a.y * k)
+
+func entre(a: V, b: V) -> V:
+    devolver V(a.x / b.x, a.y / b.y)
+
+pos = V(1.0, 2.0)
+vel = V(0.5, -0.25)
+para i en rango(64):
+    pos = sumar(pos, vel)
+imprimir(pos.x, pos.y)
+para i en rango(64):
+    pos = restar(pos, por(vel, 2.0))
+imprimir(pos.x, pos.y)
+# El mismo factor en las dos mitades.
+p = V(3.0, 5.0)
+para i en rango(8):
+    p = por(p, 1.5)
+imprimir(p.x, p.y)
+q = V(1000.0, 64.0)
+d = V(2.0, 4.0)
+para i en rango(3):
+    q = entre(q, d)
+imprimir(q.x, q.y)
+# Con una salida a medias (se sale por el bloque), y leyendo lo que no cambia dentro.
+r = V(0.0, 0.0)
+paso = V(1.0, 3.0)
+cuenta = 0
+para i en rango(100):
+    r = sumar(r, paso)
+    cuenta += 1
+    si paso.x * 7.0 < cuenta * 1.0:
+        romper
+imprimir(r.x, r.y, cuenta, paso.x, paso.y)
+# La alta se lee dentro: no se juntan.
+s = V(0.0, 0.0)
+suma_y = 0.0
+para i en rango(10):
+    s = sumar(s, vel)
+    suma_y = suma_y + s.y
+imprimir(s.x, s.y, suma_y)
+# Cruzadas: (u, w) y (w, u).
+u = 1.0
+w = 2.0
+a1 = 0.0
+b1 = 0.0
+a2 = 0.0
+b2 = 0.0
+para i en rango(5):
+    a1 = a1 + u
+    b1 = b1 + w
+    a2 = a2 + w
+    b2 = b2 + u
+imprimir(a1, b1, a2, b2, u, w)
+# Dentro de una función, y lo de después del bucle sigue con los valores bien.
+func mover(n: entero) -> decimal:
+    pos = V(0.0, 0.0)
+    vel = V(0.125, 0.5)
+    para i en rango(n):
+        pos = sumar(pos, vel)
+    devolver pos.x * 1000.0 + pos.y
+imprimir(mover(16), mover(0), mover(3))
+# Una mitad variable y la otra constante (en un registro apartado), con 16 vueltas en cada una.
+func medio(k: decimal) -> decimal:
+    p = V(0.0, 0.0)
+    para i en rango(32):
+        p = V(p.x + k, p.y + 2.0)
+    devolver p.x + p.y * 100.0
+imprimir(medio(0.5), medio(-1.0))

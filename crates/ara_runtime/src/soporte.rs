@@ -10,6 +10,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use crate::formatear_decimal;
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
 use crate::biblioteca;
@@ -98,7 +99,8 @@ pub const ELEM_LISTA: i64 = 4;
 pub const ELEM_ESTRUCTURA: i64 = 5;
 pub const ELEM_DICCIONARIO: i64 = 6;
 
-/// Una lista de ranuras de 64 bits (enteros, bits de un decimal, 0/1 o punteros a `Texto`).
+/// Una lista de ranuras de 64 bits (enteros, bits de un decimal o punteros a `Texto`), salvo las de booleanos, que
+/// son compactas: un byte por elemento (0/1), y entonces `datos` apunta a bytes (ver `Lista::compacta`).
 /// El código máquina lee `len` y `datos` directamente, así que el orden de los campos es fijo.
 #[repr(C)]
 pub struct Lista {
@@ -122,17 +124,38 @@ impl Lista {
     /// La lista vacía compartida (inmortal) se crea con capacidad 0: el JIT agrega en línea solo cuando hay sitio
     /// (`len < cap`), así que nunca escribe en ella y el caso de error queda siempre en `ara_lista_agregar`.
     fn nueva(elem: i64, capacidad: usize, rc: usize) -> Lista {
+        if elem == ELEM_BOOLEANO {
+            let mut v = ManuallyDrop::new(Vec::<u8>::with_capacity(capacidad));
+            return Lista { rc, len: 0, cap: v.capacity(), datos: v.as_mut_ptr() as *mut u64, elem };
+        }
         let mut v = ManuallyDrop::new(Vec::<u64>::with_capacity(capacidad));
         Lista { rc, len: 0, cap: v.capacity(), datos: v.as_mut_ptr(), elem }
     }
 
-    fn elementos(&self) -> &[u64] {
-        // SAFETY: `datos` apunta a `len` ranuras iniciadas (invariante de `push`).
-        unsafe { std::slice::from_raw_parts(self.datos, self.len) }
+    /// Las listas de booleanos guardan un byte por elemento (`Vec<u8>`); las demás, 8 (`Vec<u64>`).
+    fn compacta(&self) -> bool {
+        self.elem == ELEM_BOOLEANO
+    }
+
+    /// Los elementos, como ranuras de 64 bits (los de una lista compacta, copiados).
+    fn elementos(&self) -> Cow<'_, [u64]> {
+        // SAFETY: `datos` apunta a `len` elementos iniciados (invariante de `push`).
+        if self.compacta() {
+            Cow::Owned(unsafe { std::slice::from_raw_parts(self.datos as *const u8, self.len) }.iter().map(|&b| b as u64).collect())
+        } else {
+            Cow::Borrowed(unsafe { std::slice::from_raw_parts(self.datos, self.len) })
+        }
     }
 
     fn push(&mut self, x: u64) {
-        // SAFETY: (datos, len, cap) vienen de un `Vec<u64>`; se reconstruye, se amplía y se vuelve a desarmar.
+        // SAFETY: (datos, len, cap) vienen de un `Vec<u8>` o un `Vec<u64>` (según `compacta`); se reconstruye, se
+        // amplía y se vuelve a desarmar.
+        if self.compacta() {
+            let mut v = ManuallyDrop::new(unsafe { Vec::from_raw_parts(self.datos as *mut u8, self.len, self.cap) });
+            v.push(x as u8);
+            (self.datos, self.len, self.cap) = (v.as_mut_ptr() as *mut u64, v.len(), v.capacity());
+            return;
+        }
         let mut v = ManuallyDrop::new(unsafe { Vec::from_raw_parts(self.datos, self.len, self.cap) });
         v.push(x);
         (self.datos, self.len, self.cap) = (v.as_mut_ptr(), v.len(), v.capacity());
@@ -142,12 +165,16 @@ impl Lista {
 impl Drop for Lista {
     fn drop(&mut self) {
         if matches!(self.elem, ELEM_TEXTO | ELEM_LISTA | ELEM_ESTRUCTURA) {
-            for &x in self.elementos() {
+            for &x in self.elementos().iter() {
                 soltar_ranura(self.elem, x);
             }
         }
         // SAFETY: ver `push`.
-        drop(unsafe { Vec::from_raw_parts(self.datos, self.len, self.cap) });
+        if self.compacta() {
+            drop(unsafe { Vec::from_raw_parts(self.datos as *mut u8, self.len, self.cap) });
+        } else {
+            drop(unsafe { Vec::from_raw_parts(self.datos, self.len, self.cap) });
+        }
     }
 }
 
@@ -222,10 +249,14 @@ pub struct Dic {
     rc: usize,
     clave_texto: bool,
     clase_valor: i64,
-    claves: Vec<u64>,
-    valores: Vec<u64>,
+    /// Las entradas (clave, valor) en orden de inserción. Quitar una deja un hueco (`None`), para no mover las
+    /// demás ni corregir sus posiciones en el índice; cuando hay más huecos que entradas se compacta todo de una vez.
+    entradas: Vec<Option<(u64, u64)>>,
+    huecos: usize,
     por_entero: HashMap<i64, usize>,
-    por_texto: HashMap<String, usize>,
+    /// El índice no copia las claves: apunta a los bytes del `Texto` de la entrada. Siguen ahí mientras la entrada
+    /// exista, porque el diccionario guarda una referencia y un texto solo se amplía en el sitio si nadie más lo tiene.
+    por_texto: HashMap<&'static str, usize>,
 }
 
 impl Dic {
@@ -240,27 +271,50 @@ impl Dic {
     /// Guarda `v` bajo la clave `k`; ambos pasan a ser del diccionario.
     fn poner(&mut self, k: u64, v: u64) {
         if let Some(i) = self.buscar(k) {
-            soltar_ranura(self.clase_valor, self.valores[i]);
-            self.valores[i] = v;
+            let (clave, viejo) = self.entrada(i);
+            self.entradas[i] = Some((clave, v));
+            soltar_ranura(self.clase_valor, viejo);
             soltar_ranura(self.clase_clave(), k); // ya había una igual
         } else {
-            let pos = self.claves.len();
-            if self.clave_texto {
-                self.por_texto.insert(unsafe { leer(k as *mut Texto) }.to_string(), pos);
-            } else {
-                self.por_entero.insert(k as i64, pos);
-            }
-            self.claves.push(k);
-            self.valores.push(v);
+            self.indexar(k, self.entradas.len());
+            self.entradas.push(Some((k, v)));
         }
+    }
+
+    fn entrada(&self, i: usize) -> (u64, u64) {
+        self.entradas[i].expect("el índice solo apunta a entradas vivas")
+    }
+
+    fn indexar(&mut self, k: u64, pos: usize) {
+        if self.clave_texto {
+            self.por_texto.insert(unsafe { leer(k as *mut Texto) }, pos);
+        } else {
+            self.por_entero.insert(k as i64, pos);
+        }
+    }
+
+    /// Las entradas vivas, en orden de inserción.
+    fn vivas(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
+        self.entradas.iter().flatten().copied()
+    }
+
+    fn largo(&self) -> usize {
+        self.entradas.len() - self.huecos
     }
 
     /// Quita la entrada que está en la posición `i`.
     fn quitar(&mut self, i: usize) {
-        let (k, v) = (self.claves.remove(i), self.valores.remove(i));
+        let (k, v) = self.entradas[i].take().expect("el índice solo apunta a entradas vivas");
+        // Antes de soltar la clave: el índice apunta a sus bytes.
         if self.clave_texto { self.por_texto.remove(unsafe { leer(k as *mut Texto) }); } else { self.por_entero.remove(&(k as i64)); }
-        for p in self.por_texto.values_mut().chain(self.por_entero.values_mut()) {
-            if *p > i { *p -= 1; }
+        self.huecos += 1;
+        if self.huecos * 2 > self.entradas.len() {
+            self.entradas.retain(Option::is_some);
+            self.huecos = 0;
+            for pos in 0..self.entradas.len() {
+                let k = self.entrada(pos).0;
+                self.indexar(k, pos);
+            }
         }
         soltar_ranura(self.clase_clave(), k);
         soltar_ranura(self.clase_valor, v);
@@ -269,7 +323,7 @@ impl Dic {
 
 impl Drop for Dic {
     fn drop(&mut self) {
-        for (&k, &v) in self.claves.iter().zip(&self.valores) {
+        for (k, v) in self.vivas() {
             soltar_ranura(self.clase_clave(), k);
             soltar_ranura(self.clase_valor, v);
         }
@@ -279,7 +333,7 @@ impl Drop for Dic {
 /// `{'a': 1, 'b': 2}`
 fn formatear_dic(d: &Dic) -> String {
     let mut s = String::from("{");
-    for (i, (&k, &v)) in d.claves.iter().zip(&d.valores).enumerate() {
+    for (i, (k, v)) in d.vivas().enumerate() {
         if i > 0 {
             s.push_str(", ");
         }
@@ -308,7 +362,7 @@ fn dic_o_fallar<'a>(ctx: PCtx, d: *mut Dic) -> Option<&'a mut Dic> {
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_dic_nuevo(clave_texto: i64, clase_valor: i64) -> *mut Dic {
     VIVOS.with(|v| v.set(v.get() + 1));
-    Box::into_raw(Box::new(Dic { rc: 1, clave_texto: clave_texto != 0, clase_valor, claves: Vec::new(), valores: Vec::new(), por_entero: HashMap::new(), por_texto: HashMap::new() }))
+    Box::into_raw(Box::new(Dic { rc: 1, clave_texto: clave_texto != 0, clase_valor, entradas: Vec::new(), huecos: 0, por_entero: HashMap::new(), por_texto: HashMap::new() }))
 }
 
 /// `d[k] = v` y los literales: `d` se presta; `k` y `v` pasan a ser del diccionario.
@@ -330,7 +384,7 @@ pub extern "C" fn ara_dic_obtener(ctx: PCtx, d: *mut Dic, k: u64) -> u64 {
             unsafe { (*ctx).fallar(format!("la clave {s} no existe en el diccionario")) };
             0
         },
-        |i| d.valores[i],
+        |i| d.entrada(i).1,
     );
     soltar_ranura(d.clase_clave(), k);
     r
@@ -338,7 +392,7 @@ pub extern "C" fn ara_dic_obtener(ctx: PCtx, d: *mut Dic, k: u64) -> u64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_dic_largo(d: *mut Dic) -> i64 {
-    if d.is_null() { 0 } else { unsafe { (*d).claves.len() as i64 } }
+    if d.is_null() { 0 } else { unsafe { (*d).largo() as i64 } }
 }
 
 #[unsafe(no_mangle)]
@@ -376,9 +430,9 @@ pub extern "C" fn ara_imprimir_dic(ctx: PCtx, d: *mut Dic) {
 }
 
 /// `claves(d)` y `valores(d)`: una lista nueva con referencias propias a lo que contiene.
-fn lista_de_ranuras(clase: i64, ranuras: &[u64]) -> *mut Lista {
-    let l = ara_lista_nueva(clase, ranuras.len() as i64);
-    for &x in ranuras {
+fn lista_de_ranuras(clase: i64, largo: usize, ranuras: impl Iterator<Item = u64>) -> *mut Lista {
+    let l = ara_lista_nueva(clase, largo as i64);
+    for x in ranuras {
         retener_ranura(clase, x);
         unsafe { (*l).push(x) };
     }
@@ -387,12 +441,12 @@ fn lista_de_ranuras(clase: i64, ranuras: &[u64]) -> *mut Lista {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_lib_claves(ctx: PCtx, d: *mut Dic) -> *mut Lista {
-    dic_o_fallar(ctx, d).map_or_else(|| ara_lista_nueva(ELEM_ENTERO, 0), |d| lista_de_ranuras(d.clase_clave(), &d.claves))
+    dic_o_fallar(ctx, d).map_or_else(|| ara_lista_nueva(ELEM_ENTERO, 0), |d| lista_de_ranuras(d.clase_clave(), d.largo(), d.vivas().map(|(k, _)| k)))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_lib_valores(ctx: PCtx, d: *mut Dic) -> *mut Lista {
-    dic_o_fallar(ctx, d).map_or_else(|| ara_lista_nueva(ELEM_ENTERO, 0), |d| lista_de_ranuras(d.clase_valor, &d.valores))
+    dic_o_fallar(ctx, d).map_or_else(|| ara_lista_nueva(ELEM_ENTERO, 0), |d| lista_de_ranuras(d.clase_valor, d.largo(), d.vivas().map(|(_, v)| v)))
 }
 
 #[unsafe(no_mangle)]
@@ -536,7 +590,10 @@ pub extern "C" fn ara_estructura_soltar(o: *mut Objeto) {
         if (*o).rc == 0 {
             let desc = &*(*o).desc;
             for ((_, clase), &x) in desc.campos.iter().zip(campos_de(o)) {
-                soltar_ranura(*clase, x);
+                // Los números y booleanos (lo habitual en un vector o un color) no tienen nada que soltar.
+                if matches!(*clase, ELEM_TEXTO | ELEM_LISTA | ELEM_ESTRUCTURA | ELEM_DICCIONARIO) {
+                    soltar_ranura(*clase, x);
+                }
             }
             std::alloc::dealloc(o as *mut u8, disposicion(desc.campos.len()));
             VIVOS.with(|v| v.set(v.get() - 1));
@@ -724,7 +781,7 @@ fn valores_iguales(clase: i64, x: u64, y: u64, profundidad: u32) -> Option<bool>
             ELEM_LISTA => {
                 let (a, b) = (&*(x as *const Lista), &*(y as *const Lista));
                 // Con el mismo largo distinto de cero, ninguna es la lista vacía compartida, así que `a.elem` es la clase buena.
-                a.len == b.len && iguales_todos(&mut std::iter::repeat(a.elem), a.elementos(), b.elementos())?
+                a.len == b.len && iguales_todos(&mut std::iter::repeat(a.elem), &a.elementos(), &b.elementos())?
             }
             ELEM_ESTRUCTURA => {
                 let (a, b) = (x as *const Objeto, y as *const Objeto);
@@ -759,7 +816,7 @@ pub extern "C" fn ara_listas_concatenar(a: *mut Lista, b: *mut Lista, clase: i64
     // SAFETY: como en `ara_listas_iguales`, el código generado solo pasa listas vivas.
     let (a, b) = unsafe { (&*a, &*b) };
     let l = ara_lista_nueva(clase, (a.len + b.len) as i64);
-    for &x in a.elementos().iter().chain(b.elementos()) {
+    for &x in a.elementos().iter().chain(b.elementos().iter()) {
         retener_ranura(clase, x);
         unsafe { (*l).push(x) };
     }
@@ -845,6 +902,87 @@ impl Drop for Ctx<'_> {
 
 pub type PCtx = *mut Ctx<'static>;
 
+// ---------- Bucles paralelos ----------
+
+/// El cuerpo compilado de un `paralelo para`: `(ctx, profundidad, desde, hasta, variables)` ejecuta en orden las
+/// vueltas `[desde, hasta)` y deja en `ctx` el error de la primera que falle.
+#[cfg(not(target_arch = "wasm32"))]
+pub type CuerpoParalelo = unsafe extern "C" fn(PCtx, u64, i64, i64, *const u64) -> u64;
+
+/// Hilos para los bucles paralelos: los núcleos disponibles, o lo que diga la variable de entorno `ARA_HILOS`.
+#[cfg(not(target_arch = "wasm32"))]
+fn hilos_disponibles() -> usize {
+    static HILOS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *HILOS.get_or_init(|| {
+        let pedidos = std::env::var("ARA_HILOS").ok().and_then(|v| v.parse().ok()).filter(|n| *n > 0);
+        pedidos.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+    })
+}
+
+/// Reparte las vueltas `[desde, hasta)` de un `paralelo para` entre los hilos, por tramos que se van cogiendo según
+/// quedan libres (así no importa que unas vueltas cuesten más que otras). El comprobador garantiza que las vueltas
+/// no dependen unas de otras, así que el resultado es el mismo que en orden. `en_orden` distinto de cero obliga a
+/// hacerlas en un solo hilo. Si alguna falla, queda en `ctx` el error de la primera, igual que en orden.
+// shortcut: se crean hilos nuevos en cada bucle (decenas de microsegundos); un grupo fijo de hilos si aparecen
+// bucles paralelos cortos que se repiten muchas veces por segundo.
+#[cfg(not(target_arch = "wasm32"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_paralelo(ctx: PCtx, cuerpo: CuerpoParalelo, prof: u64, variables: *const u64, desde: i64, hasta: i64, en_orden: u64) {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    let vueltas = hasta.saturating_sub(desde).max(0);
+    let hilos = hilos_disponibles().min(vueltas as usize);
+    if en_orden != 0 || hilos < 2 {
+        // SAFETY: el código generado da un cuerpo con esta firma y unas variables que viven durante la llamada.
+        unsafe { cuerpo(ctx, prof, desde, hasta, variables) };
+        return;
+    }
+    let tramo = (vueltas / (hilos as i64 * 8)).max(1);
+    let tramos = vueltas / tramo + (vueltas % tramo != 0) as i64;
+    let siguiente = AtomicI64::new(0);
+    // El fallo del tramo más bajo que haya fallado: (tramo, error, posición, mensaje).
+    let fallo: std::sync::Mutex<Option<(i64, u64, u64, String)>> = std::sync::Mutex::new(None);
+    struct Prestadas(*const u64);
+    // SAFETY: los hilos solo leen las variables, y terminan antes de que esta función vuelva.
+    unsafe impl Sync for Prestadas {}
+    let prestadas = Prestadas(variables);
+    let trabajar = || {
+        let prestadas = &prestadas;
+        // Cada hilo tiene su contexto: ahí deja su error. El cuerpo no imprime ni lee la entrada.
+        let (mut nada, mut vacia) = (std::io::sink(), std::io::empty());
+        let mut propio = Ctx::nuevo(&mut nada, &mut vacia);
+        loop {
+            let k = siguiente.fetch_add(1, Ordering::Relaxed);
+            // Los tramos posteriores a uno que falló ya no hacen falta; los anteriores sí, por si fallan antes.
+            if k >= tramos || fallo.lock().unwrap().as_ref().is_some_and(|f| f.0 < k) {
+                break;
+            }
+            let a = desde + k * tramo;
+            // SAFETY: como arriba; `propio` vive durante la llamada.
+            unsafe { cuerpo(&mut propio as *mut Ctx<'_> as PCtx, prof, a, a.saturating_add(tramo).min(hasta), prestadas.0) };
+            if propio.error != 0 {
+                let mut f = fallo.lock().unwrap();
+                if f.as_ref().is_none_or(|x| k < x.0) {
+                    *f = Some((k, propio.error, propio.pos, std::mem::take(&mut propio.mensaje)));
+                }
+                break;
+            }
+        }
+    };
+    std::thread::scope(|s| {
+        for _ in 1..hilos {
+            // Con pila de sobra para el límite de recursión de Ara. Si el sistema no da más hilos, se sigue con los que haya.
+            if std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(s, trabajar).is_err() {
+                break;
+            }
+        }
+        trabajar();
+    });
+    if let Some((_, error, pos, mensaje)) = fallo.into_inner().unwrap() {
+        // SAFETY: `ctx` es el contexto vivo del programa.
+        unsafe { ((*ctx).error, (*ctx).pos, (*ctx).mensaje) = (error, pos, mensaje) };
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_texto_a_entero(ctx: PCtx, p: *mut Texto) -> i64 {
     let s = unsafe { leer(p) };
@@ -899,6 +1037,21 @@ pub extern "C" fn ara_piso(ctx: PCtx, x: f64) -> i64 { o_fallar(ctx, biblioteca:
 pub extern "C" fn ara_techo(ctx: PCtx, x: f64) -> i64 { o_fallar(ctx, biblioteca::techo(x)) }
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_redondear(ctx: PCtx, x: f64) -> i64 { o_fallar(ctx, biblioteca::redondear(x)) }
+// La trigonometría no falla: sin contexto.
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_sen(x: f64) -> f64 { biblioteca::sen(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_cos(x: f64) -> f64 { biblioteca::cos(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_tan(x: f64) -> f64 { biblioteca::tan(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_asen(x: f64) -> f64 { biblioteca::asen(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_acos(x: f64) -> f64 { biblioteca::acos(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_atan(x: f64) -> f64 { biblioteca::atan(x) }
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_atan2(y: f64, x: f64) -> f64 { biblioteca::atan2(y, x) }
 
 // ---------- Archivos, textos y listas de la biblioteca ----------
 // Los textos que reciben se consumen; las listas se prestan. Todas llevan el contexto primero.
@@ -913,6 +1066,71 @@ pub extern "C" fn ara_lib_leer_archivo(ctx: PCtx, ruta: *mut Texto) -> *mut Text
     let r = biblioteca::leer_archivo(unsafe { leer(ruta) });
     ara_soltar(ruta);
     texto_de(o_fallar(ctx, r))
+}
+
+// ---------- Bytes ----------
+
+/// Una lista de enteros con los bytes dados.
+fn lista_de_bytes(bytes: &[u8]) -> *mut Lista {
+    let l = ara_lista_nueva(ELEM_ENTERO, bytes.len() as i64);
+    // SAFETY: la lista es nueva, con sitio para todos; solo se rellena.
+    unsafe {
+        for (i, b) in bytes.iter().enumerate() {
+            (*l).datos.add(i).write(*b as u64);
+        }
+        (*l).len = bytes.len();
+    }
+    l
+}
+
+/// Los bytes que guarda una lista de enteros, o el primer valor que no cabe en un byte.
+fn bytes_de_lista(elementos: &[u64]) -> Result<Vec<u8>, String> {
+    elementos.iter().map(|&x| u8::try_from(x as i64).map_err(|_| format!("{} no es un byte: debe estar entre 0 y 255", x as i64))).collect()
+}
+
+/// `bytes(t)`: los bytes de un texto (UTF-8), uno por elemento.
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_lib_bytes(_ctx: PCtx, t: *mut Texto) -> *mut Lista {
+    let l = lista_de_bytes(unsafe { leer(t) }.as_bytes());
+    ara_soltar(t);
+    l
+}
+
+/// `texto_de_bytes(lista, desde, hasta)`: el texto que forman los bytes `[desde, hasta)` de la lista.
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_lib_texto_de_bytes(ctx: PCtx, l: *mut Lista, desde: i64, hasta: i64) -> *mut Texto {
+    let elementos = unsafe { &*l }.elementos();
+    let r = if desde < 0 || desde > hasta || hasta > elementos.len() as i64 {
+        Err(format!("el tramo de {desde} a {hasta} no está dentro de la lista, que tiene {} elemento(s)", elementos.len()))
+    } else {
+        bytes_de_lista(&elementos[desde as usize..hasta as usize])
+            .and_then(|b| String::from_utf8(b).map_err(|_| "esos bytes no forman un texto (no son UTF-8 válido)".to_string()))
+    };
+    texto_de(o_fallar(ctx, r))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_lib_leer_bytes(ctx: PCtx, ruta: *mut Texto) -> *mut Lista {
+    let r = biblioteca::leer_bytes(unsafe { leer(ruta) });
+    ara_soltar(ruta);
+    lista_de_bytes(&o_fallar(ctx, r))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_lib_escribir_bytes(ctx: PCtx, ruta: *mut Texto, l: *mut Lista) -> u64 {
+    let r = bytes_de_lista(&unsafe { &*l }.elementos()).and_then(|b| biblioteca::escribir_bytes(unsafe { leer(ruta) }, &b));
+    ara_soltar(ruta);
+    o_fallar(ctx, r.map(|()| 0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_lib_es_letra(_ctx: PCtx, codigo: i64) -> u64 {
+    biblioteca::es_letra(codigo) as u64
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ara_lib_es_alfanumerico(_ctx: PCtx, codigo: i64) -> u64 {
+    biblioteca::es_alfanumerico(codigo) as u64
 }
 
 #[unsafe(no_mangle)]
@@ -1146,6 +1364,10 @@ pub extern "C" fn ara_lib_ordenar(_ctx: PCtx, l: *mut Lista) -> u64 {
         return 0; // la lista vacía compartida no tiene nada que ordenar
     }
     // SAFETY: `datos` apunta a `len` ranuras iniciadas, y esta lista es la única que las usa ahora.
+    if l.compacta() {
+        unsafe { std::slice::from_raw_parts_mut(l.datos as *mut u8, l.len) }.sort_unstable();
+        return 0;
+    }
     let v = unsafe { std::slice::from_raw_parts_mut(l.datos, l.len) };
     match l.elem {
         ELEM_DECIMAL => v.sort_by(|a, b| f64::from_bits(*a).total_cmp(&f64::from_bits(*b))),
@@ -1161,7 +1383,11 @@ pub extern "C" fn ara_lib_invertir(_ctx: PCtx, l: *mut Lista) -> u64 {
     let l = unsafe { &mut *l };
     if l.rc < RC_INMORTAL {
         // SAFETY: como en `ordenar`.
-        unsafe { std::slice::from_raw_parts_mut(l.datos, l.len) }.reverse();
+        if l.compacta() {
+            unsafe { std::slice::from_raw_parts_mut(l.datos as *mut u8, l.len) }.reverse();
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(l.datos, l.len) }.reverse();
+        }
     }
     0
 }
@@ -1192,6 +1418,9 @@ pub extern "C" fn ara_lib_sacar(ctx: PCtx, l: *mut Lista) -> u64 {
     }
     l.len -= 1;
     // SAFETY: había al menos un elemento iniciado en esa posición.
+    if l.compacta() {
+        return unsafe { *(l.datos as *const u8).add(l.len) } as u64;
+    }
     unsafe { *l.datos.add(l.len) }
 }
 

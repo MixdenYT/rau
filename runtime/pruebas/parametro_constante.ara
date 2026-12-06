@@ -1,0 +1,38 @@
+# El último parámetro que vale lo mismo en todas las llamadas es una constante dentro de la función (su bucle tiene
+# límite: `2 * i + 1` no comprueba el desbordamiento).
+func serie(n: entero) -> decimal:
+    s = 0.0
+    para i en rango(n):
+        s += 1.0 / (2 * i + 1)
+    devolver s
+
+imprimir(serie(1000))
+imprimir(serie(1000) * 2.0)
+# Con valores distintos: no.
+func suma(a: entero, n: entero) -> entero:
+    t = a
+    para i en rango(n):
+        t += i * 3
+    devolver t
+imprimir(suma(1, 10), suma(2, 20))
+# Si la función cambia el parámetro, tampoco.
+func cuenta_atras(n: entero) -> entero:
+    pasos = 0
+    mientras n > 0:
+        n = n - 3
+        pasos += 1
+    devolver pasos
+imprimir(cuenta_atras(10))
+# Recursiva (se llama a sí misma con otra cosa).
+func fact(n: entero) -> entero:
+    si n <= 1:
+        devolver 1
+    devolver n * fact(n - 1)
+imprimir(fact(20))
+# Grande: sigue comprobando lo que puede desbordar.
+func dobles(n: entero) -> entero:
+    r = 0
+    para i en rango(3):
+        r = n * 2 + i
+    devolver r
+imprimir(dobles(4611686018427387903))

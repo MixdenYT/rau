@@ -1,0 +1,42 @@
+func falla(n: entero):
+    xs = [1, 2, 3]
+    vacia: lista[entero] = []
+    d = {"a": 1}
+    si n == 0:
+        imprimir(xs[5])
+    si n == 1:
+        imprimir(sacar(vacia))
+    si n == 2:
+        imprimir(potencia(2, 64))
+    si n == 3:
+        imprimir(potencia(2, -1))
+    si n == 4:
+        imprimir(entero("12x"))
+    si n == 5:
+        imprimir(decimal("1.2.3"))
+    si n == 6:
+        imprimir(abs(-9223372036854775807 - 1))
+    si n == 7:
+        imprimir(raiz(-4.0))
+    si n == 8:
+        imprimir(piso(1e30))
+    si n == 9:
+        imprimir(dividir("a", ""))
+    si n == 10:
+        imprimir(texto_de_bytes(xs, 2, 9))
+    si n == 11:
+        imprimir(texto_de_bytes([1, 300], 0, 2))
+    si n == 12:
+        imprimir(aleatorio_entre(5, 1))
+    si n == 13:
+        quitar(d, "zz")
+    si n == 14:
+        imprimir(xs[n - 20])
+    si n == 15:
+        imprimir(9223372036854775807 + n)
+    si n == 16:
+        imprimir(n // (n - 16))
+    si n == 17:
+        falla(n)
+
+falla(8)

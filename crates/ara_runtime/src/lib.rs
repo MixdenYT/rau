@@ -7,11 +7,16 @@
 
 pub mod biblioteca;
 mod decimal;
+mod reserva;
 pub mod soporte;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
 pub use decimal::formatear_decimal;
+
+/// Todo lo que enlaza el runtime (el JIT, `ara` y los programas en WebAssembly) reserva memoria con él.
+#[global_allocator]
+static RESERVADOR: reserva::Reservador = reserva::Reservador;
 
 /// Límite fijo de llamadas anidadas; subirlo cuando haya optimización de llamadas finales.
 pub const LIMITE_RECURSION: u32 = 10_000;

@@ -233,9 +233,19 @@ impl Parser {
         Ok(params)
     }
 
-    /// `externa tipo|func|propiedad|evento ...` (una línea, sin cuerpo).
+    /// `externa tipo|func|propiedad|evento ...` (una línea; `externa func` puede llevar cuerpo).
     fn externa(&mut self) -> R<Externa> {
         self.avanzar(); // externa
+        // `externa "user32.dll" func ...`: una función de una biblioteca del sistema (ver `docs/NATIVO.md`).
+        let biblioteca = if let Tok::Texto(s) = self.ver().clone() {
+            self.avanzar();
+            if !self.es(&Tok::Func) {
+                return Err(self.error_esperado("`func`").con_nota("una biblioteca solo da funciones: `externa \"user32.dll\" func MessageBoxW(...)`"));
+            }
+            Some(s).filter(|s| !s.is_empty())
+        } else {
+            None
+        };
         let clase = match self.ver().clone() {
             Tok::Func => { self.avanzar(); "func" }
             Tok::Ident(s) if matches!(s.as_str(), "tipo" | "propiedad" | "evento") => {
@@ -248,6 +258,9 @@ impl Parser {
             }
         };
         let (nombre, nombre_span) = if clase == "func" || clase == "propiedad" { self.nombre_con_punto("un nombre")? } else { self.ident("un nombre")? };
+        if biblioteca.is_some() && nombre.contains('.') {
+            return Err(Diagnostico::new("una función de una biblioteca no es un método", nombre_span, "quita el tipo"));
+        }
         let kind = match clase {
             "tipo" => {
                 let base = if self.es(&Tok::Extiende) {
@@ -266,7 +279,15 @@ impl Parser {
                 } else {
                     None
                 };
-                ExternaK::Func { params, retorno }
+                // `externa func ...:` con cuerpo: la implementa el programa (ver `docs/NATIVO.md`).
+                if self.es(&Tok::DosPuntos) {
+                    if biblioteca.is_some() {
+                        return Err(Diagnostico::new("una función de una biblioteca no tiene cuerpo: la da la DLL", nombre_span, "quita el cuerpo"));
+                    }
+                    let cuerpo = Some(self.bloque()?);
+                    return Ok(Externa { nombre, nombre_span, kind: ExternaK::Func { params, retorno, biblioteca, cuerpo } });
+                }
+                ExternaK::Func { params, retorno, biblioteca, cuerpo: None }
             }
             "propiedad" => {
                 if !nombre.contains('.') {
@@ -592,12 +613,17 @@ impl Parser {
                 let cond = self.expr()?;
                 SentenciaK::Mientras { cond, cuerpo: self.bloque()? }
             }
-            Tok::Para => {
+            // `paralelo` solo es especial justo delante de `para`: sigue valiendo como nombre.
+            t if t == Tok::Para || (t == Tok::Ident("paralelo".into()) && *self.ver_en(1) == Tok::Para) => {
+                let paralelo = t != Tok::Para;
+                if paralelo {
+                    self.avanzar();
+                }
                 self.avanzar();
                 let (var, var_span) = self.ident("el nombre de la variable del bucle")?;
                 self.esperar(Tok::En, "`en`")?;
                 let iter = self.expr()?;
-                SentenciaK::Para { var, var_span, iter, cuerpo: self.bloque()? }
+                SentenciaK::Para { var, var_span, iter, cuerpo: self.bloque()?, paralelo }
             }
             Tok::Devolver => {
                 self.avanzar();
@@ -844,8 +870,9 @@ impl Parser {
                 return Ok(Expr { kind: ExprK::Dic(pares), span: t.span.start..fin });
             }
             Tok::ParenIzq => {
-                let e = self.expr()?;
-                self.esperar(Tok::ParenDer, "`)`")?;
+                let mut e = self.expr()?;
+                // Los paréntesis son parte de la expresión: un error en `a // (b - c)` la subraya entera.
+                e.span = t.span.start..self.esperar(Tok::ParenDer, "`)`")?.span.end;
                 return Ok(e);
             }
             Tok::Ident(nombre) => {

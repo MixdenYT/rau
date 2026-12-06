@@ -76,7 +76,10 @@ fn instalar_descarga_de_git_y_el_programa_lo_usa() {
         let r = Command::new("git").current_dir(c.join("repo")).args(args).output().unwrap();
         assert!(r.status.success(), "{args:?}: {}", texto(&r.stderr));
     }
-    escribir(c.join("app/ara.toml"), &format!("[dependencias]\nlib = {{ git = \"file://{}\" }}\n", c.join("repo").display()));
+    // En Windows, `C:/…` lleva una barra más delante: `file:///C:/…`.
+    let repo = c.join("repo").display().to_string().replace('\\', "/");
+    let repo = if repo.starts_with('/') { repo } else { format!("/{repo}") };
+    escribir(c.join("app/ara.toml"), &format!("[dependencias]\nlib = {{ git = \"file://{repo}\" }}\n"));
     escribir(c.join("app/principal.ara"), "importar lib.util\nimprimir(doble(5))\n");
     let r = ara(&c.join("app"), &["instalar"]);
     assert!(r.status.success(), "{}", texto(&r.stderr));

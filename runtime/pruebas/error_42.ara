@@ -1,0 +1,8 @@
+# El mínimo entre -1 (dos variables) desborda.
+func menos_uno() -> entero:
+    devolver -1
+
+a = -9223372036854775807 - 1
+b = menos_uno()
+imprimir(a // 3, a % 3)
+imprimir(a // b)

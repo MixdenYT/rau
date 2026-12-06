@@ -100,6 +100,84 @@ Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/b
 - [x] Puente de Falcon: tablas por nombre, convertidores preparados y lo ya compilado reutilizado al volver a jugar (shooter con 300 drones de 0,56 a 0,25 ms por fotograma; volver a jugar sin cambios, de 50–80 ms a 2–6 ms)
 - [x] Estudiado y descartado: mimalloc como reserva de memoria del ejecutable (`criba` un 18 % más rápida, pero cada programa tarda 1 ms más en arrancar y añade una dependencia en C)
 
+## ✅ Fase 5c — Memoria y varios núcleos
+
+- [x] Reservador propio: los bloques pequeños se reutilizan sin pasar por el sistema (`ara_runtime/src/reserva.rs`)
+- [x] Diccionarios: quitar una clave ya no recorre todo el diccionario, y las claves de texto no se guardan dos veces
+- [x] Los objetos que no salen de su función no reservan memoria: sus campos pasan a ser variables (`optimizar.rs`)
+- [x] `paralelo para`: bucles que se reparten entre los núcleos, con el mismo resultado que en orden (comprobado al compilar; ver [la guía](docs/GUIA.md#bucles-paralelos)). En WebAssembly, en un solo hilo
+- [ ] Listas compactas para booleanos y números pequeños, y estructuras por valor dentro de otras
+- [ ] Hilos en WebAssembly (memoria compartida y workers), para que `paralelo para` reparta también en los juegos
+- [x] Variables prestadas de un campo o de un elemento (`n = e.nombre`, `e = enemigos[i]` dentro de un bucle que no puede soltar lo que leen): sin contar ni soltar referencias en cada vuelta (como Lobster y Lean 4). `memoria/campos`, un 30 % menos de instrucciones. También en toda la función si lo de donde salen no cambia hasta el final (`objetos`, un 53 % menos)
+- [x] Aviso al terminar de los objetos que quedan sin liberar (datos que se apuntan en círculo a través de listas), en el JIT, en Node y en el ejecutable (como el informe de ciclos de Lobster)
+- [ ] Reutilizar en el sitio el bloque de un objeto que se suelta con la cuenta a 1 cuando justo después se crea otro del mismo tamaño (Perceus de Koka)
+- [ ] Reserva por páginas, con las listas de libres de cada página (como mimalloc): mejor localidad y montones por hilo; base de los hilos de verdad
+- [ ] Conteo sesgado para varios hilos (biased reference counting, como CPython sin GIL): el hilo dueño cuenta sin instrucciones atómicas
+- [ ] Recolector de ciclos opcional, solo para los tipos que pueden formarlos (como ORC de Nim)
+- [ ] Arenas por fotograma: objetos sin contador que se liberan juntos al acabar el fotograma
+
+## 🟡 Fase 9 — Ara escrito en Ara
+
+El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), comprobado contra el de Rust en cada paso.
+
+- [x] Bytes, caracteres y archivos binarios en el lenguaje
+- [x] Analizador léxico y sintáctico en Ara: mismos tokens, mismo árbol y mismos errores que el de Rust
+- [x] Comprobador de tipos en Ara: misma HIR y mismos errores que el de Rust
+  - [x] Números, textos, booleanos, listas, constantes, funciones, control de flujo y la biblioteca
+  - [x] Estructuras, enumeraciones y `segun`, diccionarios, módulos y variables globales: el comprobador en Ara se comprueba a sí mismo
+- [x] Generador de WebAssembly en Ara: el compilador se compila a sí mismo, y el módulo es idéntico byte a byte al del compilador en Rust
+- [x] Optimizador en Ara: la misma HIR optimizada que el de Rust
+- [x] El compilador compilado por sí mismo se ejecuta (Node, con el runtime de consola, que da archivos y entrada) y se vuelve a compilar igual, byte a byte
+- [x] `paralelo para` en el compilador en Ara
+- [x] Las clases de los juegos (`externa`, `clase`) en el compilador en Ara: mismos módulos que el de Rust
+- [ ] Usar el compilador en Ara desde Falcon (cargar un proyecto de varios archivos sin programa principal)
+- [x] El «núcleo»: Ara de bajo nivel (memoria, bits) para escribir el runtime, y su compilador (`compilador/nucleo.ara`)
+- [x] Runtime en Ara (`runtime/`): memoria, textos, listas, objetos, diccionarios, decimales, `imprimir`, archivos y casi toda la biblioteca. Sustituye al de Rust sin cambiar los programas ni el cargador; mismo resultado en los programas del repositorio y en sus pruebas, y el compilador compilado por sí mismo corre sobre él
+- [x] Todo lo que tenía el runtime de Rust: también la potencia de decimales, Unicode (letras, mayúsculas y minúsculas), fechas y red
+- [x] El runtime en Ara es el que va con los programas (`ara wasm`, el cargador, lo que se copia a Falcon); el de Rust queda como referencia de las pruebas
+- [ ] Probar el runtime en Ara dentro de Falcon y en el navegador, y retirar el de Rust (también del JIT)
+- [x] Foto de la memoria en el cargador (`foto`, `ara.foto()`, `ara.restaurar()`): guardar y cargar el estado entero de un juego, y arrancar de un nivel ya construido
+- [x] Fotos más pequeñas: sin los ceros y, con el runtime en Ara, sin la memoria libre
+- [ ] Comprimir las fotos y elegir el modo de memoria de cada juego desde Falcon
+- [ ] Código máquina propio (x86-64 y ARM64), sin Cranelift
+  - [x] De WebAssembly a un ejecutable de Linux para x86-64 (`compilador/nativo.ara`), con el runtime en Ara dentro: los programas de prueba hacen lo mismo que en WebAssembly
+  - [x] Archivos y entrada en el ejecutable: el compilador es un ejecutable que se traduce a sí mismo igual byte a byte
+  - [x] Registros para los valores de la pila, banderas en los saltos, variables más usadas en registros propios, temporales sin memoria, comprobaciones de desbordamiento con la bandera y división entre constantes con multiplicaciones
+  - [x] Decimales en registros de decimales (cuentas, temporales y variables con registro fijo), índices de lista y divisiones entre variables con menos instrucciones, comprobaciones de nulo que no se repiten
+  - [x] Cuentas de referencias en una instrucción, `agregar` sin llamar al runtime, direcciones con `lea`, profundidad de llamadas en un registro y funciones pequeñas del runtime copiadas en el sitio
+  - [x] Registros fijos compartidos entre variables con vidas distintas (y r10/r11 sin guardar donde no hay llamadas), división de 32 bits, `x += b` en el registro y listas que crecen sin copiar
+  - [x] Medición continua (`herramientas/medir-nativo.sh`), bucles con la condición al final, índices que saltan directos tras el error, constantes decimales en tabla y comparar la memoria con constantes de 32 bits
+  - [x] Los 4 primeros argumentos en registros
+  - [x] Sacar de los bucles que no llaman ni escriben lo que no cambia (campos de objetos, largo y datos de listas)
+  - [x] Copiar en el sitio las funciones pequeñas del programa (llamadas dentro de bucles) al traducir a código máquina
+  - [x] Variables de cada vuelta de un bucle que comparten registros fijos, y «no es nulo» comprobado una vez en las variables que se escriben una sola vez
+  - [x] `si` y `mientras` con `y`/`o` como saltos al generar el WebAssembly (en Ara y en Rust), sin guardar la condición
+  - [x] Comparación con Rust (`bench/contra-rust.sh`); y, para acercarse: sacar de los bucles con escrituras en listas, copias que no cambian, el resto comparado con cero sin ajuste y listas literales sin `push`
+  - [x] Segunda tanda contra Rust (de 3,0× a 2,2× sus instrucciones): variables de bucle y parámetros prestados, el contexto en r14, decimales en el registro de su variable, direcciones recordadas, divisiones de variables que nunca son negativas, cabecera de los bucles abajo y crear listas cortas en una sola función
+  - [x] Tercera tanda (2,1× las instrucciones de Rust): variables que nunca bajan de 1, índices que nunca son negativos, el resultado en rax, `largo` de textos de 8 en 8 bytes, concatenar con sitio de más y `memory.copy` de 8 en 8
+  - [x] Cuarta tanda (1,8× las instrucciones de Rust): listas literales que no salen de su función, en variables; errores directos al copiar funciones en el sitio
+  - [x] Quinta tanda (1,7× las instrucciones de Rust): signos de productos y de enteros pasados a decimal, registros para lo que pasa de una vuelta a otra
+  - [x] Sexta tanda: variables de paso fuera antes de traducir, el resultado de `devolver a + b` sin pasar por la pila. Descartado: estructuras de valor (`registro`) guardadas por columnas; probado a mano en `juego`, da más instrucciones que los objetos de ahora (184 M contra 100 M; con esta tanda, 150 M)
+  - [x] Séptima tanda (1,7× las instrucciones de Rust, media geométrica 1,72): «no es nulo» tras los `block`, signos de sumas y productos de dos variables, `imul` y restos sin copiar la variable
+  - [x] Octava tanda: resultados de bloque en rax, cuentas puras fuera de los bucles pequeños; arreglado `get x; const; set y` tomado por copia
+  - [x] Novena tanda: lecturas de campos directas a su registro, sin variables de paso antes de otra escritura, sin comprobar el desbordamiento de lo que no puede desbordar (contadores con límite constante, restas de no negativos). Descartado: reutilizar campos ya leídos o escritos (más presión de registros: `juego` un 3 % peor) y las constantes decimales de los bucles en variables (siguen siendo constantes)
+  - [x] Décima tanda: campos recién leídos sin volver a leerlos (de cerca), y `l_u` (leer un número LEB128, lo que más usa el compilador) con un camino corto para un byte: el compilador compilándose a sí mismo, un 2 % menos
+  - [x] Undécima tanda (los más lentos contra Rust): `largo` de textos cortos sin llamar al runtime (`memoria/campos` de 3,0× a 1,4×), temporales que siguen dentro de un `block` (`juego` de 2,1× a 2,0×, `criba` de 1,9× a 1,8×). Lo que más queda en `criba`: las listas de booleanos ocupan 8 bytes por elemento (pendiente: listas compactas)
+  - [x] Duodécima tanda (`vectores`, el más lejos de Rust en instrucciones): fuera de los bucles las multiplicaciones de decimales que no cambian; bucles cortos de vueltas fijas desenrollados de 4 en 4. De 7,5× a 2,3× las instrucciones de Rust (en tiempo ya iban parejos)
+  - [x] Decimotercera tanda: parejas de decimales en un registro (`addpd` y compañía, como Rust) y bucles muy cortos de 8 en 8: `vectores` de 2,3× a 1,15×.
+  - [x] Decimocuarta tanda: parejas con constantes (`V(0.125, 0.5)`, `p.y + 2.0`: en un registro apartado) y los bucles de una sentencia, de 16 en 16: `vectores` de 1,15× a 1,0× las instrucciones de Rust. Pendiente: parejas con campos de listas de objetos (un bucle sobre entidades)
+  - [x] Decimoquinta tanda (`bandada` y `pi`): bucles pelados (las comprobaciones que no cambian, solo en la primera vuelta), constantes de las comparaciones en registros, el último parámetro constante en todas las llamadas como constante, y cotas de productos y sumas de dos variables. `bandada` de 1,7× a 1,3× las instrucciones de Rust; `pi` de 1,7× a 1,4×. Lo que más queda en `pi`: Rust desenrolla de 2 en 2 (el signo alterno se vuelve dos constantes) y lleva `2 * i + 1` como su propio contador; en `bandada`, las comprobaciones de `xs[j]` y `ys[j]` (j < n = largo(xs), pero no se sabe que el largo no cambió)
+  - [x] Decimosexta tanda: decimales leídos directo al registro de su destino y `k * i + c` en un `lea`: `bandada` de 1,3× a 1,2× las instrucciones de Rust, `pi` de 1,4× a 1,3×. Lo que más queda en `bandada`: un valor que no cabe en los registros fijos dentro del bucle (el reparto es por función, no por bucle) y las comprobaciones de `xs[j]`
+  - [x] Decimoséptima tanda: bucles de contador que lo usan, desenrollados de 2 en 2 (`pi` de 1,3× a 1,1× las instrucciones de Rust; `memoria/locales`, un 2,6 % menos)
+  - [x] Decimoctava tanda: decimales que solo cambian de signo, constantes en cada cuerpo del bucle desenrollado (`pi`: de 16 a 14 instrucciones cada 2 vueltas, las mismas que Rust); bucles con índices de lista duplicados, uno sin comprobarlos si n no pasa de los largos (`bandada`: de 21 a 17 instrucciones por vuelta, 92 → 81 ms en Windows; Rust, 82). Contado sobre el código desensamblado: falta medir con callgrind en Linux y guardar la nueva base (`herramientas/medir-nativo.sh --guardar`)
+  - [x] Decimonovena tanda: el resto de Ara entre una constante d vale de 0 a d - 1 (`inline`: el cuadrado de `i % 1000` ya no comprueba el desbordamiento; 186 → 171 ms en Windows), `mul` sin signo para dividir lo que no es negativo, `si n < K: (sale)` deja n ≥ K hasta el final de su bloque (`fib`: `n - 1` y `n - 2` sin comprobar) y `mov r, x; add r, k` sin comprobar en un `lea` (`fib`: de unas 31 a 27 instrucciones por llamada)
+  - [x] Vigésima tanda: la condición abajo también en bucles cuya cabecera multiplica con comprobación (`mientras d * d <= n`) y la división de 32 bits sin salto detrás: el bucle de `memoria/paralelo`, de 18 a 16 instrucciones por vuelta, las mismas que Rust
+  - [x] Listas compactas: las de booleanos, un byte por elemento, en los dos generadores, los dos runtimes, el JIT y el código máquina (`criba`: de 40 MB a 5 MB, 140 → 116 ms en Windows; Rust, 106). Además, las tablas de Unicode del runtime en Ara, regeneradas con el Rust de ahora (las de su biblioteca estándar cambiaron)
+  - [x] Windows x64: PE propio con `kernel32.dll`; pasa la misma batería que en Linux (los programas de prueba y el compilador que se traduce a sí mismo igual byte a byte, como `.exe`)
+  - [x] ARM64 en Windows (`compilador/arm64.ara`): mismas pasadas sobre el WebAssembly que x86-64, la pila de WebAssembly en registros según la profundidad, las variables más usadas en registros que se conservan, comparaciones en las banderas, el anfitrión en ensamblador (`herramientas/sistema_windows_arm64.asm`) imitando las llamadas de Linux ARM64 y código que no depende de dónde se cargue. Pasa la batería: los programas de prueba y el compilador que se traduce a sí mismo igual byte a byte
+  - [ ] Optimizar ARM64 (lo que ya hace x86-64: registros fijos de bucle, cabecera abajo, comprobaciones que no hacen falta, `lea`/`madd`…): hoy, de 0,9× a 3,2× Rust ARM64
+  - [ ] Linux ARM64 (ELF, con `svc #0` en vez de la llamada al anfitrión) y x86 de 32 bits
+
 ## 🟡 Fase 7 — Lanzamiento 1.0
 
 - [x] Borrador de la especificación ([`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md)): gramática, tipos, semántica y errores según la implementación

@@ -22,7 +22,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "ara_cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ara_interprete",
  "ara_lsp",
@@ -35,7 +35,7 @@ dependencies = [
 
 [[package]]
 name = "ara_interprete"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ara_runtime",
  "ara_semantica",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "ara_lsp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ara_paquetes",
  "ara_semantica",
@@ -63,33 +63,34 @@ dependencies = [
 
 [[package]]
 name = "ara_paquetes"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "toml",
 ]
 
 [[package]]
 name = "ara_runtime"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "flate2",
+ "libm",
  "ureq",
 ]
 
 [[package]]
 name = "ara_semantica"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ara_sintaxis",
 ]
 
 [[package]]
 name = "ara_sintaxis"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "ara_wasm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ara_interprete",
  "ara_runtime",
@@ -101,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "ara_web"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ara_semantica",
  "ara_sintaxis",

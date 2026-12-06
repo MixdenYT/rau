@@ -209,3 +209,37 @@ clase Jugador extiende Nodo:
           (llamada
             funcion: (identificador)
             (identificador)))))))
+
+================================================================================
+Externas de una biblioteca y con cuerpo
+================================================================================
+
+externa "user32.dll" func PostQuitMessage(codigo: i32)
+externa func avance(dt: decimal):
+    mostrar("\r")
+
+--------------------------------------------------------------------------------
+
+(programa
+  (externa
+    biblioteca: (texto
+      (contenido))
+    nombre: (nombre_externo
+      (identificador))
+    (parametro
+      nombre: (identificador)
+      (tipo
+        (identificador))))
+  (externa
+    nombre: (nombre_externo
+      (identificador))
+    (parametro
+      nombre: (identificador)
+      (tipo
+        (identificador)))
+    (bloque
+      (expresion
+        (llamada
+          funcion: (identificador)
+          (texto
+            (escape)))))))

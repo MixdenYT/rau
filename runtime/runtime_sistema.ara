@@ -1,0 +1,7 @@
+# El runtime de Ara de consola (`ara_runtime_sistema.wasm`): como `runtime.ara`, con archivos y entrada.
+#
+#     nucleo runtime/runtime_sistema.ara salida.wasm      (una orden de `compilador/ara.ara`)
+importar todo
+importar con_sistema
+
+iniciar()

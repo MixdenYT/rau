@@ -1,0 +1,67 @@
+# Bucles `para … en rango(K)` con K constante múltiplo de 4 y un cuerpo corto que no usa el contador: se hacen cuatro
+# cuerpos por vuelta. Los que no cumplen (usan el contador, salen antes, K no es múltiplo) siguen igual.
+estructura V:
+    x: decimal
+    y: decimal
+
+func sumar(a: V, b: V) -> V:
+    devolver V(a.x + b.x, a.y + b.y)
+
+pos = V(0.0, 0.0)
+vel = V(1.0, 0.5)
+para i en rango(1000):
+    pos = sumar(pos, V(vel.x * 0.25, vel.y * 0.25))
+imprimir(pos.x, pos.y)
+total = 0
+para i en rango(100):
+    total += 3
+imprimir(total)
+# Con `sigue` y con `para`, dentro del cuerpo.
+cuenta = 0
+para i en rango(40):
+    cuenta += 1
+    si cuenta % 3 == 0:
+        continuar
+    cuenta += 10
+imprimir(cuenta)
+cuenta = 0
+para i en rango(40):
+    cuenta += 1
+    si cuenta > 17:
+        romper
+imprimir(cuenta)
+# Usa el contador; y K no es múltiplo de 4.
+suma = 0
+para i en rango(20):
+    suma += i
+imprimir(suma)
+suma = 0
+para i en rango(10):
+    suma += 7
+imprimir(suma)
+# K de una variable que se escribe en un `si`: no se sabe cuánto vale.
+n = 8
+si suma > 1000:
+    n = 6
+veces = 0
+para i en rango(n):
+    veces += 1
+imprimir(veces)
+# Anidados: el de dentro se desenrolla.
+total = 0
+para i en rango(12):
+    para j en rango(8):
+        total += 2
+    total += i
+imprimir(total)
+# El contador se lee después del bucle.
+ultimo = 0
+para i en rango(16):
+    ultimo += 1
+imprimir(ultimo)
+func dentro(k: entero) -> entero:
+    r = 0
+    para i en rango(32):
+        r += k
+    devolver r
+imprimir(dentro(5), dentro(-2))

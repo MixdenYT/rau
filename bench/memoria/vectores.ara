@@ -1,0 +1,16 @@
+# Objetos pequeños que viven un instante (matemáticas de vectores, como en un juego).
+estructura V:
+    x: decimal
+    y: decimal
+
+func sumar(a: V, b: V) -> V:
+    devolver V(a.x + b.x, a.y + b.y)
+
+func escalar(a: V, k: decimal) -> V:
+    devolver V(a.x * k, a.y * k)
+
+pos = V(0.0, 0.0)
+vel = V(1.0, 0.5)
+para i en rango(5000000):
+    pos = sumar(pos, escalar(vel, 0.016))
+imprimir(redondear(pos.x), redondear(pos.y))

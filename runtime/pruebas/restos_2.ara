@@ -1,0 +1,13 @@
+# El resto por una constante de una variable que no es negativa y está en un registro (sin copiarla antes), y el
+# producto por una constante de una variable en un registro (imul r, suyo, k): la variable sigue valiendo lo mismo.
+total = 0
+otra = 0
+para i en rango(2000):
+    r = i % 7
+    s = i % 1000
+    total += r * 3 + s + i
+    otra += i * 5 - i
+imprimir(total, otra)
+func f(n: entero) -> entero:
+    devolver n % 10 + n * 2 + n
+imprimir(f(123), f(0), f(-7))

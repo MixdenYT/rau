@@ -1,0 +1,27 @@
+semilla(2026)
+m = 5e-324
+para i en rango(2100):
+    a = aleatorio() + 0.5
+    imprimir(a * m, m, m * 3.0, a * m * 1e16, a * m * 1e-16, (a + 1.0) * m)
+    m = m * 2.0
+x = 281474976710656.0
+para j en rango(12):
+    para i en rango(300):
+        v = x + decimal(aleatorio_entre(0, 100000))
+        imprimir(v + 0.125, v + 0.25, v + 0.375, v + 0.5, v + 0.625, v + 0.75, v + 0.875, v * 1024.0 + 512.0, v / 1024.0)
+    x = x * 2.0
+para i en rango(40000):
+    a = aleatorio()
+    imprimir(a, a * 1000.0, decimal(aleatorio_entre(0, 99999999)) / 1000.0, decimal(aleatorio_entre(-9999, 9999)) / 100.0, 1.0 / (a + 1e-9), a * 1e22, a * 1e-7)
+bien = 0
+m = 5e-324
+para i en rango(2100):
+    ra = (aleatorio() + 0.5) * m
+    rb = 1.0 / (aleatorio() + 1e-9)
+    si decimal(texto(ra)) == ra y decimal(texto(rb)) == rb y decimal(texto(m)) == m y decimal(texto(ra * 1e16)) == ra * 1e16:
+        bien += 1
+    m = m * 2.0
+imprimir(bien)
+para i en rango(3000):
+    ta = texto(aleatorio_entre(0, 999999999)) + texto(aleatorio_entre(0, 999999999))
+    imprimir(decimal(ta), decimal("0." + ta), decimal(ta + "e-30"), decimal(ta + "e" + texto(aleatorio_entre(-340, 300))), decimal(ta + "5e-1"), decimal("9007199254740993"), decimal(ta + ta + ta))

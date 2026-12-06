@@ -1,0 +1,236 @@
+# Lo que se le exige al cuerpo de un `paralelo para` para que sus vueltas se puedan repartir entre hilos y den
+# siempre lo mismo que en orden:
+#
+# - solo hace cuentas con números y booleanos, y llama a funciones que también se quedan en eso;
+# - del exterior lee números, booleanos y elementos de listas de números, sin cambiar ninguna variable de fuera;
+# - solo escribe en sus propias variables y en `lista[i]`, la posición de su vuelta; una lista en la que escribe
+#   tampoco la lee en otras posiciones;
+# - cada variable suya recibe su valor en cada vuelta antes de usarse: no hereda nada de la vuelta anterior.
+#
+# Con las mismas reglas (sin listas) se decide qué funciones se pueden llamar desde el cuerpo: nada de lo que se
+# ejecuta en un hilo cuenta referencias, reserva memoria, imprime ni toca variables globales.
+#
+# Cada comprobación devuelve "" si todo vale, o el motivo por el que no.
+importar tipos
+importar hir
+
+const SOLO_NUMEROS = "aquí solo se pueden hacer cuentas con números y booleanos"
+const LISTA_DE_FUERA = "aquí solo se pueden usar listas de números o de booleanos que estén en una variable de fuera del bucle"
+
+estructura Control:
+    h: Hir
+    tp: Tipos
+    # Las variables con ranura menor son de fuera del bucle. En una función, 0.
+    fuera: entero
+    # La variable del bucle (-1 al mirar una función).
+    var: entero
+    # Al mirar el cuerpo de una función: vale `devolver` y no se sigue qué variables tienen valor.
+    funcion: booleano
+    # Cómo se llama cada ranura, para los mensajes.
+    nombres: diccionario[entero, texto]
+    escritas: lista[entero]
+    # Cada lectura `lista[…]`: la lista y 1 si el índice es justo la variable del bucle.
+    lecturas: lista[entero]
+    llamadas: lista[entero]
+    # Las variables del cuerpo que ya tienen valor en este punto de la vuelta.
+    con_valor: lista[booleano]
+
+func es_numerico(t: entero) -> booleano:
+    devolver t == T_ENTERO o t == T_DECIMAL o t == T_BOOLEANO
+
+# El nombre de una ranura (las ocultas, con `%` o `#`, son partes de una sentencia).
+func k_nombre(k: Control, r: entero) -> texto:
+    si tiene(k.nombres, r) y bytes(k.nombres[r])[0] != 37 y no contiene(k.nombres[r], "#"):
+        devolver k.nombres[r]
+    devolver "una parte de esta línea"
+
+# Si `e` es una lista de números de fuera del bucle (lo único que se puede indexar), su ranura; si no, -1.
+func k_lista_de_fuera(k: Control, e: entero, ranuras: lista[entero]) -> entero:
+    si k.h.tipo[e] == H.h_local y k.h.a[e] < k.fuera:
+        elem = k.tp.elemento[ranuras[k.h.a[e]]]
+        si elem >= 0 y es_numerico(elem):
+            devolver k.h.a[e]
+    devolver -1
+
+func k_exprs(k: Control, elementos: lista[entero], ranuras: lista[entero]) -> texto:
+    para x en elementos:
+        motivo = k_expr(k, x, ranuras)
+        si motivo != "":
+            devolver motivo
+    devolver ""
+
+func k_expr(k: Control, e: entero, ranuras: lista[entero]) -> texto:
+    h = k.h
+    segun h.tipo[e]:
+        caso H.h_entero, H.h_decimal, H.h_bool:
+            devolver ""
+        caso H.h_local:
+            r = h.a[e]
+            si no es_numerico(ranuras[r]):
+                devolver "`{k_nombre(k, r)}` no es un número ni un booleano: {SOLO_NUMEROS} (y leer `lista[posición]`)"
+            si no k.funcion y r >= k.fuera y r != k.var y no k.con_valor[r]:
+                devolver "`{k_nombre(k, r)}` puede no tener valor en esta vuelta: dáselo antes de usarla (una vuelta no hereda nada de la anterior)"
+            devolver ""
+        caso H.h_binaria:
+            si h.a[e] == G_CMP_TEXTO o h.a[e] == G_CONCATENAR:
+                devolver SOLO_NUMEROS
+            devolver k_exprs(k, [h.c[e], h.d[e]], ranuras)
+        caso H.h_y, H.h_o:
+            devolver k_exprs(k, [h.a[e], h.b[e]], ranuras)
+        caso H.h_neg_entero, H.h_neg_decimal, H.h_no:
+            devolver k_expr(k, h.a[e], ranuras)
+        caso H.h_a_entero, H.h_a_decimal:
+            si es_numerico(h.b[e]):
+                devolver k_expr(k, h.a[e], ranuras)
+            devolver SOLO_NUMEROS
+        caso H.h_mat:
+            devolver k_exprs(k, h_elementos(h, h.b[e]), ranuras)
+        caso H.h_llamar:
+            agregar(k.llamadas, h.a[e])
+            devolver k_exprs(k, h_elementos(h, h.b[e]), ranuras)
+        caso H.h_indice:
+            lista = k_lista_de_fuera(k, h.a[e], ranuras)
+            si lista < 0:
+                devolver LISTA_DE_FUERA
+            agregar(k.lecturas, lista)
+            agregar(k.lecturas, entero(h.tipo[h.b[e]] == H.h_local y h.a[h.b[e]] == k.var))
+            devolver k_expr(k, h.b[e], ranuras)
+        caso H.h_largo:
+            si k_lista_de_fuera(k, h.a[e], ranuras) < 0:
+                devolver LISTA_DE_FUERA
+            devolver ""
+        caso H.h_imprimir:
+            devolver "no se puede imprimir: las vueltas no van en orden"
+        caso H.h_global:
+            devolver "no se pueden usar variables globales: cópialas antes a una variable"
+        sino:
+            devolver SOLO_NUMEROS
+
+func k_bloque(k: Control, l: entero, ranuras: lista[entero], bucles: entero) -> texto:
+    para s en h_elementos(k.h, l):
+        motivo = k_sentencia(k, s, ranuras, bucles)
+        si motivo != "":
+            devolver motivo
+    devolver ""
+
+# Comprueba una sentencia; `bucles` cuenta los bucles normales que la rodean dentro del cuerpo.
+func k_sentencia(k: Control, s: entero, ranuras: lista[entero], bucles: entero) -> texto:
+    h = k.h
+    mientras largo(k.con_valor) < largo(ranuras):
+        agregar(k.con_valor, falso)
+    segun h.tipo[s]:
+        caso H.h_asignar:
+            motivo = k_expr(k, h.b[s], ranuras)
+            si motivo != "":
+                devolver motivo
+            r = h.a[s]
+            si r == k.var:
+                devolver "no se puede cambiar `{k_nombre(k, r)}`, la variable del bucle paralelo"
+            si r < k.fuera:
+                devolver "cambia `{k_nombre(k, r)}`, que es de fuera del bucle: cada vuelta solo puede cambiar sus propias variables y `lista[{k_nombre(k, k.var)}]`"
+            si no es_numerico(ranuras[r]):
+                devolver "`{k_nombre(k, r)}` no es un número ni un booleano: {SOLO_NUMEROS}"
+            k.con_valor[r] = verdadero
+            devolver ""
+        caso H.h_si:
+            motivo = k_expr(k, h.a[s], ranuras)
+            si motivo != "":
+                devolver motivo
+            antes = k.con_valor + []
+            motivo = k_bloque(k, h.b[s], ranuras, bucles)
+            si motivo != "":
+                devolver motivo
+            tras_la_rama = k.con_valor
+            k.con_valor = antes
+            motivo = k_bloque(k, h.c[s], ranuras, bucles)
+            si motivo != "":
+                devolver motivo
+            # Solo tiene valor seguro lo que lo recibe en las dos ramas.
+            para i en rango(largo(k.con_valor)):
+                k.con_valor[i] = k.con_valor[i] y tras_la_rama[i]
+            devolver ""
+        caso H.h_mientras:
+            motivo = k_expr(k, h.a[s], ranuras)
+            si motivo != "":
+                devolver motivo
+            # El cuerpo puede no ejecutarse: lo que reciba valor dentro no cuenta después.
+            antes = k.con_valor + []
+            motivo = k_bloque(k, h.b[s], ranuras, bucles + 1)
+            si motivo != "":
+                devolver motivo
+            k.con_valor = antes
+            devolver ""
+        caso H.h_para_rango:
+            motivo = k_exprs(k, [h.b[s], h.c[s]], ranuras)
+            si motivo != "":
+                devolver motivo
+            si h.a[s] < k.fuera o h.a[s] == k.var:
+                devolver "la variable `{k_nombre(k, h.a[s])}` de este bucle ya existe fuera: usa otro nombre"
+            antes = k.con_valor + []
+            k.con_valor[h.a[s]] = verdadero
+            motivo = k_bloque(k, h.d[s], ranuras, bucles + 1)
+            si motivo != "":
+                devolver motivo
+            k.con_valor = antes
+            devolver ""
+        caso H.h_asignar_indice:
+            si k.funcion:
+                devolver SOLO_NUMEROS
+            lista = k_lista_de_fuera(k, h.a[s], ranuras)
+            si lista < 0:
+                devolver LISTA_DE_FUERA
+            si h.tipo[h.b[s]] != H.h_local o h.a[h.b[s]] != k.var:
+                devolver "solo se puede escribir en `{k_nombre(k, lista)}[{k_nombre(k, k.var)}]`, la posición de esta vuelta: así dos vueltas nunca escriben en el mismo sitio"
+            motivo = k_expr(k, h.c[s], ranuras)
+            si motivo != "":
+                devolver motivo
+            si no contiene(k.escritas, lista):
+                agregar(k.escritas, lista)
+            devolver ""
+        caso H.h_bloque:
+            devolver k_bloque(k, h.a[s], ranuras, bucles)
+        caso H.h_expr:
+            devolver k_expr(k, h.a[s], ranuras)
+        caso H.h_continuar:
+            devolver ""
+        caso H.h_romper:
+            si bucles > 0 o k.funcion:
+                devolver ""
+            devolver "`romper` no se puede usar: las vueltas no van en orden"
+        caso H.h_devolver:
+            si no k.funcion:
+                devolver "`devolver` no se puede usar: las vueltas no van en orden"
+            si h.a[s] >= 0:
+                devolver k_expr(k, h.a[s], ranuras)
+            devolver ""
+        caso H.h_paralelo:
+            devolver "un bucle paralelo no puede ir dentro de otro"
+        sino:
+            devolver SOLO_NUMEROS
+
+# Qué funciones se pueden llamar desde un bucle paralelo: las que solo reciben, calculan y devuelven números y
+# booleanos, y solo llaman a funciones así (también a sí mismas).
+func funciones_puras(h: Hir, tp: Tipos) -> lista[booleano]:
+    puras: lista[booleano] = []
+    llamadas: lista[lista[entero]] = []
+    para f en h.funciones:
+        k = Control(h, tp, 0, -1, verdadero, {}, [], [], [], [])
+        vale = es_numerico(f.retorno) o f.retorno == T_NADA
+        para t en f.tipos_locales:
+            si no es_numerico(t):
+                vale = falso
+        si vale y k_bloque(k, f.cuerpo, f.tipos_locales, 0) != "":
+            vale = falso
+        agregar(puras, vale)
+        agregar(llamadas, k.llamadas)
+    # Una función que llama a otra que no vale, tampoco vale; se repite hasta que no cambia nada.
+    cambia = verdadero
+    mientras cambia:
+        cambia = falso
+        antes = puras + []
+        para i en rango(largo(puras)):
+            para g en llamadas[i]:
+                si puras[i] y no antes[g]:
+                    puras[i] = falso
+                    cambia = verdadero
+    devolver puras

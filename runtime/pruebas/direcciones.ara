@@ -1,0 +1,53 @@
+# Leer y escribir varios campos seguidos de la misma variable (el código máquina propio recuerda su dirección en un
+# registro) y cambiar la variable entre medias: lo siguiente tiene que ir al objeto nuevo.
+estructura N:
+    v: entero
+    w: entero
+    sig: lista[N]
+
+func recorrer(a: N, b: N, veces: entero) -> entero:
+    total = 0
+    p = a
+    para i en rango(veces):
+        total += p.v + p.w
+        p.v += 1
+        si i % 3 == 0:
+            p = b
+        sino:
+            p = a
+        total += p.v * 2 + p.w
+        p.w += i
+        p = a
+        total += p.w
+        p = b
+        total -= p.w
+    devolver total
+
+func listas(xs: lista[entero], ys: lista[entero]) -> entero:
+    l = xs
+    s = l[0] + l[1] + largo(l)
+    l = ys
+    s = s * 10 + l[0] + l[1] + largo(l)
+    para k en rango(3):
+        l = xs
+        s += l[k]
+        l[k] = s
+        l = ys
+        s += l[k] + largo(l)
+        agregar(l, s)
+    devolver s
+
+func cadena(n: N) -> entero:
+    s = 0
+    mientras largo(n.sig) > 0:
+        s += n.v + n.w
+        n = n.sig[0]
+        s += n.v
+    devolver s + n.w
+
+a = N(1, 2, [])
+b = N(10, 20, [])
+imprimir(recorrer(a, b, 7), a.v, a.w, b.v, b.w)
+imprimir(listas([1, 2, 3], [4, 5, 6]))
+c = N(100, 200, [N(5, 6, [N(7, 8, [])])])
+imprimir(cadena(c), cadena(a))

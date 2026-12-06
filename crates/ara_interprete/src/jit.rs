@@ -13,7 +13,7 @@ use crate::{ErrorEjecucion, LIMITE_RECURSION};
 use ara_semantica::hir::{Arit, Cmp, Expr, Funcion, Lib, Mat, Op, Pos, Programa, Sent};
 use ara_semantica::tipos::Tipo;
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
-use cranelift_codegen::ir::{types, AbiParam, Block, FuncRef, InstBuilder, InstructionData, MemFlags, Opcode, Type, Value};
+use cranelift_codegen::ir::{types, AbiParam, Block, FuncRef, InstBuilder, InstructionData, MemFlags, Opcode, StackSlotData, StackSlotKind, Type, Value};
 use cranelift_codegen::settings::{self, Configurable};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext, Variable};
 use cranelift_jit::{JITBuilder, JITModule};
@@ -23,7 +23,6 @@ use std::collections::HashMap;
 use std::io::{BufRead, Write};
 
 const OFF_ERROR: i32 = 0;
-const OFF_PROF: i32 = 8;
 const OFF_POS: i32 = 16;
 const OFF_VACIA: i32 = 24;
 
@@ -39,16 +38,16 @@ pub fn ejecutar(p: &Programa, salida: &mut dyn Write, entrada: &mut dyn BufRead,
         *c = t.elapsed();
     }
     let mut ctx = Ctx::nuevo(salida, entrada);
-    // SAFETY: `principal` se generó con la firma `fn(ctx) -> u64`, y `ctx` vive
+    // SAFETY: `principal` se generó con la firma `fn(ctx, profundidad) -> u64`, y `ctx` vive
     // durante toda la llamada.
-    unsafe { (jit.principal)(&mut ctx as *mut Ctx<'_> as PCtx) };
+    unsafe { (jit.principal)(&mut ctx as *mut Ctx<'_> as PCtx, 0) };
     if ctx.error == 0 { Ok(()) } else { Err(ErrorEjecucion(mensaje(&ctx), Pos::desempaquetar(ctx.pos))) }
 }
 
 struct Jit {
     // El módulo debe vivir mientras se use el código que generó.
     _modulo: JITModule,
-    principal: unsafe extern "C" fn(PCtx) -> u64,
+    principal: unsafe extern "C" fn(PCtx, u64) -> u64,
     literales: Vec<*mut Texto>,
     // Los descriptores deben vivir mientras el código pueda crear objetos (su dirección está en el código).
     _descriptores: Vec<Descriptor>,
@@ -90,6 +89,23 @@ struct Entorno<'a> {
     enums: &'a [i64],
     /// Dirección de la ranura de la primera global.
     globales: i64,
+    /// La función con el cuerpo de cada `paralelo para` (por la dirección de su sentencia en la HIR).
+    paralelos: &'a HashMap<*const Sent, FuncId>,
+}
+
+/// Los `paralelo para` de `b` y de lo que contiene (no hay uno dentro de otro).
+fn paralelos_de<'a>(b: &'a [Sent], salida: &mut Vec<&'a Sent>) {
+    for s in b {
+        match s {
+            Sent::Paralelo { .. } => salida.push(s),
+            Sent::Si(_, x, y) => {
+                paralelos_de(x, salida);
+                paralelos_de(y, salida);
+            }
+            Sent::Mientras(_, x) | Sent::ParaRango { cuerpo: x, .. } | Sent::ParaLista { cuerpo: x, .. } | Sent::Bloque(x) => paralelos_de(x, salida),
+            _ => {}
+        }
+    }
 }
 
 fn tipo_cl(t: Tipo) -> Type {
@@ -155,6 +171,13 @@ fn soporte_tabla() -> Vec<(&'static str, *const u8, Vec<Type>, Option<Type>)> {
         ("ara_piso", ara_piso as *const u8, vec![I64, F64], Some(I64)),
         ("ara_techo", ara_techo as *const u8, vec![I64, F64], Some(I64)),
         ("ara_redondear", ara_redondear as *const u8, vec![I64, F64], Some(I64)),
+        ("ara_sen", ara_sen as *const u8, vec![F64], Some(F64)),
+        ("ara_cos", ara_cos as *const u8, vec![F64], Some(F64)),
+        ("ara_tan", ara_tan as *const u8, vec![F64], Some(F64)),
+        ("ara_asen", ara_asen as *const u8, vec![F64], Some(F64)),
+        ("ara_acos", ara_acos as *const u8, vec![F64], Some(F64)),
+        ("ara_atan", ara_atan as *const u8, vec![F64], Some(F64)),
+        ("ara_atan2", ara_atan2 as *const u8, vec![F64, F64], Some(F64)),
         ("ara_leer", ara_leer as *const u8, vec![I64, I64], Some(I64)),
         ("ara_lib_leer_archivo", ara_lib_leer_archivo as *const u8, vec![I64, I64], Some(I64)),
         ("ara_lib_escribir_archivo", ara_lib_escribir_archivo as *const u8, vec![I64, I64, I64], Some(I64)),
@@ -196,6 +219,13 @@ fn soporte_tabla() -> Vec<(&'static str, *const u8, Vec<Type>, Option<Type>)> {
         ("ara_lib_sacar", ara_lib_sacar as *const u8, vec![I64, I64], Some(I64)),
         ("ara_texto_de_enum", ara_texto_de_enum as *const u8, vec![I64, I64], Some(I64)),
         ("ara_imprimir_estructura", ara_imprimir_estructura as *const u8, vec![I64, I64], None),
+        ("ara_paralelo", ara_paralelo as *const u8, vec![I64; 7], None),
+        ("ara_lib_bytes", ara_lib_bytes as *const u8, vec![I64, I64], Some(I64)),
+        ("ara_lib_texto_de_bytes", ara_lib_texto_de_bytes as *const u8, vec![I64; 4], Some(I64)),
+        ("ara_lib_leer_bytes", ara_lib_leer_bytes as *const u8, vec![I64, I64], Some(I64)),
+        ("ara_lib_escribir_bytes", ara_lib_escribir_bytes as *const u8, vec![I64, I64, I64], Some(I64)),
+        ("ara_lib_es_letra", ara_lib_es_letra as *const u8, vec![I64, I64], Some(I64)),
+        ("ara_lib_es_alfanumerico", ara_lib_es_alfanumerico as *const u8, vec![I64, I64], Some(I64)),
     ]
 }
 
@@ -225,10 +255,11 @@ impl Jit {
             rt.insert(*nombre, m.declare_function(nombre, Linkage::Import, &s).map_err(|e| e.to_string())?);
         }
 
-        // Todas las funciones: (ctx, parámetros…) -> resultado, todo como i64.
+        // Todas las funciones: (ctx, profundidad, parámetros…) -> resultado, todo como i64. La profundidad de la
+        // recursión viaja en un registro: contarla en memoria costaba dos lecturas y dos escrituras por llamada.
         let firma = |m: &JITModule, n: usize| {
             let mut s = m.make_signature();
-            for _ in 0..=n { s.params.push(AbiParam::new(types::I64)); }
+            for _ in 0..n + 2 { s.params.push(AbiParam::new(types::I64)); }
             s.returns.push(AbiParam::new(types::I64));
             s
         };
@@ -251,7 +282,19 @@ impl Jit {
             .collect();
         let descs: Vec<i64> = descriptores.iter().map(|d| d as *const Descriptor as i64).collect();
         let globales: Box<[Cell<u64>]> = (0..p.globales.len().max(1)).map(|_| Cell::new(0)).collect();
-        let entorno = Entorno { ids: &ids, rt: &rt, descs: &descs, enums: &enums, globales: globales.as_ptr() as i64 };
+        // El cuerpo de cada `paralelo para` es una función aparte: (ctx, profundidad, desde, hasta, variables) -> 0.
+        let mut cuerpos = Vec::new();
+        for f in &p.funciones {
+            let mut suyos = Vec::new();
+            paralelos_de(&f.cuerpo, &mut suyos);
+            cuerpos.extend(suyos.into_iter().map(|s| (f, s)));
+        }
+        let mut paralelos = HashMap::new();
+        for (i, (_, s)) in cuerpos.iter().enumerate() {
+            let id = m.declare_function(&format!("ara_paralelo{i}"), Linkage::Local, &firma(&m, 3)).map_err(|e| e.to_string())?;
+            paralelos.insert(*s as *const Sent, id);
+        }
+        let entorno = Entorno { ids: &ids, rt: &rt, descs: &descs, enums: &enums, globales: globales.as_ptr() as i64, paralelos: &paralelos };
 
         let mut fbc = FunctionBuilderContext::new();
         let mut literales = Vec::new();
@@ -265,9 +308,19 @@ impl Jit {
             m.define_function(ids[i], &mut ctx).map_err(|e| format!("{e:?}"))?;
             m.clear_context(&mut ctx);
         }
+        for (f, s) in &cuerpos {
+            let mut ctx = m.make_context();
+            ctx.func.signature = firma(&m, 3);
+            {
+                let b = FunctionBuilder::new(&mut ctx.func, &mut fbc);
+                Traductor::traducir_paralelo(b, &mut m, p, &entorno, &mut literales, f, s);
+            }
+            m.define_function(paralelos[&(*s as *const Sent)], &mut ctx).map_err(|e| format!("{e:?}"))?;
+            m.clear_context(&mut ctx);
+        }
         m.finalize_definitions().map_err(|e| e.to_string())?;
-        // SAFETY: la función principal no tiene parámetros: su firma es `fn(ctx) -> u64`.
-        let principal = unsafe { std::mem::transmute::<*const u8, unsafe extern "C" fn(PCtx) -> u64>(m.get_finalized_function(ids[p.principal])) };
+        // SAFETY: la función principal no tiene parámetros: su firma es `fn(ctx, profundidad) -> u64`.
+        let principal = unsafe { std::mem::transmute::<*const u8, unsafe extern "C" fn(PCtx, u64) -> u64>(m.get_finalized_function(ids[p.principal])) };
         Ok(Jit { _modulo: m, principal, literales, _descriptores: descriptores, _enums: enumeraciones, _globales: globales })
     }
 }
@@ -281,11 +334,14 @@ struct Traductor<'a, 'b> {
     descs: &'a [i64],
     enums: &'a [i64],
     globales: i64,
+    paralelos: &'a HashMap<*const Sent, FuncId>,
     literales: &'a mut Vec<*mut Texto>,
     tipos: &'a [Tipo],
     vars: Vec<Variable>,
     refs: HashMap<FuncId, FuncRef>,
     ctx: Value,
+    /// La profundidad de recursión de las funciones a las que llama esta.
+    prof: Value,
     salida: Block,
     bucles: Vec<(Block, Block)>,
     terminado: bool,
@@ -306,7 +362,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
         b.append_block_param(salida, types::I64);
 
         // Límite de recursión.
-        let prof = b.ins().load(types::I64, MemFlags::trusted(), ctx, OFF_PROF);
+        let prof = params[1];
         let excede = b.ins().icmp_imm(IntCC::SignedGreaterThanOrEqual, prof, LIMITE_RECURSION as i64);
         let (b_rec, b_ok) = (b.create_block(), b.create_block());
         b.ins().brif(excede, b_rec, &[], b_ok, &[]);
@@ -317,21 +373,20 @@ impl<'a, 'b> Traductor<'a, 'b> {
         let pos = b.ins().iconst(types::I64, f.pos.empaquetar() as i64);
         b.ins().store(MemFlags::trusted(), pos, ctx, OFF_POS);
         // Los parámetros de texto son propiedad de esta función: se sueltan también aquí.
-        let mut t = Traductor { b, m, p, ids: entorno.ids, rt: entorno.rt, descs: entorno.descs, enums: entorno.enums, globales: entorno.globales, literales, tipos: &f.tipos_locales, vars: Vec::new(), refs: HashMap::new(), ctx, salida, bucles: Vec::new(), terminado: false };
+        let mut t = Traductor { b, m, p, ids: entorno.ids, rt: entorno.rt, descs: entorno.descs, enums: entorno.enums, globales: entorno.globales, paralelos: entorno.paralelos, literales, tipos: &f.tipos_locales, vars: Vec::new(), refs: HashMap::new(), ctx, prof, salida, bucles: Vec::new(), terminado: false };
         for (i, ty) in f.tipos_locales.iter().enumerate().take(f.n_params) {
-            t.soltar(params[i + 1], *ty);
+            t.soltar(params[i + 2], *ty);
         }
         let cero = t.b.ins().iconst(types::I64, 0);
         t.b.ins().return_(&[cero]);
         t.b.switch_to_block(b_ok);
         t.b.seal_block(b_ok);
-        let mas = t.b.ins().iadd_imm(prof, 1);
-        t.b.ins().store(MemFlags::trusted(), mas, ctx, OFF_PROF);
+        t.prof = t.b.ins().iadd_imm(prof, 1);
 
         for (i, ty) in f.tipos_locales.iter().enumerate() {
             let v = t.b.declare_var(tipo_cl(*ty));
             let inicial = if i < f.n_params {
-                t.desde_crudo(params[i + 1], *ty)
+                t.desde_crudo(params[i + 2], *ty)
             } else if *ty == Tipo::Decimal {
                 t.b.ins().f64const(0.0)
             } else if ty.es_lista() {
@@ -348,7 +403,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
             let cero = t.b.ins().iconst(types::I64, 0);
             t.b.ins().jump(t.salida, &[cero.into()]);
         }
-        // Salida común: suelta las variables de texto, restaura la profundidad y devuelve.
+        // Salida común: suelta las variables de texto y devuelve.
         t.b.switch_to_block(t.salida);
         t.b.seal_block(t.salida);
         let v = t.b.block_params(t.salida)[0];
@@ -358,11 +413,78 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 t.soltar(s, *ty);
             }
         }
-        let prof = t.b.ins().load(types::I64, MemFlags::trusted(), t.ctx, OFF_PROF);
-        let menos = t.b.ins().iadd_imm(prof, -1);
-        t.b.ins().store(MemFlags::trusted(), menos, t.ctx, OFF_PROF);
         t.b.ins().return_(&[v]);
         t.b.finalize();
+    }
+
+    /// El cuerpo de un `paralelo para` de `f`, como función aparte: ejecuta en orden las vueltas `[desde, hasta)`.
+    /// Usa las mismas variables que `f`, con el valor que tenían al empezar el bucle (llegan en `variables`, una
+    /// ranura de 64 bits por variable). Son prestadas: aquí no se cuenta ni se suelta ninguna referencia, y el
+    /// comprobador garantiza que el cuerpo tampoco lo hace (ver `ara_semantica::paralelo`).
+    fn traducir_paralelo(
+        mut b: FunctionBuilder<'b>, m: &'a mut JITModule, p: &'a Programa, entorno: &Entorno<'a>,
+        literales: &'a mut Vec<*mut Texto>, f: &'a Funcion, s: &'a Sent,
+    ) {
+        let Sent::Paralelo { var, cuerpo, .. } = s else { unreachable!("solo se llama con un bucle paralelo") };
+        let entrada = b.create_block();
+        b.append_block_params_for_function_params(entrada);
+        b.switch_to_block(entrada);
+        b.seal_block(entrada);
+        let params: Vec<Value> = b.block_params(entrada).to_vec();
+        let (ctx, prof, desde, hasta, variables) = (params[0], params[1], params[2], params[3], params[4]);
+        let salida = b.create_block();
+        b.append_block_param(salida, types::I64);
+        let mut t = Traductor { b, m, p, ids: entorno.ids, rt: entorno.rt, descs: entorno.descs, enums: entorno.enums, globales: entorno.globales, paralelos: entorno.paralelos, literales, tipos: &f.tipos_locales, vars: Vec::new(), refs: HashMap::new(), ctx, prof, salida, bucles: Vec::new(), terminado: false };
+        for (i, ty) in f.tipos_locales.iter().enumerate() {
+            let v = t.b.declare_var(tipo_cl(*ty));
+            let crudo = t.b.ins().load(types::I64, MemFlags::trusted(), variables, 8 * i as i32);
+            let inicial = t.desde_crudo(crudo, *ty);
+            t.b.def_var(v, inicial);
+            t.vars.push(v);
+        }
+        t.para_rango(*var, desde, hasta, cuerpo);
+        if !t.terminado {
+            let cero = t.b.ins().iconst(types::I64, 0);
+            t.b.ins().jump(t.salida, &[cero.into()]);
+        }
+        t.b.switch_to_block(t.salida);
+        t.b.seal_block(t.salida);
+        let v = t.b.block_params(t.salida)[0];
+        t.b.ins().return_(&[v]);
+        t.b.finalize();
+    }
+
+    /// `para var en rango(d, h)`. Contador oculto, como en Python: cambiar la variable no altera las vueltas.
+    fn para_rango(&mut self, var: u32, d: Value, h: Value, cuerpo: &[Sent]) {
+        let (vi, vh) = (self.b.declare_var(types::I64), self.b.declare_var(types::I64));
+        self.b.def_var(vi, d);
+        self.b.def_var(vh, h);
+        let (b_cab, b_cuerpo, b_inc, b_fin) = (self.b.create_block(), self.b.create_block(), self.b.create_block(), self.b.create_block());
+        self.saltar(b_cab, &[]);
+        self.b.switch_to_block(b_cab);
+        let (i, h) = (self.b.use_var(vi), self.b.use_var(vh));
+        let sigue = self.b.ins().icmp(IntCC::SignedLessThan, i, h);
+        self.b.ins().brif(sigue, b_cuerpo, &[], b_fin, &[]);
+        self.b.switch_to_block(b_cuerpo);
+        self.b.seal_block(b_cuerpo);
+        self.terminado = false;
+        let i = self.b.use_var(vi);
+        self.b.def_var(self.vars[var as usize], i);
+        self.bucles.push((b_inc, b_fin));
+        self.bloque(cuerpo);
+        self.bucles.pop();
+        if !self.terminado { self.saltar(b_inc, &[]); }
+        self.b.switch_to_block(b_inc);
+        self.b.seal_block(b_inc);
+        let i = self.b.use_var(vi);
+        // i < h <= i64::MAX, así que i + 1 no puede desbordar.
+        let i2 = self.b.ins().iadd_imm(i, 1);
+        self.b.def_var(vi, i2);
+        self.saltar(b_cab, &[]);
+        self.b.seal_block(b_cab);
+        self.b.switch_to_block(b_fin);
+        self.b.seal_block(b_fin);
+        self.terminado = false;
     }
 
     fn func_ref(&mut self, id: FuncId) -> FuncRef {
@@ -534,9 +656,33 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.b.seal_block(b_ok);
     }
 
-    /// Dirección del elemento `i` de la lista `l`, comprobando los límites. Los índices
+    /// Lo que se desplaza el índice para llegar a un elemento: las listas de booleanos son compactas (un byte por
+    /// elemento); las demás, de ranuras de 8 bytes.
+    fn escala(elem: Tipo) -> i64 {
+        if matches!(elem, Tipo::Booleano) { 0 } else { 3 }
+    }
+
+    /// Lee el elemento (en crudo, de 64 bits) que hay en `dir`.
+    fn cargar_elemento(&mut self, dir: Value, elem: Tipo) -> Value {
+        if matches!(elem, Tipo::Booleano) {
+            self.b.ins().uload8(types::I64, MemFlags::trusted(), dir, 0)
+        } else {
+            self.b.ins().load(types::I64, MemFlags::trusted(), dir, 0)
+        }
+    }
+
+    /// Escribe el elemento (en crudo) en `dir`.
+    fn guardar_elemento(&mut self, crudo: Value, dir: Value, elem: Tipo) {
+        if matches!(elem, Tipo::Booleano) {
+            self.b.ins().istore8(MemFlags::trusted(), crudo, dir, 0);
+        } else {
+            self.b.ins().store(MemFlags::trusted(), crudo, dir, 0);
+        }
+    }
+
+    /// Dirección del elemento `i` de la lista `l` (de elementos `elem`), comprobando los límites. Los índices
     /// negativos cuentan desde el final, como en Python.
-    fn direccion_elemento(&mut self, l: Value, i: Value, pos: Pos) -> Value {
+    fn direccion_elemento(&mut self, l: Value, i: Value, elem: Tipo, pos: Pos) -> Value {
         let largo = self.b.ins().load(types::I64, MemFlags::trusted(), l, soporte::OFF_LEN);
         let negativo = self.b.ins().icmp_imm(IntCC::SignedLessThan, i, 0);
         let desde_el_final = self.b.ins().iadd(i, largo);
@@ -554,7 +700,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.b.switch_to_block(b_ok);
         self.b.seal_block(b_ok);
         let datos = self.b.ins().load(types::I64, MemFlags::trusted(), l, soporte::OFF_DATOS);
-        let desplazamiento = self.b.ins().ishl_imm(idx, 3);
+        let desplazamiento = self.b.ins().ishl_imm(idx, Self::escala(elem));
         self.b.ins().iadd(datos, desplazamiento)
     }
 
@@ -679,14 +825,14 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     if propia { self.soltar(lv, tl); }
                     return;
                 }
-                let dir = self.direccion_elemento(lv, iv, *pos);
+                let dir = self.direccion_elemento(lv, iv, elem, *pos);
                 let crudo = self.a_crudo(vv, elem);
                 if elem.es_contado() {
                     let viejo = self.b.ins().load(types::I64, MemFlags::trusted(), dir, 0);
                     self.b.ins().store(MemFlags::trusted(), crudo, dir, 0);
                     self.soltar(viejo, elem);
                 } else {
-                    self.b.ins().store(MemFlags::trusted(), crudo, dir, 0);
+                    self.guardar_elemento(crudo, dir, elem);
                 }
                 if propia { let t = self.tipo(lista); self.soltar(lv, t); }
             }
@@ -707,9 +853,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 self.b.seal_block(b_cuerpo);
                 self.terminado = false;
                 let datos = self.b.ins().load(types::I64, MemFlags::trusted(), l, soporte::OFF_DATOS);
-                let desplazamiento = self.b.ins().ishl_imm(i, 3);
+                let desplazamiento = self.b.ins().ishl_imm(i, Self::escala(elem));
                 let dir = self.b.ins().iadd(datos, desplazamiento);
-                let crudo = self.b.ins().load(types::I64, MemFlags::trusted(), dir, 0);
+                let crudo = self.cargar_elemento(dir, elem);
                 let v = self.desde_crudo(crudo, elem);
                 let var = self.vars[*var as usize];
                 if elem.es_contado() {
@@ -771,38 +917,36 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 self.terminado = false;
             }
             Sent::ParaRango { var, desde, hasta, cuerpo } => {
-                // Contador oculto, como en Python: cambiar la variable no altera las vueltas.
-                let (vi, vh) = (self.b.declare_var(types::I64), self.b.declare_var(types::I64));
                 let d = self.expr(desde);
-                self.b.def_var(vi, d);
                 let h = self.expr(hasta);
-                self.b.def_var(vh, h);
-                let (b_cab, b_cuerpo, b_inc, b_fin) = (self.b.create_block(), self.b.create_block(), self.b.create_block(), self.b.create_block());
-                self.saltar(b_cab, &[]);
-                self.b.switch_to_block(b_cab);
-                let (i, h) = (self.b.use_var(vi), self.b.use_var(vh));
-                let sigue = self.b.ins().icmp(IntCC::SignedLessThan, i, h);
-                self.b.ins().brif(sigue, b_cuerpo, &[], b_fin, &[]);
-                self.b.switch_to_block(b_cuerpo);
-                self.b.seal_block(b_cuerpo);
-                self.terminado = false;
-                let i = self.b.use_var(vi);
-                self.b.def_var(self.vars[*var as usize], i);
-                self.bucles.push((b_inc, b_fin));
-                self.bloque(cuerpo);
-                self.bucles.pop();
-                if !self.terminado { self.saltar(b_inc, &[]); }
-                self.b.switch_to_block(b_inc);
-                self.b.seal_block(b_inc);
-                let i = self.b.use_var(vi);
-                // i < h <= i64::MAX, así que i + 1 no puede desbordar.
-                let i2 = self.b.ins().iadd_imm(i, 1);
-                self.b.def_var(vi, i2);
-                self.saltar(b_cab, &[]);
-                self.b.seal_block(b_cab);
-                self.b.switch_to_block(b_fin);
-                self.b.seal_block(b_fin);
-                self.terminado = false;
+                self.para_rango(*var, d, h, cuerpo);
+            }
+            Sent::Paralelo { desde, hasta, escritas, leidas, .. } => {
+                let d = self.expr(desde);
+                let h = self.expr(hasta);
+                // Las variables de la función, tal como están ahora, para que cada hilo las lea.
+                let ranura = self.b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8 * self.vars.len().max(1) as u32, 3));
+                for i in 0..self.vars.len() {
+                    let v = self.b.use_var(self.vars[i]);
+                    let crudo = self.a_crudo(v, self.tipos[i]);
+                    self.b.ins().stack_store(crudo, ranura, 8 * i as i32);
+                }
+                let variables = self.b.ins().stack_addr(types::I64, ranura, 0);
+                // Si una lista en la que se escribe es la misma que otra de las que usa el bucle (dos variables
+                // para una sola lista), las vueltas podrían pisarse: entonces van en orden.
+                let mut en_orden = self.b.ins().iconst(types::I64, 0);
+                for (k, e) in escritas.iter().enumerate() {
+                    for o in escritas[k + 1..].iter().chain(leidas) {
+                        let (a, b) = (self.b.use_var(self.vars[*e as usize]), self.b.use_var(self.vars[*o as usize]));
+                        let misma = self.b.ins().icmp(IntCC::Equal, a, b);
+                        let misma = self.b.ins().uextend(types::I64, misma);
+                        en_orden = self.b.ins().bor(en_orden, misma);
+                    }
+                }
+                let fref = self.func_ref(self.paralelos[&(s as *const Sent)]);
+                let cuerpo = self.b.ins().func_addr(types::I64, fref);
+                self.llamar_rt("ara_paralelo", &[self.ctx, cuerpo, self.prof, variables, d, h, en_orden]);
+                self.propagar_error(Pos::NINGUNA);
             }
             Sent::Devolver(Some(e)) => {
                 let t = self.tipo(e);
@@ -850,7 +994,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
             }
             Expr::Llamar(f, args) => {
                 let tipos_dest = &self.p.funciones[*f as usize].tipos_locales;
-                let mut vals = vec![self.ctx];
+                let mut vals = vec![self.ctx, self.prof];
                 for (a, t) in args.iter().zip(tipos_dest) {
                     let v = self.expr(a);
                     vals.push(self.a_crudo(v, *t));
@@ -881,6 +1025,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     Mat::Piso => "ara_piso",
                     Mat::Techo => "ara_techo",
                     Mat::Redondear => "ara_redondear",
+                    _ => return self.llamar_rt(m.trigonometrica().expect("trigonométrica"), &vs).unwrap(),
                 };
                 let mut a = vec![self.ctx];
                 a.extend(vs);
@@ -932,6 +1077,12 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     Lib::FormatearFechaEn => "ara_lib_formatear_fecha_en",
                     Lib::TcpCerrar => "ara_lib_tcp_cerrar",
                     Lib::Entorno => "ara_lib_entorno",
+                    Lib::Bytes => "ara_lib_bytes",
+                    Lib::TextoDeBytes => "ara_lib_texto_de_bytes",
+                    Lib::LeerBytes => "ara_lib_leer_bytes",
+                    Lib::EscribirBytes => "ara_lib_escribir_bytes",
+                    Lib::EsLetra => "ara_lib_es_letra",
+                    Lib::EsAlfanumerico => "ara_lib_es_alfanumerico",
                 };
                 // Los textos se pasan con su propia referencia (la función los consume); las listas se prestan.
                 let (mut vs, mut prestadas) = (vec![self.ctx], Vec::new());
@@ -1014,8 +1165,8 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     self.propagar_error(*pos);
                     r
                 } else {
-                    let dir = self.direccion_elemento(lv, iv, *pos);
-                    self.b.ins().load(types::I64, MemFlags::trusted(), dir, 0)
+                    let dir = self.direccion_elemento(lv, iv, *elem, *pos);
+                    self.cargar_elemento(dir, *elem)
                 };
                 let v = self.desde_crudo(crudo, *elem);
                 // El texto leído es una referencia propia: se cuenta antes de soltar la lista.
@@ -1048,9 +1199,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 self.b.switch_to_block(b_rapido);
                 self.b.seal_block(b_rapido);
                 let datos = self.b.ins().load(types::I64, MemFlags::trusted(), lv, soporte::OFF_DATOS);
-                let desp = self.b.ins().ishl_imm(largo, 3);
+                let desp = self.b.ins().ishl_imm(largo, Self::escala(elem));
                 let dir = self.b.ins().iadd(datos, desp);
-                self.b.ins().store(MemFlags::trusted(), crudo, dir, 0);
+                self.guardar_elemento(crudo, dir, elem);
                 let largo2 = self.b.ins().iadd_imm(largo, 1);
                 self.b.ins().store(MemFlags::trusted(), largo2, lv, soporte::OFF_LEN);
                 self.b.ins().jump(b_fin, &[]);

@@ -1,0 +1,10 @@
+# `largo` de textos cortos (hasta 4 bytes) sin llamar al runtime; los largos, los vacíos y los que no son ASCII, por la
+# llamada. Y textos que se sueltan ahí mismo (su última referencia).
+textos = ["", "a", "ab", "abc", "abcd", "abcde", "ñ", "añ", "€", "😀", "aé", "hola mundo"]
+total = 0
+para t en textos:
+    total = total * 3 + largo(t)
+    imprimir(t, largo(t))
+imprimir(total)
+para i en rango(5):
+    imprimir(largo("x{i}"), largo("{i}é"), largo(texto(i * 1000)))

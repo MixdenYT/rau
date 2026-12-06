@@ -1,0 +1,1029 @@
+# El analizador sintáctico de Ara, escrito en Ara: convierte los tokens en el árbol de sintaxis (`arbol.ara`).
+# Es de descenso recursivo y está escrito a mano, para que los mensajes de error estén pensados para personas.
+#
+# Cuando encuentra un error lo anota (solo cuenta el primero) y desde entonces `ver` dice que ya no quedan
+# tokens: todas las funciones terminan solas, sin tener que comprobar nada después de cada paso. Lo que
+# devuelven a partir de ahí (el nodo 0, listas vacías) no se usa.
+importar lexico
+importar arbol
+
+estructura Analizador:
+    toks: Tokens
+    pos: entero
+    ar: Arbol
+    err: Diagnostico
+
+# ---------- Tokens ----------
+
+func ver(p: Analizador) -> Tok:
+    si p.err.hay:
+        devolver Tok.t_fin
+    devolver p.toks.tipo[p.pos]
+
+func ver_en(p: Analizador, k: entero) -> Tok:
+    si p.err.hay:
+        devolver Tok.t_fin
+    devolver p.toks.tipo[minimo(p.pos + k, largo(p.toks.tipo) - 1)]
+
+func es(p: Analizador, t: Tok) -> booleano:
+    devolver ver(p) == t
+
+# Pasa al token siguiente y devuelve la posición del que deja atrás.
+func avanzar(p: Analizador) -> entero:
+    i = p.pos
+    si no p.err.hay y p.pos < largo(p.toks.tipo) - 1:
+        p.pos += 1
+    devolver i
+
+# Dónde empieza y dónde acaba el token `i` (0 si no hay tal token porque hubo un error).
+func ini_de(p: Analizador, i: entero) -> entero:
+    si i < 0:
+        devolver 0
+    devolver p.toks.ini[i]
+
+func fin_de(p: Analizador, i: entero) -> entero:
+    si i < 0:
+        devolver 0
+    devolver p.toks.fin[i]
+
+# El nombre que escribe el token `i`: un identificador o, donde valen como nombre, `y` y `o`.
+func nombre_de(p: Analizador, i: entero) -> texto:
+    si i < 0:
+        devolver ""
+    segun p.toks.tipo[i]:
+        caso Tok.t_ident:
+            devolver p.toks.textos[p.toks.a[i]]
+        caso Tok.t_y:
+            devolver "y"
+        caso Tok.t_o:
+            devolver "o"
+        sino:
+            devolver ""
+
+func es_reservada(t: Tok) -> booleano:
+    segun t:
+        caso Tok.t_importar, Tok.t_const, Tok.t_global, Tok.t_func, Tok.t_estructura, Tok.t_enumeracion, Tok.t_externa, Tok.t_clase, Tok.t_extiende:
+            devolver verdadero
+        caso Tok.t_cuando, Tok.t_exportar, Tok.t_segun, Tok.t_caso, Tok.t_devolver, Tok.t_si, Tok.t_sino, Tok.t_mientras, Tok.t_para, Tok.t_en:
+            devolver verdadero
+        caso Tok.t_romper, Tok.t_continuar, Tok.t_pasar, Tok.t_verdadero, Tok.t_falso, Tok.t_y, Tok.t_o, Tok.t_no:
+            devolver verdadero
+        sino:
+            devolver falso
+
+# Cómo se escribe un símbolo o una palabra reservada.
+func simbolo_de(t: Tok) -> texto:
+    segun t:
+        caso Tok.t_paren_izq:
+            devolver "("
+        caso Tok.t_paren_der:
+            devolver ")"
+        caso Tok.t_corchete_izq:
+            devolver "["
+        caso Tok.t_corchete_der:
+            devolver "]"
+        caso Tok.t_llave_izq:
+            devolver "{{"
+        caso Tok.t_llave_der:
+            devolver "}}"
+        caso Tok.t_coma:
+            devolver ","
+        caso Tok.t_punto:
+            devolver "."
+        caso Tok.t_dos_puntos:
+            devolver ":"
+        caso Tok.t_flecha:
+            devolver "->"
+        caso Tok.t_mas:
+            devolver "+"
+        caso Tok.t_menos:
+            devolver "-"
+        caso Tok.t_por:
+            devolver "*"
+        caso Tok.t_entre:
+            devolver "/"
+        caso Tok.t_entre_entero:
+            devolver "//"
+        caso Tok.t_modulo:
+            devolver "%"
+        caso Tok.t_igual:
+            devolver "="
+        caso Tok.t_mas_igual:
+            devolver "+="
+        caso Tok.t_menos_igual:
+            devolver "-="
+        caso Tok.t_por_igual:
+            devolver "*="
+        caso Tok.t_entre_igual:
+            devolver "/="
+        caso Tok.t_igual_igual:
+            devolver "=="
+        caso Tok.t_distinto:
+            devolver "!="
+        caso Tok.t_menor:
+            devolver "<"
+        caso Tok.t_menor_igual:
+            devolver "<="
+        caso Tok.t_mayor:
+            devolver ">"
+        caso Tok.t_mayor_igual:
+            devolver ">="
+        sino:
+            # Una palabra reservada se llama igual que su token: `Tok.t_si` es `si`.
+            nombre = bytes(texto(t))
+            devolver texto_de_bytes(nombre, 6, largo(nombre))
+
+# Un decimal como aparece en los mensajes: `1` y no `1.0`.
+# shortcut: con exponente (1e+30) no se escribe igual que en el compilador en Rust; igualarlo si ese mensaje importa.
+func decimal_corto(x: decimal) -> texto:
+    s = bytes(texto(x))
+    n = largo(s)
+    si n > 2 y s[n - 2] == 46 y s[n - 1] == 48:
+        devolver texto_de_bytes(s, 0, n - 2)
+    devolver texto(x)
+
+# El token `i` dicho para una persona: «`x`», «un texto», «el final del archivo»...
+func describir(t: Tokens, i: entero) -> texto:
+    segun t.tipo[i]:
+        caso Tok.t_entero:
+            devolver "`{t.a[i]}`"
+        caso Tok.t_decimal:
+            devolver "`" + decimal_corto(t.decimales[t.a[i]]) + "`"
+        caso Tok.t_texto, Tok.t_interpolado:
+            devolver "un texto"
+        caso Tok.t_ident:
+            devolver "`" + t.textos[t.a[i]] + "`"
+        caso Tok.t_nueva_linea:
+            devolver "un salto de línea"
+        caso Tok.t_sangria:
+            devolver "una sangría"
+        caso Tok.t_desangria:
+            devolver "el fin del bloque"
+        caso Tok.t_fin:
+            devolver "el final del archivo"
+        sino:
+            devolver "`" + simbolo_de(t.tipo[i]) + "`"
+
+# ---------- Errores ----------
+
+func error(p: Analizador, mensaje: texto, ini: entero, fin: entero, etiqueta: texto, nota: texto):
+    fallar(p.err, mensaje, ini, fin, etiqueta, nota)
+
+# El error en el token actual, que es donde está el analizador.
+func error_aqui(p: Analizador, mensaje: texto, etiqueta: texto, nota: texto):
+    si no p.err.hay:
+        error(p, mensaje, p.toks.ini[p.pos], p.toks.fin[p.pos], etiqueta, nota)
+
+func error_esperado(p: Analizador, que: texto, nota: texto):
+    si no p.err.hay:
+        error_aqui(p, "se esperaba {que}, pero se encontró {describir(p.toks, p.pos)}", "aquí se esperaba {que}", nota)
+
+# Si el token `i` es una palabra reservada, la nota que lo explica (quien llama a una variable `y` o `en` choca
+# con una); si no, la nota que se pasa.
+func nota_reservada(p: Analizador, i: entero, nota: texto) -> texto:
+    si es_reservada(p.toks.tipo[i]):
+        palabra = simbolo_de(p.toks.tipo[i])
+        devolver "`{palabra}` es una palabra reservada de Ara y no se puede usar como nombre; elige otra (por ejemplo `{palabra}_1` o un nombre más descriptivo)"
+    devolver nota
+
+# Consume el token `t` y devuelve su posición; si no es el que hay, anota el error y devuelve -1.
+func exigir(p: Analizador, t: Tok, que: texto) -> entero:
+    si es(p, t):
+        devolver avanzar(p)
+    error_esperado(p, que, "")
+    devolver -1
+
+func fin_linea(p: Analizador):
+    exigir(p, Tok.t_nueva_linea, "el final de la línea")
+
+# Un identificador: devuelve la posición de su token, o -1 con el error anotado.
+func ident(p: Analizador, que: texto) -> entero:
+    si es(p, Tok.t_ident):
+        devolver avanzar(p)
+    si no p.err.hay:
+        error_esperado(p, que, nota_reservada(p, p.pos, ""))
+    devolver -1
+
+# Un nombre de campo, método o propiedad: además de los identificadores valen `y` y `o`, que fuera de una
+# expresión no pueden confundirse con los operadores (`punto.y`, `campo y: decimal`).
+func ident_miembro(p: Analizador, que: texto) -> entero:
+    si es(p, Tok.t_y) o es(p, Tok.t_o):
+        devolver avanzar(p)
+    devolver ident(p, que)
+
+# ---------- Piezas ----------
+
+func nodo_nombre_con(p: Analizador, nombre: texto, ini: entero, fin: entero) -> entero:
+    devolver nodo(p.ar, Nodo.n_nombre, ini, fin, texto_en(p.ar, nombre), 0, 0, 0)
+
+# El nodo del nombre que escribe el token `i`.
+func nodo_nombre(p: Analizador, i: entero) -> entero:
+    devolver nodo_nombre_con(p, nombre_de(p, i), ini_de(p, i), fin_de(p, i))
+
+func nodo_tipo(p: Analizador, nombre: texto, ini: entero, fin: entero) -> entero:
+    devolver nodo(p.ar, Nodo.n_tipo, ini, fin, texto_en(p.ar, nombre), 0, 0, 0)
+
+func nodo_param(p: Analizador, i: entero, tipo: entero) -> entero:
+    devolver nodo(p.ar, Nodo.n_param, ini_de(p, i), fin_de(p, i), texto_en(p.ar, nombre_de(p, i)), tipo, 0, 0)
+
+# El texto de un nodo de nombre o de tipo.
+func texto_de_nodo(ar: Arbol, n: entero) -> texto:
+    devolver ar.textos[ar.a[n]]
+
+func p_tipo(p: Analizador) -> entero:
+    devolver p_tipo_de(p, "un tipo (entero, decimal, texto, booleano o lista[...])")
+
+func p_tipo_de(p: Analizador, que: texto) -> entero:
+    i = ident(p, que)
+    nombre = nombre_de(p, i)
+    ini = ini_de(p, i)
+    fin = fin_de(p, i)
+    # `modulo.Tipo`: un tipo de un módulo importado.
+    si es(p, Tok.t_punto):
+        avanzar(p)
+        m = ident(p, "el nombre del tipo")
+        devolver nodo_tipo(p, nombre + "." + nombre_de(p, m), ini, fin_de(p, m))
+    si nombre == "diccionario" y es(p, Tok.t_corchete_izq):
+        avanzar(p)
+        clave = p_tipo_de(p, "el tipo de las claves del diccionario")
+        exigir(p, Tok.t_coma, "`,` entre el tipo de la clave y el del valor")
+        valor = p_tipo_de(p, "el tipo de los valores del diccionario")
+        cierre = exigir(p, Tok.t_corchete_der, "`]`")
+        devolver nodo_tipo(p, "diccionario[{texto_de_nodo(p.ar, clave)}, {texto_de_nodo(p.ar, valor)}]", ini, fin_de(p, cierre))
+    # `lista[entero]` y `lista[lista[entero]]` viajan como un solo nombre; el comprobador de tipos lo interpreta.
+    si nombre == "lista" y es(p, Tok.t_corchete_izq):
+        avanzar(p)
+        elemento = p_tipo_de(p, "el tipo de los elementos de la lista")
+        cierre = exigir(p, Tok.t_corchete_der, "`]`")
+        nombre = "lista[{texto_de_nodo(p.ar, elemento)}]"
+        fin = fin_de(p, cierre)
+    devolver nodo_tipo(p, nombre, ini, fin)
+
+# ---------- Nivel superior ----------
+
+func p_programa(p: Analizador) -> Programa:
+    prog = programa_nuevo()
+    mientras verdadero:
+        t = ver(p)
+        si t == Tok.t_fin:
+            romper
+        si t == Tok.t_nueva_linea:
+            avanzar(p)
+        sino si t == Tok.t_importar:
+            agregar(prog.importaciones, p_importar(p))
+        sino si t == Tok.t_const:
+            agregar(prog.constantes, p_declaracion(p, "constante", "const"))
+        sino si t == Tok.t_global:
+            agregar(prog.globales, p_declaracion(p, "variable global", "global"))
+        sino si t == Tok.t_estructura:
+            agregar(prog.estructuras, p_estructura(p))
+        sino si t == Tok.t_enumeracion:
+            agregar(prog.enumeraciones, p_enumeracion(p))
+        sino si t == Tok.t_func:
+            agregar(prog.funciones, p_funcion(p, "", falso))
+        sino si t == Tok.t_externa:
+            agregar(prog.externas, p_externa(p))
+        sino si t == Tok.t_clase:
+            agregar(prog.clases, p_clase(p))
+        sino si t == Tok.t_cuando o t == Tok.t_exportar:
+            error_aqui(p, "{describir(p.toks, p.pos)} solo puede ir dentro de una clase", "fuera de una clase", "ejemplo:\n    clase Jugador extiende Nodo:\n        cuando empieza():\n            mostrar(\"hola\")")
+        sino:
+            agregar(prog.sentencias, p_sentencia(p))
+    devolver prog
+
+# `importar nombre` o `importar carpeta.nombre`.
+func p_importar(p: Analizador) -> entero:
+    ini = ini_de(p, avanzar(p))
+    i = ident(p, "el nombre del módulo")
+    nombre = nombre_de(p, i)
+    ruta = nombre
+    fin = fin_de(p, i)
+    mientras es(p, Tok.t_punto):
+        avanzar(p)
+        j = ident(p, "el nombre del módulo")
+        fin = fin_de(p, j)
+        nombre = nombre + "." + nombre_de(p, j)
+        ruta = ruta + "/" + nombre_de(p, j)
+    fin_linea(p)
+    devolver nodo(p.ar, Nodo.n_importar, ini, fin, texto_en(p.ar, nombre), texto_en(p.ar, ruta + ".ara"), 0, 0)
+
+# `const NOMBRE = valor` o `global nombre: tipo = valor`; `que` y `palabra` solo cambian los mensajes.
+func p_declaracion(p: Analizador, que: texto, palabra: texto) -> entero:
+    avanzar(p)
+    i = ident(p, "el nombre de la {que}")
+    tipo = -1
+    si es(p, Tok.t_dos_puntos):
+        avanzar(p)
+        tipo = p_tipo(p)
+    si no es(p, Tok.t_igual):
+        n = nombre_de(p, i)
+        error(p, "a la {que} `{n}` le falta su valor", ini_de(p, i), fin_de(p, i), "añade `= valor`", "por ejemplo: `{palabra} {n} = 100`")
+        devolver 0
+    avanzar(p)
+    valor = p_expr(p)
+    fin_linea(p)
+    devolver nodo(p.ar, Nodo.n_const, 0, 0, nodo_nombre(p, i), tipo, valor, 0)
+
+# `Nombre` o `Tipo.nombre` (métodos y propiedades externos).
+func nombre_con_punto(p: Analizador, que: texto) -> entero:
+    i = ident(p, que)
+    si es(p, Tok.t_punto):
+        avanzar(p)
+        j = ident_miembro(p, que)
+        devolver nodo_nombre_con(p, nombre_de(p, i) + "." + nombre_de(p, j), ini_de(p, i), fin_de(p, j))
+    devolver nodo_nombre(p, i)
+
+# Parámetros con tipo entre paréntesis. Si `metodo`, el primero es `este` sin tipo.
+func params_con_tipo(p: Analizador, metodo: booleano) -> entero:
+    exigir(p, Tok.t_paren_izq, "`(`")
+    params = sin_nodos()
+    mientras no es(p, Tok.t_paren_der):
+        # En una declaración (externa o variante) los nombres solo documentan: `y` también vale.
+        i = ident_miembro(p, "el nombre de un parámetro")
+        si metodo y largo(params) == 0 y no es(p, Tok.t_dos_puntos):
+            agregar(params, nodo_param(p, i, nodo_tipo(p, "", ini_de(p, i), fin_de(p, i))))
+        sino:
+            si no es(p, Tok.t_dos_puntos):
+                n = nombre_de(p, i)
+                error(p, "al parámetro `{n}` le falta el tipo", ini_de(p, i), fin_de(p, i), "añade su tipo", "por ejemplo: `{n}: decimal`")
+                devolver 0
+            avanzar(p)
+            agregar(params, nodo_param(p, i, p_tipo(p)))
+        si es(p, Tok.t_coma):
+            avanzar(p)
+        sino:
+            romper
+    exigir(p, Tok.t_paren_der, "`)`")
+    devolver lista_de(p.ar, params)
+
+# `externa tipo|func|propiedad|evento ...` (una línea; `externa func` puede llevar cuerpo).
+func p_externa(p: Analizador) -> entero:
+    avanzar(p)
+    # `externa "user32.dll" func ...`: una función de una biblioteca del sistema (ver `docs/NATIVO.md`).
+    biblioteca = 0
+    si es(p, Tok.t_texto):
+        dll = p.toks.textos[p.toks.a[avanzar(p)]]
+        si no es(p, Tok.t_func):
+            error_esperado(p, "`func`", "una biblioteca solo da funciones: `externa \"user32.dll\" func MessageBoxW(...)`")
+            devolver 0
+        si dll != "":
+            biblioteca = texto_en(p.ar, dll)
+    que = -1
+    si es(p, Tok.t_func):
+        que = EXT_FUNC
+    sino si es(p, Tok.t_ident):
+        palabra = nombre_de(p, p.pos)
+        si palabra == "tipo":
+            que = EXT_TIPO
+        sino si palabra == "propiedad":
+            que = EXT_PROPIEDAD
+        sino si palabra == "evento":
+            que = EXT_EVENTO
+    si que < 0:
+        error_esperado(p, "`tipo`, `func`, `propiedad` o `evento`", "ejemplos: `externa tipo Nodo`, `externa func se_pulsa(accion: texto) -> booleano`, `externa propiedad Nodo.x: decimal`")
+        devolver 0
+    avanzar(p)
+    nombre = 0
+    si que == EXT_FUNC o que == EXT_PROPIEDAD:
+        nombre = nombre_con_punto(p, "un nombre")
+    sino:
+        nombre = nodo_nombre(p, ident(p, "un nombre"))
+    de_un_tipo = contiene(texto_de_nodo(p.ar, nombre), ".")
+    p.ar.c[nombre] = -1
+    si biblioteca > 0:
+        si de_un_tipo:
+            error(p, "una función de una biblioteca no es un método", p.ar.ini[nombre], p.ar.fin[nombre], "quita el tipo", "")
+            devolver 0
+        p.ar.b[nombre] = biblioteca
+    c = -1
+    d = -1
+    si que == EXT_TIPO:
+        si es(p, Tok.t_extiende):
+            avanzar(p)
+            c = nodo_nombre(p, ident(p, "el tipo base"))
+    sino si que == EXT_FUNC:
+        c = params_con_tipo(p, de_un_tipo)
+        si es(p, Tok.t_flecha):
+            avanzar(p)
+            d = p_tipo(p)
+        # `externa func ...:` con cuerpo: la implementa el programa (un anfitrión escrito en Ara, ver
+        # `docs/NATIVO.md`). El cuerpo es una función más: va en c del nombre (-1 si no tiene).
+        si es(p, Tok.t_dos_puntos):
+            si biblioteca > 0:
+                error(p, "una función de una biblioteca no tiene cuerpo: la da la DLL", p.ar.ini[nombre], p.ar.fin[nombre], "quita el cuerpo", "")
+                devolver 0
+            nombre_f = nodo_nombre_con(p, texto_de_nodo(p.ar, nombre), p.ar.ini[nombre], p.ar.fin[nombre])
+            p.ar.c[nombre] = nodo(p.ar, Nodo.n_func, 0, 0, nombre_f, c, d, p_bloque(p))
+            devolver nodo(p.ar, Nodo.n_externa, 0, 0, nombre, que, c, d)
+    sino si que == EXT_PROPIEDAD:
+        si no de_un_tipo:
+            error(p, "una propiedad externa pertenece a un tipo", p.ar.ini[nombre], p.ar.fin[nombre], "escribe `Tipo.nombre`", "por ejemplo: `externa propiedad Nodo.x: decimal`")
+            devolver 0
+        exigir(p, Tok.t_dos_puntos, "`:` y el tipo de la propiedad")
+        c = p_tipo(p)
+    sino:
+        c = params_con_tipo(p, falso)
+    fin_linea(p)
+    devolver nodo(p.ar, Nodo.n_externa, 0, 0, nombre, que, c, d)
+
+# `clase Nombre extiende Base:` con campos (`[exportar] nombre[: tipo] = valor`), `cuando` y `func`.
+func p_clase(p: Analizador) -> entero:
+    avanzar(p)
+    i = ident(p, "el nombre de la clase")
+    nombre = nombre_de(p, i)
+    base = -1
+    si es(p, Tok.t_extiende):
+        avanzar(p)
+        base = nodo_nombre(p, ident(p, "el tipo que extiende la clase"))
+    exigir(p, Tok.t_dos_puntos, "`:` antes del bloque")
+    exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
+    si no es(p, Tok.t_sangria):
+        error_esperado(p, "el bloque de la clase, con sangría", "")
+        devolver 0
+    avanzar(p)
+    campos = sin_nodos()
+    eventos = sin_nodos()
+    metodos = sin_nodos()
+    mientras no es(p, Tok.t_desangria) y no es(p, Tok.t_fin):
+        t = ver(p)
+        si t == Tok.t_nueva_linea:
+            avanzar(p)
+        sino si t == Tok.t_pasar:
+            # Una clase vacía (como en Python): `pasar` no añade nada.
+            avanzar(p)
+            fin_linea(p)
+        sino si t == Tok.t_func:
+            agregar(metodos, p_funcion(p, nombre, verdadero))
+        sino si t == Tok.t_cuando:
+            avanzar(p)
+            evento = nodo_nombre(p, ident(p, "el nombre del evento"))
+            exigir(p, Tok.t_paren_izq, "`(`")
+            params = sin_nodos()
+            mientras no es(p, Tok.t_paren_der):
+                agregar(params, p_expr(p))
+                si es(p, Tok.t_coma):
+                    avanzar(p)
+                sino:
+                    romper
+            exigir(p, Tok.t_paren_der, "`)`")
+            cuerpo = p_bloque(p)
+            agregar(eventos, nodo(p.ar, Nodo.n_cuando, 0, 0, evento, lista_de(p.ar, params), cuerpo, 0))
+        sino si t == Tok.t_exportar o t == Tok.t_ident:
+            exporta = t == Tok.t_exportar
+            si exporta:
+                avanzar(p)
+            k = ident(p, "el nombre de un campo")
+            tipo = -1
+            si es(p, Tok.t_dos_puntos):
+                avanzar(p)
+                tipo = p_tipo(p)
+            si no es(p, Tok.t_igual):
+                n = nombre_de(p, k)
+                error(p, "al campo `{n}` le falta su valor inicial", ini_de(p, k), fin_de(p, k), "añade `= valor`", "por ejemplo: `{n} = 0`")
+                devolver 0
+            avanzar(p)
+            valor = p_expr(p)
+            fin_linea(p)
+            agregar(campos, nodo(p.ar, Nodo.n_campo_clase, ini_de(p, k), fin_de(p, k), texto_en(p.ar, nombre_de(p, k)), entero(exporta), tipo, valor))
+        sino:
+            error_aqui(p, "dentro de una clase solo caben campos, `cuando`, `func` y `pasar`", "aquí no", nota_reservada(p, p.pos, "ejemplo: `vida = 3`, `cuando empieza():` o `func curar(n: entero):`"))
+            devolver 0
+    si es(p, Tok.t_desangria):
+        avanzar(p)
+    partes = [lista_de(p.ar, campos), lista_de(p.ar, eventos), lista_de(p.ar, metodos)]
+    devolver nodo(p.ar, Nodo.n_clase, 0, 0, nodo_nombre(p, i), base, lista_de(p.ar, partes), 0)
+
+# `enumeracion Nombre:` con una variante por línea.
+func p_enumeracion(p: Analizador) -> entero:
+    avanzar(p)
+    i = ident(p, "el nombre de la enumeración")
+    exigir(p, Tok.t_dos_puntos, "`:` antes del bloque")
+    exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
+    si no es(p, Tok.t_sangria):
+        error_esperado(p, "las variantes de la enumeración, con sangría", "ejemplo:\n    enumeracion Color:\n        rojo\n        verde")
+        devolver 0
+    avanzar(p)
+    variantes = sin_nodos()
+    mientras no es(p, Tok.t_desangria) y no es(p, Tok.t_fin):
+        si es(p, Tok.t_nueva_linea):
+            avanzar(p)
+            continuar
+        v = ident(p, "el nombre de una variante")
+        nv = nombre_de(p, v)
+        # `circulo(radio: decimal)`: los datos de la variante, con nombre y tipo, como los parámetros de una función.
+        datos = sin_nodos()
+        si es(p, Tok.t_paren_izq):
+            avanzar(p)
+            mientras no es(p, Tok.t_paren_der):
+                k = ident(p, "el nombre de un dato de la variante")
+                si no es(p, Tok.t_dos_puntos):
+                    n = nombre_de(p, k)
+                    error(p, "al dato `{n}` le falta el tipo", ini_de(p, k), fin_de(p, k), "añade su tipo", "por ejemplo: `{nv}({n}: decimal)`")
+                    devolver 0
+                avanzar(p)
+                agregar(datos, nodo_param(p, k, p_tipo(p)))
+                si es(p, Tok.t_coma):
+                    avanzar(p)
+                sino:
+                    romper
+            exigir(p, Tok.t_paren_der, "`)`")
+            si largo(datos) == 0:
+                error(p, "la variante `{nv}` tiene paréntesis pero ningún dato", ini_de(p, v), fin_de(p, v), "quita los paréntesis", "una variante sin datos se escribe solo con su nombre")
+                devolver 0
+        agregar(variantes, nodo_nombre(p, v))
+        agregar(variantes, lista_de(p.ar, datos))
+        fin_linea(p)
+    si es(p, Tok.t_desangria):
+        avanzar(p)
+    si largo(variantes) == 0:
+        error(p, "la enumeración `{nombre_de(p, i)}` no tiene variantes", ini_de(p, i), fin_de(p, i), "añade al menos una", "")
+        devolver 0
+    devolver nodo(p.ar, Nodo.n_enumeracion, 0, 0, nodo_nombre(p, i), lista_de(p.ar, variantes), 0, 0)
+
+# `segun x:` con ramas `caso a, b:` y un `sino:` final opcional.
+func p_segun(p: Analizador) -> entero:
+    avanzar(p)
+    sujeto = p_expr(p)
+    exigir(p, Tok.t_dos_puntos, "`:` antes de los casos")
+    exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
+    si no es(p, Tok.t_sangria):
+        error_esperado(p, "los `caso`, con sangría", "")
+        devolver 0
+    avanzar(p)
+    casos = sin_nodos()
+    bloque_sino = -1
+    mientras no es(p, Tok.t_desangria) y no es(p, Tok.t_fin):
+        t = ver(p)
+        si t == Tok.t_nueva_linea:
+            avanzar(p)
+        sino si t == Tok.t_caso y bloque_sino < 0:
+            avanzar(p)
+            patrones = [p_expr(p)]
+            mientras es(p, Tok.t_coma):
+                avanzar(p)
+                agregar(patrones, p_expr(p))
+            cuerpo = p_bloque(p)
+            agregar(casos, lista_de(p.ar, patrones))
+            agregar(casos, cuerpo)
+        sino si t == Tok.t_sino y bloque_sino < 0:
+            avanzar(p)
+            bloque_sino = p_bloque(p)
+        sino:
+            si bloque_sino >= 0:
+                error_aqui(p, "después de `sino` no puede haber más casos", "`sino` debe ser lo último del `segun`", "")
+            sino:
+                error_aqui(p, "dentro de un `segun` solo caben `caso` y `sino`", "aquí se esperaba `caso valor:` o `sino:`", "")
+            devolver 0
+    si es(p, Tok.t_desangria):
+        avanzar(p)
+    si largo(casos) == 0:
+        error(p, "un `segun` necesita al menos un `caso`", p.ar.ini[sujeto], p.ar.fin[sujeto], "añade `caso valor:` debajo", "")
+        devolver 0
+    devolver nodo(p.ar, Nodo.n_segun, 0, 0, sujeto, lista_de(p.ar, casos), bloque_sino, 0)
+
+# `estructura Nombre:` con campos (`x: entero`) y métodos (`func ...`) en su bloque.
+func p_estructura(p: Analizador) -> entero:
+    avanzar(p)
+    i = ident(p, "el nombre de la estructura")
+    nombre = nombre_de(p, i)
+    exigir(p, Tok.t_dos_puntos, "`:` antes del bloque")
+    exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
+    si no es(p, Tok.t_sangria):
+        error_esperado(p, "el bloque de la estructura, con sangría", "")
+        devolver 0
+    avanzar(p)
+    campos = sin_nodos()
+    metodos = sin_nodos()
+    mientras no es(p, Tok.t_desangria) y no es(p, Tok.t_fin):
+        t = ver(p)
+        si t == Tok.t_nueva_linea:
+            avanzar(p)
+        sino si t == Tok.t_pasar:
+            avanzar(p)
+            fin_linea(p)
+        sino si t == Tok.t_func:
+            agregar(metodos, p_funcion(p, nombre, falso))
+        sino si t == Tok.t_ident o t == Tok.t_y o t == Tok.t_o:
+            k = ident_miembro(p, "el nombre de un campo")
+            si no es(p, Tok.t_dos_puntos):
+                n = nombre_de(p, k)
+                error(p, "al campo `{n}` le falta el tipo", ini_de(p, k), fin_de(p, k), "añade su tipo", "por ejemplo: `{n}: entero`")
+                devolver 0
+            avanzar(p)
+            tipo = p_tipo(p)
+            fin_linea(p)
+            agregar(campos, nodo_param(p, k, tipo))
+        sino:
+            error_aqui(p, "dentro de una estructura solo caben campos y métodos", "aquí se esperaba `nombre: tipo` o `func`", nota_reservada(p, p.pos, "ejemplo: `x: entero` o `func mover(este, dx: entero):`"))
+            devolver 0
+    si es(p, Tok.t_desangria):
+        avanzar(p)
+    devolver nodo(p.ar, Nodo.n_estructura, 0, 0, nodo_nombre(p, i), lista_de(p.ar, campos), lista_de(p.ar, metodos), 0)
+
+# Una función. Si es de una estructura o de una clase, `dueno` es su nombre y la función se llama
+# `Dueño.nombre`. En una estructura, el primer parámetro (`este`) no lleva tipo; en una clase (`de_clase`),
+# `este` no se escribe y se añade aquí.
+func p_funcion(p: Analizador, dueno: texto, de_clase: booleano) -> entero:
+    avanzar(p)
+    i = ident(p, "el nombre de la función")
+    exigir(p, Tok.t_paren_izq, "`(`")
+    params = sin_nodos()
+    si de_clase:
+        agregar(params, nodo(p.ar, Nodo.n_param, ini_de(p, i), fin_de(p, i), texto_en(p.ar, "este"), nodo_tipo(p, dueno, ini_de(p, i), fin_de(p, i)), 0, 0))
+    escritos = 0
+    mientras no es(p, Tok.t_paren_der):
+        k = ident(p, "el nombre de un parámetro")
+        si dueno != "" y no de_clase y escritos == 0 y no es(p, Tok.t_dos_puntos):
+            agregar(params, nodo_param(p, k, nodo_tipo(p, dueno, ini_de(p, k), fin_de(p, k))))
+            escritos += 1
+            si es(p, Tok.t_coma):
+                avanzar(p)
+                continuar
+            romper
+        si no es(p, Tok.t_dos_puntos):
+            n = nombre_de(p, k)
+            error(p, "al parámetro `{n}` le falta el tipo", ini_de(p, k), fin_de(p, k), "añade su tipo", "por ejemplo: `{n}: entero`. Los tipos de los parámetros hacen que Ara sea rápido")
+            devolver 0
+        avanzar(p)
+        agregar(params, nodo_param(p, k, p_tipo(p)))
+        escritos += 1
+        si es(p, Tok.t_coma):
+            avanzar(p)
+        sino:
+            romper
+    exigir(p, Tok.t_paren_der, "`)`")
+    retorno = -1
+    si es(p, Tok.t_flecha):
+        avanzar(p)
+        retorno = p_tipo(p)
+    cuerpo = p_bloque(p)
+    nombre = nombre_de(p, i)
+    si dueno != "":
+        nombre = dueno + "." + nombre
+    devolver nodo(p.ar, Nodo.n_func, 0, 0, nodo_nombre_con(p, nombre, ini_de(p, i), fin_de(p, i)), lista_de(p.ar, params), retorno, cuerpo)
+
+# Un bloque: `:`, salto de línea y sentencias con más sangría. Devuelve la lista de sentencias.
+func p_bloque(p: Analizador) -> entero:
+    exigir(p, Tok.t_dos_puntos, "`:` antes del bloque")
+    exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
+    si no es(p, Tok.t_sangria):
+        error_esperado(p, "un bloque con sangría", "las líneas del bloque deben tener más sangría que la línea que termina en `:`")
+        devolver 0
+    avanzar(p)
+    cuerpo = sin_nodos()
+    mientras no es(p, Tok.t_desangria) y no es(p, Tok.t_fin):
+        si es(p, Tok.t_nueva_linea):
+            avanzar(p)
+            continuar
+        si es(p, Tok.t_func):
+            error_aqui(p, "no se pueden definir funciones dentro de bloques", "mueve esta función al nivel superior", "")
+            devolver 0
+        agregar(cuerpo, p_sentencia(p))
+    si es(p, Tok.t_desangria):
+        avanzar(p)
+    devolver lista_de(p.ar, cuerpo)
+
+# ---------- Sentencias ----------
+
+# El operador de `+=`, `-=`, `*=` y `/=`; -1 si el token no es ninguno de ellos.
+func op_de_asignacion(t: Tok) -> entero:
+    segun t:
+        caso Tok.t_mas_igual:
+            devolver OP_SUMA
+        caso Tok.t_menos_igual:
+            devolver OP_RESTA
+        caso Tok.t_por_igual:
+            devolver OP_MULT
+        caso Tok.t_entre_igual:
+            devolver OP_DIV
+        sino:
+            devolver -1
+
+func p_sentencia(p: Analizador) -> entero:
+    ini = p.toks.ini[p.pos]
+    t = ver(p)
+    n = 0
+    si t == Tok.t_sangria:
+        error_aqui(p, "sangría inesperada", "esta línea tiene más sangría que la anterior", "solo se añade sangría después de una línea que termina en `:`")
+        devolver 0
+    sino si t == Tok.t_si:
+        avanzar(p)
+        ramas = [p_expr(p)]
+        agregar(ramas, p_bloque(p))
+        bloque_sino = -1
+        mientras es(p, Tok.t_sino):
+            avanzar(p)
+            si es(p, Tok.t_si):
+                avanzar(p)
+                agregar(ramas, p_expr(p))
+                agregar(ramas, p_bloque(p))
+            sino:
+                bloque_sino = p_bloque(p)
+                romper
+        n = nodo(p.ar, Nodo.n_si, 0, 0, lista_de(p.ar, ramas), bloque_sino, 0, 0)
+    sino si t == Tok.t_importar o t == Tok.t_const o t == Tok.t_global:
+        error_aqui(p, "{describir(p.toks, p.pos)} solo puede ir en el nivel superior del archivo", "no dentro de funciones ni bloques", "")
+        devolver 0
+    sino si t == Tok.t_segun:
+        n = p_segun(p)
+    sino si t == Tok.t_mientras:
+        avanzar(p)
+        condicion = p_expr(p)
+        n = nodo(p.ar, Nodo.n_mientras, 0, 0, condicion, p_bloque(p), 0, 0)
+    sino si t == Tok.t_para o (t == Tok.t_ident y nombre_de(p, p.pos) == "paralelo" y ver_en(p, 1) == Tok.t_para):
+        # `paralelo` solo es especial justo delante de `para`: sigue valiendo como nombre.
+        paralelo = t != Tok.t_para
+        si paralelo:
+            avanzar(p)
+        avanzar(p)
+        variable = nodo_nombre(p, ident(p, "el nombre de la variable del bucle"))
+        exigir(p, Tok.t_en, "`en`")
+        recorrido = p_expr(p)
+        n = nodo(p.ar, Nodo.n_para, 0, 0, variable, recorrido, p_bloque(p), entero(paralelo))
+    sino si t == Tok.t_devolver:
+        avanzar(p)
+        valor = -1
+        si no es(p, Tok.t_nueva_linea):
+            valor = p_expr(p)
+        fin_linea(p)
+        n = nodo(p.ar, Nodo.n_devolver, 0, 0, valor, 0, 0, 0)
+    sino si t == Tok.t_romper o t == Tok.t_continuar o t == Tok.t_pasar:
+        avanzar(p)
+        fin_linea(p)
+        si t == Tok.t_romper:
+            n = nodo(p.ar, Nodo.n_romper, 0, 0, 0, 0, 0, 0)
+        sino si t == Tok.t_continuar:
+            n = nodo(p.ar, Nodo.n_continuar, 0, 0, 0, 0, 0, 0)
+        sino:
+            n = nodo(p.ar, Nodo.n_pasar, 0, 0, 0, 0, 0, 0)
+    sino si t == Tok.t_ident y (ver_en(p, 1) == Tok.t_igual o ver_en(p, 1) == Tok.t_dos_puntos o op_de_asignacion(ver_en(p, 1)) >= 0):
+        nombre = nodo_nombre(p, avanzar(p))
+        tipo = -1
+        si es(p, Tok.t_dos_puntos):
+            avanzar(p)
+            tipo = p_tipo(p)
+        op = op_de_asignacion(ver(p))
+        # Con tipo (`x: decimal = 1`) solo vale `=`.
+        si no es(p, Tok.t_igual) y (op < 0 o tipo >= 0):
+            error_esperado(p, "`=`", "")
+            devolver 0
+        avanzar(p)
+        valor = p_expr(p)
+        fin_linea(p)
+        n = nodo(p.ar, Nodo.n_asignar, 0, 0, nombre, tipo, valor, op)
+    sino:
+        e = p_expr(p)
+        op = op_de_asignacion(ver(p))
+        si es(p, Tok.t_igual) o op >= 0:
+            si p.ar.tipo[e] != Nodo.n_indice y p.ar.tipo[e] != Nodo.n_campo:
+                error(p, "no se puede asignar a esta expresión", p.ar.ini[e], p.ar.fin[e], "aquí solo puede ir una variable, un elemento `lista[i]` o un campo `objeto.campo`", "")
+                devolver 0
+            avanzar(p)
+            valor = p_expr(p)
+            fin_linea(p)
+            si p.ar.tipo[e] == Nodo.n_indice:
+                n = nodo(p.ar, Nodo.n_asignar_indice, 0, 0, e, op, valor, 0)
+            sino:
+                n = nodo(p.ar, Nodo.n_asignar_campo, 0, 0, e, op, valor, 0)
+        sino:
+            fin_linea(p)
+            n = nodo(p.ar, Nodo.n_expr, 0, 0, e, 0, 0, 0)
+    # La sentencia llega hasta el final del último token que consumió.
+    p.ar.ini[n] = ini
+    p.ar.fin[n] = maximo(p.toks.fin[maximo(p.pos - 1, 0)], ini)
+    devolver n
+
+# ---------- Expresiones (de menor a mayor precedencia) ----------
+
+func binaria(p: Analizador, op: entero, a: entero, b: entero) -> entero:
+    devolver nodo(p.ar, Nodo.n_binaria, p.ar.ini[a], p.ar.fin[b], op, a, b, 0)
+
+func p_expr(p: Analizador) -> entero:
+    devolver p_o(p)
+
+func p_o(p: Analizador) -> entero:
+    izq = p_y(p)
+    mientras es(p, Tok.t_o):
+        avanzar(p)
+        izq = binaria(p, OP_O, izq, p_y(p))
+    devolver izq
+
+func p_y(p: Analizador) -> entero:
+    izq = p_no(p)
+    mientras es(p, Tok.t_y):
+        avanzar(p)
+        izq = binaria(p, OP_Y, izq, p_no(p))
+    devolver izq
+
+func p_no(p: Analizador) -> entero:
+    si es(p, Tok.t_no):
+        ini = ini_de(p, avanzar(p))
+        e = p_no(p)
+        devolver nodo(p.ar, Nodo.n_unaria, ini, p.ar.fin[e], UN_NO, e, 0, 0)
+    devolver p_comparacion(p)
+
+func op_comparacion(t: Tok) -> entero:
+    segun t:
+        caso Tok.t_igual_igual:
+            devolver OP_IGUAL
+        caso Tok.t_distinto:
+            devolver OP_DISTINTO
+        caso Tok.t_menor:
+            devolver OP_MENOR
+        caso Tok.t_menor_igual:
+            devolver OP_MENOR_IG
+        caso Tok.t_mayor:
+            devolver OP_MAYOR
+        caso Tok.t_mayor_igual:
+            devolver OP_MAYOR_IG
+        sino:
+            devolver -1
+
+func p_comparacion(p: Analizador) -> entero:
+    izq = p_suma(p)
+    op = op_comparacion(ver(p))
+    si op < 0:
+        devolver izq
+    avanzar(p)
+    der = p_suma(p)
+    si op_comparacion(ver(p)) >= 0:
+        error_aqui(p, "las comparaciones encadenadas aún no están soportadas", "segunda comparación", "usa `a < b y b < c`")
+        devolver 0
+    devolver binaria(p, op, izq, der)
+
+func p_suma(p: Analizador) -> entero:
+    izq = p_mult(p)
+    mientras verdadero:
+        op = -1
+        si es(p, Tok.t_mas):
+            op = OP_SUMA
+        sino si es(p, Tok.t_menos):
+            op = OP_RESTA
+        sino:
+            romper
+        avanzar(p)
+        izq = binaria(p, op, izq, p_mult(p))
+    devolver izq
+
+func p_mult(p: Analizador) -> entero:
+    izq = p_unaria(p)
+    mientras verdadero:
+        op = -1
+        si es(p, Tok.t_por):
+            op = OP_MULT
+        sino si es(p, Tok.t_entre):
+            op = OP_DIV
+        sino si es(p, Tok.t_entre_entero):
+            op = OP_DIV_ENTERA
+        sino si es(p, Tok.t_modulo):
+            op = OP_MODULO
+        sino:
+            romper
+        avanzar(p)
+        izq = binaria(p, op, izq, p_unaria(p))
+    devolver izq
+
+func p_unaria(p: Analizador) -> entero:
+    si es(p, Tok.t_menos):
+        ini = ini_de(p, avanzar(p))
+        e = p_unaria(p)
+        devolver nodo(p.ar, Nodo.n_unaria, ini, p.ar.fin[e], UN_NEG, e, 0, 0)
+    devolver p_postfijo(p)
+
+# `"Hola {nombre}!"` se reescribe como `"Hola " + texto(nombre) + "!"`: así la interpolación reutiliza la
+# comprobación de tipos y la concatenación en el sitio, sin nada nuevo en la generación de código.
+func p_interpolado(p: Analizador, i: entero) -> entero:
+    t = p.toks
+    ini = t.ini[i]
+    fin = t.fin[i]
+    resultado = -1
+    para k en rango(t.a[i], t.a[i] + t.b[i]):
+        trozo = 0
+        si t.partes_expr[k]:
+            sub = Analizador(t.subs[t.partes_valor[k]], 0, p.ar, p.err)
+            e = p_expr(sub)
+            si no es(sub, Tok.t_nueva_linea):
+                error_esperado(sub, "`}}`", "")
+                devolver 0
+            nombre = nodo_nombre_con(p, "texto", p.ar.ini[e], p.ar.fin[e])
+            trozo = nodo(p.ar, Nodo.n_llamada, p.ar.ini[e], p.ar.fin[e], nombre, lista_de(p.ar, [e]), 0, 0)
+        sino:
+            trozo = nodo(p.ar, Nodo.n_texto, ini, fin, texto_en(p.ar, t.textos[t.partes_valor[k]]), 0, 0, 0)
+        si resultado < 0:
+            resultado = trozo
+        sino:
+            resultado = nodo(p.ar, Nodo.n_binaria, ini, fin, OP_SUMA, resultado, trozo, 0)
+    devolver resultado
+
+# Los argumentos de una llamada, ya pasado el paréntesis de apertura: expresiones separadas por comas.
+func argumentos(p: Analizador, cierre: Tok) -> lista[entero]:
+    args = sin_nodos()
+    mientras no es(p, cierre):
+        agregar(args, p_expr(p))
+        si es(p, Tok.t_coma):
+            avanzar(p)
+        sino:
+            romper
+    devolver args
+
+# Lo que sigue a un valor: indexado `a[i]`, campo `p.x` y método `p.mover(1)`, encadenables.
+func p_postfijo(p: Analizador) -> entero:
+    e = p_primaria(p)
+    mientras verdadero:
+        si es(p, Tok.t_corchete_izq):
+            avanzar(p)
+            indice = p_expr(p)
+            cierre = exigir(p, Tok.t_corchete_der, "`]`")
+            e = nodo(p.ar, Nodo.n_indice, p.ar.ini[e], fin_de(p, cierre), e, indice, 0, 0)
+        sino si es(p, Tok.t_punto):
+            avanzar(p)
+            k = ident_miembro(p, "el nombre de un campo o método")
+            nombre = nodo_nombre(p, k)
+            si es(p, Tok.t_paren_izq):
+                avanzar(p)
+                args = argumentos(p, Tok.t_paren_der)
+                cierre = exigir(p, Tok.t_paren_der, "`)` o `,`")
+                e = nodo(p.ar, Nodo.n_metodo, p.ar.ini[e], fin_de(p, cierre), e, nombre, lista_de(p.ar, args), 0)
+            sino:
+                e = nodo(p.ar, Nodo.n_campo, p.ar.ini[e], fin_de(p, k), e, nombre, 0, 0)
+        sino:
+            romper
+    devolver e
+
+func p_primaria(p: Analizador) -> entero:
+    t = ver(p)
+    i = avanzar(p)
+    ini = p.toks.ini[i]
+    fin = p.toks.fin[i]
+    si t == Tok.t_entero:
+        devolver nodo(p.ar, Nodo.n_entero, ini, fin, p.toks.a[i], 0, 0, 0)
+    si t == Tok.t_decimal:
+        agregar(p.ar.decimales, p.toks.decimales[p.toks.a[i]])
+        devolver nodo(p.ar, Nodo.n_decimal, ini, fin, largo(p.ar.decimales) - 1, 0, 0, 0)
+    si t == Tok.t_texto:
+        devolver nodo(p.ar, Nodo.n_texto, ini, fin, texto_en(p.ar, p.toks.textos[p.toks.a[i]]), 0, 0, 0)
+    si t == Tok.t_interpolado:
+        devolver p_interpolado(p, i)
+    si t == Tok.t_verdadero o t == Tok.t_falso:
+        devolver nodo(p.ar, Nodo.n_bool, ini, fin, entero(t == Tok.t_verdadero), 0, 0, 0)
+    si t == Tok.t_corchete_izq:
+        elementos = argumentos(p, Tok.t_corchete_der)
+        cierre = exigir(p, Tok.t_corchete_der, "`]` o `,`")
+        devolver nodo(p.ar, Nodo.n_lista, ini, fin_de(p, cierre), lista_de(p.ar, elementos), 0, 0, 0)
+    si t == Tok.t_llave_izq:
+        pares = sin_nodos()
+        mientras no es(p, Tok.t_llave_der):
+            agregar(pares, p_expr(p))
+            exigir(p, Tok.t_dos_puntos, "`:` entre la clave y el valor")
+            agregar(pares, p_expr(p))
+            si es(p, Tok.t_coma):
+                avanzar(p)
+            sino:
+                romper
+        cierre = exigir(p, Tok.t_llave_der, "`}}` o `,`")
+        devolver nodo(p.ar, Nodo.n_dic, ini, fin_de(p, cierre), lista_de(p.ar, pares), 0, 0, 0)
+    si t == Tok.t_paren_izq:
+        e = p_expr(p)
+        cierre = exigir(p, Tok.t_paren_der, "`)`")
+        # Los paréntesis son parte de la expresión: un error en `a // (b - c)` la subraya entera.
+        p.ar.ini[e] = ini
+        p.ar.fin[e] = fin_de(p, cierre)
+        devolver e
+    si t == Tok.t_ident:
+        nombre = p.toks.textos[p.toks.a[i]]
+        si no es(p, Tok.t_paren_izq):
+            devolver nodo(p.ar, Nodo.n_var, ini, fin, texto_en(p.ar, nombre), 0, 0, 0)
+        avanzar(p)
+        args = argumentos(p, Tok.t_paren_der)
+        cierre = exigir(p, Tok.t_paren_der, "`)` o `,`")
+        devolver nodo(p.ar, Nodo.n_llamada, ini, fin_de(p, cierre), nodo_nombre_con(p, nombre, ini, fin), lista_de(p.ar, args), 0, 0)
+    si no p.err.hay:
+        error(p, "se esperaba una expresión, pero se encontró {describir(p.toks, i)}", ini, fin, "aquí falta un valor", nota_reservada(p, i, ""))
+    devolver 0
+
+# ---------- Entrada ----------
+
+# Analiza un archivo: deja sus nodos en `ar` y devuelve lo que hay en su nivel superior. Si hay un error,
+# queda en `err` (y lo devuelto no vale).
+func analizar(fuente: texto, ar: Arbol, err: Diagnostico) -> Programa:
+    devolver analizar_desde(fuente, 0, ar, err)
+
+func desplazar_tokens(toks: Tokens, base: entero):
+    para i en rango(largo(toks.ini)):
+        toks.ini[i] += base
+        toks.fin[i] += base
+    para sub en toks.subs:
+        desplazar_tokens(sub, base)
+
+# Como `analizar`, pero con todas las posiciones desplazadas `base` bytes (un archivo dentro de un programa de
+# varios).
+func analizar_desde(fuente: texto, base: entero, ar: Arbol, err: Diagnostico) -> Programa:
+    lx = lexico_nuevo(fuente, err)
+    toks = tokens_nuevos()
+    si no tokenizar(lx, 0, largo(lx.cs), toks):
+        err.ini += base
+        err.fin += base
+        devolver programa_nuevo()
+    si base > 0:
+        desplazar_tokens(toks, base)
+    devolver p_programa(Analizador(toks, 0, ar, err))

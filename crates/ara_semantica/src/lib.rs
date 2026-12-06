@@ -7,6 +7,7 @@
 pub mod hir;
 mod juegos;
 pub mod optimizar;
+mod paralelo;
 pub mod tipos;
 
 use ara_sintaxis::ast::{self, ExprK, OpBin, OpUn, SentenciaK, Span};
@@ -19,12 +20,14 @@ use tipos::Tipo;
 pub const INTEGRADAS: &[&str] = &[
     "imprimir", "texto", "entero", "decimal", "rango", "largo", "agregar", "leer",
     "abs", "raiz", "potencia", "minimo", "maximo", "piso", "techo", "redondear",
+    "sen", "cos", "tan", "asen", "acos", "atan", "atan2",
     "leer_archivo", "escribir_archivo", "agregar_archivo", "existe_archivo",
     "mayusculas", "minusculas", "recortar", "contiene", "reemplazar", "dividir", "unir",
     "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar",
     "aleatorio", "aleatorio_entre", "semilla", "ahora", "esperar",
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
+    "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico", "retrollamada", "avisar",
 ];
 
 /// Constantes de la biblioteca estándar. Un programa puede definir las suyas con el mismo nombre.
@@ -44,11 +47,13 @@ struct Ambito {
     retorno: Tipo,
     bucles: u32,
     es_principal: bool,
+    /// Dentro del cuerpo de un `paralelo para`.
+    en_paralelo: bool,
 }
 
 impl Ambito {
     fn nuevo(retorno: Tipo, es_principal: bool) -> Self {
-        Self { locales: HashMap::new(), tipos: Vec::new(), retorno, bucles: 0, es_principal }
+        Self { locales: HashMap::new(), tipos: Vec::new(), retorno, bucles: 0, es_principal, en_paralelo: false }
     }
 
     fn declarar(&mut self, nombre: &str, t: Tipo) -> u32 {
@@ -110,6 +115,8 @@ struct Comprobador {
     clases_de_script: Vec<String>,
     clase: Option<String>,
     clases_hir: Vec<hir::Clase>,
+    /// Cada `paralelo para` (su cabecera) con las funciones a las que llama: se comprueban al final, con todas ya bajadas.
+    paralelos: Vec<(std::ops::Range<usize>, Vec<u32>)>,
     errores: Vec<Diagnostico>,
 }
 
@@ -130,7 +137,7 @@ pub fn comprobar(prog: &ast::Programa) -> Result<hir::Programa, Vec<Diagnostico>
 
 /// Como `comprobar`, pero sin optimizar la HIR (para comparar en las pruebas).
 pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Vec<Diagnostico>> {
-    let mut c = Comprobador { firmas: HashMap::new(), estructuras: HashMap::new(), enums: HashMap::new(), consts: HashMap::new(), globales: HashMap::new(), tipos_globales: Vec::new(), modulos: HashMap::new(), exhaustivos: HashSet::new(), constructores: HashMap::new(), ext: Default::default(), clases_de_script: Vec::new(), clase: None, clases_hir: Vec::new(), errores: Vec::new() };
+    let mut c = Comprobador { firmas: HashMap::new(), estructuras: HashMap::new(), enums: HashMap::new(), consts: HashMap::new(), globales: HashMap::new(), tipos_globales: Vec::new(), modulos: HashMap::new(), exhaustivos: HashSet::new(), constructores: HashMap::new(), ext: Default::default(), clases_de_script: Vec::new(), clase: None, clases_hir: Vec::new(), paralelos: Vec::new(), errores: Vec::new() };
 
     for m in &prog.modulos {
         c.modulos.entry(m.nombre.clone()).or_default().extend(m.miembros.iter().cloned());
@@ -260,12 +267,34 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
         c.constante(k);
     }
 
-    // 1) Firmas primero: las funciones y los métodos se pueden llamar antes de definirse.
+    // 1) Firmas primero: las funciones y los métodos se pueden llamar antes de definirse. Al final, los cuerpos de las
+    // externas que implementa el programa (ver `registrar_cuerpos`).
+    let cuerpos = std::mem::take(&mut c.ext.cuerpos);
     let todas: Vec<&ast::Funcion> = prog.funciones.iter()
         .chain(prog.estructuras.iter().flat_map(|e| e.metodos.iter()))
         .chain(prog.clases.iter().flat_map(|c| c.metodos.iter()))
+        .chain(cuerpos.iter().map(|(_, f)| f))
         .collect();
+    let primer_cuerpo = todas.len() - cuerpos.len();
+    // Cuáles de `todas` son métodos de estructuras.
+    let metodos = prog.funciones.len()..prog.funciones.len() + prog.estructuras.iter().map(|e| e.metodos.len()).sum::<usize>();
     for (i, f) in todas.iter().copied().enumerate() {
+        if i >= primer_cuerpo {
+            // Se llama como la externa que implementa (`Nodo.mover#2`, `Nodo.x=`), con sus tipos.
+            let (params, retorno) = match cuerpos[i - primer_cuerpo].0 {
+                Some(k) => {
+                    let x = &mut c.ext.lista[k as usize];
+                    x.implementada = Some(i as u32);
+                    (x.params.clone(), x.retorno)
+                }
+                None => {
+                    c.ext.esperar = Some(i as u32);
+                    (vec![Tipo::Decimal], Tipo::Nada)
+                }
+            };
+            c.firmas.insert(f.nombre.clone(), Firma { indice: i as u32, params, retorno });
+            continue;
+        }
         if INTEGRADAS.contains(&f.nombre.as_str()) {
             c.error(Diagnostico::new(format!("`{}` es una función integrada", f.nombre), f.nombre_span.clone(), "elige otro nombre"));
             continue;
@@ -278,8 +307,18 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
             c.error(Diagnostico::new(format!("la función `{}` ya está definida", f.nombre), f.nombre_span.clone(), "nombre repetido"));
             continue;
         }
-        let params = f.params.iter().map(|p| c.tipo_anot(&p.tipo)).collect();
+        let params: Vec<Tipo> = f.params.iter().map(|p| c.tipo_anot(&p.tipo)).collect();
         let retorno = f.retorno.as_ref().map_or(Tipo::Nada, |t| c.tipo_anot(t));
+        // Un método se llama con `objeto.metodo(...)`: lo primero que recibe es el objeto. (Sin esto, llamarlo
+        // pasaba el objeto como si fuera otra cosa, y un `crear()` sin parámetros tiraba el compilador.)
+        if metodos.contains(&i) {
+            let dueno = f.nombre.split_once('.').and_then(|(d, _)| c.estructuras.get(d));
+            if dueno.is_some_and(|e| params.first() != Some(&Tipo::Estructura(e.nombre))) {
+                c.error(Diagnostico::new(format!("el método `{}` debe recibir el objeto como primer parámetro", f.nombre), f.nombre_span.clone(), "falta `este`")
+                    .con_nota("escríbelo así: `func nombre(este, ...)`"));
+                continue;
+            }
+        }
         c.firmas.insert(f.nombre.clone(), Firma { indice: i as u32, params, retorno });
     }
 
@@ -307,12 +346,26 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
     // Las clases van antes que los cuerpos: sus campos toman el tipo de su valor inicial, y las funciones de la clase
     // los necesitan.
     let de_clases = c.clases(prog, todas.len() + con_constructor.len());
+    c.ext.avisos_base = Some((todas.len() + con_constructor.len() + de_clases.len()) as u32);
     let mut funciones: Vec<hir::Funcion> = todas.iter().copied().enumerate().map(|(i, f)| c.funcion(i, f)).collect();
     funciones.extend(con_constructor.iter().map(|(nombre, pos)| c.constructor(nombre, *pos)));
     funciones.extend(de_clases);
     cuerpo.extend(c.bloque(&prog.sentencias, &mut amb));
     cuerpo.extend(c.tipos_globales.iter().enumerate().filter(|(_, t)| t.es_contado()).map(|(i, t)| Sent::SoltarGlobal(i as u32, *t)));
+    funciones.extend(c.funciones_de_avisos());
     funciones.push(hir::Funcion { nombre: "<principal>".into(), pos: Pos::NINGUNA, n_params: 0, tipos_locales: amb.tipos, retorno: Tipo::Nada, cuerpo });
+
+    // Las funciones a las que llama un bucle paralelo tampoco pueden hacer más que cuentas con números.
+    if !c.paralelos.is_empty() {
+        let puras = paralelo::funciones_puras(&funciones);
+        for (span, llamadas) in std::mem::take(&mut c.paralelos) {
+            if let Some(f) = llamadas.iter().find(|f| !puras[**f as usize]) {
+                let nombre = &funciones[*f as usize].nombre;
+                c.error(Diagnostico::new(format!("este bucle paralelo llama a `{nombre}`, que hace algo más que cuentas con números"), span, "no se puede repartir entre hilos")
+                    .con_nota(format!("`{nombre}` (o una función a la que llama) usa textos, listas, objetos o variables globales, o imprime; desde un bucle paralelo solo se llama a funciones que reciben números, calculan y devuelven un número")));
+            }
+        }
+    }
 
     if c.errores.is_empty() {
         let principal = funciones.len() - 1;
@@ -714,6 +767,79 @@ impl Comprobador {
         b.iter().filter_map(|s| self.sentencia(s, amb)).collect()
     }
 
+    /// `paralelo para i en rango(a, b):`. El cuerpo se baja como el de un `para` y se le exige lo que explica
+    /// `paralelo.rs`. Sus variables (también `i`) son solo suyas: no se ven después del bucle.
+    fn para_paralelo(&mut self, s: &ast::Sentencia, var: &str, iter: &ast::Expr, cuerpo: &[ast::Sentencia], amb: &mut Ambito) -> Option<Sent> {
+        const NOTA: &str = "en un `paralelo para` las vueltas se reparten entre los núcleos, así que ninguna puede depender de otra; si esto te hace falta, usa un `para` normal";
+        let limites = match &iter.kind {
+            ExprK::Llamada { nombre, args, .. } if nombre == "rango" && (1..=2).contains(&args.len()) => args,
+            _ => {
+                self.error(Diagnostico::new("`paralelo para` solo recorre `rango(...)`", iter.span.clone(), "aquí va `rango(n)` o `rango(a, b)`")
+                    .con_nota("para recorrer una lista: `paralelo para i en rango(largo(lista)):` y dentro `lista[i]`"));
+                return None;
+            }
+        };
+        let mut hs: Vec<Expr> = limites.iter().map(|a| {
+            let (h, t) = self.expr(a, amb);
+            if !matches!(t, Tipo::Entero | Tipo::Error) {
+                self.error(Diagnostico::new("los límites de `rango` deben ser enteros", a.span.clone(), format!("esto es {t}")));
+            }
+            h
+        }).collect();
+        if hs.len() == 1 { hs.insert(0, Expr::Entero(0)); }
+        let hasta = hs.pop()?;
+        let desde = hs.pop()?;
+        if amb.en_paralelo {
+            self.error(Diagnostico::new("un bucle paralelo no puede ir dentro de otro", s.span.start..iter.span.end, "ya está dentro de un `paralelo para`").con_nota("deja `paralelo` solo en el bucle de fuera"));
+            return None;
+        }
+        let fuera = amb.tipos.len() as u32;
+        let tapada = amb.locales.get(var).copied();
+        let r_var = amb.declarar(var, Tipo::Entero);
+        amb.bucles += 1;
+        amb.en_paralelo = true;
+        // El nombre de una ranura para los mensajes (las ocultas, que empiezan por `%`, son partes de una sentencia).
+        let nombres = |amb: &Ambito| -> HashMap<u32, String> { amb.locales.iter().map(|(n, (r, _))| (*r, n.clone())).collect() };
+        let (mut escritas, mut lecturas, mut llamadas, mut con_valor) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut h_cuerpo = Vec::new();
+        for sent in cuerpo {
+            let Some(h) = self.sentencia(sent, amb) else { continue };
+            let tabla = nombres(amb);
+            let nombre = |r: u32| tabla.get(&r).filter(|n| !n.starts_with('%') && !n.contains('#')).cloned().unwrap_or_else(|| "una parte de esta línea".into());
+            let mut control = paralelo::Control::nuevo(fuera, r_var, false, &nombre);
+            control.escritas = std::mem::take(&mut escritas);
+            control.con_valor = std::mem::take(&mut con_valor);
+            let n_lecturas = control.lecturas.len();
+            if let Err(mensaje) = control.sentencia(&h, &amb.tipos, 0) {
+                self.error(Diagnostico::new(format!("en un bucle paralelo, {mensaje}"), sent.span.clone(), "no vale en un `paralelo para`").con_nota(NOTA));
+            }
+            (escritas, con_valor) = (control.escritas, control.con_valor);
+            lecturas.extend(control.lecturas.drain(n_lecturas..).map(|(l, exacta)| (l, exacta, sent.span.clone())));
+            llamadas.extend(control.llamadas);
+            h_cuerpo.push(h);
+        }
+        amb.bucles -= 1;
+        amb.en_paralelo = false;
+        // Leer otra posición de una lista en la que otra vuelta puede estar escribiendo daría resultados distintos cada vez.
+        let tabla = nombres(amb);
+        for (l, exacta, span) in &lecturas {
+            if !exacta && escritas.contains(l) {
+                let (lista, i) = (&tabla[l], var);
+                self.error(Diagnostico::new(format!("en un bucle paralelo, de `{lista}` solo se puede leer `{lista}[{i}]`, porque el bucle escribe en ella"), span.clone(), "lee otra posición")
+                    .con_nota(format!("otra vuelta puede estar cambiando esa posición a la vez; lee de una lista y escribe en otra distinta (por ejemplo, `nueva[{i}] = …`)")));
+            }
+        }
+        let mut leidas: Vec<u32> = lecturas.iter().map(|(l, ..)| *l).filter(|l| !escritas.contains(l)).collect();
+        leidas.sort_unstable();
+        leidas.dedup();
+        self.paralelos.push((s.span.start..iter.span.end, llamadas));
+        amb.locales.retain(|_, (r, _)| *r < fuera);
+        if let Some(t) = tapada {
+            amb.locales.insert(var.to_string(), t);
+        }
+        Some(Sent::Paralelo { var: r_var, desde, hasta, cuerpo: h_cuerpo, escritas, leidas })
+    }
+
     /// `segun x:` se baja a: guardar `x` en una variable oculta y encadenar `si hidden == patron`.
     /// Con una enumeración, exige cubrir todas las variantes (o un `sino`) y avisa de casos repetidos.
     fn segun(&mut self, s: &ast::Sentencia, sujeto: &ast::Expr, casos: &[ast::Caso], sino: Option<&[ast::Sentencia]>, amb: &mut Ambito) -> Option<Sent> {
@@ -732,7 +858,8 @@ impl Comprobador {
             let mut cond: Option<ast::Expr> = None;
             for p in &caso.patrones {
                 if let (Some(en), ExprK::Campo(o, v, _)) = (&enum_sujeto, &p.kind) {
-                    let es_de_la_enum = matches!(&o.kind, ExprK::Var(n) if n.as_str() == en.nombre) && self.es_enumeracion(o, amb).is_some();
+                    // También vale `modulo.Enumeracion.variante` (antes no contaba, y el `segun` parecía incompleto).
+                    let es_de_la_enum = self.es_enumeracion(o, amb).is_some_and(|x| x.nombre == en.nombre);
                     if let Some(i) = en.variantes.iter().position(|x| x == v).filter(|_| es_de_la_enum) {
                         if cubiertas[i] {
                             self.error(Diagnostico::new(format!("la variante `{}.{v}` ya tiene un caso", en.nombre), p.span.clone(), "caso repetido"));
@@ -988,13 +1115,13 @@ impl Comprobador {
                         let (nuevo, tn) = match op {
                             None => (hv, tv),
                             Some(op) => {
-                                let actual = Expr::Externa(leer, vec![Expr::Local(tmp)], tp, pos);
+                                let actual = self.externa(leer, vec![Expr::Local(tmp)], tp, pos);
                                 self.binaria(*op, actual, tp, hv, tv, &(destino.span.start..valor.span.end))
                             }
                         };
                         if tn == Tipo::Error { return None; }
                         let nuevo = self.coaccionar(nuevo, tn, tp, &valor.span, || format!("la propiedad `{nombre}` es de tipo {tp}"));
-                        return Some(Sent::Bloque(vec![Sent::Asignar(tmp, ho), Sent::Expr(Expr::Externa(poner, vec![Expr::Local(tmp), nuevo], Tipo::Nada, pos))]));
+                        return Some(Sent::Bloque(vec![Sent::Asignar(tmp, ho), Sent::Expr(self.externa(poner, vec![Expr::Local(tmp), nuevo], Tipo::Nada, pos))]));
                     }
                 };
                 if tv == Tipo::Error { return None; }
@@ -1002,8 +1129,15 @@ impl Comprobador {
                     let hv = self.coaccionar(hv, tv, tc, &valor.span, || format!("el campo `{nombre}` es de tipo {tc}"));
                     return Some(Sent::AsignarCampo { objeto: ho, indice, tipo: tc, valor: hv, pos });
                 };
-                // `p.x += v`: el objeto se calcula una sola vez, en una variable oculta.
-                let tmp = amb.declarar(&format!("%objeto{}", amb.tipos.len()), to);
+                // `p.x += v`: el objeto se calcula una sola vez, en una variable oculta. Si ya es una variable local no
+                // hace falta (nada de lo que se calcula entremedias puede cambiarla), y así no se cuenta otra referencia.
+                let (tmp, previa) = match ho {
+                    Expr::Local(r) => (r, None),
+                    ho => {
+                        let tmp = amb.declarar(&format!("%objeto{}", amb.tipos.len()), to);
+                        (tmp, Some(Sent::Asignar(tmp, ho)))
+                    }
+                };
                 let actual = Expr::Campo(Box::new(Expr::Local(tmp)), indice, tc, pos);
                 let (nuevo, tn) = self.binaria(*op, actual, tc, hv, tv, &(destino.span.start..valor.span.end));
                 if tn == Tipo::Error { return None; }
@@ -1014,12 +1148,16 @@ impl Comprobador {
                         Sent::AsignarCampo { objeto: Expr::Local(tmp), indice, tipo: tc, valor: nuevo, pos }
                     }
                 };
-                Sent::Bloque(vec![Sent::Asignar(tmp, ho), cambio])
+                match previa {
+                    Some(previa) => Sent::Bloque(vec![previa, cambio]),
+                    None => cambio,
+                }
             }
             SentenciaK::AsignarIndice { destino, op, valor } => {
                 let ExprK::Indice(l, i) = &destino.kind else { unreachable!("el parser solo crea AsignarIndice con un índice") };
                 let objetivo = self.indice(l, i, amb);
-                let (hv, tv) = self.expr(valor, amb);
+                // Una lista o un diccionario vacíos toman el tipo de lo que guarda el contenedor (`d[k] = []`).
+                let (hv, tv) = self.expr_con_esperado(valor, amb, objetivo.as_ref().map(|o| o.2));
                 let (hl, hi, elem, tc, tk) = objetivo?;
                 if tv == Tipo::Error { return None; }
                 let pos = Pos::de(&destino.span);
@@ -1028,21 +1166,30 @@ impl Comprobador {
                     let hv = self.coaccionar(hv, tv, elem, &valor.span, || format!("{que} guarda valores de tipo {elem}"));
                     return Some(Sent::AsignarIndice { lista: hl, indice: hi, valor: hv, pos });
                 };
-                // `a[i] += v`: el contenedor y el índice se calculan una sola vez, en variables ocultas.
-                let (tl, ti) = (amb.declarar(&format!("%lista{}", amb.tipos.len()), tc), amb.declarar(&format!("%indice{}", amb.tipos.len()), tk));
-                let actual = Expr::Indice(Box::new(Expr::Local(tl)), Box::new(Expr::Local(ti)), elem, pos);
+                // `a[i] += v`: el contenedor y el índice se calculan una sola vez, en variables ocultas. Si ya son una
+                // variable local y otra (o un número) no hacen falta: nada de lo que se calcula entremedias puede
+                // cambiarlas, y así no se cuenta otra referencia a la lista.
+                let directo = matches!(hl, Expr::Local(_)) && matches!(hi, Expr::Local(_) | Expr::Entero(_)) && tk == Tipo::Entero;
+                let (el, ei, previas) = if directo {
+                    (hl, hi, Vec::new())
+                } else {
+                    let (tl, ti) = (amb.declarar(&format!("%lista{}", amb.tipos.len()), tc), amb.declarar(&format!("%indice{}", amb.tipos.len()), tk));
+                    (Expr::Local(tl), Expr::Local(ti), vec![Sent::Asignar(tl, hl), Sent::Asignar(ti, hi)])
+                };
+                let actual = Expr::Indice(Box::new(el.clone()), Box::new(ei.clone()), elem, pos);
                 let (nuevo, tn) = self.binaria(*op, actual, elem, hv, tv, &(destino.span.start..valor.span.end));
                 if tn == Tipo::Error { return None; }
                 let cambio = match extender_si_lista(nuevo) {
                     Ok(extender) => Sent::Expr(extender),
                     Err(nuevo) => {
                         let nuevo = self.coaccionar(nuevo, tn, elem, &valor.span, || format!("{que} guarda valores de tipo {elem}"));
-                        Sent::AsignarIndice { lista: Expr::Local(tl), indice: Expr::Local(ti), valor: nuevo, pos }
+                        Sent::AsignarIndice { lista: el, indice: ei, valor: nuevo, pos }
                     }
                 };
-                Sent::Bloque(vec![Sent::Asignar(tl, hl), Sent::Asignar(ti, hi), cambio])
+                if directo { cambio } else { Sent::Bloque(previas.into_iter().chain([cambio]).collect()) }
             }
-            SentenciaK::Para { var, var_span, iter, cuerpo } => {
+            SentenciaK::Para { var, iter, cuerpo, paralelo: true, .. } => return self.para_paralelo(s, var, iter, cuerpo, amb),
+            SentenciaK::Para { var, var_span, iter, cuerpo, paralelo: false } => {
                 enum Iteracion { Rango(Expr, Expr), Lista(Expr, Tipo) }
                 let iteracion = match &iter.kind {
                     ExprK::Llamada { nombre, args, .. } if nombre == "rango" && (1..=2).contains(&args.len()) => {
@@ -1365,6 +1512,18 @@ impl Comprobador {
                 }
             },
             ExprK::Llamada { nombre, nombre_span, args } => match nombre.as_str() {
+                "retrollamada" => self.retrollamada(args, &e.span),
+                "avisar" => self.avisar(args, &e.span, amb),
+                "esperar" if self.ext.esperar.is_some() => {
+                    // La implementa el programa: es una función más.
+                    if args.len() != 1 {
+                        self.error(Diagnostico::new(format!("`esperar` espera 1 argumento(s), pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
+                        return error;
+                    }
+                    let (h, t) = self.expr_con_esperado(&args[0], amb, Some(Tipo::Decimal));
+                    let h = self.coaccionar(h, t, Tipo::Decimal, &args[0].span, || "el argumento 1 de `esperar` es de tipo decimal".to_string());
+                    (Expr::Llamar(self.ext.esperar.expect("comprobado"), vec![h]), Tipo::Nada)
+                }
                 "imprimir" => {
                     let hs = args.iter().map(|a| {
                         let (h, t) = self.expr(a, amb);
@@ -1386,7 +1545,14 @@ impl Comprobador {
                 }
                 "entero" | "decimal" => {
                     let (h, t) = self.un_argumento(nombre, args, &e.span, amb);
-                    if t == Tipo::Error { return error; }
+                    if matches!(t, Tipo::Error | Tipo::Nada) { return error; }
+                    // `entero(objeto_del_anfitrion)` da su manejador, que es el mismo valor (ver `docs/NATIVO.md`).
+                    if nombre == "entero" && matches!(t, Tipo::Externo(_)) { return (h, Tipo::Entero); }
+                    // Solo se convierten números, textos y booleanos; `entero(variante)` da el índice de la variante.
+                    if !(t.es_numero() || matches!(t, Tipo::Texto | Tipo::Booleano) || (nombre == "entero" && matches!(t, Tipo::Enumeracion(_)))) {
+                        self.error(Diagnostico::new(format!("`{nombre}` no puede convertir un valor de tipo {t}"), args[0].span.clone(), "solo se convierten números, textos y booleanos"));
+                        return error;
+                    }
                     let pos = Pos::de(&e.span);
                     if nombre == "entero" { (Expr::AEntero(Box::new(h), t, pos), Tipo::Entero) } else { (Expr::ADecimal(Box::new(h), t, pos), Tipo::Decimal) }
                 }
@@ -1435,8 +1601,9 @@ impl Comprobador {
                     };
                     (Expr::Leer(Box::new(mensaje), Pos::de(&e.span)), Tipo::Texto)
                 }
-                "abs" | "raiz" | "piso" | "techo" | "redondear" | "potencia" | "minimo" | "maximo" => {
-                    let n = if matches!(nombre.as_str(), "potencia" | "minimo" | "maximo") { 2 } else { 1 };
+                "abs" | "raiz" | "piso" | "techo" | "redondear" | "potencia" | "minimo" | "maximo"
+                | "sen" | "cos" | "tan" | "asen" | "acos" | "atan" | "atan2" => {
+                    let n = if matches!(nombre.as_str(), "potencia" | "minimo" | "maximo" | "atan2") { 2 } else { 1 };
                     let Some(mut a) = self.args_numericos(nombre, args, n, &e.span, amb) else { return error };
                     let enteros = a.iter().all(|(_, t)| *t == Tipo::Entero);
                     let m = match (nombre.as_str(), enteros) {
@@ -1451,6 +1618,13 @@ impl Comprobador {
                         ("maximo", false) => Mat::MaxDecimal,
                         ("piso", _) => Mat::Piso,
                         ("techo", _) => Mat::Techo,
+                        ("sen", _) => Mat::Sen,
+                        ("cos", _) => Mat::Cos,
+                        ("tan", _) => Mat::Tan,
+                        ("asen", _) => Mat::Asen,
+                        ("acos", _) => Mat::Acos,
+                        ("atan", _) => Mat::Atan,
+                        ("atan2", _) => Mat::Atan2,
                         _ => Mat::Redondear,
                     };
                     // Redondear un entero no cambia nada.
@@ -1462,7 +1636,8 @@ impl Comprobador {
                 }
                 "leer_archivo" | "escribir_archivo" | "agregar_archivo" | "existe_archivo" | "mayusculas" | "minusculas" | "recortar"
                 | "reemplazar" | "dividir" | "unir" | "aleatorio" | "aleatorio_entre" | "semilla" | "ahora" | "esperar"
-                | "tcp_escuchar" | "tcp_puerto" | "tcp_aceptar" | "tcp_leer" | "tcp_enviar" | "tcp_enviar_archivo" | "tcp_cerrar" | "entorno" | "tamano_archivo" | "modificado_archivo" | "http_obtener" | "crear_fecha" | "formatear_fecha" | "tcp_enviar_archivo_gzip" | "http_pedir" | "formatear_fecha_en" | "tcp_esperar" => {
+                | "tcp_escuchar" | "tcp_puerto" | "tcp_aceptar" | "tcp_leer" | "tcp_enviar" | "tcp_enviar_archivo" | "tcp_cerrar" | "entorno" | "tamano_archivo" | "modificado_archivo" | "http_obtener" | "crear_fecha" | "formatear_fecha" | "tcp_enviar_archivo_gzip" | "http_pedir" | "formatear_fecha_en" | "tcp_esperar"
+                | "bytes" | "texto_de_bytes" | "leer_bytes" | "escribir_bytes" | "es_letra" | "es_alfanumerico" => {
                     let (l, params, resultado): (Lib, &[Tipo], Tipo) = match nombre.as_str() {
                         "leer_archivo" => (Lib::LeerArchivo, &[Tipo::Texto], Tipo::Texto),
                         "escribir_archivo" => (Lib::EscribirArchivo, &[Tipo::Texto, Tipo::Texto], Tipo::Nada),
@@ -1495,6 +1670,12 @@ impl Comprobador {
                         "formatear_fecha_en" => (Lib::FormatearFechaEn, &[Tipo::Entero, Tipo::Texto, Tipo::Entero], Tipo::Texto),
                         "tcp_cerrar" => (Lib::TcpCerrar, &[Tipo::Entero], Tipo::Nada),
                         "entorno" => (Lib::Entorno, &[Tipo::Texto], Tipo::Texto),
+                        "bytes" => (Lib::Bytes, &[Tipo::Texto], Tipo::ListaEntero),
+                        "texto_de_bytes" => (Lib::TextoDeBytes, &[Tipo::ListaEntero, Tipo::Entero, Tipo::Entero], Tipo::Texto),
+                        "leer_bytes" => (Lib::LeerBytes, &[Tipo::Texto], Tipo::ListaEntero),
+                        "escribir_bytes" => (Lib::EscribirBytes, &[Tipo::Texto, Tipo::ListaEntero], Tipo::Nada),
+                        "es_letra" => (Lib::EsLetra, &[Tipo::Entero], Tipo::Booleano),
+                        "es_alfanumerico" => (Lib::EsAlfanumerico, &[Tipo::Entero], Tipo::Booleano),
                         _ => (Lib::Unir, &[Tipo::ListaTexto, Tipo::Texto], Tipo::Texto),
                     };
                     if args.len() != params.len() {
@@ -1590,10 +1771,16 @@ impl Comprobador {
                         return r;
                     }
                     if self.clases_de_script.contains(nombre) {
-                        for a in args { self.expr(a, amb); }
-                        self.error(Diagnostico::new(format!("`{nombre}` es una clase de script: sus objetos los crea el anfitrión"), nombre_span.clone(), "no se puede crear así")
-                            .con_nota("el anfitrión crea un objeto de la clase para cada nodo que la usa"));
-                        return error;
+                        return self.crear_de_clase(nombre, args, &e.span, amb);
+                    }
+                    // `Nodo(manejador)`: el objeto del anfitrión con ese manejador (lo contrario de `entero(objeto)`).
+                    if let Some(&(d, _)) = self.ext.tipos.get(nombre) {
+                        let (h, t) = self.un_argumento(nombre, args, &e.span, amb);
+                        if t != Tipo::Entero && t != Tipo::Error {
+                            self.error(Diagnostico::new("tipos incompatibles", args[0].span.clone(), format!("se esperaba entero, pero esto es {t}"))
+                                .con_nota(format!("`{nombre}(...)` recibe un manejador (`entero`)")));
+                        }
+                        return (h, Tipo::Externo(d));
                     }
                     if self.estructuras.get(nombre).is_some_and(Estr::con_datos) {
                         for a in args { self.expr(a, amb); }
@@ -1671,7 +1858,7 @@ impl Comprobador {
             }
             ExprK::Campo(obj, nombre, nspan) => match self.campo(obj, nombre, nspan, amb) {
                 Some(Acceso::Campo(ho, _, indice, tc)) => (Expr::Campo(Box::new(ho), indice, tc, Pos::de(&e.span)), tc),
-                Some(Acceso::Propiedad(ho, _, leer, _, tp)) => (Expr::Externa(leer, vec![ho], tp, Pos::de(&e.span)), tp),
+                Some(Acceso::Propiedad(ho, _, leer, _, tp)) => (self.externa(leer, vec![ho], tp, Pos::de(&e.span)), tp),
                 None => error,
             },
             ExprK::Metodo { objeto, nombre, nombre_span, args } => {

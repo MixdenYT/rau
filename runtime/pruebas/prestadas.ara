@@ -1,0 +1,128 @@
+# La variable de `para x en lista` se presta de la lista (sin contar referencias) cuando el cuerpo no puede quitar
+# elementos; cuando puede (cambiar un elemento, `sacar`, una función que lo hace), x tiene que seguir viva.
+estructura P:
+    nombre: texto
+    v: entero
+
+func crear(n: entero) -> lista[P]:
+    ps: lista[P] = []
+    para i en rango(n):
+        agregar(ps, P("p{i}", i))
+    devolver ps
+
+func subir(p: P):
+    p.v += 10
+
+func quitar_ultimo(ps: lista[P]):
+    si largo(ps) > 1:
+        sacar(ps)
+
+func buscar(ps: lista[P], v: entero) -> P:
+    para p en ps:
+        si p.v == v:
+            devolver p
+    devolver P("nadie", -1)
+
+func suma_con_error(ps: lista[P], hasta: entero) -> entero:
+    total = 0
+    para p en ps:
+        total += p.v + ps[hasta].v
+    devolver total
+
+# Prestada: solo lee, y llama a funciones que no quitan nada.
+ps = crear(5)
+total = 0
+nombres = ""
+para p en ps:
+    subir(p)
+    total += p.v
+    nombres = nombres + p.nombre
+imprimir(total, nombres)
+
+# No prestada: el cuerpo cambia el elemento que se está mirando, y se sigue usando.
+para p en ps:
+    ps[0] = P("nuevo", 100)
+    ps[p.v % 5] = P("otro{p.v}", p.v + 1)
+    nombres = nombres + p.nombre
+imprimir(nombres, ps[0].nombre, largo(ps))
+
+# No prestada: una función a la que llama quita elementos.
+qs = crear(6)
+vistos = ""
+para q en qs:
+    quitar_ultimo(qs)
+    quitar_ultimo(qs)
+    vistos = vistos + q.nombre
+imprimir(vistos, largo(qs))
+
+# Se lee después del bucle: no prestada.
+rs = crear(3)
+para r en rs:
+    total += r.v
+rs = []
+imprimir(r.nombre, total)
+
+# La misma variable en dos bucles, uno dentro de otro y con `romper` y `continuar`.
+matriz: lista[lista[P]] = [crear(2), crear(3), crear(1)]
+cuenta = 0
+para fila en matriz:
+    para e en fila:
+        si e.v == 1:
+            continuar
+        cuenta += e.v + largo(e.nombre)
+    para e en fila:
+        si e.v == 2:
+            romper
+        cuenta += 1
+imprimir(cuenta)
+
+# Devolver la variable prestada, textos prestados y una lista que crece mientras se recorre.
+imprimir(buscar(ps, 14).nombre, buscar(ps, 999).nombre)
+palabras = ["uno", "dos", "tres"]
+largos = 0
+para w en palabras:
+    largos += largo(w)
+    si largo(palabras) < 6:
+        agregar(palabras, w + "!")
+imprimir(largos, palabras)
+imprimir(suma_con_error(ps, 1), suma_con_error(ps, 4))
+
+# Parámetros prestados: variables, valores recién creados, campos, y funciones que guardan, devuelven o cambian el
+# suyo (esas son dueñas de él).
+estructura Caja:
+    dentro: P
+    todos: lista[P]
+
+func nombre_de(p: P) -> texto:
+    devolver p.nombre
+
+func guardar(c: Caja, p: P):
+    agregar(c.todos, p)
+    c.dentro = p
+
+func el_mismo(p: P) -> P:
+    devolver p
+
+func cambiado(p: P, veces: entero) -> texto:
+    para i en rango(veces):
+        p = P(p.nombre + "+", p.v + 1)
+    devolver "{p.nombre}{p.v}"
+
+func exclama(s: texto) -> texto:
+    devolver s + "!"
+
+func profundo(p: P, n: entero) -> entero:
+    si n == 0:
+        devolver p.v
+    devolver profundo(p, n - 1) + 1
+
+caja = Caja(P("vacía", 0), [])
+uno = P("uno", 1)
+guardar(caja, uno)
+guardar(caja, P("dos", 2))
+guardar(caja, caja.dentro)
+uno = el_mismo(el_mismo(uno))
+imprimir(nombre_de(uno), nombre_de(P("tres", 3)), nombre_de(caja.dentro), nombre_de(caja.todos[2]), largo(caja.todos))
+imprimir(cambiado(uno, 0), cambiado(uno, 3), cambiado(P("x", 9), 2), uno.nombre)
+imprimir(exclama("hola"), exclama(exclama(uno.nombre)), exclama(""), profundo(uno, 50))
+imprimir(suma_con_error(ps, 7))

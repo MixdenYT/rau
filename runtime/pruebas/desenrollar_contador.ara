@@ -1,0 +1,46 @@
+# `para i en rango(K)` con K constante par y un cuerpo corto que usa i: dos cuerpos por vuelta (el segundo con i + 1)
+# y el contador de 2 en 2. Con K impar, o salidas que no son del bucle, sigue igual.
+func serie(n: entero) -> decimal:
+    s = 0.0
+    signo = 1.0
+    para i en rango(n):
+        s += signo / (2 * i + 1)
+        signo = -signo
+    devolver s
+imprimir(serie(1000))
+t = 0
+para i en rango(10):
+    t += i * i
+imprimir(t)
+t = 0
+para i en rango(9):
+    t += i * 3 + 1
+imprimir(t)
+# Con continuar y romper dentro.
+t = 0
+para i en rango(20):
+    si i % 3 == 0:
+        continuar
+    t += i
+    si t > 100:
+        romper
+imprimir(t)
+# Anidados, y una variable de la vuelta que se lee detrás del bucle.
+ultimo = 0
+para j en rango(4):
+    para i en rango(6):
+        ultimo = i * 10 + j
+imprimir(ultimo)
+# Cero vueltas.
+t = 7
+para i en rango(0):
+    t = i
+imprimir(t)
+# El error de desbordar, en la vuelta que toca.
+func crece(n: entero) -> entero:
+    r = 0
+    para i en rango(6):
+        r = n * (i + 1)
+        imprimir(r)
+    devolver r
+imprimir(crece(2305843009213693951))

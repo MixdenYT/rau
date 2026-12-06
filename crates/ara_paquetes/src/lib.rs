@@ -39,6 +39,14 @@ pub struct Manifiesto {
 
 pub const ARCHIVO: &str = "ara.toml";
 
+/// En Windows, `canonicalize` da `\\?\C:\…`, que git no acepta: se deja `C:\…` (las rutas de red, tal cual).
+fn sin_prefijo(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(resto) if resto.as_bytes().get(1) == Some(&b':') => PathBuf::from(resto),
+        _ => p,
+    }
+}
+
 fn nombre_valido(n: &str) -> bool {
     !n.is_empty() && n.chars().all(|c| c.is_alphanumeric() || c == '_') && !n.starts_with(|c: char| c.is_ascii_digit())
 }
@@ -47,7 +55,7 @@ impl Manifiesto {
     /// Busca un `ara.toml` en `desde` y en sus carpetas superiores.
     pub fn buscar(desde: &Path) -> Result<Option<Manifiesto>, String> {
         let desde = if desde.as_os_str().is_empty() { Path::new(".") } else { desde };
-        let absoluta = std::fs::canonicalize(desde).unwrap_or_else(|_| desde.to_path_buf());
+        let absoluta = std::fs::canonicalize(desde).map(sin_prefijo).unwrap_or_else(|_| desde.to_path_buf());
         for carpeta in absoluta.ancestors() {
             let ruta = carpeta.join(ARCHIVO);
             if ruta.is_file() {
@@ -221,7 +229,7 @@ mod pruebas {
         std::fs::create_dir_all(c.join("src/hondo")).unwrap();
         std::fs::write(c.join(ARCHIVO), "[dependencias]\nm = { ruta = \"x\" }\n").unwrap();
         let m = Manifiesto::buscar(&c.join("src/hondo")).unwrap().unwrap();
-        assert_eq!(m.raiz, std::fs::canonicalize(&c).unwrap());
+        assert_eq!(m.raiz, sin_prefijo(std::fs::canonicalize(&c).unwrap()));
         std::fs::write(c.join(ARCHIVO), "[dependencias\n").unwrap();
         assert!(Manifiesto::buscar(&c).unwrap_err().contains("TOML"));
     }

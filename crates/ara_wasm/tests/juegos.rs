@@ -44,7 +44,7 @@ fn jugar(src: &str, escenario: &str) -> Option<String> {
     let d = std::env::temp_dir().join(format!("ara_juegos_{}_{n}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     std::fs::write(d.join("juego.wasm"), modulo).unwrap();
-    std::fs::write(d.join("escenario.mjs"), format!("export default async ({{ crear, evento, avanzar, salida, ara, nodos, teclas, informar, HAY_JSPI }}) => {{\n{escenario}\n}};\n")).unwrap();
+    std::fs::write(d.join("escenario.mjs"), format!("export default async ({{ crear, evento, avanzar, salida, ara, nodos, teclas, informar, HAY_JSPI, recargar }}) => {{\n{escenario}\n}};\n")).unwrap();
     let motor = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/motor_pruebas.mjs");
     let out = Command::new(node).arg(motor).arg(d.join("juego.wasm")).arg(d.join("escenario.mjs")).output().unwrap();
     let _ = std::fs::remove_dir_all(&d);
@@ -180,7 +180,7 @@ fn errores_de_compilacion_de_juegos() {
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        yo.volar()\n", "el tipo `Nodo` no tiene el método `volar`");
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        saltar()\n", "la función `saltar` no existe");
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        x = \"a\"\n", "tipos incompatibles");
-    error_de("clase A extiende Nodo:\n    v = 1\nx = A(1)\n", "sus objetos los crea el anfitrión");
+    error_de("clase A extiende Nodo:\n    v = 1\nx = A()\n", "se crea con el objeto del anfitrión al que se une");
     error_de("cuando empieza():\n    pasar\n", "solo puede ir dentro de una clase");
     error_de("x = se_pulsa(1)\n", "tipos incompatibles");
     error_de("clase A extiende Nodo:\n    si 1 > 0:\n        pasar\n", "solo caben campos, `cuando`, `func` y `pasar`");
@@ -238,4 +238,62 @@ clase Enemigo extiende Nodo:
     ";
     let Some(r) = jugar(src, escenario) else { return };
     assert_eq!(r, "bala malo 70\nvivo 1 mitad 35\nbomba malo 0\nvivo 0\nvivos 0\n");
+}
+
+/// La foto de la memoria: guarda el estado entero del juego (campos, listas, diccionarios y globales) y lo
+/// restaura, en el mismo juego o en uno recién cargado que arranca de ella.
+#[test]
+fn una_foto_de_la_memoria_guarda_y_restaura_el_juego() {
+    let src = "\
+global total = 0
+
+clase Contador extiende Nodo:
+    cuenta = 0
+    media = 0.5
+    nombres: lista[texto] = []
+    por_nombre: diccionario[texto, entero] = {}
+
+    cuando pulsa(accion):
+        cuenta += 1
+        total += 10
+        media = media * 2.0
+        agregar(nombres, accion + texto(cuenta))
+        por_nombre[accion] = cuenta
+
+    cuando empieza():
+        imprimir(cuenta, total, media, nombres, por_nombre)
+";
+    let escenario = "\
+        crear('a', 'Contador');
+        evento('pulsa', 'uno');
+        evento('pulsa', 'dos');
+        const foto = ara.foto();
+        evento('pulsa', 'tres');
+        evento('empieza');
+        ara.restaurar(foto);
+        evento('empieza');
+        evento('pulsa', 'cuatro');
+        evento('empieza');
+        const otro = await recargar(foto);
+        evento('empieza');
+        evento('pulsa', 'cinco');
+        evento('empieza');
+        salida.push(`foto de ${foto.length > 1000 && foto.length < 100000 ? 'un tamaño razonable' : foto.length + ' bytes'}`);
+        for (const mala of [new Uint8Array(40), foto.map((b, i) => (i === 25 ? b ^ 1 : b))]) {
+            try { otro.restaurar(mala); } catch (e) { salida.push(e.message); }
+        }
+    ";
+    let Some(r) = jugar(src, escenario) else { return };
+    assert_eq!(
+        r,
+        "3 30 4.0 ['uno1', 'dos2', 'tres3'] {'uno': 1, 'dos': 2, 'tres': 3}\n\
+         2 20 2.0 ['uno1', 'dos2'] {'uno': 1, 'dos': 2}\n\
+         3 30 4.0 ['uno1', 'dos2', 'cuatro3'] {'uno': 1, 'dos': 2, 'cuatro': 3}\n\
+         2 20 2.0 ['uno1', 'dos2'] {'uno': 1, 'dos': 2}\n\
+         3 30 4.0 ['uno1', 'dos2', 'cinco3'] {'uno': 1, 'dos': 2, 'cinco': 3}\n\
+         foto de un tamaño razonable\n\
+         esto no es una foto de memoria de Ara\n\
+         la foto es de otro programa o de otro runtime\n\
+         vivos 0\n"
+    );
 }

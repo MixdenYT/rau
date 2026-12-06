@@ -1,0 +1,4 @@
+# Un índice constante fuera de una lista literal local: no se cambia por variables, y da su error.
+l = [1, 2, 3]
+imprimir(l[0])
+imprimir(l[3])

@@ -235,7 +235,11 @@ impl<'h> Compilador<'h> {
             Expr::Decimal(_) | Expr::ADecimal(..) | Expr::NegDecimal(_) => Tipo::Decimal,
             Expr::Texto(_) | Expr::ATexto(_) | Expr::Leer(..) => Tipo::Texto,
             Expr::Mat(m, ..) => m.resultado(),
-            Expr::Lib(Lib::Dividir | Lib::Unir | Lib::Ordenar | Lib::Invertir | Lib::ContieneLista | Lib::Sacar | Lib::Claves | Lib::Valores | Lib::Tiene | Lib::Quitar, ..) => sin_listas(),
+            Expr::Lib(
+                Lib::Dividir | Lib::Unir | Lib::Ordenar | Lib::Invertir | Lib::ContieneLista | Lib::Sacar | Lib::Claves | Lib::Valores | Lib::Tiene | Lib::Quitar
+                | Lib::Bytes | Lib::TextoDeBytes | Lib::LeerBytes | Lib::EscribirBytes,
+                ..,
+            ) => sin_listas(),
             Expr::Lib(_, _, t, _) | Expr::Externa(_, _, t, _) => *t,
             Expr::Bool(_) | Expr::No(_) | Expr::Y(..) | Expr::O(..) => Tipo::Booleano,
             Expr::Local(r) => self.tipos[*r as usize],
@@ -323,7 +327,8 @@ impl<'h> Compilador<'h> {
                     Ok(Flujo::Normal)
                 })
             }
-            Sent::ParaRango { var, desde, hasta, cuerpo } => {
+            // Un bucle paralelo da lo mismo en orden: aquí se ejecuta así.
+            Sent::ParaRango { var, desde, hasta, cuerpo } | Sent::Paralelo { var, desde, hasta, cuerpo, .. } => {
                 let i = self.indice(*var);
                 let (desde, hasta, cuerpo) = (self.ent(desde), self.ent(hasta), self.bloque(cuerpo));
                 Box::new(move |c| {
@@ -525,7 +530,7 @@ impl<'h> Compilador<'h> {
                 }
             }
             Expr::AEntero(x, t, _) => match t {
-                Tipo::Entero => return self.ent(x),
+                Tipo::Entero | Tipo::Enumeracion(_) => return self.ent(x),
                 Tipo::Decimal => {
                     let f = self.dec(x);
                     Box::new(move |c| {
@@ -591,6 +596,17 @@ impl<'h> Compilador<'h> {
                 match m {
                     Mat::AbsDecimal => Box::new(move |c| Ok(a(c)?.abs())),
                     Mat::Raiz => Box::new(move |c| biblioteca::raiz(a(c)?).map_err(Box::new)),
+                    Mat::Sen | Mat::Cos | Mat::Tan | Mat::Asen | Mat::Acos | Mat::Atan => {
+                        let f = match m {
+                            Mat::Sen => biblioteca::sen,
+                            Mat::Cos => biblioteca::cos,
+                            Mat::Tan => biblioteca::tan,
+                            Mat::Asen => biblioteca::asen,
+                            Mat::Acos => biblioteca::acos,
+                            _ => biblioteca::atan,
+                        };
+                        Box::new(move |c| Ok(f(a(c)?)))
+                    }
                     _ => {
                         let b = self.dec(&args[1]);
                         Box::new(move |c| {
@@ -598,6 +614,7 @@ impl<'h> Compilador<'h> {
                             match m {
                                 Mat::PotDecimal => biblioteca::potencia_decimal(x, y).map_err(Box::new),
                                 Mat::MinDecimal => Ok(biblioteca::minimo_decimal(x, y)),
+                                Mat::Atan2 => Ok(biblioteca::atan2(x, y)),
                                 _ => Ok(biblioteca::maximo_decimal(x, y)),
                             }
                         })
@@ -628,6 +645,10 @@ impl<'h> Compilador<'h> {
                     let b = self.txt(&args[1]);
                     Box::new(move |c| { let (t, sub) = (a(c)?, b(c)?); Ok(t.contains(&*sub)) })
                 }
+            }
+            Expr::Lib(l @ (Lib::EsLetra | Lib::EsAlfanumerico), args, ..) => {
+                let (a, l) = (self.ent(&args[0]), *l);
+                Box::new(move |c| { let n = a.ev(c)?; Ok(if l == Lib::EsLetra { biblioteca::es_letra(n) } else { biblioteca::es_alfanumerico(n) }) })
             }
             Expr::No(x) => { let f = self.boo(x); Box::new(move |c| Ok(!f(c)?)) }
             Expr::Y(a, b) => { let (a, b) = (self.boo(a), self.boo(b)); Box::new(move |c| Ok(a(c)? && b(c)?)) }

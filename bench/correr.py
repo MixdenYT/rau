@@ -3,7 +3,7 @@
 import subprocess, sys, time, json, os
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROGRAMAS = ["fib", "primos", "pi", "textos", "criba", "bandada", "objetos"]
+PROGRAMAS = ["fib", "primos", "pi", "textos", "criba", "bandada", "objetos", "juego"]
 INTENTOS = int(os.environ.get("INTENTOS", "5"))
 
 def medir(cmd):

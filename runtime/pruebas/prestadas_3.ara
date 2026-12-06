@@ -1,0 +1,66 @@
+# Variables prestadas en toda la función (no solo dentro de un bucle): valen mientras lo de donde salen no cambie
+# hasta el final. Y los casos en que deben contar.
+estructura P:
+    nombre: texto
+    otros: lista[texto]
+
+func crear(i: entero) -> P:
+    devolver P("p{i}", ["a{i}", "b{i}"])
+
+func crear_lista(n: entero) -> lista[P]:
+    l: lista[P] = []
+    para i en rango(n):
+        agregar(l, crear(i))
+    devolver l
+
+# Prestadas: de un parámetro que no cambia (y se devuelven: ahí sí cuentan).
+func primero_y_ultimo(l: lista[P]) -> texto:
+    a = l[0].nombre
+    b = l[largo(l) - 1].nombre
+    devolver a + b
+
+func primer_otro(l: lista[P]) -> texto:
+    x = l[0].otros[1]
+    devolver x
+
+# Prestada: la lista de los bucles no cambia hasta el final.
+func ultimo_nombre(ps: lista[P]) -> texto:
+    n = ""
+    para vuelta en rango(3):
+        para p en ps:
+            n = p.nombre
+    devolver n
+
+# La lista de donde sale se cambia después: debe contar.
+func ultimo_y_cambiar() -> texto:
+    propia = crear_lista(4)
+    m = ""
+    para p en propia:
+        m = p.nombre
+    propia = crear_lista(1)
+    devolver m + " " + propia[0].nombre
+
+# Se quita un elemento después: debe contar.
+func ultimo_y_sacar(ps: lista[P]) -> texto:
+    k = ""
+    para p en ps:
+        k = p.nombre
+    sacar(ps)
+    devolver k
+
+# Se cambia un campo después: debe contar.
+func nombre_y_cambiar(ps: lista[P]) -> texto:
+    j = ps[0].nombre
+    ps[0].nombre = "cambiado"
+    devolver j + " " + ps[0].nombre
+
+ps = crear_lista(5)
+imprimir(primero_y_ultimo(ps), primer_otro(ps), ultimo_nombre(ps))
+imprimir(ultimo_y_cambiar())
+imprimir(ultimo_y_sacar(ps), largo(ps))
+imprimir(nombre_y_cambiar(ps))
+nombre = ""
+para vuelta en rango(2):
+    para p en ps:
+        nombre = p.nombre
+imprimir(nombre)

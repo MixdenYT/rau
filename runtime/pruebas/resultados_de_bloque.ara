@@ -1,0 +1,30 @@
+# Funciones con varios `devolver` copiadas en el sitio dentro de un bucle: su resultado va en rax hasta donde se lee.
+func dist(a: entero, b: entero) -> entero:
+    si a > b:
+        devolver a - b
+    devolver b - a
+
+func signo(x: entero) -> entero:
+    si x < 0:
+        devolver -1
+    si x == 0:
+        devolver 0
+    devolver 1
+
+func mitad(x: entero) -> entero:
+    si x % 2 == 0:
+        devolver x // 2
+    devolver x * 3 + 1
+
+total = 0
+pasos = 0
+para i en rango(-50, 50):
+    total += dist(i, 7) * signo(i) + dist(signo(i), i)
+    n = i + 60
+    mientras n != 1:
+        n = mitad(n)
+        pasos += 1
+imprimir(total, pasos)
+grande = 9223372036854775000
+para i en rango(3):
+    imprimir(dist(grande, -1000 * i))

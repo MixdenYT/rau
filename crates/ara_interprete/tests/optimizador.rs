@@ -96,7 +96,8 @@ fn los_ejemplos_dan_lo_mismo_optimizados_o_no() {
     for entrada in std::fs::read_dir(dir).unwrap() {
         let ruta = entrada.unwrap().path();
         let nombre = ruta.file_name().unwrap().to_string_lossy().to_string();
-        if nombre == "errores.ara" || nombre == "biblioteca.ara" || ruta.extension().is_none_or(|e| e != "ara") {
+        // (`ventana_triangulo.ara` y `ventana_cubo.ara` llaman a DLL de Windows: solo corren como ejecutables, ver `docs/NATIVO.md`.)
+        if nombre == "errores.ara" || nombre == "biblioteca.ara" || nombre == "ventana_triangulo.ara" || nombre == "ventana_cubo.ara" || ruta.extension().is_none_or(|e| e != "ara") {
             continue;
         }
         let src = std::fs::read_to_string(&ruta).unwrap();
@@ -211,4 +212,58 @@ fn el_inlining_no_cambia_los_resultados_ni_los_errores() {
         assert!(e.contains("Some("), "{src}: {e}");
         assert_eq!(a, b, "{src}");
     }
+}
+
+/// Objetos que se crean (`Estructura(…)`) en el código de nivel superior.
+fn creados(p: &Programa) -> usize {
+    principal(p).iter().map(|s| format!("{s:?}").matches("Nueva(").count()).sum()
+}
+
+const VECTOR: &str = "estructura V:\n    x: decimal\n    y: decimal\n    nombre: texto\nfunc restar(a: V, b: V) -> V:\n    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)\nfunc ver(v: V):\n    imprimir(v)\nfunc otro() -> V:\n    v = V(7.0, 8.0, \"o\")\n    ver(v)\n    devolver v\n";
+
+#[test]
+fn los_objetos_que_no_salen_de_su_funcion_no_se_crean() {
+    // `d` y `paso` solo se usan por sus campos (también al asignarlos y dentro de bucles): quedan en variables.
+    let src = format!("{VECTOR}a = V(5.0, 7.0, \"a\")\nb = V(1.0, 2.0, \"b\")\ntotal = 0.0\npara i en rango(3):\n    d = restar(a, b)\n    paso = V(d.x * 0.5, d.y * 0.5, d.nombre + texto(i))\n    paso.x += 1\n    paso.nombre = paso.nombre + \"!\"\n    si i > 0:\n        total += paso.x + paso.y\n    imprimir(paso.nombre, d.x, paso.x)\nimprimir(total)\nver(a)\nver(b)\n");
+    let (a, b) = (hir(&src, true), hir(&src, false));
+    // Solo quedan `a` y `b`, que se pasan a funciones.
+    assert_eq!((creados(&a), creados(&b)), (2, 3), "{:?}", principal(&a));
+    assert_eq!(limpio(&src, true).unwrap(), "ab0! 4.0 3.0\nab1! 4.0 3.0\nab2! 4.0 3.0\n11.0\nV(x=5.0, y=7.0, nombre='a')\nV(x=1.0, y=2.0, nombre='b')\n");
+    assert_eq!(limpio(&src, true), limpio(&src, false));
+}
+
+#[test]
+fn los_objetos_que_salen_o_pueden_no_tener_valor_se_quedan_como_estan() {
+    for (uso, crea) in [
+        // Sale de la función: se pasa, se guarda, se imprime, se compara, se copia o se devuelve.
+        ("v = V(1.0, 2.0, \"n\")\nver(v)\n", 1),
+        ("v = V(1.0, 2.0, \"n\")\nl = [v]\nimprimir(l, v.x)\n", 1),
+        ("v = V(1.0, 2.0, \"n\")\nimprimir(v, v == v)\n", 1),
+        ("v = V(1.0, 2.0, \"n\")\nw = v\nw.x = 9\nimprimir(v.x)\n", 1),
+        ("func crea() -> V:\n    v = V(1.0, 2.0, \"n\")\n    v.x = 3\n    devolver v\nimprimir(crea())\n", 0),
+        // Recibe un objeto que no se crea ahí mismo.
+        ("v = V(1.0, 2.0, \"n\")\nv = otro()\nimprimir(v.x)\n", 1),
+        // Se usa fuera del bloque donde se crea: puede no tener valor.
+        ("si largo(\"ab\") > 5:\n    v = V(1.0, 2.0, \"n\")\nimprimir(v.x)\n", 1),
+        ("para i en rango(2):\n    si i == 1:\n        v = V(1.0, 2.0, \"n\")\n    imprimir(v.nombre)\n", 1),
+    ] {
+        let src = format!("{VECTOR}{uso}");
+        assert_eq!(creados(&hir(&src, true)), crea, "{uso}");
+        assert_eq!(limpio(&src, true), limpio(&src, false), "{uso}");
+    }
+}
+
+#[test]
+fn los_objetos_que_se_vuelven_a_crear_tampoco_necesitan_memoria() {
+    // Una posición que se rehace en cada vuelta con funciones pequeñas (también con argumentos que son llamadas),
+    // y valores que se cruzan (`v = V(v.y, v.x)`): todo queda en variables.
+    let src = format!("{VECTOR}func por(a: V, k: decimal) -> V:\n    devolver V(a.x * k, a.y * k, a.nombre)\nfunc cuenta() -> decimal:\n    imprimir(\"cuenta\")\n    devolver 2.0\nvel = V(1.0, 0.5, \"v\")\npos = V(0.0, 0.0, \"p\")\npara i en rango(4):\n    pos = restar(pos, por(vel, cuenta()))\n    si i == 2:\n        pos = V(pos.y, pos.x, pos.nombre + \"!\")\nimprimir(pos.x, pos.y, pos.nombre, vel.x)\n");
+    let (a, b) = (hir(&src, true), hir(&src, false));
+    assert_eq!((creados(&a), creados(&b)), (0, 3), "{:?}", principal(&a));
+    assert_eq!(limpio(&src, true).unwrap(), "cuenta\ncuenta\ncuenta\ncuenta\n-5.0 -7.0 pvvv!v 1.0\n");
+    assert_eq!(limpio(&src, true), limpio(&src, false));
+    // Los errores de los argumentos salen igual y en el mismo sitio.
+    let falla = format!("{VECTOR}func por(a: V, k: decimal) -> V:\n    devolver V(a.x * k, a.y * k, a.nombre)\nceros = [0]\nvel = V(1.0, 0.5, \"v\")\npos = restar(vel, por(vel, 1 // ceros[0]))\nimprimir(pos.x)\n");
+    assert!(limpio(&falla, true).unwrap_err().contains("división entre cero"));
+    assert_eq!(limpio(&falla, true), limpio(&falla, false));
 }

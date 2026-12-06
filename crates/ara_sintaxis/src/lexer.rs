@@ -92,9 +92,8 @@ fn tokenizar_interpolacion(trozo: &str, base: usize, llaves: Range<usize>) -> Re
     }
     let desplazar = |r: Range<usize>| r.start + base..r.end + base;
     let mut toks = tokenizar(sin_espacios).map_err(|mut d| { d.span = desplazar(d.span.clone()); d })?;
-    for t in &mut toks {
-        t.span = desplazar(t.span.clone());
-    }
+    // También los tokens de los textos interpolados que haya dentro: si no, un error en `"{ "{x}" }"` señalaría otro sitio.
+    desplazar_tokens(&mut toks, base);
     Ok(toks)
 }
 
@@ -389,6 +388,18 @@ mod pruebas {
         // Los tokens de dentro conservan su posición en el archivo.
         assert_eq!(&src[toks[0].span.clone()], "x");
         assert_eq!(&src[toks[2].span.clone()], "1");
+    }
+
+    #[test]
+    fn interpolacion_dentro_de_otra_conserva_su_posicion() {
+        let src = "\"{ \"{ 'x{y}' }\" }\"";
+        let mut toks = tokenizar(src).unwrap();
+        // Tres niveles: en cada uno, el primer token es un texto interpolado con una expresión.
+        for _ in 0..3 {
+            let Tok::Interpolado(partes) = toks.remove(0).tok else { panic!("no es interpolado") };
+            toks = partes.into_iter().find_map(|p| if let Parte::Expr(t) = p { Some(t) } else { None }).unwrap();
+        }
+        assert_eq!(&src[toks[0].span.clone()], "y");
     }
 
     #[test]

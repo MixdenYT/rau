@@ -1,0 +1,36 @@
+# Listas de booleanos, que son compactas (un byte por elemento): crear, agregar, leer, cambiar, recorrer, concatenar,
+# extender, comparar, ordenar, invertir, contiene, sacar, valores de un diccionario y crecer.
+b: lista[booleano] = []
+para i en rango(20):
+    agregar(b, i % 3 == 0)
+imprimir(b, largo(b), b[0], b[1], b[-1])
+b[1] = verdadero
+b[0] = falso
+imprimir(b[0], b[1])
+c = [verdadero, falso, falso, verdadero]
+d = c + [falso]
+imprimir(c, d, c == [verdadero, falso, falso, verdadero], c == d)
+n = 0
+para x en b:
+    si x:
+        n += 1
+imprimir(n)
+ordenar(c)
+imprimir(c)
+invertir(d)
+imprimir(d, contiene(d, verdadero), sacar(d), d)
+e: lista[booleano] = []
+e += c
+e += e
+imprimir(e)
+dic = {"a": verdadero, "b": falso, "c": verdadero}
+v = valores(dic)
+imprimir(v, largo(v))
+grande: lista[booleano] = []
+para i en rango(1000):
+    agregar(grande, i % 7 == 0)
+s = 0
+para i en rango(largo(grande)):
+    si grande[i]:
+        s += 1
+imprimir(s, grande[999], grande[-1])

@@ -1,0 +1,8 @@
+# La profundidad de las llamadas vuelve a su sitio al salir: dos bajadas de 9990 caben; una de 10001, no.
+func bajar(n: entero) -> entero:
+    si n == 0:
+        devolver 0
+    devolver bajar(n - 1) + 1
+
+imprimir(bajar(9990), bajar(9990))
+imprimir(bajar(10001))

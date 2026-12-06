@@ -1,0 +1,25 @@
+semilla(77)
+m = 1e-300
+para i en rango(1500):
+    a = aleatorio() * 4.0
+    b = aleatorio() * 40.0 - 20.0
+    imprimir(potencia(a, b), potencia(a * m, 0.1), potencia(a, aleatorio() * 600.0), potencia(a + 0.5, -aleatorio() * 900.0), potencia(1.0 + aleatorio() * 1e-9, 1e10 * aleatorio()), potencia(-a, decimal(aleatorio_entre(-9, 9))))
+    imprimir(potencia(a * 100.0, 1.0 / 3.0), potencia(2.0, b * 50.0), potencia(m, aleatorio()), potencia(10.0, decimal(aleatorio_entre(-320, 308))), potencia(a, 2.0), potencia(a, 0.5), potencia(a, -1.0), potencia(0.999999, b * 1e7))
+    m = m * 2.5
+inf = 1e308 * 10.0
+especiales = [0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 2.0, -2.0, 3.0, -3.0, 1e300, -1e300, 1e-300, 5e-324, inf, -inf, 2.5, 1e17, 4503599627370496.0, 9007199254740993.0, 1024.0, -1075.0]
+errores = 0
+para a en especiales:
+    para b en especiales:
+        si a == 0.0 y b < 0.0:
+            errores += 1
+        sino si a < 0.0 y a != -inf y b != piso_o_infinito(b):
+            errores += 1
+        sino:
+            imprimir(a, b, potencia(a, b))
+imprimir(errores)
+
+func piso_o_infinito(b: decimal) -> decimal:
+    si b > 1e18 o b < -1e18:
+        devolver b
+    devolver decimal(piso(b))

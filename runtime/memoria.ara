@@ -1,0 +1,114 @@
+# La memoria del runtime. Casi todo lo que crea un programa es pequeño y vive poco: los bloques de hasta 256 bytes
+# van de 16 en 16, y los mayores son potencias de dos. Un bloque libre queda en la lista de los de su tamaño (su
+# clase), de donde sale el siguiente: reservar y liberar son unas pocas instrucciones, sin cabecera por bloque.
+#
+# shortcut: los bloques libres ni se juntan ni se devuelven al anfitrión, y uno grande ocupa hasta el doble de lo
+# pedido; hacerlo si un programa de larga vida necesita recuperar la memoria de un pico.
+const PAGINA = 65536
+const PEQUENO = 256
+const CLASES = 48
+
+# La tabla con el primer bloque libre de cada clase (4 bytes cada uno).
+global libres = 0
+# Lo que queda sin repartir: desde `sin_usar` hasta `tope`.
+global sin_usar = 0
+global tope = 0
+
+func iniciar_memoria():
+    libres = fin_datos()
+    sin_usar = libres + CLASES * 4
+    tope = memoria_paginas() * PAGINA
+
+# Lo que mide de verdad un bloque de `n` bytes.
+func tamano_de(n: entero) -> entero:
+    si n <= PEQUENO:
+        devolver bits_y(n + 15, -16)
+    devolver bits_izq(1, 64 - ceros_delante(n - 1))
+
+# Pide al anfitrión al menos `falta` bytes más: como poco, un cuarto de lo que ya hay y 1 MiB.
+func crecer(falta: entero):
+    paginas = bits_der(falta + PAGINA - 1, 16)
+    si memoria_crecer(maximo(paginas, maximo(bits_der(memoria_paginas(), 2), 16))) < 0:
+        si memoria_crecer(paginas) < 0:
+            abortar()
+    tope = memoria_paginas() * PAGINA
+
+# Un bloque de al menos `n` bytes (`n` >= 1), alineado a 16 y sin limpiar.
+func reservar(n: entero) -> entero:
+    # Lo habitual es que haya un bloque libre de la clase: se hace aquí mismo, sin más llamadas. La clase: las 16
+    # primeras van de 16 en 16 bytes; las demás son las potencias de dos desde 512.
+    c = bits_der(n - 1, 4)
+    si n > PEQUENO:
+        c = 71 - ceros_delante(n - 1)
+    cabeza = libres + c * 4
+    p = leer32(cabeza)
+    si p != 0:
+        # Cada bloque libre guarda en sus primeros bytes la dirección del siguiente.
+        poner32(cabeza, leer32(p))
+        devolver p
+    devolver reservar_nuevo(n)
+
+# Corta un bloque de lo que queda sin repartir.
+func reservar_nuevo(n: entero) -> entero:
+    tamano = tamano_de(n)
+    p = sin_usar
+    si p + tamano > tope:
+        crecer(p + tamano - tope)
+    sin_usar = p + tamano
+    devolver p
+
+# Devuelve un bloque: `n` es lo que se pidió al reservarlo (o cualquier tamaño de su misma clase).
+func liberar(p: entero, n: entero):
+    c = bits_der(n - 1, 4)
+    si n > PEQUENO:
+        c = 71 - ceros_delante(n - 1)
+    cabeza = libres + c * 4
+    poner32(p, leer32(cabeza))
+    poner32(cabeza, p)
+
+# Copia `n` bytes a otro sitio (que no se pisa con el origen). Lo corto se copia aquí: llamar a la instrucción de
+# copiar memoria cuesta más que unas pocas lecturas y escrituras.
+func copiar(destino: entero, origen: entero, n: entero):
+    si n > 64:
+        copiar_memoria(destino, origen, n)
+        devolver
+    # De 8 en 8 bytes, y lo que sobra con un último trozo que acaba justo al final (puede repetir bytes ya copiados:
+    # como no se pisan origen y destino, da igual). Lo corto, igual con trozos de 4, 2 y 1.
+    si n >= 8:
+        i = 0
+        mientras i + 8 < n:
+            poner64(destino + i, leer64(origen + i))
+            i += 8
+        poner64(destino + n - 8, leer64(origen + n - 8))
+    sino si n >= 4:
+        poner32(destino, leer32(origen))
+        poner32(destino + n - 4, leer32(origen + n - 4))
+    sino si n >= 2:
+        poner16(destino, leer16(origen))
+        poner16(destino + n - 2, leer16(origen + n - 2))
+    sino si n == 1:
+        poner8(destino, leer8(origen))
+
+# Pone a cero `n` bytes (`n` es múltiplo de 8).
+func limpiar(dir: entero, n: entero):
+    si n > 128:
+        llenar_memoria(dir, 0, n)
+        devolver
+    i = 0
+    mientras i < n:
+        poner64(dir + i, 0)
+        i += 8
+
+# Para el anfitrión: pone a cero la memoria libre (lo que guardaban los bloques ya liberados), para que no ocupe
+# sitio en una foto de la memoria.
+func rt_limpiar_libres():
+    para c en rango(CLASES):
+        tamano = (c + 1) * 16
+        si c >= 16:
+            tamano = bits_izq(512, c - 16)
+        p = leer32(libres + c * 4)
+        mientras p != 0:
+            # Los 4 primeros bytes son la dirección del siguiente bloque libre: esos se quedan.
+            poner32(p + 4, 0)
+            limpiar(p + 8, tamano - 8)
+            p = leer32(p)

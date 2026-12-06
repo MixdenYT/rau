@@ -1,0 +1,20 @@
+# Divisiones y restos con variables que nunca bajan de 1 (el código máquina propio no comprueba el cero ni el
+# mínimo / -1), que nunca son negativas, y otras que sí: sumas de constantes, de variables que son constantes,
+# copias, y contadores.
+uno = 1
+cero = 0
+total = 0
+d = 1
+mientras d * d <= 1000:
+    si 1000 % d == 0:
+        total += d + 1000 // d
+    d += uno
+e = 3
+f = e + cero
+g = cero + cero + 5
+para i en rango(1, 50):
+    total += (i * 7) // f + (i * 11) % g + i // e
+    f = f + 1
+h = -9223372036854775807 - 1
+k = 2
+imprimir(total, h // k, h % k, -7 // k, -7 % k, h // f)

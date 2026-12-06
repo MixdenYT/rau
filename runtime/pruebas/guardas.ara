@@ -1,0 +1,49 @@
+# Lo que el código máquina sabe de una variable tras `si n < K: (sale)` (que no es negativa, y restarle no desborda),
+# de un resto entre una constante (`x % d`: de 0 a d - 1) y de `x ± k` en un `lea`. Y casos en que no vale.
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+imprimir(fib(20), fib(1), fib(-5))
+
+# Sin salir del `si`: n puede seguir siendo negativa, y restarle puede desbordar.
+func sin_salir(n: entero) -> entero:
+    si n < 2:
+        imprimir("pequeño")
+    devolver n - 1
+imprimir(sin_salir(5), sin_salir(-3))
+
+# Con `sino`: tras él, n puede ser cualquiera.
+func con_sino(n: entero) -> entero:
+    r = 0
+    si n < 0:
+        devolver -1
+    sino:
+        r = 1
+    devolver r + n - 3
+imprimir(con_sino(10), con_sino(-4))
+
+# n se cambia después: lo que se sabe no vale.
+func cambiada(n: entero) -> entero:
+    si n < 0:
+        devolver 0
+    n = n - 100
+    devolver n - 5
+imprimir(cambiada(3), cambiada(500))
+
+# Restos: de negativos también (redondea hacia abajo), y su cuadrado.
+s = 0
+para i en rango(-50, 50):
+    x = i % 7
+    s += x * x
+imprimir(s, (-7) % 3, 7 % 3, (-1) % 1000)
+
+# lea con sumas y restas de constantes (sin desbordar) y el desbordamiento que sí salta, en su sitio.
+func resta(n: entero) -> entero:
+    si n < 10:
+        devolver 0
+    devolver (n - 3) + (n + 4)
+imprimir(resta(20), resta(-5))
+func desborda(n: entero) -> entero:
+    devolver n - 1
+imprimir(desborda(-9223372036854775807 - 1))

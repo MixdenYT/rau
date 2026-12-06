@@ -1,6 +1,6 @@
 # Especificación del lenguaje Ara
 
-Versión de trabajo (borrador previo a la 1.0; implementación 0.3.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `crates/ara_interprete/tests` y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
+Versión de trabajo (borrador previo a la 1.0; implementación 0.4.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `crates/ara_interprete/tests` y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
 
 Notación: `A | B` alternativa, `[A]` opcional, `{A}` cero o más, `"x"` texto literal, `NL` salto de línea, `SANGRIA`/`DESANGRIA` inicio y fin de un bloque.
 
@@ -85,7 +85,7 @@ parametros    = ident ":" tipo { "," ident ":" tipo } [ "," ]
 bloque        = ":" NL SANGRIA { NL | sentencia } DESANGRIA
 ```
 
-Las sentencias del nivel superior forman el cuerpo principal del programa y se ejecutan en orden. `importar`, `const`, `global`, `estructura`, `enumeracion` y `func` solo pueden aparecer en el nivel superior; dentro de un bloque son errores («solo puede ir en el nivel superior», «no se pueden definir funciones dentro de bloques»). El primer parámetro de un método es el propio objeto y no lleva tipo: su tipo es el de la estructura (por costumbre se llama `este`).
+Las sentencias del nivel superior forman el cuerpo principal del programa y se ejecutan en orden. `importar`, `const`, `global`, `estructura`, `enumeracion` y `func` solo pueden aparecer en el nivel superior; dentro de un bloque son errores («solo puede ir en el nivel superior», «no se pueden definir funciones dentro de bloques»). El primer parámetro de un método es el propio objeto y no lleva tipo: su tipo es el de la estructura (por costumbre se llama `este`); un método sin él, o cuyo primer parámetro es de otro tipo, es un error («el método debe recibir el objeto como primer parámetro»).
 
 ### 2.2 Tipos
 
@@ -206,7 +206,7 @@ Una función con valor de retorno debe terminar en `devolver` en todas sus rutas
 
 ### 4.4 Valores compartidos
 
-Textos, listas, diccionarios y estructuras son referencias con conteo. Asignar (`b = a`), pasar un argumento o guardar en una lista **comparte** el objeto, salvo los textos, que son inmutables. Un objeto se libera cuando se suelta su última referencia; las referencias circulares a través de listas pueden dejar memoria sin liberar. En un programa que termina bien no queda ningún objeto vivo.
+Textos, listas, diccionarios y estructuras son referencias con conteo. Asignar (`b = a`), pasar un argumento o guardar en una lista **comparte** el objeto, salvo los textos, que son inmutables. Un objeto se libera cuando se suelta su última referencia; las referencias circulares a través de listas pueden dejar memoria sin liberar. En un programa que termina bien no queda ningún objeto vivo; si quedan (datos que se apuntan en círculo), al terminar se avisa por la salida de errores de cuántos son (`aviso: al terminar quedaron N objeto(s) sin liberar…`), sin cambiar el código de salida.
 
 ### 4.5 Listas
 
@@ -238,7 +238,7 @@ Los argumentos se evalúan de izquierda a derecha y se pasan por valor (las refe
 
 ### 5.1 Conversión con `entero`, `decimal`, `texto`
 
-`entero(decimal)` trunca hacia cero y falla si no cabe o es NaN/infinito («no se puede convertir el decimal a entero»); `entero(texto)` interpreta un entero decimal y falla si no lo es; `entero(booleano)` da 0 o 1. `decimal(x)` análogo. `texto(x)` convierte cualquier valor a su representación impresa.
+`entero(decimal)` trunca hacia cero y falla si no cabe o es NaN/infinito («no se puede convertir el decimal a entero»); `entero(texto)` interpreta un entero decimal y falla si no lo es; `entero(booleano)` da 0 o 1; `entero(variante)` da la posición de la variante en su enumeración. `decimal(x)` análogo (sin variantes). Cualquier otro tipo es un error de compilación. `texto(x)` convierte cualquier valor a su representación impresa.
 
 ### 5.2 Impresión
 
@@ -287,13 +287,16 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 
 - **Entrada y salida:** `imprimir`, `leer`.
 - **Conversión:** `texto`, `entero`, `decimal`.
-- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`, y las constantes `PI` y `E`.
+- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`.
 - **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
 - **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`.
 - **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`.
+- **Bytes y caracteres:** `bytes(texto)` (sus bytes en UTF-8, como `lista[entero]`), `texto_de_bytes(lista, desde, hasta)` (error si el tramo se sale, si algún valor no está entre 0 y 255 o si no forman UTF-8 válido), `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)`, `es_letra(código)` y `es_alfanumerico(código)` (por código Unicode; `falso` si el código no es de ningún carácter).
 - **Aleatorios y tiempo:** `aleatorio()` (decimal en [0, 1)), `aleatorio_entre(a, b)` (entero entre `a` y `b`, ambos incluidos; error si `a > b`), `semilla(n)` (fija la secuencia: misma semilla, mismos números), `ahora()` (segundos desde 1970 UTC, decimal) y `esperar(segundos)` (error si es negativo). El generador no es criptográfico.
 - **Red y entorno:** `tcp_escuchar(puerto)` (servidor en todas las interfaces; el puerto 0 elige uno), `tcp_puerto(servidor)`, `tcp_aceptar(servidor)` (espera una conexión y vacía antes la salida pendiente), `tcp_esperar(servidor, milisegundos)` (de 0 a 3600000; acepta y lee sin bloquearse de todas las conexiones que van llegando y devuelve la primera cuya petición está completa, llega al límite, se cierra o pasa de 2 s, ya leída para el siguiente `tcp_leer`; -1 si no hay ninguna a tiempo; en las conexiones que devuelve, los envíos no se bloquean: lo que el cliente aún no acepta espera en una cola de hasta 4 MiB que vacían los siguientes `tcp_esperar`, también tras `tcp_cerrar`, y un cliente que no avanza en 2 s se abandona; al cerrar el servidor se termina de enviar lo pendiente y, si el programa acaba sin cerrarlo, lo pendiente se pierde), `tcp_leer(conexion)` (la petición hasta la línea en blanco, máximo 16 KiB; vacío si el otro lado se va o tarda más de 2 s), `tcp_enviar(conexion, texto)` (los fallos de envío se ignoran), `tcp_enviar_archivo(conexion, ruta)` (envía los bytes de un archivo, binario o de texto), `tcp_enviar_archivo_gzip(conexion, ruta)` (igual, pero comprimido en gzip sobre la marcha), `tamano_archivo(ruta)` (sus bytes), `modificado_archivo(ruta)` (su última modificación, en segundos desde 1970), `crear_fecha(año, mes, día, hora, minuto, segundo)` y `formatear_fecha(segundos, formato)` (calendario gregoriano en UTC, años 1 a 9999; códigos `%Y %m %d %H %M %S %j %u %A %B %z %%`, cualquier otro es un error), `formatear_fecha_en(segundos, formato, desfase)` (con la hora de una zona de desfase fijo, en minutos respecto a UTC, de -1439 a 1439; sin horarios de verano ni zonas por nombre; la fecha local también debe caer en los años 1 a 9999), `http_pedir(método, url, cuerpo, cabeceras)` (igual con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`; cuerpo solo con `POST`, `PUT` y `PATCH`; cabeceras una por línea; un método o una cabecera no válidos dan un texto vacío), `http_obtener(url)` (GET de una dirección `http://` o `https://` con TLS; devuelve el cuerpo, o un texto vacío si falla, tarda más de 5 s, no responde 2xx o pasa de 1 MiB), `tcp_cerrar(h)` y `entorno(nombre)` (variable de entorno, vacío si no existe). Un servidor o una conexión es un `entero`; usar uno cerrado o inexistente es un error. Todo corre en un solo hilo (el recuento de referencias no es atómico): `tcp_aceptar` atiende de uno en uno y `tcp_esperar` reparte entre varias conexiones. Los servidores no hablan TLS (el HTTPS lo pone quien los aloja); el cliente HTTP sí.
 - **Bucles:** `rango` (solo en `para`).
+- **Código nativo:** `retrollamada(f)` (la dirección de la función `f` del programa, para dársela a una DLL; solo en los ejecutables de Windows x64, ver [`NATIVO.md`](NATIVO.md)).
+- **Anfitrión escrito en Ara:** `avisar(objeto, "evento", datos...)` (ejecuta en orden los `cuando evento` de la clase de script del objeto; ver [`NATIVO.md`](NATIVO.md)).
 
 ## 8. Módulos
 

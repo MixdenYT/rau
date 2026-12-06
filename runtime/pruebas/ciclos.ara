@@ -1,0 +1,11 @@
+# Datos que se apuntan en círculo a través de listas: el conteo de referencias no los libera, y al terminar se avisa
+# de cuántos objetos quedaron (en la salida de errores).
+estructura Nodo:
+    nombre: texto
+    vecinos: lista[Nodo]
+
+a = Nodo("a", [])
+b = Nodo("b", [])
+agregar(a.vecinos, b)
+agregar(b.vecinos, a)
+imprimir(largo(a.vecinos), largo(b.vecinos[0].vecinos))

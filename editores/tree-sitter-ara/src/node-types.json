@@ -1052,6 +1052,16 @@
           }
         ]
       },
+      "biblioteca": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "texto",
+            "named": true
+          }
+        ]
+      },
       "nombre": {
         "multiple": false,
         "required": true,
@@ -1081,6 +1091,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "bloque",
+          "named": true
+        },
         {
           "type": "parametro",
           "named": true

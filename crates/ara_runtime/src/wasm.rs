@@ -9,7 +9,9 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 use crate::soporte::{self, Ctx, Descriptor, Texto};
-use std::io::{BufRead, Write};
+#[cfg(not(feature = "sistema"))]
+use std::io::BufRead;
+use std::io::Write;
 
 #[link(wasm_import_module = "anfitrion")]
 unsafe extern "C" {
@@ -31,14 +33,17 @@ impl Write for Salida {
 }
 
 /// `leer()` no tiene de dónde leer en WebAssembly: siempre llega al final de la entrada.
+#[cfg(not(feature = "sistema"))]
 struct SinEntrada;
 
+#[cfg(not(feature = "sistema"))]
 impl std::io::Read for SinEntrada {
     fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
         Ok(0)
     }
 }
 
+#[cfg(not(feature = "sistema"))]
 impl BufRead for SinEntrada {
     fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
         Ok(&[])
@@ -47,10 +52,89 @@ impl BufRead for SinEntrada {
     fn consume(&mut self, _: usize) {}
 }
 
+/// Con la característica `sistema`, los archivos y la entrada los da el anfitrión:
+/// `__ara_sistema(op, ruta, largo_ruta, datos, largo_datos) -> u64`.
+///
+/// - `op` 0: lee el archivo `ruta`. Devuelve `puntero << 32 | largo`: el anfitrión pide la memoria con
+///   `ara_wasm_reservar(largo)` y escribe ahí los bytes (o devuelve 0 si el archivo está vacío).
+/// - `op` 1: escribe `datos` en el archivo `ruta` (lo crea o lo sustituye); `op` 2: los añade al final. Devuelve 0.
+/// - `op` 3: 1 si `ruta` es un archivo que existe, 0 si no.
+/// - `op` 4: lee una línea de la entrada, con su salto de línea si lo tiene; se devuelve como en `op` 0.
+///
+/// Si no se puede (el archivo no existe, se acabó la entrada...), devuelve `u64::MAX`.
+#[cfg(feature = "sistema")]
+pub(crate) mod sistema {
+    #[link(wasm_import_module = "anfitrion")]
+    unsafe extern "C" {
+        #[link_name = "__ara_sistema"]
+        fn sistema(op: u32, ruta: *const u8, largo_ruta: usize, datos: *const u8, largo_datos: usize) -> u64;
+    }
+
+    fn pedir(op: u32, ruta: &str, datos: &[u8]) -> Option<u64> {
+        let r = unsafe { sistema(op, ruta.as_ptr(), ruta.len(), datos.as_ptr(), datos.len()) };
+        (r != u64::MAX).then_some(r)
+    }
+
+    fn bytes(r: u64) -> Vec<u8> {
+        let (puntero, largo) = ((r >> 32) as usize as *mut u8, (r & 0xffff_ffff) as usize);
+        if largo == 0 {
+            return Vec::new();
+        }
+        // SAFETY: el anfitrión reservó `largo` bytes con `ara_wasm_reservar` (capacidad `largo`) y los llenó.
+        unsafe { Vec::from_raw_parts(puntero, largo, largo) }
+    }
+
+    pub fn leer(ruta: &str) -> Option<Vec<u8>> {
+        pedir(0, ruta, &[]).map(bytes)
+    }
+
+    pub fn escribir(ruta: &str, datos: &[u8], al_final: bool) -> bool {
+        pedir(if al_final { 2 } else { 1 }, ruta, datos).is_some()
+    }
+
+    pub fn existe(ruta: &str) -> bool {
+        pedir(3, ruta, &[]) == Some(1)
+    }
+
+    /// La entrada del programa: se le pide al anfitrión línea a línea.
+    #[derive(Default)]
+    pub struct Entrada {
+        linea: Vec<u8>,
+        leidos: usize,
+    }
+
+    impl std::io::BufRead for Entrada {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            if self.leidos >= self.linea.len() {
+                self.linea = pedir(4, "", &[]).map(bytes).unwrap_or_default();
+                self.leidos = 0;
+            }
+            Ok(&self.linea[self.leidos..])
+        }
+
+        fn consume(&mut self, n: usize) {
+            self.leidos += n;
+        }
+    }
+
+    impl std::io::Read for Entrada {
+        fn read(&mut self, destino: &mut [u8]) -> std::io::Result<usize> {
+            let datos = std::io::BufRead::fill_buf(self)?;
+            let n = datos.len().min(destino.len());
+            destino[..n].copy_from_slice(&datos[..n]);
+            self.leidos += n;
+            Ok(n)
+        }
+    }
+}
+
 /// Un contexto nuevo para ejecutar un programa. Vive hasta el final (cada ejecución crea el suyo).
 #[unsafe(no_mangle)]
 pub extern "C" fn ara_wasm_ctx() -> *mut Ctx<'static> {
     let salida: &'static mut Salida = Box::leak(Box::new(Salida));
+    #[cfg(feature = "sistema")]
+    let entrada: &'static mut sistema::Entrada = Box::leak(Box::default());
+    #[cfg(not(feature = "sistema"))]
     let entrada: &'static mut SinEntrada = Box::leak(Box::new(SinEntrada));
     Box::into_raw(Box::new(Ctx::nuevo(salida, entrada)))
 }

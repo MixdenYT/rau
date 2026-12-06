@@ -1,2 +1,3 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Los .ara se guardan y se sacan con LF en todos los sistemas: el formateador, las pruebas de
+# paridad byte a byte y los .wasm versionados no deben depender de los finales de línea de git.
+*.ara text eol=lf

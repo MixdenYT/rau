@@ -1,0 +1,20 @@
+# Más variables que nunca valen menos de 1 o nunca son negativas: productos por constantes (también en variables),
+# `otra + k` con k >= 1, enteros que pasan a decimal; y dividir entre ellas.
+func serie(n: entero) -> decimal:
+    suma = 0.0
+    para i en rango(n):
+        suma += 1.0 / (2 * i + 1)
+        suma -= 1.0 / (i * 3 + 2)
+    devolver suma
+
+dos = 2
+total = 0
+para i en rango(30):
+    a = i * dos
+    b = a + 1
+    c = b * 3
+    total += 1000 // b + 999 % c + (i * 5) // (dos * 1 + 0)
+imprimir(redondear(serie(1000) * 1000000.0), total)
+x = 0
+d = x * 3
+imprimir(10 // (d + 1))

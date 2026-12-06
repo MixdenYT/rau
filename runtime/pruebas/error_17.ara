@@ -1,0 +1,4 @@
+func baja(n: entero) -> entero:
+    devolver baja(n + 1) + 1
+
+imprimir(baja(0))

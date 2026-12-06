@@ -34,20 +34,40 @@ Un módulo de WebAssembly no tiene sistema operativo, así que estas integradas 
 
 | Integradas | En WebAssembly |
 |---|---|
-| `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `tamano_archivo`, `modificado_archivo` | error: «en WebAssembly no hay archivos ni red» |
+| `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `tamano_archivo`, `modificado_archivo`, `leer_bytes`, `escribir_bytes` | error: «en WebAssembly no hay archivos ni red» |
 | `existe_archivo` | `falso` |
 | `tcp_*` | error |
 | `http_obtener`, `http_pedir`, `entorno` | texto vacío |
 | `esperar` | pausa sin bloquear si hay JSPI (Electron 44+, Chrome 137+, Node 25+); sin JSPI, error |
 | `leer` | siempre llega al final de la entrada (texto vacío) |
 
+Con **el runtime de consola** (`crates/ara_wasm/runtime/ara_runtime_sistema.wasm`, que también compila `herramientas/runtime-wasm.sh`) sí hay archivos y entrada: `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `leer_bytes`, `escribir_bytes`, `existe_archivo` y `leer` se los piden al anfitrión (`anfitrion.__ara_sistema`), y el cargador se los da con la opción `sistema`. En Node ya viene hecho: `node ara.mjs programa.wasm ara_runtime_sistema.wasm` usa los archivos del disco y la entrada estándar. Exporta lo mismo que el runtime normal, así que sirve para cualquier programa compilado; es como se ejecuta el compilador de Ara compilado por sí mismo ([`compilador/`](../compilador/README.md)). El runtime normal no cambia: no le pide nada de esto al anfitrión.
+
 `ahora()` sí funciona: la da el anfitrión. `aleatorio` también, y con `semilla` la secuencia es la misma que en el JIT.
 
 La recursión tiene el mismo límite de 10 000 llamadas, pero la pila del navegador es más pequeña. Si se acaba antes, el cargador lo convierte en el error «demasiada recursión: se acabó la pila de WebAssembly». En Node se puede ampliar con `node --stack-size=7800`.
 
+## La foto de la memoria
+
+Todo el estado de un programa de Ara está en su memoria (un solo bloque) y en las variables globales de sus módulos. El cargador puede copiarlo entero y devolverlo después:
+
+```js
+const ara = await cargar(programa, { runtime, foto: true });   // el programa y el runtime, como bytes
+const foto = ara.foto();          // un Uint8Array: se puede guardar en disco
+ara.restaurar(foto);              // el programa queda como estaba al hacerla
+const otro = await cargar(programa, { runtime, foto });        // un juego nuevo que arranca de la foto
+```
+
+Sirve para guardar y cargar la partida, y para «cocinar» un nivel: se construye una vez (al exportar el juego), se guarda la foto y el juego arranca de ella sin volver a construirlo. Con un mundo de 300 000 casillas y un diccionario de 300 000 nombres, construirlo tarda unos 110 ms y restaurarlo de la foto, entre 10 y 30.
+
+- La foto solo vale para el mismo programa y el mismo runtime (lleva una huella de los dos; con otros, `restaurar` falla).
+- Lo que guarda el anfitrión (sus nodos, sus texturas) no va en la foto: los objetos de Ara vuelven con los mismos manejadores, y es el anfitrión quien tiene que conservar o rehacer lo que señalan.
+- Se hace entre dos llamadas al programa, nunca con un evento a medias en un `esperar`.
+- Guarda solo lo que no es cero. Con el runtime escrito en Ara tampoco lleva la memoria ya liberada (la del ejemplo ocupa 21 MiB); con el de Rust sí (33 MiB). No va comprimida: al guardarla en disco se puede comprimir.
+
 ## Cómo está hecho
 
-- **`ara_runtime`** es el runtime de siempre (`soporte.rs` y `biblioteca.rs`), sacado del JIT a su propio crate. Se compila para `wasm32` con `herramientas/runtime-wasm.sh` y el resultado se guarda en `crates/ara_wasm/runtime/ara_runtime.wasm` (unos 220 KB). Si sus fuentes cambian y no se recompila, la prueba `runtime_al_dia` falla. Lo exclusivo de WebAssembly está en `wasm.rs`:
+- **El runtime** que va con cada programa (`ara_runtime.wasm`) es el escrito en Ara (`runtime/`, ver su README), compilado con `herramientas/runtime-ara.sh`. El de Rust (`ara_runtime`: `soporte.rs` y `biblioteca.rs`, el mismo del JIT, compilado para `wasm32` con `herramientas/runtime-wasm.sh`) queda en `crates/ara_wasm/runtime/rust/` como referencia: las pruebas comprueban que los dos hacen lo mismo.
   - crear el contexto;
   - los literales de texto;
   - los descriptores de estructuras y enumeraciones;
@@ -58,6 +78,10 @@ La recursión tiene el mismo límite de 10 000 llamadas, pero la pila del navega
 - **`ara_web`** es el compilador entero (lexer, comprobador y `ara_wasm`) compilado a WebAssembly con `herramientas/compilador-wasm.sh`, con el runtime dentro. `js/compilador.mjs` lo envuelve: `crearCompilador(bytes)` da `compilar([[archivo, texto], ...])` (el módulo, o los errores con archivo, línea y columna) y `formatear(texto)`. Es lo que usa el editor de Falcon Engine ([`JUEGOS.md`](JUEGOS.md#4-ara-dentro-de-falcon-engine)).
 
 Para compilar el runtime hace falta el objetivo `wasm32-unknown-unknown` (`rustup target add wasm32-unknown-unknown`). Donde no se pueda instalar, basta con las fuentes de la biblioteca estándar (`rust-src`) y `ARA_BUILD_STD=1 herramientas/runtime-wasm.sh`.
+
+### Listas compactas de booleanos
+
+Los elementos de una lista ocupan una ranura de 8 bytes (un entero, los bits de un decimal o la dirección de un texto, una lista, un diccionario o un objeto), salvo los de una `lista[booleano]`, que ocupan **un byte** (0 o 1): el tipo de los elementos se sabe al compilar, así que el código generado (`i64.load8_u` e `i64.store8` y la dirección `datos + i`, sin desplazar) no comprueba nada al ejecutarse. La capacidad cuenta elementos. Lo hacen igual los dos generadores (`generar.ara` y `ara_wasm`), los dos runtimes (el de Rust según `Lista::compacta` y el de Ara según `tam_elemento`), el JIT y el código máquina propio. Una criba de 5 millones pasa de 40 MB a 5 MB.
 
 ### Cuentas de referencias sin llamar al runtime
 

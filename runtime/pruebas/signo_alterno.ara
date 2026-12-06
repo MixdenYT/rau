@@ -1,0 +1,73 @@
+# Un decimal que solo cambia de signo en cada vuelta (`signo = -signo`) de un bucle desenrollado de 2 en 2: en el
+# primer cuerpo vale la constante con que empieza y en el segundo, su contraria. Si se lee después del bucle, empieza
+# sin constante, cambia de otra forma o una vuelta puede saltarse el cambio, sigue igual.
+func serie(n: entero) -> decimal:
+    s = 0.0
+    signo = 1.0
+    para i en rango(n):
+        s += signo / (2 * i + 1)
+        signo = -signo
+    devolver 4.0 * s
+imprimir(serie(1000), serie(0), serie(2))
+
+# Empieza en -2.5.
+func otra(n: entero) -> decimal:
+    s = 0.0
+    signo = -2.5
+    para i en rango(n):
+        s += signo * i
+        signo = -signo
+    devolver s
+imprimir(otra(10))
+
+# Se lee después del bucle.
+func detras(n: entero) -> decimal:
+    s = 0.0
+    signo = 1.0
+    para i en rango(n):
+        s += signo * i
+        signo = -signo
+    devolver s + signo * 1000.0
+imprimir(detras(10))
+
+# Empieza con un parámetro.
+func desde(n: entero, inicio: decimal) -> decimal:
+    s = 0.0
+    signo = inicio
+    para i en rango(n):
+        s += signo * i
+        signo = -signo
+    devolver s
+imprimir(desde(10, 3.0))
+
+# `continuar` antes del cambio: algunas vueltas no cambian el signo.
+func saltando(n: entero) -> decimal:
+    s = 0.0
+    signo = 1.0
+    para i en rango(n):
+        si i % 3 == 0:
+            continuar
+        s += signo * i
+        signo = -signo
+    devolver s
+imprimir(saltando(12))
+
+# Se lee después de cambiarlo, en la misma vuelta.
+func despues(n: entero) -> decimal:
+    s = 0.0
+    signo = 1.0
+    para i en rango(n):
+        signo = -signo
+        s += signo * i
+    devolver s
+imprimir(despues(10))
+
+# Un cambio que no es solo de signo.
+func doble(n: entero) -> decimal:
+    s = 0.0
+    signo = 1.0
+    para i en rango(n):
+        s += signo
+        signo = -signo * 2.0
+    devolver s
+imprimir(doble(10))

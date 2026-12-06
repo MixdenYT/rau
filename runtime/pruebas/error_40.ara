@@ -1,0 +1,5 @@
+func menos(a: entero, b: entero) -> entero:
+    devolver a - b
+
+imprimir(menos(-9223372036854775807, 1), menos(9223372036854775807, -0))
+imprimir(menos(-9223372036854775807, 2))

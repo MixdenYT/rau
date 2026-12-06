@@ -1,0 +1,33 @@
+# Listas literales que no salen de su función (el optimizador las cambia por una variable por elemento): leer y
+# cambiar elementos con índices constantes (también negativos), textos dentro, `l = [l[1], l[0]]` (lee lo que
+# cambia), y otras que no se pueden cambiar (un índice variable, de otro largo, que sale de la función).
+func pares(n: entero) -> entero:
+    total = 0
+    para i en rango(n):
+        p = [i, i * 2, i * 3]
+        p[1] = p[1] + p[-1]
+        total += p[0] + p[1] - p[-3]
+    devolver total
+
+func nombres() -> texto:
+    t = ["a", "b"]
+    para i en rango(3):
+        t = [t[1] + "x", t[0]]
+    devolver t[0] + "-" + t[1]
+
+func variable(k: entero) -> entero:
+    l = [10, 20, 30]
+    devolver l[k]
+
+func otro_largo(c: booleano) -> entero:
+    l = [1, 2]
+    si c:
+        l = [1, 2, 3]
+    devolver l[1]
+
+func sale() -> lista[entero]:
+    l = [4, 5]
+    l[0] = 9
+    devolver l
+
+imprimir(pares(10), nombres(), variable(2), variable(-1), otro_largo(verdadero), sale())

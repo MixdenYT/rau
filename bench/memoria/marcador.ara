@@ -1,0 +1,6 @@
+# Textos que se rehacen cada fotograma (un marcador).
+total = 0
+para i en rango(1000000):
+    s = "Puntos: {i} vidas: {i % 3}"
+    total += largo(s)
+imprimir(total)

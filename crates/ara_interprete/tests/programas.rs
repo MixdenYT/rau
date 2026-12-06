@@ -311,6 +311,30 @@ imprimir(s)
 }
 
 #[test]
+fn entero_y_decimal_solo_convierten_numeros_textos_y_booleanos() {
+    // Antes `entero(lista)` daba la dirección de la lista, y `decimal(estructura)` tiraba el compilador.
+    error_contiene("x = entero([1])\n", "`entero` no puede convertir un valor de tipo lista[entero]");
+    error_contiene("estructura P:\n    x: entero\n\nd = decimal(P(1))\n", "`decimal` no puede convertir un valor de tipo P");
+    error_contiene("x = entero({\"a\": 1})\n", "no puede convertir");
+    error_contiene("enumeracion Color:\n    rojo\n    verde\n\nd = decimal(Color.verde)\n", "`decimal` no puede convertir un valor de tipo Color");
+    assert_eq!(correr("enumeracion Color:\n    rojo\n    verde\n\nimprimir(entero(Color.verde), entero(verdadero), decimal(falso), entero(\"7\"), decimal(2))\n"), Ok("1 1 0.0 7 2.0\n".to_string()));
+}
+
+#[test]
+fn un_metodo_recibe_el_objeto() {
+    // Antes un `crear()` sin parámetros tiraba el compilador, y un método sin `este` recibía el objeto como si
+    // fuera su primer parámetro, fuera del tipo que fuera.
+    error_contiene("estructura P:\n    x: entero\n\n    func crear():\n        pasar\n\np = P()\n", "el método `P.crear` debe recibir el objeto");
+    error_contiene("estructura P:\n    x: entero\n\n    func doble(n: entero) -> entero:\n        devolver n * 2\n\np = P(1)\nimprimir(p.doble())\n", "el método `P.doble` debe recibir el objeto");
+    assert_eq!(correr_con("estructura P:\n    x: entero\n\n    func doble(yo: P) -> entero:\n        devolver yo.x * 2\n\nimprimir(P(4).doble())\n", true), Ok("8\n".to_string()));
+}
+
+#[test]
+fn una_lista_vacia_toma_el_tipo_del_contenedor_al_guardarla() {
+    assert_eq!(correr_con("d: diccionario[texto, lista[entero]] = {}\nd[\"a\"] = []\nagregar(d[\"a\"], 1)\nxs = [[1]]\nxs[0] = []\nimprimir(d, xs)\n", true), Ok("{'a': [1]} [[]]\n".to_string()));
+}
+
+#[test]
 fn errores_de_interpolacion() {
     error_contiene("imprimir(\"a {}\")\n", "expresión vacía");
     error_contiene("imprimir(\"a {1 2}\")\n", "se esperaba `}`");
@@ -911,6 +935,16 @@ fn correr_modulos(archivos: &[(&str, &str)]) -> Result<String, String> {
 }
 
 #[test]
+fn segun_cuenta_las_variantes_escritas_con_su_modulo() {
+    // Antes `caso colores.Color.rojo:` no contaba como cubierta y el `segun` daba «no cubre todas las variantes».
+    let r = correr_modulos(&[
+        ("main.ara", "importar colores\nc = colores.Color.verde\nsegun c:\n    caso colores.Color.rojo:\n        imprimir(\"r\")\n    caso colores.Color.verde:\n        imprimir(\"v\")\n"),
+        ("colores.ara", "enumeracion Color:\n    rojo\n    verde\n"),
+    ]);
+    assert_eq!(r, Ok("v\n".to_string()));
+}
+
+#[test]
 fn importar_junta_funciones_estructuras_y_enumeraciones() {
     let r = correr_modulos(&[
         ("main.ara", "importar formas\nimportar util.mates\nc = Cuadrado(3)\nimprimir(c.area(), doble(4), tam(c), Tam.grande)\n"),
@@ -1029,6 +1063,41 @@ x = 10
 imprimir(raiz(x) * raiz(x) > 9.99, potencia(x, 3) + 1, abs(x - 20), maximo(x, abs(-x * 2)))
 ";
     assert_eq!(ok(src), "5 2.5 3 4.0 1.4142135623730951 1024 0.5 1.4142135623730951 1\n3 7 1.0 2.5 -0.0 2.0\n2 3 2 4 -2 -3 -2 5 7\n3.141592653589793 2.718281828459045 6.283185307179586 3.141592653589793\nverdadero 1001 10 20\n");
+}
+
+#[test]
+fn trigonometria() {
+    // La de fdlibm (crate `libm`) en el JIT y en las closures; la misma, portada a Ara, en el runtime de WebAssembly.
+    let src = "\
+imprimir(sen(0), cos(0), tan(0), sen(PI / 6), cos(PI / 3), sen(PI / 2), cos(PI), tan(PI / 4))
+imprimir(sen(1e10), cos(1e10), tan(1e10), sen(1e300), cos(-1e300), tan(-1e300))
+imprimir(sen(-0.5), cos(-2), tan(-3), sen(-0.0), cos(1e-30), tan(1e22))
+imprimir(asen(1), acos(-1), atan(1), asen(0.5), acos(0.5), atan(-1e20), asen(2), acos(-0.75), atan(0.6))
+imprimir(atan2(1, 1), atan2(1, -1), atan2(-1, -1), atan2(-1, 1), atan2(0, 1), atan2(0.0, -1), atan2(-0.0, -1), atan2(0, 0), atan2(1, 0), atan2(-1, 0))
+x = 0.0
+s = 0.0
+para i en rango(1000):
+    s += sen(x) * cos(x) - tan(x / 4.0) + atan2(x, 1.0 - x)
+    x += 0.37
+imprimir(s)
+
+func seno(grados: decimal) -> decimal:
+    devolver sen(grados * PI / 180.0)
+
+imprimir(seno(30))
+";
+    assert_eq!(
+        ok(src),
+        "0.0 1.0 0.0 0.49999999999999994 0.5000000000000001 1.0 -1.0 0.9999999999999999\n\
+         -0.4875060250875107 0.873119622676856 -0.5583496378112418 -0.8178819121159085 -0.5753861119575491 -1.4214488238747245\n\
+         -0.479425538604203 -0.4161468365471424 0.1425465430742778 -0.0 1.0 -1.628778225606899\n\
+         1.5707963267948966 3.141592653589793 0.7853981633974483 0.5235987755982989 1.0471975511965979 -1.5707963267948966 nan 2.4188584057763776 0.5404195002705842\n\
+         0.7853981633974483 2.356194490192345 -2.356194490192345 -0.7853981633974483 0.0 3.141592653589793 -3.141592653589793 0.0 1.5707963267948966 -1.5707963267948966\n\
+         3544.669346927149\n0.49999999999999994\n"
+    );
+    error_contiene("imprimir(atan2(1))\n", "espera 2 argumento(s), pero recibe 1");
+    error_contiene("imprimir(sen(\"x\"))\n", "solo funciona con números");
+    error_contiene("func tan(x: decimal) -> decimal:\n    devolver x\n", "función integrada");
 }
 
 #[test]
@@ -1159,7 +1228,7 @@ imprimir(sacar(tt), largo(tt))
 #[test]
 fn archivos() {
     let ruta = std::env::temp_dir().join(format!("ara_prueba_{}.txt", std::process::id()));
-    let r = ruta.to_str().unwrap();
+    let r = &ruta.to_str().unwrap().replace('\\', "/");
     let src = format!(
         "\
 r = \"{r}\"
@@ -1383,6 +1452,45 @@ imprimir(vacio, {1: 1, 2: 2.5})
         ok_jit(src),
         "{'ana': 31, 'luis': 26, 'marta': 41} 3 31\n['ana', 'luis', 'marta'] [31, 26, 41] verdadero falso\nana 31\nmarta 41\ndos {1: 'uno', 2: 'dos', 10: 'diez'} {1: 'uno', 2: 'dos', 10: 'diez'}\n{1: 2.0} {1: 1.0, 2: 2.5}\n"
     );
+}
+
+#[test]
+fn diccionarios_quitar_conserva_el_orden_y_lo_demas() {
+    // Quitar deja huecos que se compactan cuando son mayoría: el orden, las búsquedas y volver a poner siguen bien.
+    let src = "\
+d: diccionario[texto, entero] = {}
+para i en rango(40):
+    d[\"k{i}\"] = i
+para i en rango(40):
+    si i % 4 != 3:
+        quitar(d, \"k{i}\")
+d[\"k0\"] = 100
+d[\"k7\"] += 1
+imprimir(d, largo(d))
+imprimir(claves(d), valores(d), tiene(d, \"k1\"), tiene(d, \"k39\"))
+suma = 0
+para k en d:
+    suma += d[k]
+imprimir(suma)
+n: diccionario[entero, texto] = {}
+para i en rango(10):
+    n[i] = \"v{i}\"
+para i en rango(9):
+    quitar(n, i)
+n[3] = \"tres\"
+imprimir(n, largo(n), n[9])
+para i en rango(1000):
+    n[i + 100] = \"x\"
+    quitar(n, i + 100)
+imprimir(n)
+";
+    assert_eq!(
+        ok_jit(src),
+        "{'k3': 3, 'k7': 8, 'k11': 11, 'k15': 15, 'k19': 19, 'k23': 23, 'k27': 27, 'k31': 31, 'k35': 35, 'k39': 39, 'k0': 100} 11\n\
+['k3', 'k7', 'k11', 'k15', 'k19', 'k23', 'k27', 'k31', 'k35', 'k39', 'k0'] [3, 8, 11, 15, 19, 23, 27, 31, 35, 39, 100] falso verdadero\n311\n\
+{9: 'v9', 3: 'tres'} 2 v9\n{9: 'v9', 3: 'tres'}\n"
+    );
+    error_jit("d = {1: 2}\nquitar(d, 1)\nimprimir(d[1])\n", "la clave 1 no existe");
 }
 
 #[test]
@@ -2100,4 +2208,191 @@ imprimir(largo(c.hijo))
 #[test]
 fn campo_prestado_fuera_de_rango_no_pierde_memoria() {
     error_jit("estructura C:\n    xs: lista[texto]\nc = C([\"a\"])\nimprimir(c.xs[3])\n", "fuera de rango");
+}
+
+// ---------- Bucles paralelos ----------
+
+/// Lo común de las pruebas: una lista de entrada y otra de salida de `n` elementos.
+const PARALELO: &str = "\
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+";
+
+#[test]
+fn bucle_paralelo_da_lo_mismo_que_en_orden() {
+    // Funciones (también recursivas), bucles dentro, `continuar`, varias listas de salida, decimales y booleanos,
+    // leer cualquier posición de las listas en las que no se escribe y `lista[i] += …`.
+    let cuerpo = "\
+factor = 2.0
+i = 77
+paralelo para i en rango(1, n):
+    es[i] = collatz(i) + fib(i % 15) + baja(i * 3) - i * 3
+    si i % 3 == 0:
+        continuar
+    suma = 0.0
+    para j en rango(i - 2, i + 3):
+        si j >= 0 y j < largo(xs):
+            suma += xs[j] * factor
+    ys[i] = suma
+    ys[i] += xs[n - 1 - i]
+    j = i
+    mientras j > 0:
+        j = j // 2
+        ys[i] += 1
+    bs[i] = es[i] % 2 == 0 o no (xs[i] > 10.0)
+total = 0.0
+pares = 0
+largo_mayor = 0
+para k en rango(n):
+    total += ys[k]
+    largo_mayor = maximo(largo_mayor, es[k])
+    si bs[k]:
+        pares += 1
+imprimir(total, pares, largo_mayor, es[0], ys[0], bs[0], es[27], ys[2999], i)
+paralelo para i en rango(0):
+    es[i] = 1 // 0
+paralelo para i en rango(5, 2):
+    es[i] = 1 // 0
+paralelo para i en rango(2):
+    es[i] = -1
+imprimir(es[0], es[1], es[2])
+";
+    let paralelo = ok_jit(&format!("{PARALELO}{cuerpo}"));
+    // El mismo programa con bucles normales (las variables del bucle paralelo son solo suyas: `i` sigue en 77).
+    let en_orden = ok_jit(&format!("{PARALELO}{}", cuerpo.replace("paralelo para i ", "para ii ").replace("es[i]", "es[ii]").replace("ys[i]", "ys[ii]").replace("bs[i]", "bs[ii]").replace("xs[i]", "xs[ii]").replace("(i)", "(ii)").replace("(i %", "(ii %").replace("si i %", "si ii %").replace("(i - 2, i + 3)", "(ii - 2, ii + 3)").replace("n - 1 - i]", "n - 1 - ii]").replace("j = i\n", "j = ii\n")));
+    assert_eq!(paralelo, en_orden);
+    assert!(paralelo.ends_with(" 77\n-1 -1 2\n"), "{paralelo}");
+}
+
+#[test]
+fn bucle_paralelo_da_el_primer_error_como_en_orden() {
+    // Fallan varias vueltas, en hilos distintos y con errores distintos: cuenta la primera.
+    for (cuerpo, mensaje, trozo) in [
+        ("    es[i] = 100 // (i - 900) + entero(xs[i + 2000])\n", "división entre cero", "100 // (i - 900)"),
+        ("    es[i] = es[i] + entero(xs[i + 50]) + 100 // (2900 - i)\n", "división entre cero", "100 // (2900 - i)"),
+        ("    ys[i] = xs[i * 3]\n", "fuera de rango", "xs[i * 3]"),
+        ("    es[i] = baja(i * 5)\n", "demasiada recursión", "baja"),
+        ("    es[i] = fib(20) * 9000000000000000 * (i - 40)\n", "desbordamiento", ""),
+    ] {
+        let src = format!("{PARALELO}paralelo para i en rango(n):\n{cuerpo}");
+        let hir = ara_semantica::comprobar(&ara_sintaxis::analizar(&src).unwrap()).unwrap();
+        let mut salida = Vec::new();
+        let r = ara_interprete::ejecutar(&hir, &mut salida);
+        wasm::comparar(&hir, &salida, &r);
+        let ara_interprete::ErrorEjecucion(msg, pos) = r.unwrap_err();
+        assert!(msg.contains(mensaje), "{msg}");
+        if !trozo.is_empty() {
+            assert_eq!(&src[pos.clone().unwrap()], trozo, "{msg}");
+        }
+        // En orden da exactamente el mismo error.
+        let en_orden = src.replace("paralelo para", "para");
+        let hir = ara_semantica::comprobar(&ara_sintaxis::analizar(&en_orden).unwrap()).unwrap();
+        let ara_interprete::ErrorEjecucion(msg2, pos2) = ara_interprete::ejecutar(&hir, &mut Vec::new()).unwrap_err();
+        // (Lo que está después de la palabra `paralelo` queda 9 bytes antes en el programa en orden.)
+        let corte = src.find("paralelo para").unwrap();
+        let movida = pos2.map(|p| if p.start >= corte { p.start + "paralelo ".len() } else { p.start });
+        assert_eq!((msg, pos.map(|p| p.start)), (msg2, movida), "{cuerpo}");
+    }
+}
+
+#[test]
+fn bucle_paralelo_con_la_misma_lista_bajo_dos_nombres_va_en_orden() {
+    // `otra` es la misma lista que `es`: cada vuelta lee lo que escribió la anterior, así que solo sale bien en orden.
+    let src = format!("{PARALELO}otra = es\nparalelo para i en rango(1, n):\n    es[i] = otra[i - 1] + 1\nimprimir(es[1], es[1500], es[2999])\n");
+    assert_eq!(ok_jit(&src), "1 1500 2999\n");
+}
+
+#[test]
+fn bucle_paralelo_rechaza_lo_que_no_se_puede_repartir() {
+    for (cuerpo, error) in [
+        ("    ys[0] = xs[i]\n", "solo se puede escribir en `ys[i]`"),
+        ("    ys[i] = ys[i - 1] + 1.0\n", "de `ys` solo se puede leer `ys[i]`"),
+        ("    n = n + 1\n", "cambia `n`, que es de fuera del bucle"),
+        ("    imprimir(i)\n", "no se puede imprimir"),
+        ("    agregar(es, i)\n", "solo se pueden hacer cuentas con números"),
+        ("    t = texto(i)\n", "solo se pueden hacer cuentas con números"),
+        ("    si i > 3:\n        romper\n", "`romper` no se puede usar"),
+        ("    i = 3\n", "no se puede cambiar `i`"),
+        ("    para k en rango(3):\n        ys[i] = 1.0\n", "la variable `k` de este bucle ya existe fuera"),
+        ("    para x en xs:\n        ys[i] = x\n", "solo se pueden hacer cuentas con números"),
+        ("    si xs[i] > 3.0:\n        v = 2.0\n    ys[i] = v\n", "`v` puede no tener valor en esta vuelta"),
+        ("    mientras ys[i] < 3.0:\n        w = 1.0\n        ys[i] += w\n    ys[i] = w\n", "`w` puede no tener valor"),
+        ("    paralelo para j en rango(3):\n        ys[j] = 1.0\n", "un bucle paralelo no puede ir dentro de otro"),
+        ("    es[i] = ruidosa(i)\n", "llama a `ruidosa`, que hace algo más que cuentas"),
+        ("    es[i] = indirecta(i)\n", "llama a `indirecta`, que hace algo más que cuentas"),
+        ("    es[i] = cuenta_global\n", "no se pueden usar variables globales"),
+    ] {
+        let src = format!("global cuenta_global = 0\nfunc ruidosa(a: entero) -> entero:\n    imprimir(a)\n    devolver a\nfunc indirecta(a: entero) -> entero:\n    devolver ruidosa(a) + 1\n{PARALELO}paralelo para i en rango(n):\n{cuerpo}");
+        error_jit(&src, error);
+    }
+    error_jit(&format!("{PARALELO}paralelo para x en xs:\n    ys[0] = x\n"), "`paralelo para` solo recorre `rango(...)`");
+    error_jit(&format!("{PARALELO}paralelo para i en rango(n):\n    ys[i] = 1.0\nimprimir(i)\n"), "la variable `i` no está definida");
+    // `paralelo` sigue valiendo como nombre.
+    assert_eq!(ok("paralelo = 3\nimprimir(paralelo + 1)\n"), "4\n");
+}
+
+// ---------- Bytes y caracteres ----------
+
+#[test]
+fn bytes_y_caracteres() {
+    let src = "\
+b = bytes(\"año ñ€ a\")
+imprimir(b, largo(b))
+imprimir(texto_de_bytes(b, 0, 4), texto_de_bytes(b, 5, 10), texto_de_bytes(b, 0, 0) == \"\", bytes(\"\"))
+imprimir(es_letra(241), es_letra(48), es_alfanumerico(48), es_letra(95), es_letra(-1), es_alfanumerico(178), es_letra(1114112))
+l = [72, 111]
+agregar(l, 108)
+imprimir(texto_de_bytes(l, 0, largo(l)) + \"a\", texto_de_bytes([0, 9, 65], 2, 3))
+";
+    assert_eq!(
+        ok_jit(src),
+        "[97, 195, 177, 111, 32, 195, 177, 226, 130, 172, 32, 97] 12\naño ñ€ verdadero []\nverdadero falso verdadero falso falso verdadero falso\nHola A\n"
+    );
+    // Sin listas, también en el motor de referencia.
+    assert_eq!(ok("imprimir(es_letra(241), es_alfanumerico(57), es_letra(57))\n"), "verdadero verdadero falso\n");
+    error_jit("imprimir(texto_de_bytes(bytes(\"ñ\"), 0, 1))\n", "no son UTF-8 válido");
+    error_jit("imprimir(texto_de_bytes([300], 0, 1))\n", "300 no es un byte");
+    error_jit("imprimir(texto_de_bytes([-1], 0, 1))\n", "-1 no es un byte");
+    error_jit("imprimir(texto_de_bytes([65], 0, 2))\n", "no está dentro de la lista");
+    error_jit("imprimir(texto_de_bytes([65], 1, 0))\n", "no está dentro de la lista");
+    error_jit("imprimir(bytes(5))\n", "tipos incompatibles");
+    error_jit("imprimir(es_letra(\"a\"))\n", "tipos incompatibles");
+}
+
+#[test]
+fn archivos_binarios() {
+    let ruta = std::env::temp_dir().join(format!("ara_prueba_{}.bin", std::process::id()));
+    let r = &ruta.to_str().unwrap().replace('\\', "/");
+    let src = format!("r = \"{r}\"\nescribir_bytes(r, [0, 255, 10, 65, 195])\nb = leer_bytes(r)\nimprimir(b, largo(b), tamano_archivo(r))\nescribir_bytes(r, [])\nimprimir(leer_bytes(r))\n");
+    assert_eq!(ok_jit(&src), "[0, 255, 10, 65, 195] 5 5\n[]\n");
+    assert_eq!(std::fs::read(&ruta).unwrap(), b"");
+    error_jit(&format!("escribir_bytes(\"{r}\", [1, 256])\n"), "256 no es un byte");
+    let _ = std::fs::remove_file(&ruta);
+    error_jit("imprimir(leer_bytes(\"/no/existe/ara.bin\"))\n", "no existe");
+    error_jit("escribir_bytes(\"/no/existe/ara.bin\", [1])\n", "no se pudo escribir el archivo");
 }

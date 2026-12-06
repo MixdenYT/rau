@@ -1,0 +1,7 @@
+# El runtime del navegador y de los juegos: sin archivos ni entrada.
+
+func hay_sistema() -> booleano:
+    devolver falso
+
+func pedir_al_sistema(op: entero, ruta: entero, n_ruta: entero, datos: entero, n_datos: entero) -> entero:
+    devolver -1

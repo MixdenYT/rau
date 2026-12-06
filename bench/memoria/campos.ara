@@ -1,0 +1,21 @@
+# Un bucle de juego que lee campos contados (textos, listas) de los objetos de una lista en variables: con
+# variables prestadas, ni se cuentan ni se sueltan referencias en cada vuelta.
+estructura Enemigo:
+    nombre: texto
+    vida: entero
+    pos: lista[entero]
+
+enemigos: lista[Enemigo] = []
+para i en rango(500):
+    agregar(enemigos, Enemigo("e{i % 7}", i % 50, [i, i * 2]))
+total = 0
+largos = 0
+para vuelta en rango(4000):
+    para i en rango(largo(enemigos)):
+        e = enemigos[i]
+        n = e.nombre
+        p = e.pos
+        si e.vida > 10:
+            total += p[0] + p[1]
+        largos += largo(n)
+imprimir(total, largos)

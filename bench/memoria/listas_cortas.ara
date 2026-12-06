@@ -1,0 +1,6 @@
+# Listas pequeñas que viven un instante.
+total = 0
+para i en rango(2000000):
+    l = [i, i + 1, i + 2]
+    total += l[1]
+imprimir(total)

@@ -1,0 +1,19 @@
+# Sumas y productos de dos variables: no son negativos si ninguna lo es (índices sin ajuste de signo); si una puede
+# serlo, el índice negativo cuenta desde el final.
+l = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+total = 0
+i = 1
+mientras i * i < 10:
+    j = i * i
+    mientras j < 10:
+        total += l[j]
+        j += i
+    i += 1
+imprimir(total)
+a = 0 - 3
+b = 1
+para k en rango(3):
+    c = a + b
+    d = a * b
+    imprimir(l[c], l[d], 100 // (b * b), 7 % (c * c))
+    b += 1

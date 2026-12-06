@@ -92,6 +92,8 @@ pub fn abs_entero(n: i64) -> Result<i64, String> {
     n.checked_abs().ok_or_else(|| "desbordamiento: el resultado no cabe en un entero de 64 bits".into())
 }
 
+pub use libm::{acos, asin as asen, atan, atan2, cos, sin as sen, tan};
+
 pub fn raiz(x: f64) -> Result<f64, String> {
     if x < 0.0 {
         return Err(format!("no existe la raíz cuadrada real de {}", formatear_decimal(x)));
@@ -181,22 +183,84 @@ fn motivo(e: &std::io::Error) -> String {
     }
 }
 
+// Los archivos. En WebAssembly con la característica `sistema` los da el anfitrión (ver `wasm.rs`); sin ella, la
+// biblioteca estándar de Rust contesta que no hay archivos.
+#[cfg(all(target_arch = "wasm32", feature = "sistema"))]
+mod archivos {
+    use crate::wasm::sistema;
+
+    pub fn leer(ruta: &str) -> std::io::Result<Vec<u8>> {
+        sistema::leer(ruta).ok_or_else(|| std::io::ErrorKind::NotFound.into())
+    }
+
+    pub fn escribir(ruta: &str, datos: &[u8], al_final: bool) -> std::io::Result<()> {
+        if sistema::escribir(ruta, datos, al_final) { Ok(()) } else { Err(std::io::ErrorKind::PermissionDenied.into()) }
+    }
+
+    pub fn existe(ruta: &str) -> bool {
+        sistema::existe(ruta)
+    }
+}
+
+#[cfg(not(all(target_arch = "wasm32", feature = "sistema")))]
+mod archivos {
+    use std::io::Write;
+
+    pub fn leer(ruta: &str) -> std::io::Result<Vec<u8>> {
+        std::fs::read(ruta)
+    }
+
+    pub fn escribir(ruta: &str, datos: &[u8], al_final: bool) -> std::io::Result<()> {
+        if al_final {
+            std::fs::OpenOptions::new().append(true).create(true).open(ruta).and_then(|mut f| f.write_all(datos))
+        } else {
+            std::fs::write(ruta, datos)
+        }
+    }
+
+    pub fn existe(ruta: &str) -> bool {
+        std::path::Path::new(ruta).is_file()
+    }
+}
+
 pub fn leer_archivo(ruta: &str) -> Result<String, String> {
-    std::fs::read_to_string(ruta).map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo(&e)))
+    let texto = archivos::leer(ruta).and_then(|b| String::from_utf8(b).map_err(|_| std::io::Error::new(ErrorKind::InvalidData, "stream did not contain valid UTF-8")));
+    texto.map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo(&e)))
 }
 
 pub fn escribir_archivo(ruta: &str, contenido: &str) -> Result<(), String> {
-    std::fs::write(ruta, contenido).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo(&e)))
+    escribir_bytes(ruta, contenido.as_bytes())
 }
 
 pub fn agregar_archivo(ruta: &str, contenido: &str) -> Result<(), String> {
-    let f = std::fs::OpenOptions::new().append(true).create(true).open(ruta);
-    f.and_then(|mut f| f.write_all(contenido.as_bytes()))
-        .map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo(&e)))
+    archivos::escribir(ruta, contenido.as_bytes(), true).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo(&e)))
+}
+
+pub fn leer_bytes(ruta: &str) -> Result<Vec<u8>, String> {
+    archivos::leer(ruta).map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo(&e)))
+}
+
+pub fn escribir_bytes(ruta: &str, bytes: &[u8]) -> Result<(), String> {
+    archivos::escribir(ruta, bytes, false).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo(&e)))
+}
+
+/// El carácter de un código Unicode, si lo es.
+fn caracter(codigo: i64) -> Option<char> {
+    u32::try_from(codigo).ok().and_then(char::from_u32)
+}
+
+/// ¿Es una letra el carácter con ese código Unicode? (De cualquier alfabeto: `ñ`, `é`, `ж`...)
+pub fn es_letra(codigo: i64) -> bool {
+    caracter(codigo).is_some_and(char::is_alphabetic)
+}
+
+/// ¿Es una letra o una cifra?
+pub fn es_alfanumerico(codigo: i64) -> bool {
+    caracter(codigo).is_some_and(char::is_alphanumeric)
 }
 
 pub fn existe_archivo(ruta: &str) -> bool {
-    std::path::Path::new(ruta).is_file()
+    archivos::existe(ruta)
 }
 
 // ---------- Textos ----------
@@ -784,7 +848,7 @@ pub fn modificado_archivo(ruta: &str) -> Result<i64, String> {
 /// Hace una petición `http://` o `https://` y devuelve el cuerpo de la respuesta. El método es `GET`, `POST`, `PUT`,
 /// `PATCH` o `DELETE`; el cuerpo solo se envía con `POST`, `PUT` y `PATCH`. Las cabeceras van una por línea
 /// (`Nombre: valor`). Las respuestas de error (4xx y 5xx) también devuelven su cuerpo, porque las APIs explican ahí
-/// qué ha fallado. Si algo no es válido o no se puede (sin red, más de 10 s para conectar o 5 minutos en total,
+/// qué ha fallado. Si algo no es válido o no se puede (sin red, más de 10 s para conectar o 10 minutos en total,
 /// cuerpo de más de 1 MiB) devuelve un texto vacío en vez de fallar, para que un servidor siga funcionando cuando
 /// otro servicio se cae.
 #[cfg(target_arch = "wasm32")]

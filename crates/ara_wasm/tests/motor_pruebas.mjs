@@ -9,14 +9,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [rutaPrograma, rutaEscenario] = process.argv.slice(2);
-const runtime = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../runtime/ara_runtime.wasm'));
+// `ARA_RUNTIME` elige otro runtime (el de Rust, `runtime/rust/ara_runtime.wasm`, por ejemplo).
+const runtime = readFileSync(process.env.ARA_RUNTIME || join(dirname(fileURLToPath(import.meta.url)), '../runtime/ara_runtime.wasm'));
 const salida = [];
 const nodos = [];
 const teclas = new Set();
 let tiempo = 0;
 let esperas = [];
 
-const ara = await cargar(readFileSync(rutaPrograma), {
+const opciones = {
   runtime,
   escribir: (t) => salida.push(t.replace(/\n$/, '')),
   esperar: (s) => new Promise((resolver) => esperas.push({ fin: tiempo + s, resolver })),
@@ -34,7 +35,13 @@ const ara = await cargar(readFileSync(rutaPrograma), {
     puntos: (k) => { salida.push(`puntos ${k}`); },
     falla: () => { ara.fallar('el anfitrión no puede'); return 0n; },
   }),
-});
+};
+let ara = await cargar(readFileSync(rutaPrograma), { ...opciones, foto: true });
+/** Vuelve a cargar el juego desde una foto de su memoria (los nodos del motor siguen siendo los mismos). */
+const recargar = async (foto) => {
+  ara = await cargar(readFileSync(rutaPrograma), { ...opciones, foto });
+  return ara;
+};
 
 const informar = () => {
   const e = ara.error();
@@ -83,7 +90,7 @@ const avanzar = async (dt) => {
 };
 
 const escenario = (await import(pathToFileURL(rutaEscenario).href)).default;
-await escenario({ crear, evento, avanzar, salida, ara, nodos, teclas, informar, HAY_JSPI });
+await escenario({ crear, evento, avanzar, salida, ara, nodos, teclas, informar, HAY_JSPI, recargar });
 for (const n of nodos) if (n.objeto) ara.exports[`${n.clase}.soltar`](n.objeto);
 salida.push(`vivos ${ara.vivos()}`);
 process.stdout.write(salida.join('\n') + '\n');

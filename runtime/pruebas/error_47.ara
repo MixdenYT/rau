@@ -1,0 +1,11 @@
+# Un error de índice dentro de una función pequeña llamada en un bucle (copiada en el sitio: el error no sale del
+# bucle directamente, sino al acabar la función copiada).
+func tercero(l: lista[entero]) -> entero:
+    v = l[2]
+    devolver v * 2
+
+listas = [[1, 2, 3], [4, 5, 6], [7, 8], [9, 10, 11]]
+total = 0
+para l en listas:
+    total += tercero(l)
+    imprimir(total)

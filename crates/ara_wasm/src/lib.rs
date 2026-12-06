@@ -29,6 +29,7 @@ use wasm_encoder::{
 };
 
 /// El runtime compilado para `wasm32`: hay que darlo junto a cada programa.
+/// El runtime que va con cada programa: el escrito en Ara (`runtime/`), compilado con `herramientas/runtime-ara.sh`.
 pub const RUNTIME: &[u8] = include_bytes!("../runtime/ara_runtime.wasm");
 /// El cargador para JavaScript (navegador, Node o Electron).
 pub const CARGADOR: &str = include_str!("../js/ara.mjs");
@@ -158,6 +159,8 @@ pub fn integradas_del_sistema(p: &Programa) -> Vec<&'static str> {
                     Lib::ExisteArchivo => "existe_archivo",
                     Lib::TamanoArchivo => "tamano_archivo",
                     Lib::ModificadoArchivo => "modificado_archivo",
+                    Lib::LeerBytes => "leer_bytes",
+                    Lib::EscribirBytes => "escribir_bytes",
                     Lib::Esperar => "esperar",
                     Lib::Entorno => "entorno",
                     Lib::HttpObtener => "http_obtener",
@@ -202,7 +205,7 @@ pub fn integradas_del_sistema(p: &Programa) -> Vec<&'static str> {
                 en_expr(c, v);
                 b.iter().for_each(|s| en_sent(s, v));
             }
-            Sent::ParaRango { desde, hasta, cuerpo, .. } => {
+            Sent::ParaRango { desde, hasta, cuerpo, .. } | Sent::Paralelo { desde, hasta, cuerpo, .. } => {
                 en_expr(desde, v);
                 en_expr(hasta, v);
                 cuerpo.iter().for_each(|s| en_sent(s, v));
@@ -248,6 +251,12 @@ struct Emisor<'a> {
     esperar: Option<u32>,
     /// Global con el contexto, para las funciones que el anfitrión llama directamente (las de las clases).
     ctx: u32,
+    /// De cada función, si puede quitar elementos de una lista o de un diccionario (ver `variables_prestadas`).
+    quitan: Vec<bool>,
+    /// De cada función, cuáles de sus parámetros son prestados (ver `parametros_prestados`).
+    prestados: Vec<Vec<bool>>,
+    /// De cada función, si puede cambiar un campo contado de un objeto (ver `funciones_que_cambian`).
+    cambian: Vec<bool>,
 }
 
 /// Cómo cruza un valor de Ara la frontera con el anfitrión: `f64` los decimales, `i64` los enteros e `i32` el resto
@@ -258,6 +267,15 @@ fn tipo_frontera(t: Tipo) -> Option<ValType> {
         Tipo::Decimal => Some(ValType::F64),
         Tipo::Entero | Tipo::Enumeracion(_) => Some(ValType::I64),
         _ => Some(ValType::I32),
+    }
+}
+
+/// Cómo cruza a una externa un valor de tipo `t` declarado con el tipo de la frontera `f` (`f32`, `i32`, `u32` o "").
+fn tipo_cruce(t: Tipo, f: &str) -> Option<ValType> {
+    match f {
+        "f32" => Some(ValType::F32),
+        "i32" | "u32" => Some(ValType::I32),
+        _ => tipo_frontera(t),
     }
 }
 
@@ -329,7 +347,7 @@ fn funciones_que_esperan(p: &Programa) -> Vec<bool> {
                     sent(s, llama, espera);
                 }
             }
-            Sent::ParaRango { desde, hasta, cuerpo, .. } => {
+            Sent::ParaRango { desde, hasta, cuerpo, .. } | Sent::Paralelo { desde, hasta, cuerpo, .. } => {
                 m(desde);
                 m(hasta);
                 for s in cuerpo {
@@ -366,6 +384,641 @@ fn funciones_que_esperan(p: &Programa) -> Vec<bool> {
         }
     }
     espera
+}
+
+/// El tipo de la expresión `e` de la función `f`.
+fn tipo_de(p: &Programa, f: &Funcion, e: &Expr) -> Tipo {
+    match e {
+        Expr::Entero(_) | Expr::AEntero(..) | Expr::NegEntero(..) => Tipo::Entero,
+        Expr::Decimal(_) | Expr::ADecimal(..) | Expr::NegDecimal(_) => Tipo::Decimal,
+        Expr::Texto(_) | Expr::ATexto(_) | Expr::EnumATexto(..) | Expr::Leer(..) => Tipo::Texto,
+        Expr::Lib(_, _, t, _) | Expr::Externa(_, _, t, _) => *t,
+        Expr::Mat(m, ..) => m.resultado(),
+        Expr::Bool(_) | Expr::No(_) | Expr::Y(..) | Expr::O(..) => Tipo::Booleano,
+        Expr::Local(r) => f.tipos_locales[*r as usize],
+        Expr::Global(_, t) => *t,
+        Expr::Llamar(g, _) => p.funciones[*g as usize].retorno,
+        Expr::Imprimir(_) | Expr::Agregar(..) | Expr::Extender(..) => Tipo::Nada,
+        Expr::Lista(_, t) | Expr::Dic(_, t) | Expr::Indice(_, _, t, _) | Expr::Nueva(_, _, t) | Expr::Campo(_, _, t, _) => *t,
+        Expr::Largo(_) => Tipo::Entero,
+        Expr::Binaria(op, ..) => match op {
+            Op::AritEntero(_) => Tipo::Entero,
+            Op::AritDecimal(_) => Tipo::Decimal,
+            Op::Concatenar => Tipo::Texto,
+            Op::ConcatLista(t) => *t,
+            _ => Tipo::Booleano,
+        },
+    }
+}
+
+// ---------- Variables de bucle prestadas ----------
+//
+// En `para x en lista`, x no necesita su propia referencia al elemento mientras el elemento siga en la lista (la
+// lista la sujeta el bucle, en su ranura oculta): se ahorra contar una referencia y soltar la anterior en cada
+// vuelta. Vale si el cuerpo no puede quitar ni cambiar un elemento contado de ninguna lista ni diccionario (ni él
+// ni las funciones a las que llama), y si x solo se escribe en bucles así y solo se lee dentro de ellos: entonces x
+// nunca es dueña de nada, y tampoco se suelta al salir de la función.
+
+/// ¿Puede la expresión quitar un elemento de una lista o de un diccionario (o ejecutar código de fuera, que podría)?
+/// Apunta en `llama` las funciones del programa a las que llama.
+fn expr_quita(e: &Expr, llama: &mut Vec<u32>) -> bool {
+    let mut hijos: Vec<&Expr> = Vec::new();
+    let mut quita = false;
+    match e {
+        Expr::Lib(l, xs, ..) => {
+            quita = matches!(l, Lib::Sacar | Lib::Quitar | Lib::Esperar);
+            hijos.extend(xs);
+        }
+        Expr::Externa(_, xs, ..) => {
+            quita = true;
+            hijos.extend(xs);
+        }
+        Expr::Llamar(f, xs) => {
+            llama.push(*f);
+            hijos.extend(xs);
+        }
+        Expr::Imprimir(xs) | Expr::Lista(xs, _) | Expr::Mat(_, xs, _) | Expr::Nueva(_, xs, _) => hijos.extend(xs),
+        Expr::Dic(pares, _) => hijos.extend(pares.iter().flat_map(|(a, b)| [a, b])),
+        Expr::Indice(a, b, ..) | Expr::Agregar(a, b) | Expr::Extender(a, b) | Expr::Binaria(_, a, b, _) | Expr::Y(a, b) | Expr::O(a, b) => {
+            hijos.push(a);
+            hijos.push(b);
+        }
+        Expr::Largo(a) | Expr::Campo(a, ..) | Expr::ATexto(a) | Expr::EnumATexto(a, _) | Expr::AEntero(a, ..) | Expr::ADecimal(a, ..)
+        | Expr::NegEntero(a, _) | Expr::NegDecimal(a) | Expr::No(a) | Expr::Leer(a, _) => hijos.push(a),
+        Expr::Entero(_) | Expr::Decimal(_) | Expr::Texto(_) | Expr::Bool(_) | Expr::Local(_) | Expr::Global(..) => {}
+    }
+    for h in hijos {
+        quita |= expr_quita(h, llama);
+    }
+    quita
+}
+
+/// Lo mismo, de un bloque de la función `f`. `lista[i] = valor` cambia un elemento: quita el que había.
+fn bloque_quita(p: &Programa, f: &Funcion, b: &[Sent], llama: &mut Vec<u32>) -> bool {
+    let mut quita = false;
+    for s in b {
+        quita |= match s {
+            Sent::Asignar(_, e) | Sent::AsignarGlobal(_, _, e, _) | Sent::Expr(e) | Sent::Devolver(Some(e)) => expr_quita(e, llama),
+            Sent::AsignarCampo { objeto, valor, .. } => expr_quita(objeto, llama) | expr_quita(valor, llama),
+            Sent::AsignarIndice { lista, indice, valor, .. } => {
+                tipo_de(p, f, valor).es_contado() | expr_quita(lista, llama) | expr_quita(indice, llama) | expr_quita(valor, llama)
+            }
+            Sent::Si(c, a, otro) => expr_quita(c, llama) | bloque_quita(p, f, a, llama) | bloque_quita(p, f, otro, llama),
+            Sent::Mientras(c, a) => expr_quita(c, llama) | bloque_quita(p, f, a, llama),
+            Sent::ParaRango { desde, hasta, cuerpo, .. } | Sent::Paralelo { desde, hasta, cuerpo, .. } => {
+                expr_quita(desde, llama) | expr_quita(hasta, llama) | bloque_quita(p, f, cuerpo, llama)
+            }
+            Sent::ParaLista { cuerpo, .. } | Sent::Bloque(cuerpo) => bloque_quita(p, f, cuerpo, llama),
+            Sent::SoltarGlobal(..) | Sent::Devolver(None) | Sent::Romper | Sent::Continuar => false,
+        };
+    }
+    quita
+}
+
+/// De cada función, si puede quitar un elemento de una lista o de un diccionario (ella o alguna a la que llame).
+fn funciones_que_quitan(p: &Programa) -> Vec<bool> {
+    let mut llamadas = Vec::new();
+    let mut quitan = Vec::new();
+    for f in &p.funciones {
+        let mut l = Vec::new();
+        quitan.push(bloque_quita(p, f, &f.cuerpo, &mut l));
+        llamadas.push(l);
+    }
+    let mut cambia = true;
+    while cambia {
+        cambia = false;
+        for i in 0..quitan.len() {
+            if !quitan[i] && llamadas[i].iter().any(|&g| quitan[g as usize]) {
+                quitan[i] = true;
+                cambia = true;
+            }
+        }
+    }
+    quitan
+}
+
+// ---------- Variables prestadas de un campo o de un elemento ----------
+//
+// Una variable que solo se escribe con `v.campo…` o `lista[i]` (`raiz_prestable`) y solo se usa dentro de un bucle
+// (escrita y leída) tampoco necesita su referencia, si mientras dura el bucle nada puede soltar lo que lee: el cuerpo
+// no quita ni cambia elementos contados de listas o diccionarios, ni campos contados (ni él ni las funciones a las que
+// llama), y la variable de donde sale (v o lista) no se escribe en el bucle (salvo que sea la del propio
+// `para x en lista`, cuyos elementos sigue sujetando la lista, o que sea otra de estas, prestada en un bucle que
+// contiene a este). Así `e = enemigos[i]; n = e.nombre` no cuentan ni sueltan nada en cada vuelta.
+//
+// Si se usa también fuera de todo bucle, vale lo mismo para la función entera: ni ella ni las funciones a las que
+// llama quitan ni cambian nada contado, y de donde sale no cambia hasta el final: un parámetro que no se escribe, una
+// variable que se escribe una sola vez fuera de todo bucle (y es suya, o es otra de estas), o la variable de unos
+// `para x en lista` cuya lista (en su ranura oculta) es siempre una de esas, o se escribe una sola vez fuera de todo
+// bucle. Un texto literal también vale (es del programa hasta el final). Así `n = ""; para p en ps: n = p.nombre` (y
+// n leída después) tampoco cuenta.
+
+/// ¿Cambia el bloque un campo contado de algún objeto? (Sin contar las funciones a las que llama.)
+fn bloque_cambia(b: &[Sent]) -> bool {
+    b.iter().any(|s| match s {
+        Sent::AsignarCampo { tipo, .. } => tipo.es_contado(),
+        Sent::Si(_, a, otro) => bloque_cambia(a) || bloque_cambia(otro),
+        Sent::Mientras(_, a) | Sent::Bloque(a) => bloque_cambia(a),
+        Sent::ParaRango { cuerpo, .. } | Sent::Paralelo { cuerpo, .. } | Sent::ParaLista { cuerpo, .. } => bloque_cambia(cuerpo),
+        _ => false,
+    })
+}
+
+/// De cada función, si puede cambiar un campo contado de un objeto (ella o alguna a la que llame).
+fn funciones_que_cambian(p: &Programa) -> Vec<bool> {
+    let mut llamadas = Vec::new();
+    let mut cambian = Vec::new();
+    for f in &p.funciones {
+        let mut l = Vec::new();
+        bloque_quita(p, f, &f.cuerpo, &mut l);
+        cambian.push(bloque_cambia(&f.cuerpo));
+        llamadas.push(l);
+    }
+    let mut cambia = true;
+    while cambia {
+        cambia = false;
+        for i in 0..cambian.len() {
+            if !cambian[i] && llamadas[i].iter().any(|&g| cambian[g as usize]) {
+                cambian[i] = true;
+                cambia = true;
+            }
+        }
+    }
+    cambian
+}
+
+/// La variable de donde sale `e` si se puede leer sin contar una referencia: `v.campo…` (al menos un campo, contado)
+/// o `lista[i]` (de una lista, con `lista` una variable o `v.campo…` e `i` sin efectos). Si es un texto literal, -2.
+fn raiz_prestable(p: &Programa, f: &Funcion, e: &Expr) -> Option<i64> {
+    let mut x = match e {
+        Expr::Texto(_) => return Some(-2),
+        Expr::Campo(o, _, tc, _) if tc.es_contado() && o.es_cadena_de_campos() => &**o,
+        Expr::Indice(l, i, ..) if !tipo_de(p, f, l).es_diccionario() && l.es_cadena_de_campos() && i.sin_efectos() => &**l,
+        _ => return None,
+    };
+    while let Expr::Campo(o, ..) = x {
+        x = o;
+    }
+    match x {
+        Expr::Local(r) => Some(*r as i64),
+        _ => None,
+    }
+}
+
+/// ¿Puede el bloque soltar algo que sigue en una lista, un diccionario o un campo (`quitan`, `cambian`)?
+fn bloque_suelta(p: &Programa, f: &Funcion, quitan: &[bool], cambian: &[bool], b: &[Sent]) -> bool {
+    let mut llama = Vec::new();
+    let quita = bloque_quita(p, f, b, &mut llama);
+    quita || bloque_cambia(b) || llama.iter().any(|&g| quitan[g as usize] || cambian[g as usize])
+}
+
+/// De cada variable de `f`, si es una prestada de un campo o de un elemento (ver arriba). `ya`: las de bucle prestadas.
+fn prestadas_de_campos(p: &Programa, f: &Funcion, quitan: &[bool], cambian: &[bool], ya: &[bool]) -> Vec<bool> {
+    /// Lo que se va viendo de cada variable: los bucles dentro de los que está la primera vez que aparece y cuántos de
+    /// ellos la rodean siempre (`None`: aún no aparece), si se escribe de otra forma, y de dónde sale cada vez.
+    struct Vista<'a> {
+        p: &'a Programa,
+        f: &'a Funcion,
+        /// Las que pueden serlo (alguna vez se escriben con un campo o un elemento): las demás no se miran.
+        posible: Vec<bool>,
+        /// De todas: cuántas veces se escriben, si alguna vez dentro de un bucle, las ranuras ocultas de los
+        /// `para x en lista` de los que son la variable, y la variable que se les asigna siempre (`v = otra`).
+        escrituras: Vec<u32>,
+        en_bucle: Vec<bool>,
+        ranuras: Vec<Vec<u32>>,
+        fuente: Vec<Fuente>,
+        bucles: Vec<&'a Sent>,
+        caminos: Vec<Vec<*const Sent>>,
+        comunes: Vec<Option<usize>>,
+        mala: Vec<bool>,
+        raices: Vec<Vec<i64>>,
+    }
+    #[derive(Clone, Copy, PartialEq)]
+    enum Fuente {
+        Ninguna,
+        Variable(u32),
+        Varias,
+    }
+    fn escribe(v: &mut Vista, x: u32, de: Option<u32>) {
+        let x = x as usize;
+        v.escrituras[x] += 1;
+        if !v.bucles.is_empty() {
+            v.en_bucle[x] = true;
+        }
+        v.fuente[x] = match (v.fuente[x], de) {
+            (Fuente::Ninguna, Some(q)) => Fuente::Variable(q),
+            (Fuente::Variable(a), Some(q)) if a == q => Fuente::Variable(q),
+            _ => Fuente::Varias,
+        };
+    }
+    fn aparece(v: &mut Vista, k: u32) {
+        let k = k as usize;
+        if !v.posible[k] {
+            return;
+        }
+        let actual: Vec<*const Sent> = v.bucles.iter().map(|s| *s as *const Sent).collect();
+        match v.comunes[k] {
+            None => {
+                v.comunes[k] = Some(actual.len());
+                v.caminos[k] = actual;
+            }
+            Some(n) => {
+                let n = n.min(actual.len());
+                let j = (0..n).take_while(|&j| v.caminos[k][j] == actual[j]).count();
+                v.comunes[k] = Some(j);
+            }
+        }
+    }
+    fn expr(v: &mut Vista, e: &Expr) {
+        let mut hijos: Vec<&Expr> = Vec::new();
+        match e {
+            Expr::Local(r) => aparece(v, *r),
+            Expr::Lib(_, xs, ..) | Expr::Externa(_, xs, ..) | Expr::Llamar(_, xs) | Expr::Imprimir(xs) | Expr::Lista(xs, _) | Expr::Mat(_, xs, _)
+            | Expr::Nueva(_, xs, _) => hijos.extend(xs),
+            Expr::Dic(pares, _) => hijos.extend(pares.iter().flat_map(|(a, b)| [a, b])),
+            Expr::Indice(a, b, ..) | Expr::Agregar(a, b) | Expr::Extender(a, b) | Expr::Binaria(_, a, b, _) | Expr::Y(a, b) | Expr::O(a, b) => {
+                hijos.push(a);
+                hijos.push(b);
+            }
+            Expr::Largo(a) | Expr::Campo(a, ..) | Expr::ATexto(a) | Expr::EnumATexto(a, _) | Expr::AEntero(a, ..) | Expr::ADecimal(a, ..)
+            | Expr::NegEntero(a, _) | Expr::NegDecimal(a) | Expr::No(a) | Expr::Leer(a, _) => hijos.push(a),
+            Expr::Entero(_) | Expr::Decimal(_) | Expr::Texto(_) | Expr::Bool(_) | Expr::Global(..) => {}
+        }
+        for h in hijos {
+            expr(v, h);
+        }
+    }
+    fn bloque<'a>(v: &mut Vista<'a>, b: &'a [Sent]) {
+        for s in b {
+            match s {
+                Sent::Asignar(r, e) => {
+                    expr(v, e);
+                    escribe(v, *r, if let Expr::Local(q) = e { Some(*q) } else { None });
+                    if v.posible[*r as usize] {
+                        aparece(v, *r);
+                        match raiz_prestable(v.p, v.f, e) {
+                            Some(x) => v.raices[*r as usize].push(x),
+                            None => v.mala[*r as usize] = true,
+                        }
+                    }
+                }
+                Sent::AsignarGlobal(_, _, e, _) | Sent::Expr(e) | Sent::Devolver(Some(e)) => expr(v, e),
+                Sent::AsignarCampo { objeto, valor, .. } => {
+                    expr(v, objeto);
+                    expr(v, valor);
+                }
+                Sent::AsignarIndice { lista, indice, valor, .. } => {
+                    expr(v, lista);
+                    expr(v, indice);
+                    expr(v, valor);
+                }
+                Sent::Si(c, a, otro) => {
+                    expr(v, c);
+                    bloque(v, a);
+                    bloque(v, otro);
+                }
+                Sent::Mientras(c, a) => {
+                    expr(v, c);
+                    v.bucles.push(s);
+                    bloque(v, a);
+                    v.bucles.pop();
+                }
+                Sent::ParaRango { var, desde, hasta, cuerpo } | Sent::Paralelo { var, desde, hasta, cuerpo, .. } => {
+                    expr(v, desde);
+                    expr(v, hasta);
+                    escribe(v, *var, None);
+                    v.mala[*var as usize] = true;
+                    v.bucles.push(s);
+                    bloque(v, cuerpo);
+                    v.bucles.pop();
+                }
+                Sent::ParaLista { var, oculta, cuerpo } => {
+                    escribe(v, *var, None);
+                    v.ranuras[*var as usize].push(*oculta);
+                    v.mala[*var as usize] = true;
+                    v.bucles.push(s);
+                    bloque(v, cuerpo);
+                    v.bucles.pop();
+                }
+                Sent::Bloque(a) => bloque(v, a),
+                Sent::SoltarGlobal(..) | Sent::Devolver(None) | Sent::Romper | Sent::Continuar => {}
+            }
+        }
+    }
+    fn cuerpo(s: &Sent) -> &[Sent] {
+        match s {
+            Sent::Mientras(_, a) => a,
+            Sent::ParaRango { cuerpo, .. } | Sent::Paralelo { cuerpo, .. } | Sent::ParaLista { cuerpo, .. } => cuerpo,
+            _ => unreachable!("solo bucles"),
+        }
+    }
+    fn posibles(f: &Funcion, b: &[Sent], posible: &mut [bool]) {
+        for s in b {
+            match s {
+                Sent::Asignar(r, Expr::Campo(..) | Expr::Indice(..)) if f.tipos_locales[*r as usize].es_contado() => posible[*r as usize] = true,
+                Sent::Si(_, a, otro) => {
+                    posibles(f, a, posible);
+                    posibles(f, otro, posible);
+                }
+                Sent::Mientras(_, a) | Sent::Bloque(a) => posibles(f, a, posible),
+                Sent::ParaRango { cuerpo, .. } | Sent::Paralelo { cuerpo, .. } | Sent::ParaLista { cuerpo, .. } => posibles(f, cuerpo, posible),
+                _ => {}
+            }
+        }
+    }
+    /// ¿Sigue la variable `r` con lo mismo hasta el final de la función? Un parámetro que no se escribe, o una variable
+    /// que se escribe una sola vez fuera de todo bucle (y no es una de bucle prestada).
+    fn estable(v: &Vista, ya: &[bool], es: &[bool], r: usize) -> bool {
+        if r < v.f.n_params {
+            return v.escrituras[r] == 0;
+        }
+        v.escrituras[r] == 1 && !v.en_bucle[r] && v.ranuras[r].is_empty() && (!ya[r] || es[r])
+    }
+    let n = f.tipos_locales.len();
+    let mut posible = vec![false; n];
+    posibles(f, &f.cuerpo, &mut posible);
+    if !(f.n_params..n).any(|k| posible[k] && !ya[k]) {
+        return vec![false; n];
+    }
+    let mut v = Vista {
+        p,
+        f,
+        posible,
+        escrituras: vec![0; n],
+        en_bucle: vec![false; n],
+        ranuras: vec![Vec::new(); n],
+        fuente: vec![Fuente::Ninguna; n],
+        bucles: Vec::new(),
+        caminos: vec![Vec::new(); n],
+        comunes: vec![None; n],
+        mala: vec![false; n],
+        raices: vec![Vec::new(); n],
+    };
+    // (Los bucles por su dirección, para volver a ellos.)
+    let mut por_dir: HashMap<*const Sent, &Sent> = HashMap::new();
+    fn apuntar<'a>(b: &'a [Sent], m: &mut HashMap<*const Sent, &'a Sent>) {
+        for s in b {
+            match s {
+                Sent::Mientras(_, a) | Sent::Bloque(a) => {
+                    m.insert(s as *const Sent, s);
+                    apuntar(a, m);
+                }
+                Sent::ParaRango { cuerpo, .. } | Sent::Paralelo { cuerpo, .. } | Sent::ParaLista { cuerpo, .. } => {
+                    m.insert(s as *const Sent, s);
+                    apuntar(cuerpo, m);
+                }
+                Sent::Si(_, a, otro) => {
+                    apuntar(a, m);
+                    apuntar(otro, m);
+                }
+                _ => {}
+            }
+        }
+    }
+    bloque(&mut v, &f.cuerpo);
+    // De cada candidata, su bucle (el de dentro de todos los que la rodean siempre), o la función entera (`Funcion`).
+    #[derive(Clone, Copy, PartialEq)]
+    enum Donde {
+        No,
+        Funcion,
+        Bucle(*const Sent),
+    }
+    let bucle: Vec<Donde> = (0..n)
+        .map(|k| match v.comunes[k] {
+            Some(c) if k >= f.n_params && !ya[k] && !v.mala[k] && !v.raices[k].is_empty() && f.tipos_locales[k].es_contado() => {
+                if c >= 1 { Donde::Bucle(v.caminos[k][c - 1]) } else { Donde::Funcion }
+            }
+            _ => Donde::No,
+        })
+        .collect();
+    let mut es: Vec<bool> = bucle.iter().map(|b| *b != Donde::No).collect();
+    if !es.iter().any(|&x| x) {
+        return es;
+    }
+    apuntar(&f.cuerpo, &mut por_dir);
+    // Lo de cada bucle: si puede soltar algo y qué variables escribe su cuerpo.
+    let mut sueltan: HashMap<*const Sent, bool> = HashMap::new();
+    let mut escritas: HashMap<*const Sent, Vec<bool>> = HashMap::new();
+    let funcion_suelta = bucle.contains(&Donde::Funcion) && bloque_suelta(p, f, quitan, cambian, &f.cuerpo);
+    for k in 0..n {
+        let b = match bucle[k] {
+            Donde::No => continue,
+            Donde::Funcion => {
+                if funcion_suelta {
+                    es[k] = false;
+                }
+                continue;
+            }
+            Donde::Bucle(b) => b,
+        };
+        let suelta = *sueltan.entry(b).or_insert_with(|| bloque_suelta(p, f, quitan, cambian, cuerpo(por_dir[&b])));
+        escritas.entry(b).or_insert_with(|| {
+            let mut e = vec![false; n];
+            variables_asignadas(cuerpo(por_dir[&b]), &mut e);
+            e
+        });
+        if suelta {
+            es[k] = false;
+        }
+    }
+    // Las raíces, hasta que no cambie nada (una raíz prestada vale si su bucle contiene al de esta).
+    let mut cambia = true;
+    while cambia {
+        cambia = false;
+        for k in 0..n {
+            if !es[k] {
+                continue;
+            }
+            let ck = v.comunes[k].expect("aparece");
+            let bien = v.raices[k].iter().all(|&r| {
+                if r == -2 {
+                    return true;
+                }
+                let r = r as usize;
+                let b = match bucle[k] {
+                    Donde::Bucle(b) => b,
+                    _ => {
+                        // Toda la función: lo de donde sale no cambia hasta el final.
+                        let de_para = !v.ranuras[r].is_empty()
+                            && v.ranuras[r].len() == v.escrituras[r] as usize
+                            && v.ranuras[r].iter().all(|&ranura| {
+                                let ranura = ranura as usize;
+                                (v.escrituras[ranura] == 1 && !v.en_bucle[ranura])
+                                    || matches!(v.fuente[ranura], Fuente::Variable(q) if q as usize != k && estable(&v, ya, &es, q as usize))
+                            });
+                        return de_para || (r != k && estable(&v, ya, &es, r));
+                    }
+                };
+                let propia = matches!(por_dir[&b], Sent::ParaLista { var, .. } if *var as usize == r);
+                let fuera = r != k && !escritas[&b][r];
+                // (Una de toda la función contiene a todos los bucles.)
+                let contiene = r != k && es[r] && {
+                    let cr = v.comunes[r].expect("aparece");
+                    bucle[r] == Donde::Funcion || (cr <= ck && Donde::Bucle(v.caminos[k][cr - 1]) == bucle[r])
+                };
+                propia || fuera || contiene
+            });
+            if !bien {
+                es[k] = false;
+                cambia = true;
+            }
+        }
+    }
+    es
+}
+
+/// De cada variable de `f`, si es una variable de bucle prestada (ver arriba).
+fn variables_prestadas(p: &Programa, f: &Funcion, quitan: &[bool], cambian: &[bool]) -> Vec<bool> {
+    /// Cuenta las lecturas de cada variable (`todas`) y las que están dentro de un bucle suyo (`dentro`).
+    fn lee(e: &Expr, activas: &[u32], todas: &mut [u32], dentro: &mut [u32]) {
+        let mut hijos: Vec<&Expr> = Vec::new();
+        match e {
+            Expr::Local(r) => {
+                todas[*r as usize] += 1;
+                if activas.contains(r) {
+                    dentro[*r as usize] += 1;
+                }
+            }
+            Expr::Lib(_, xs, ..) | Expr::Externa(_, xs, ..) | Expr::Llamar(_, xs) | Expr::Imprimir(xs) | Expr::Lista(xs, _) | Expr::Mat(_, xs, _)
+            | Expr::Nueva(_, xs, _) => hijos.extend(xs),
+            Expr::Dic(pares, _) => hijos.extend(pares.iter().flat_map(|(a, b)| [a, b])),
+            Expr::Indice(a, b, ..) | Expr::Agregar(a, b) | Expr::Extender(a, b) | Expr::Binaria(_, a, b, _) | Expr::Y(a, b) | Expr::O(a, b) => {
+                hijos.push(a);
+                hijos.push(b);
+            }
+            Expr::Largo(a) | Expr::Campo(a, ..) | Expr::ATexto(a) | Expr::EnumATexto(a, _) | Expr::AEntero(a, ..) | Expr::ADecimal(a, ..)
+            | Expr::NegEntero(a, _) | Expr::NegDecimal(a) | Expr::No(a) | Expr::Leer(a, _) => hijos.push(a),
+            Expr::Entero(_) | Expr::Decimal(_) | Expr::Texto(_) | Expr::Bool(_) | Expr::Global(..) => {}
+        }
+        for h in hijos {
+            lee(h, activas, todas, dentro);
+        }
+    }
+    struct Cuenta<'a> {
+        p: &'a Programa,
+        f: &'a Funcion,
+        quitan: &'a [bool],
+        activas: Vec<u32>,
+        todas: Vec<u32>,
+        dentro: Vec<u32>,
+        /// Las que se escriben de otra forma, o en un bucle cuyo cuerpo puede quitar elementos.
+        mala: Vec<bool>,
+        de_bucle: Vec<bool>,
+    }
+    fn bloque(c: &mut Cuenta, b: &[Sent]) {
+        for s in b {
+            let m = |e: &Expr, c: &mut Cuenta| lee(e, &c.activas, &mut c.todas, &mut c.dentro);
+            match s {
+                Sent::Asignar(v, e) => {
+                    c.mala[*v as usize] = true;
+                    m(e, c);
+                }
+                Sent::AsignarGlobal(_, _, e, _) | Sent::Expr(e) | Sent::Devolver(Some(e)) => m(e, c),
+                Sent::AsignarCampo { objeto, valor, .. } => {
+                    m(objeto, c);
+                    m(valor, c);
+                }
+                Sent::AsignarIndice { lista, indice, valor, .. } => {
+                    m(lista, c);
+                    m(indice, c);
+                    m(valor, c);
+                }
+                Sent::Si(e, a, otro) => {
+                    m(e, c);
+                    bloque(c, a);
+                    bloque(c, otro);
+                }
+                Sent::Mientras(e, a) => {
+                    m(e, c);
+                    bloque(c, a);
+                }
+                Sent::ParaRango { var, desde, hasta, cuerpo } | Sent::Paralelo { var, desde, hasta, cuerpo, .. } => {
+                    c.mala[*var as usize] = true;
+                    m(desde, c);
+                    m(hasta, c);
+                    bloque(c, cuerpo);
+                }
+                Sent::ParaLista { var, cuerpo, .. } => {
+                    let mut llama = Vec::new();
+                    if bloque_quita(c.p, c.f, cuerpo, &mut llama) || llama.iter().any(|&g| c.quitan[g as usize]) {
+                        c.mala[*var as usize] = true;
+                    }
+                    c.de_bucle[*var as usize] = true;
+                    c.activas.push(*var);
+                    bloque(c, cuerpo);
+                    c.activas.pop();
+                }
+                Sent::Bloque(a) => bloque(c, a),
+                Sent::SoltarGlobal(..) | Sent::Devolver(None) | Sent::Romper | Sent::Continuar => {}
+            }
+        }
+    }
+    let n = f.tipos_locales.len();
+    let mut c = Cuenta { p, f, quitan, activas: Vec::new(), todas: vec![0; n], dentro: vec![0; n], mala: vec![false; n], de_bucle: vec![false; n] };
+    bloque(&mut c, &f.cuerpo);
+    let mut prestadas: Vec<bool> = (0..n).map(|v| v >= f.n_params && c.de_bucle[v] && !c.mala[v] && c.todas[v] == c.dentro[v] && f.tipos_locales[v].es_contado()).collect();
+    // Y las prestadas de un campo o de un elemento.
+    let de_campos = prestadas_de_campos(p, f, quitan, cambian, &prestadas);
+    for (x, y) in prestadas.iter_mut().zip(de_campos) {
+        *x |= y;
+    }
+    prestadas
+}
+
+// ---------- Parámetros prestados ----------
+//
+// Un parámetro contado (texto, lista, diccionario, objeto) que la función no cambia se le presta: quien llama no
+// cuenta una referencia al pasar una variable suya (la variable lo sujeta mientras dura la llamada) y la función no
+// lo suelta al salir; si lo que se pasa no es una variable, quien llama lo suelta al volver. Las funciones que llama
+// el anfitrión (las de las clases) reciben los suyos como siempre: son suyos y los sueltan.
+
+/// Marca en `escritas` las variables que el bloque asigna (o usa de variable de un bucle).
+fn variables_asignadas(b: &[Sent], escritas: &mut [bool]) {
+    for s in b {
+        match s {
+            Sent::Asignar(v, _) => escritas[*v as usize] = true,
+            Sent::Si(_, a, otro) => {
+                variables_asignadas(a, escritas);
+                variables_asignadas(otro, escritas);
+            }
+            Sent::ParaRango { var, cuerpo, .. } | Sent::Paralelo { var, cuerpo, .. } | Sent::ParaLista { var, cuerpo, .. } => {
+                escritas[*var as usize] = true;
+                variables_asignadas(cuerpo, escritas);
+            }
+            Sent::Mientras(_, a) | Sent::Bloque(a) => variables_asignadas(a, escritas),
+            Sent::AsignarGlobal(..) | Sent::SoltarGlobal(..) | Sent::Expr(_) | Sent::AsignarCampo { .. } | Sent::AsignarIndice { .. }
+            | Sent::Devolver(_) | Sent::Romper | Sent::Continuar => {}
+        }
+    }
+}
+
+/// De cada función, cuáles de sus parámetros son prestados.
+fn parametros_prestados(p: &Programa) -> Vec<Vec<bool>> {
+    let mut del_anfitrion = vec![false; p.funciones.len()];
+    for c in &p.clases {
+        del_anfitrion[c.crear as usize] = true;
+        for k in &c.campos {
+            del_anfitrion[k.leer as usize] = true;
+            if let Some(poner) = k.poner {
+                del_anfitrion[poner as usize] = true;
+            }
+        }
+        for ev in &c.eventos {
+            del_anfitrion[ev.funcion as usize] = true;
+        }
+        for fc in &c.funciones {
+            del_anfitrion[fc.funcion as usize] = true;
+        }
+    }
+    p.funciones
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let mut escritas = vec![false; f.tipos_locales.len()];
+            variables_asignadas(&f.cuerpo, &mut escritas);
+            (0..f.n_params).map(|k| !del_anfitrion[i] && f.tipos_locales[k].es_contado() && !escritas[k]).collect()
+        })
+        .collect()
 }
 
 impl Emisor<'_> {
@@ -417,6 +1070,9 @@ pub fn compilar(p: &Programa) -> Result<Vec<u8>, String> {
         anfitrion: Vec::new(),
         esperar: None,
         ctx: 0,
+        quitan: funciones_que_quitan(p),
+        prestados: parametros_prestados(p),
+        cambian: funciones_que_cambian(p),
     };
     let mut importaciones = ImportSection::new();
     importaciones.import("ara", "memory", EntityType::Memory(MemoryType { minimum: 1, maximum: None, memory64: false, shared: false, page_size_log2: None }));
@@ -426,12 +1082,17 @@ pub fn compilar(p: &Programa) -> Result<Vec<u8>, String> {
         let indice = e.rt.len() as u32;
         e.rt.insert(nombre, FnRt { indice, params, resultado: res });
     }
-    // Lo que da el anfitrión: las externas y `esperar` (que con JSPI pausa sin parar el programa, ver `js/ara.mjs`).
+    // Lo que da el anfitrión (o una biblioteca): las externas y `esperar` (que con JSPI pausa sin parar el programa, ver `js/ara.mjs`).
     let mut n_importadas = e.rt.len() as u32;
     for x in &p.externas {
-        let params = x.params.iter().filter_map(|t| tipo_frontera(*t)).collect();
-        let t = e.firma(params, tipo_frontera(x.retorno).into_iter().collect());
-        importaciones.import("anfitrion", &x.nombre, EntityType::Function(t));
+        if x.implementada.is_some() {
+            // La implementa el programa: sus llamadas son a esa función.
+            e.anfitrion.push(u32::MAX);
+            continue;
+        }
+        let params = x.params.iter().zip(&x.frontera).filter_map(|(t, f)| tipo_cruce(*t, f)).collect();
+        let t = e.firma(params, tipo_cruce(x.retorno, x.frontera[x.params.len()]).into_iter().collect());
+        importaciones.import(x.biblioteca.as_deref().unwrap_or("anfitrion"), &x.nombre, EntityType::Function(t));
         e.anfitrion.push(n_importadas);
         n_importadas += 1;
     }
@@ -461,8 +1122,8 @@ pub fn compilar(p: &Programa) -> Result<Vec<u8>, String> {
         funciones.function(t);
     }
     let mut cuerpos = Vec::new();
-    for f in &p.funciones {
-        cuerpos.push(Traductor::traducir(&mut e, f));
+    for (i, f) in p.funciones.iter().enumerate() {
+        cuerpos.push(Traductor::traducir(&mut e, f, i));
     }
     // `iniciar(ctx)`: literales y descriptores. Se genera al final porque ya se conocen todos los literales.
     let t_iniciar = e.firma(vec![ValType::I32], vec![]);
@@ -547,7 +1208,7 @@ fn descripcion(p: &Programa, esperan: &[bool]) -> String {
             json_texto(&c.nombre), json_texto(&c.base), lista(campos), lista(eventos), lista(funciones)
         )
     }).collect();
-    let externas = p.externas.iter().map(|x| {
+    let externas = p.externas.iter().filter(|x| x.implementada.is_none()).map(|x| {
         let params = x.params.iter().map(|t| json_texto(&t.to_string())).collect();
         format!("{{\"nombre\":{},\"params\":{},\"retorno\":{}}}", json_texto(&x.nombre), lista(params), json_texto(&x.retorno.to_string()))
     }).collect();
@@ -582,6 +1243,12 @@ fn envolturas(e: &mut Emisor) -> Vec<(String, u32, Function)> {
         }
         let crear = &p.funciones[c.crear as usize];
         lista.push((format!("{}.soltar", c.nombre), u32::MAX, vec![crear.retorno], Tipo::Nada, false));
+    }
+    // Las funciones que el programa da a una DLL (`retrollamada(f)`, ver `docs/NATIVO.md`).
+    for x in p.externas.iter().filter(|x| x.biblioteca.as_deref() == Some("ara:retrollamada")) {
+        let i = p.funciones.iter().position(|f| f.nombre == x.nombre).expect("el comprobador la encontró");
+        let f = &p.funciones[i];
+        lista.push((format!("ara:retrollamada.{}", x.nombre), i as u32, f.tipos_locales[..f.n_params].to_vec(), f.retorno, false));
     }
     for (nombre, funcion, params, ret, primero_objeto) in lista {
         let fparams: Vec<ValType> = params.iter().filter_map(|t| tipo_frontera(*t)).collect();
@@ -765,10 +1432,12 @@ struct Traductor<'a, 'b> {
     salida: Etiqueta,
     /// (continuar, romper) de cada bucle abierto.
     bucles: Vec<(Etiqueta, Etiqueta)>,
+    /// Las variables de bucle prestadas (ver `variables_prestadas`): no cuentan referencias.
+    prestadas: Vec<bool>,
 }
 
 impl<'a, 'b> Traductor<'a, 'b> {
-    fn traducir(e: &'b mut Emisor<'a>, f: &'a Funcion) -> Function {
+    fn traducir(e: &'b mut Emisor<'a>, f: &'a Funcion, indice: usize) -> Function {
         let p = e.p;
         let mut locales = vec![ValType::I32];
         locales.extend(std::iter::repeat_n(ValType::I64, f.n_params));
@@ -776,9 +1445,14 @@ impl<'a, 'b> Traductor<'a, 'b> {
         locales.extend(f.tipos_locales.iter().map(|t| tipo_w(*t)));
         let ret = locales.len() as u32;
         locales.push(ValType::I64);
-        let mut t = Traductor { e, p, f, locales, base, ret, c: Vec::new(), abiertas: 0, salida: Etiqueta(0), bucles: Vec::new() };
+        // Ni las variables de bucle prestadas ni los parámetros prestados son dueños de nada: no se sueltan.
+        let mut prestadas = variables_prestadas(p, f, &e.quitan, &e.cambian);
+        for (k, prestado) in e.prestados[indice].iter().enumerate() {
+            prestadas[k] = *prestado;
+        }
+        let mut t = Traductor { e, p, f, locales, base, ret, c: Vec::new(), abiertas: 0, salida: Etiqueta(0), bucles: Vec::new(), prestadas };
 
-        // Límite de recursión: si se pasa, suelta los parámetros contados y sale sin tocar la profundidad.
+        // Límite de recursión: si se pasa, suelta los parámetros contados (los suyos) y sale sin tocar la profundidad.
         t.i(I::LocalGet(0));
         t.i(I::I64Load(mem(CTX_PROF, 3)));
         t.i(I::I64Const(LIMITE_RECURSION as i64));
@@ -786,7 +1460,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
         t.i(I::If(BlockType::Empty));
         t.guardar_error(Some(Fallo::Recursion), f.pos);
         for (i, ty) in f.tipos_locales.iter().enumerate().take(f.n_params) {
-            t.soltar(1 + i as u32, *ty);
+            if !t.prestadas[i] {
+                t.soltar(1 + i as u32, *ty);
+            }
         }
         t.i(I::I64Const(0));
         t.i(I::Return);
@@ -818,7 +1494,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
         t.cerrar();
         // Salida común: suelta las variables contadas, restaura la profundidad y devuelve.
         for (i, ty) in f.tipos_locales.iter().enumerate() {
-            if ty.es_contado() {
+            if ty.es_contado() && !t.prestadas[i] {
                 t.soltar(base + i as u32, *ty);
             }
         }
@@ -1053,6 +1729,17 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.guardar(ValType::I64)
     }
 
+    /// Un operando de una operación binaria: una variable local de un tipo simple se usa tal cual, sin copiarla (lo
+    /// que se evalúa después, el otro operando, no puede cambiarla).
+    fn operando(&mut self, e: &Expr) -> u32 {
+        if let Expr::Local(r) = e {
+            if matches!(self.f.tipos_locales[*r as usize], Tipo::Entero | Tipo::Decimal | Tipo::Booleano) {
+                return self.base + r;
+            }
+        }
+        self.expr(e)
+    }
+
     fn expr_prestada(&mut self, e: &Expr) -> (u32, bool) {
         match e {
             Expr::Local(r) => (self.base + r, false),
@@ -1075,6 +1762,29 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.expr_prestada(e)
     }
 
+    /// `v.campo…`, `lista[i]` o un texto literal (ver `raiz_prestable`) sin contar una referencia: la variable con el
+    /// valor.
+    fn leer_prestado(&mut self, e: &Expr) -> u32 {
+        match e {
+            Expr::Texto(s) => {
+                if s.is_empty() {
+                    return self.constante_i64(0);
+                }
+                let g = self.e.literal(s);
+                self.i(I::GlobalGet(g));
+                self.guardar(ValType::I64)
+            }
+            Expr::Indice(lista, indice, elem, pos) => {
+                let (lv, _) = self.expr_prestada_si(lista, &[indice]);
+                let iv = self.expr(indice);
+                let dir = self.direccion_elemento(lv, iv, *elem, *pos);
+                let crudo = self.cargar_elemento(dir, *elem);
+                self.desde_crudo(crudo, *elem)
+            }
+            _ => self.expr_prestada_si(e, &[]).0,
+        }
+    }
+
     /// Error de ejecución si `o` (una estructura) es nulo.
     fn comprobar_con_valor(&mut self, o: u32, pos: Pos) {
         self.i(I::LocalGet(o));
@@ -1087,8 +1797,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.cerrar();
     }
 
-    /// Dirección (i64) del elemento `i` de la lista `l`, comprobando los límites (los negativos cuentan desde el final).
-    fn direccion_elemento(&mut self, l: u32, i: u32, pos: Pos) -> u32 {
+    /// Dirección (i64) del elemento `i` de la lista `l` (de `elem`), comprobando los límites (los negativos cuentan
+    /// desde el final).
+    fn direccion_elemento(&mut self, l: u32, i: u32, elem: Tipo, pos: Pos) -> u32 {
         let largo = self.leer_u32(l, OFF_LEN);
         // idx = i < 0 ? i + largo : i
         self.i(I::LocalGet(i));
@@ -1112,10 +1823,56 @@ impl<'a, 'b> Traductor<'a, 'b> {
         let datos = self.leer_u32(l, OFF_DATOS);
         self.i(I::LocalGet(datos));
         self.i(I::LocalGet(idx));
-        self.i(I::I64Const(3));
-        self.i(I::I64Shl);
+        self.escalar(elem);
         self.i(I::I64Add);
         self.guardar(ValType::I64)
+    }
+
+    /// Las listas de booleanos son compactas: un byte por elemento (0 o 1). Las demás, ranuras de 8 bytes.
+    fn compacta(elem: Tipo) -> bool {
+        matches!(elem, Tipo::Booleano)
+    }
+
+    /// Lo que se suma a `datos` para llegar al elemento de índice (en la pila): × 8, o nada si la lista es compacta.
+    fn escalar(&mut self, elem: Tipo) {
+        if !Self::compacta(elem) {
+            self.i(I::I64Const(3));
+            self.i(I::I64Shl);
+        }
+    }
+
+    /// Lee el elemento (en crudo, i64) de una lista de `elem` que está en `dir`.
+    fn cargar_elemento(&mut self, dir: u32, elem: Tipo) -> u32 {
+        if Self::compacta(elem) {
+            self.puntero(dir);
+            self.i(I::I64Load8U(mem(0, 0)));
+            return self.guardar(ValType::I64);
+        }
+        self.cargar_ranura(dir, 0)
+    }
+
+    /// Guarda `crudo` en el elemento (aún sin valor) de una lista de `elem` que está en `dir`.
+    fn guardar_elemento(&mut self, dir: u32, crudo: u32, elem: Tipo) {
+        if Self::compacta(elem) {
+            self.puntero(dir);
+            self.i(I::LocalGet(crudo));
+            self.i(I::I64Store8(mem(0, 0)));
+        } else {
+            self.guardar_ranura(dir, 0, crudo);
+        }
+    }
+
+    /// Guarda `crudo` en el elemento de una lista de `elem` que está en `dir` (soltando lo que había, si era contado).
+    fn cambiar_elemento(&mut self, dir: u32, crudo: u32, elem: Tipo) {
+        if Self::compacta(elem) {
+            self.guardar_elemento(dir, crudo, elem);
+        } else if elem.es_contado() {
+            let viejo = self.cargar_ranura(dir, 0);
+            self.guardar_ranura(dir, 0, crudo);
+            self.soltar(viejo, elem);
+        } else {
+            self.guardar_ranura(dir, 0, crudo);
+        }
     }
 
     fn cargar_ranura(&mut self, dir: u32, off: u64) -> u32 {
@@ -1131,27 +1888,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
     }
 
     fn tipo(&self, e: &Expr) -> Tipo {
-        match e {
-            Expr::Entero(_) | Expr::AEntero(..) | Expr::NegEntero(..) => Tipo::Entero,
-            Expr::Decimal(_) | Expr::ADecimal(..) | Expr::NegDecimal(_) => Tipo::Decimal,
-            Expr::Texto(_) | Expr::ATexto(_) | Expr::EnumATexto(..) | Expr::Leer(..) => Tipo::Texto,
-            Expr::Lib(_, _, t, _) | Expr::Externa(_, _, t, _) => *t,
-            Expr::Mat(m, ..) => m.resultado(),
-            Expr::Bool(_) | Expr::No(_) | Expr::Y(..) | Expr::O(..) => Tipo::Booleano,
-            Expr::Local(r) => self.f.tipos_locales[*r as usize],
-            Expr::Global(_, t) => *t,
-            Expr::Llamar(f, _) => self.p.funciones[*f as usize].retorno,
-            Expr::Imprimir(_) | Expr::Agregar(..) | Expr::Extender(..) => Tipo::Nada,
-            Expr::Lista(_, t) | Expr::Dic(_, t) | Expr::Indice(_, _, t, _) | Expr::Nueva(_, _, t) | Expr::Campo(_, _, t, _) => *t,
-            Expr::Largo(_) => Tipo::Entero,
-            Expr::Binaria(op, ..) => match op {
-                Op::AritEntero(_) => Tipo::Entero,
-                Op::AritDecimal(_) => Tipo::Decimal,
-                Op::Concatenar => Tipo::Texto,
-                Op::ConcatLista(t) => *t,
-                _ => Tipo::Booleano,
-            },
-        }
+        tipo_de(self.p, self.f, e)
     }
 
     // ---------- Sentencias ----------
@@ -1180,9 +1917,16 @@ impl<'a, 'b> Traductor<'a, 'b> {
     fn sentencia(&mut self, s: &Sent) {
         match s {
             Sent::Asignar(r, e) => {
-                let nuevo = self.expr(e);
-                let tipo = self.f.tipos_locales[*r as usize];
-                self.asignar_var(self.base + r, nuevo, tipo);
+                if self.prestadas[*r as usize] {
+                    // Prestada (ver `prestadas_de_campos`): el valor se lee sin contar, y el de antes no era suyo.
+                    let v = self.leer_prestado(e);
+                    self.i(I::LocalGet(v));
+                    self.i(I::LocalSet(self.base + r));
+                } else {
+                    let nuevo = self.expr(e);
+                    let tipo = self.f.tipos_locales[*r as usize];
+                    self.asignar_var(self.base + r, nuevo, tipo);
+                }
             }
             Sent::AsignarGlobal(g, tipo, e, inicial) => {
                 let nuevo = self.expr(e);
@@ -1237,14 +1981,8 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     self.rt("ara_dic_poner", &[0, lv, iv, crudo]);
                     self.propagar_error(*pos);
                 } else {
-                    let dir = self.direccion_elemento(lv, iv, *pos);
-                    if elem.es_contado() {
-                        let viejo = self.cargar_ranura(dir, 0);
-                        self.guardar_ranura(dir, 0, crudo);
-                        self.soltar(viejo, elem);
-                    } else {
-                        self.guardar_ranura(dir, 0, crudo);
-                    }
+                    let dir = self.direccion_elemento(lv, iv, elem, *pos);
+                    self.cambiar_elemento(dir, crudo, elem);
                 }
                 if propia {
                     self.soltar(lv, tl);
@@ -1264,14 +2002,19 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 let datos = self.leer_u32(l, OFF_DATOS);
                 self.i(I::LocalGet(datos));
                 self.i(I::LocalGet(i));
-                self.i(I::I64Const(3));
-                self.i(I::I64Shl);
+                self.escalar(elem);
                 self.i(I::I64Add);
                 let dir = self.guardar(ValType::I64);
-                let crudo = self.cargar_ranura(dir, 0);
+                let crudo = self.cargar_elemento(dir, elem);
                 let v = self.desde_crudo(crudo, elem);
-                self.retener(v, elem);
-                self.asignar_var(self.base + var, v, elem);
+                if self.prestadas[*var as usize] {
+                    // Prestada: el elemento sigue en la lista mientras dura la vuelta.
+                    self.i(I::LocalGet(v));
+                    self.i(I::LocalSet(self.base + var));
+                } else {
+                    self.retener(v, elem);
+                    self.asignar_var(self.base + var, v, elem);
+                }
                 self.cuerpo_bucle(cuerpo, romper, seguir);
                 // i < largo <= i64::MAX, así que i + 1 no puede desbordar.
                 self.i(I::LocalGet(i));
@@ -1279,6 +2022,25 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 self.i(I::I64Add);
                 self.i(I::LocalSet(i));
                 self.cerrar_bucle();
+            }
+            Sent::Si(c, a, otro) if matches!(c, Expr::Y(..) | Expr::O(..)) => {
+                // Con `y` u `o`, saltos en vez de un `if` con la condición guardada en una variable:
+                // `block (fin) [block (sino)] <saltar a sino o fin si es falsa> cuerpo [br fin end sino] end`.
+                self.abrir(I::Block(BlockType::Empty));
+                let fin = Etiqueta(self.abiertas - 1);
+                if !otro.is_empty() {
+                    self.abrir(I::Block(BlockType::Empty));
+                    let sino = Etiqueta(self.abiertas - 1);
+                    self.saltar_segun(c, sino, false);
+                    self.bloque(a);
+                    self.saltar(fin);
+                    self.cerrar();
+                    self.bloque(otro);
+                } else {
+                    self.saltar_segun(c, fin, false);
+                    self.bloque(a);
+                }
+                self.cerrar();
             }
             Sent::Si(c, a, otro) => {
                 let cv = self.expr(c);
@@ -1293,14 +2055,12 @@ impl<'a, 'b> Traductor<'a, 'b> {
             }
             Sent::Mientras(c, cuerpo) => {
                 let (romper, seguir) = self.abrir_bucle();
-                let cv = self.expr(c);
-                self.i(I::LocalGet(cv));
-                self.i(I::I32Eqz);
-                self.saltar_si(romper);
+                self.saltar_segun(c, romper, false);
                 self.cuerpo_bucle(cuerpo, romper, seguir);
                 self.cerrar_bucle();
             }
-            Sent::ParaRango { var, desde, hasta, cuerpo } => {
+            // Un bucle paralelo da lo mismo en orden: en WebAssembly se ejecuta así (un solo hilo).
+            Sent::ParaRango { var, desde, hasta, cuerpo } | Sent::Paralelo { var, desde, hasta, cuerpo, .. } => {
                 // Contador oculto, como en Python: cambiar la variable no altera las vueltas.
                 let d = self.expr(desde);
                 let h = self.expr(hasta);
@@ -1375,6 +2135,38 @@ impl<'a, 'b> Traductor<'a, 'b> {
         self.i(I::BrIf((self.abiertas - 1 - a.0) as u32));
     }
 
+    /// Salta a `a` si la condición `e` es falsa (o si es cierta, con `si_cierta`). Los `y`, `o` y `no` no se guardan
+    /// en variables: cada lado salta por su cuenta (y el de la derecha solo se evalúa si hace falta).
+    fn saltar_segun(&mut self, e: &Expr, a: Etiqueta, si_cierta: bool) {
+        match e {
+            Expr::Y(x, y) if !si_cierta => {
+                self.saltar_segun(x, a, false);
+                self.saltar_segun(y, a, false);
+            }
+            Expr::O(x, y) if si_cierta => {
+                self.saltar_segun(x, a, true);
+                self.saltar_segun(y, a, true);
+            }
+            // `y` que salta si es cierta (u `o` si es falsa): si la izquierda ya lo decide al revés, se sigue sin saltar.
+            Expr::Y(x, y) | Expr::O(x, y) => {
+                self.abrir(I::Block(BlockType::Empty));
+                let sigue = Etiqueta(self.abiertas - 1);
+                self.saltar_segun(x, sigue, !si_cierta);
+                self.saltar_segun(y, a, si_cierta);
+                self.cerrar();
+            }
+            Expr::No(x) => self.saltar_segun(x, a, !si_cierta),
+            _ => {
+                let v = self.expr(e);
+                self.i(I::LocalGet(v));
+                if !si_cierta {
+                    self.i(I::I32Eqz);
+                }
+                self.saltar_si(a);
+            }
+        }
+    }
+
     // ---------- Expresiones ----------
 
     /// Evalúa una expresión y deja su valor en una variable nueva (o en la de una variable, si es una lectura que
@@ -1417,9 +2209,19 @@ impl<'a, 'b> Traductor<'a, 'b> {
             Expr::Llamar(f, args) => {
                 let destino = &self.p.funciones[*f as usize];
                 let mut vals = Vec::new();
-                for (a, t) in args.iter().zip(&destino.tipos_locales) {
-                    let v = self.expr(a);
-                    vals.push(self.a_crudo(v, *t));
+                // Los argumentos prestados que no son una variable: se sueltan al volver.
+                let mut propios = Vec::new();
+                for (k, (a, t)) in args.iter().zip(&destino.tipos_locales).enumerate() {
+                    if self.e.prestados[*f as usize][k] {
+                        let (v, propio) = self.expr_prestada(a);
+                        if propio {
+                            propios.push((v, *t));
+                        }
+                        vals.push(v);
+                    } else {
+                        let v = self.expr(a);
+                        vals.push(self.a_crudo(v, *t));
+                    }
                 }
                 self.i(I::LocalGet(0));
                 for v in vals {
@@ -1427,6 +2229,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 }
                 self.i(I::Call(self.e.base_funciones + *f));
                 let r = self.guardar(ValType::I64);
+                for (v, t) in propios {
+                    self.soltar(v, t);
+                }
                 self.propagar_error(Pos::NINGUNA);
                 self.desde_crudo(r, destino.retorno)
             }
@@ -1459,6 +2264,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     }
                     _ => {}
                 }
+                if let Some(nombre) = m.trigonometrica() {
+                    return self.rt(nombre, &vs).expect("devuelve un número");
+                }
                 let nombre = match m {
                     Mat::AbsEntero => "ara_abs_entero",
                     Mat::Raiz => "ara_raiz",
@@ -1487,20 +2295,31 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 let x = &self.p.externas[*i as usize];
                 let tipos = x.params.clone();
                 let vals: Vec<u32> = args.iter().map(|a| self.expr(a)).collect();
-                for (v, ta) in vals.iter().zip(&tipos) {
+                let frontera = x.frontera.clone();
+                for ((v, ta), f) in vals.iter().zip(&tipos).zip(&frontera) {
                     self.i(I::LocalGet(*v));
-                    if tipo_frontera(*ta) == Some(ValType::I32) && tipo_w(*ta) == ValType::I64 {
+                    if *f == "f32" {
+                        self.i(I::F32DemoteF64);
+                    } else if tipo_cruce(*ta, f) == Some(ValType::I32) && tipo_w(*ta) == ValType::I64 {
                         self.i(I::I32WrapI64);
                     }
                 }
                 self.i(I::Call(self.e.anfitrion[*i as usize]));
-                let r = match tipo_frontera(*t) {
-                    None => self.constante_i64(0),
-                    Some(ValType::I32) if tipo_w(*t) == ValType::I64 => {
+                let r = match (tipo_cruce(*t, frontera[tipos.len()]), frontera[tipos.len()]) {
+                    (None, _) => self.constante_i64(0),
+                    (Some(ValType::F32), _) => {
+                        self.i(I::F64PromoteF32);
+                        self.guardar(ValType::F64)
+                    }
+                    (Some(ValType::I32), "i32") => {
+                        self.i(I::I64ExtendI32S);
+                        self.guardar(ValType::I64)
+                    }
+                    (Some(ValType::I32), _) if tipo_w(*t) == ValType::I64 => {
                         self.i(I::I64ExtendI32U);
                         self.guardar(ValType::I64)
                     }
-                    Some(vt) => self.guardar(vt),
+                    (Some(vt), _) => self.guardar(vt),
                 };
                 for (v, ta) in vals.iter().zip(&tipos) {
                     self.soltar(*v, *ta);
@@ -1527,10 +2346,11 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     }
                 }
                 let r = self.rt(nombre, &vs);
-                self.propagar_error(*pos);
+                // (Antes de salir si hubo un error: si no, lo prestado que es propio se quedaría sin soltar.)
                 for (v, ta) in prestadas {
                     self.soltar(v, ta);
                 }
+                self.propagar_error(*pos);
                 match r {
                     Some(r) if *t != Tipo::Nada => self.desde_crudo(r, *t),
                     _ => self.constante_i64(0),
@@ -1578,10 +2398,24 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 let codigo = self.clase(elem);
                 let n = self.constante_i64(items.len() as i64);
                 let l = self.rt("ara_lista_nueva", &[codigo, n]).expect("devuelve una lista");
-                for it in items {
-                    let v = self.expr(it);
-                    let crudo = self.a_crudo(v, elem);
-                    self.rt("ara_lista_push", &[l, crudo]);
+                if !items.is_empty() {
+                    // Se crea con sitio para todos: cada elemento va directo a su ranura, y el largo al final (si un
+                    // elemento da error, la lista sigue vacía).
+                    let datos = self.leer_u32(l, OFF_DATOS);
+                    for (k, it) in items.iter().enumerate() {
+                        let v = self.expr(it);
+                        let crudo = self.a_crudo(v, elem);
+                        if Self::compacta(elem) {
+                            self.puntero(datos);
+                            self.i(I::LocalGet(crudo));
+                            self.i(I::I64Store8(mem(k as u64, 0)));
+                        } else {
+                            self.guardar_ranura(datos, 8 * k as u64, crudo);
+                        }
+                    }
+                    self.puntero(l);
+                    self.i(I::I32Const(items.len() as i32));
+                    self.i(I::I32Store(mem(OFF_LEN, 2)));
                 }
                 l
             }
@@ -1605,8 +2439,8 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     self.propagar_error(*pos);
                     r
                 } else {
-                    let dir = self.direccion_elemento(lv, iv, *pos);
-                    self.cargar_ranura(dir, 0)
+                    let dir = self.direccion_elemento(lv, iv, *elem, *pos);
+                    self.cargar_elemento(dir, *elem)
                 };
                 let v = self.desde_crudo(crudo, *elem);
                 // El valor leído es una referencia propia: se cuenta antes de soltar la lista.
@@ -1646,11 +2480,10 @@ impl<'a, 'b> Traductor<'a, 'b> {
                 let datos = self.leer_u32(lv, OFF_DATOS);
                 self.i(I::LocalGet(datos));
                 self.i(I::LocalGet(largo));
-                self.i(I::I64Const(3));
-                self.i(I::I64Shl);
+                self.escalar(elem);
                 self.i(I::I64Add);
                 let dir = self.guardar(ValType::I64);
-                self.guardar_ranura(dir, 0, crudo);
+                self.guardar_elemento(dir, crudo, elem);
                 self.puntero(lv);
                 self.i(I::LocalGet(largo));
                 self.i(I::I32WrapI64);
@@ -1851,7 +2684,7 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     Expr::Entero(k) => Some(*k),
                     _ => None,
                 };
-                let (x, y) = (self.expr(a), self.expr(c));
+                let (x, y) = (self.operando(a), self.operando(c));
                 self.binaria(*op, x, y, *pos, divisor_constante)
             }
         }
@@ -2111,5 +2944,11 @@ fn nombre_lib(l: Lib) -> &'static str {
         Lib::FormatearFechaEn => "ara_lib_formatear_fecha_en",
         Lib::TcpCerrar => "ara_lib_tcp_cerrar",
         Lib::Entorno => "ara_lib_entorno",
+        Lib::Bytes => "ara_lib_bytes",
+        Lib::TextoDeBytes => "ara_lib_texto_de_bytes",
+        Lib::LeerBytes => "ara_lib_leer_bytes",
+        Lib::EscribirBytes => "ara_lib_escribir_bytes",
+        Lib::EsLetra => "ara_lib_es_letra",
+        Lib::EsAlfanumerico => "ara_lib_es_alfanumerico",
     }
 }

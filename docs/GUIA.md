@@ -300,6 +300,28 @@ Dentro de los bucles: `romper` sale del bucle y `continuar` salta a la siguiente
 
 Las condiciones deben ser `booleano`: `si x:` con un entero es un error. Escribe `si x != 0:`.
 
+### Bucles paralelos
+
+`paralelo para` reparte las vueltas de un bucle entre todos los núcleos del procesador:
+
+```python
+paralelo para i en rango(largo(entrada)):
+    salida[i] = calcular(entrada[i])
+```
+
+Da siempre el mismo resultado que un `para` normal, también cuando una vuelta falla (se informa del primer error, como en orden). Para garantizarlo, el compilador solo lo acepta si ninguna vuelta puede depender de otra:
+
+- recorre `rango(...)`;
+- dentro solo hay cuentas con números y booleanos, y llamadas a funciones que reciben números, calculan y devuelven un número (también recursivas);
+- de fuera lee números, booleanos y posiciones de listas de números o booleanos (`lista[cualquier_posición]`, `largo(lista)`), pero no cambia ninguna variable de fuera;
+- solo escribe en sus propias variables y en `lista[i]`, la posición de su vuelta; de una lista en la que escribe solo lee `lista[i]`;
+- cada variable suya recibe valor en cada vuelta antes de usarse, y ni ellas ni `i` existen después del bucle;
+- no vale `romper`, `devolver`, `imprimir` ni otro `paralelo para` dentro (`continuar` sí).
+
+Para sumar o contar, guarda el resultado de cada vuelta en una lista y súmala después con un `para` normal.
+
+Merece la pena cuando cada vuelta trabaja bastante: repartir un bucle cuesta unas decenas de microsegundos. La variable de entorno `ARA_HILOS` fija el número de hilos (por defecto, los núcleos del equipo). En WebAssembly (y por tanto en Falcon Engine) el bucle funciona igual, pero en un solo hilo.
+
 ## Funciones
 
 ```python
@@ -324,7 +346,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `imprimir(a, b, …)` | Muestra los valores separados por espacios |
 | `texto(x)` | Convierte cualquier valor a texto |
 | `agregar(lista, x)` | Añade `x` al final de la lista |
-| `entero(x)` | De `decimal` (trunca), `texto` (lo interpreta) o `booleano` |
+| `entero(x)` | De `decimal` (trunca), `texto` (lo interpreta), `booleano` (0 o 1) o una variante de una enumeración (su posición) |
 | `decimal(x)` | De `entero`, `texto` o `booleano` |
 | `rango(fin)`, `rango(inicio, fin)` | Solo en bucles `para` |
 | `leer()`, `leer(mensaje)` | Escribe el mensaje, lee una línea de la entrada y la devuelve como `texto` (vacío si no hay más) |
@@ -332,6 +354,9 @@ func mayor(a: entero, b: entero) -> entero:
 | `raiz(x)` | Raíz cuadrada, siempre `decimal`; error si `x` es negativo |
 | `potencia(a, b)` | `a` elevado a `b`: entero si ambos lo son (y `b` no es negativo), si no decimal |
 | `minimo(a, b)`, `maximo(a, b)` | El menor y el mayor de dos números |
+| `sen(x)`, `cos(x)`, `tan(x)` | Seno, coseno y tangente de un ángulo en radianes (`entero` o `decimal`); siempre `decimal`. Grados a radianes: `x * PI / 180.0` |
+| `asen(x)`, `acos(x)`, `atan(x)` | Las inversas, en radianes; fuera de [-1, 1], `asen` y `acos` dan «no es un número» (`nan`) |
+| `atan2(y, x)` | El ángulo, en radianes y entre -π y π, del punto (x, y) visto desde el origen (ojo: primero `y`) |
 | `piso(x)`, `techo(x)`, `redondear(x)` | Redondean un decimal a `entero` (hacia abajo, hacia arriba, al más cercano; los empates van al par, como `round` de Python) |
 | `largo(x)` | Elementos de una lista o diccionario, o caracteres de un texto |
 | `mayusculas(t)`, `minusculas(t)`, `recortar(t)` | Cambia las mayúsculas/minúsculas; `recortar` quita los espacios de los extremos |
@@ -345,19 +370,26 @@ func mayor(a: entero, b: entero) -> entero:
 | `leer_archivo(ruta)` | Todo el contenido del archivo como `texto` |
 | `escribir_archivo(ruta, t)`, `agregar_archivo(ruta, t)` | Crea o reemplaza el archivo; o añade al final |
 | `existe_archivo(ruta)` | ¿Existe ese archivo? |
+| `bytes(t)` | Los bytes del texto (UTF-8) como `lista[entero]`, para recorrerlo carácter a carácter |
+| `texto_de_bytes(lista, desde, hasta)` | El texto que forman los bytes de las posiciones `desde` a `hasta - 1`; error si no son UTF-8 válido |
+| `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)` | Lee o escribe un archivo tal cual, byte a byte (cada elemento entre 0 y 255) |
+| `retrollamada(f)` | La dirección de la función `f` del programa, para que la llame una DLL (función de ventana, `qsort`…). Solo en ejecutables de Windows x64: ver [NATIVO.md](NATIVO.md) |
+| `avisar(objeto, "evento", datos...)` | Ejecuta los `cuando evento` del objeto de una clase de script, en orden. Para un anfitrión escrito en Ara: ver [NATIVO.md](NATIVO.md) |
+| `es_letra(código)`, `es_alfanumerico(código)` | ¿Es una letra (o una letra o cifra) el carácter con ese código Unicode? Vale para cualquier alfabeto |
 | `aleatorio()`, `aleatorio_entre(a, b)` | Un decimal en [0, 1); un entero entre `a` y `b`, los dos incluidos (error si `a > b`) |
 | `semilla(n)` | Fija la semilla: con la misma, los aleatorios salen siempre iguales (útil para pruebas). No sirve para claves ni seguridad |
 | `ahora()`, `esperar(segundos)` | Segundos desde 1970 (UTC) como decimal; pausa el programa (un entero también vale) |
 | `tcp_escuchar(puerto)`, `tcp_puerto(s)` | Abre un servidor TCP (el puerto 0 elige uno libre) y dice en qué puerto escucha. Devuelve un `entero` que lo representa |
 | `tcp_aceptar(s)` | Espera a que llegue una conexión y devuelve su `entero` |
 | `tcp_esperar(s, milisegundos)` | Atiende varias conexiones a la vez: acepta y lee sin bloquearse y devuelve la primera conexión cuya petición ya llegó entera (su `tcp_leer` responde al momento), o `-1` si en ese tiempo no hay ninguna. Un cliente lento no frena a los demás, ni al leer ni al enviar: en estas conexiones lo que el cliente aún no ha recogido espera en una cola (hasta 4 MiB) que los siguientes `tcp_esperar` van vaciando, aunque ya hayas hecho `tcp_cerrar` |
-| `tcp_leer(c)`, `tcp_enviar(c, t)`, `tcp_cerrar(c)` | Lee la petición (las cabeceras hasta la línea en blanco, máx. 16 KiB, y, si traen `Content-Length`, también el cuerpo, máx. 1 MiB; 2 s sin avanzar), envía un texto y cierra la conexión |
+| `tcp_leer(c)`, `tcp_enviar(c, t)`, `tcp_cerrar(c)` | Lee la petición (hasta la línea en blanco, máx. 16 KiB, 2 s), envía un texto y cierra la conexión |
 | `tcp_enviar_archivo_gzip(c, ruta)` | Como `tcp_enviar_archivo`, pero lo comprime en gzip al enviarlo (la respuesta HTTP no puede llevar `Content-Length`; hay que añadir `Content-Encoding: gzip`) |
 | `tcp_enviar_archivo(c, ruta)`, `tamano_archivo(ruta)` | Envía un archivo tal cual (también imágenes u otros binarios) y dice cuántos bytes tiene |
 | `crear_fecha(año, mes, día, hora, minuto, segundo)` | Los segundos desde 1970 (UTC) de esa fecha; error si no existe (años 1 a 9999, con años bisiestos) |
 | `formatear_fecha(segundos, formato)` | Texto con la fecha: `%Y` año, `%m` mes, `%d` día, `%H:%M:%S` hora, `%j` día del año, `%u` día de la semana (1 = lunes), `%A` y `%B` nombres en español, `%z` el desfase (`+0000`), `%%`. Para sacar un número: `entero(formatear_fecha(t, "%m"))` |
 | `formatear_fecha_en(segundos, formato, desfase)` | Igual, pero con la hora de una zona de desfase fijo: `desfase` son los minutos respecto a UTC (`60` = UTC+01:00, `-330` = UTC-05:30; de -1439 a 1439). No conoce horarios de verano ni zonas por nombre: tú eliges el desfase de cada fecha |
-| `http_pedir(método, url, cuerpo, cabeceras)` | Con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`. El cuerpo solo se envía con `POST`, `PUT` y `PATCH`; las cabeceras van una por línea (`"Content-Type: application/json\nAuthorization: Bearer ..."`). Pensada para APIs: espera hasta 10 minutos (10 s para conectar) y también devuelve el cuerpo de las respuestas de error (4xx y 5xx), que suele explicar qué falló. `""` si no hay conexión o se pasa del tiempo |
+| `http_pedir(método, url, cuerpo, cabeceras)` | Con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`. El cuerpo solo se envía con `POST`, `PUT` y `PATCH`; las cabeceras van una por línea (`"Content-Type: application/json
+Authorization: Bearer ..."`). Pensada para APIs: espera hasta 10 minutos (10 s para conectar) y también devuelve el cuerpo de las respuestas de error (4xx y 5xx), que suele explicar qué falló. `""` si no hay conexión o se pasa del tiempo |
 | `http_obtener(url)` | Pide una dirección `http://` o `https://` (GET, TLS incluido) y devuelve el cuerpo; `""` si falla, tarda más de 5 s o no responde 2xx |
 | `modificado_archivo(ruta)` | Última modificación del archivo, en segundos desde 1970 |
 | `entorno(nombre)` | Valor de una variable de entorno, o `""` si no existe |
@@ -395,4 +427,4 @@ No hay registro central ni versiones: cada dependencia es una carpeta con archiv
 
 ## Palabras reservadas
 
-`const global importar func estructura enumeracion segun caso devolver si sino mientras para en romper continuar pasar verdadero falso y o no externa clase extiende cuando exportar` (las cinco últimas, para los juegos y los programas de WebAssembly: ver [JUEGOS.md](JUEGOS.md))
+`const global importar func estructura enumeracion segun caso devolver si sino mientras para en romper continuar pasar verdadero falso y o no externa clase extiende cuando exportar` (las cinco últimas, para los juegos y los programas de WebAssembly: ver [JUEGOS.md](JUEGOS.md)). `paralelo` solo es especial justo delante de `para`.

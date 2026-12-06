@@ -67,8 +67,11 @@ pub struct Externa {
 pub enum ExternaK {
     /// `externa tipo Personaje2D extiende Nodo2D`
     Tipo { base: Option<(String, Span)> },
-    /// Función o método (el primer parámetro de un método es `este`, sin tipo).
-    Func { params: Vec<Param>, retorno: Option<TipoAnot> },
+    /// Función o método (el primer parámetro de un método es `este`, sin tipo). `biblioteca`: la DLL de la que sale
+    /// en un ejecutable (`externa "user32.dll" func ...`, ver `docs/NATIVO.md`).
+    /// `cuerpo`: si lo lleva (`externa func f():` y un bloque), la implementa el programa (un anfitrión escrito en Ara,
+    /// ver `docs/NATIVO.md`).
+    Func { params: Vec<Param>, retorno: Option<TipoAnot>, biblioteca: Option<String>, cuerpo: Option<Vec<Sentencia>> },
     Propiedad(TipoAnot),
     Evento(Vec<Param>),
 }
@@ -190,7 +193,8 @@ pub enum SentenciaK {
     /// `segun x:` con varios `caso a, b:` y un `sino:` opcional
     Segun { sujeto: Expr, casos: Vec<Caso>, sino: Option<Vec<Sentencia>> },
     Mientras { cond: Expr, cuerpo: Vec<Sentencia> },
-    Para { var: String, var_span: Span, iter: Expr, cuerpo: Vec<Sentencia> },
+    /// `para x en …:`; con `paralelo` delante, las vueltas se reparten entre los núcleos.
+    Para { var: String, var_span: Span, iter: Expr, cuerpo: Vec<Sentencia>, paralelo: bool },
     Devolver(Option<Expr>),
     Romper,
     Continuar,

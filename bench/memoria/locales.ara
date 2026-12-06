@@ -1,0 +1,18 @@
+# Vectores que solo viven dentro de un cálculo (distancias, direcciones): no necesitan un objeto.
+estructura V:
+    x: decimal
+    y: decimal
+
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y)
+
+objetivo = V(100.0, 50.0)
+pos = V(0.0, 0.0)
+total = 0.0
+para i en rango(5000000):
+    d = restar(objetivo, pos)
+    paso = V(d.x * 0.001, d.y * 0.001)
+    pos.x += paso.x
+    pos.y += paso.y
+    total += d.x * d.x + d.y * d.y
+imprimir(redondear(pos.x), redondear(pos.y), redondear(total / 1000000.0))

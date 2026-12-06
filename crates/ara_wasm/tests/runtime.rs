@@ -1,4 +1,5 @@
-//! El runtime de WebAssembly (`runtime/ara_runtime.wasm`) se compila aparte con `herramientas/runtime-wasm.sh`.
+//! El runtime de WebAssembly escrito en Rust (`runtime/rust/ara_runtime.wasm`, la referencia del escrito en Ara) se
+//! compila aparte con `herramientas/runtime-wasm.sh`.
 //! Estas pruebas avisan si se queda viejo o no tiene lo que el compilador necesita.
 
 /// FNV-1a de 64 bits sobre las fuentes del runtime, igual que `herramientas/runtime-wasm.sh`.
@@ -18,7 +19,7 @@ fn huella() -> String {
 
 #[test]
 fn runtime_al_dia() {
-    let guardada = include_str!("../runtime/huella.txt").trim();
+    let guardada = include_str!("../runtime/rust/huella.txt").trim();
     assert_eq!(guardada, huella(), "las fuentes de `ara_runtime` cambiaron: recompila el runtime de WebAssembly con `herramientas/runtime-wasm.sh`");
 }
 
