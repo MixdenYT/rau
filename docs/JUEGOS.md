@@ -120,7 +120,7 @@ Sin JSPI (navegadores o Node antiguos), un evento que llega a `esperar` falla co
 
 ## 4. Rau dentro de Falcon Engine
 
-Todo está en `src/ara/` de Falcon:
+Todo está en `src/rau/` de Falcon:
 
 | Archivo | Qué es |
 |---|---|
@@ -131,12 +131,12 @@ Todo está en `src/ara/` de Falcon:
 
 `herramientas/copiar-a-falcon.sh ruta/a/Falcon-engine` compila el compilador y copia esos archivos.
 
-- **En el juego.** Al empezar, todos los `.rau` del proyecto se compilan juntos con `motor.rau` (por eso dos clases no pueden llamarse igual). El script de un nodo es una `InstanciaAra`, que el mundo usa igual que un script de Águila: eventos, «Valores en vivo», el Inspector y la limpieza al eliminar el nodo. Las externas de `motor.rau` llaman a la misma API que usa Águila, así que se comportan igual. Un `.rau`, un `.agl` y un Blueprint pueden convivir en el mismo proyecto.
+- **En el juego.** Al empezar, todos los `.rau` del proyecto se compilan juntos con `motor.rau` (por eso dos clases no pueden llamarse igual). El script de un nodo es una `InstanciaRau`, que el mundo usa igual que un script de Águila: eventos, «Valores en vivo», el Inspector y la limpieza al eliminar el nodo. Las externas de `motor.rau` llaman a la misma API que usa Águila, así que se comportan igual. Un `.rau`, un `.agl` y un Blueprint pueden convivir en el mismo proyecto. Los `.ara` de proyectos de cuando Rau se llamaba Ara se compilan igual (con un aviso en la consola), y el editor los renombra a `.rau` al abrir el proyecto y cambia las escenas que los usan.
 - **Errores.** Los de compilación y los de ejecución llevan su archivo, su línea y su columna, y van a la consola como los de Águila. Tras un error, ese `cuando` deja de ejecutarse para no inundar la consola.
 - **Recarga en caliente.** Al guardar un `.rau` durante la prueba se recompila; si compila, cada nodo cambia a la clase nueva y los campos no exportados conservan su valor (si siguen existiendo con el mismo tipo). Si no, sigue el programa anterior y se muestra el error.
 - **Diferencias con Águila.** `puntos` y `gravedad` son variables en Águila; en Rau se usan `puntos()`, `poner_puntos(n)`, `gravedad_global()` y `poner_gravedad_global(g)`. `despues(segundos, función)` no existe: se escribe con `esperar`. La coordenada `y` se escribe `yo.y` (`y` es el «y» de las condiciones), y un nodo que no existe (lo que da `nodo("nadie")`) se reconoce con `.existe()`.
 - **Otros nodos.** Sus propiedades del motor se usan con tipo (`otro.x`). Los campos de su script, sea de Rau, de Águila o de un Blueprint, se leen y se cambian por su nombre: `otro.leer_numero("vida")`, `leer_texto`, `leer_booleano`, `leer_nodo` y `cambiar_numero("vida", 3.0)`, `cambiar_texto`… Sus funciones se llaman con `otro.llamar("recibir_dano", 34.0)` (hasta tres números) o, si devuelven un número, `otro.consultar(...)`. Si el campo o la función no existen, es un error de ejecución con la línea.
-- **Blueprints.** Cada Blueprint es una clase de Rau (`blueprints/jugador.bp` → `clase JugadorBp extiende Personaje2D:` en `generado/blueprints/jugador.rau`) que se compila con los demás scripts. El compilador de Blueprints (`compilarBlueprint` en `src/motor/blueprints.js`) conoce el tipo de cada cable: el de cada salida, el de las variables y los parámetros (los «cualquiera» toman el del primer valor que les llega en una llamada), lo que devuelve cada función (lo que llega a «Devolver») y toda la API de `motor.rau`, que lee de `src/ara/api-motor.js` (`node herramientas/api-rau.mjs` la regenera; una prueba comprueba que está al día). Donde un dato no encaja con lo que pide una entrada añade la conversión que hacía Águila (`texto(x)`, `x != 0`, `entero(x)`, `otro.existe()`…), y si no la hay da un error en ese bloque, que el editor señala. El juego compila los `.bp` al empezar, así nunca ejecuta una versión vieja de `generado/`.
+- **Blueprints.** Cada Blueprint es una clase de Rau (`blueprints/jugador.bp` → `clase JugadorBp extiende Personaje2D:` en `generado/blueprints/jugador.rau`) que se compila con los demás scripts. El compilador de Blueprints (`compilarBlueprint` en `src/motor/blueprints.js`) conoce el tipo de cada cable: el de cada salida, el de las variables y los parámetros (los «cualquiera» toman el del primer valor que les llega en una llamada), lo que devuelve cada función (lo que llega a «Devolver») y toda la API de `motor.rau`, que lee de `src/rau/api-motor.js` (`node herramientas/api-rau.mjs` la regenera; una prueba comprueba que está al día). Donde un dato no encaja con lo que pide una entrada añade la conversión que hacía Águila (`texto(x)`, `x != 0`, `entero(x)`, `otro.existe()`…), y si no la hay da un error en ese bloque, que el editor señala. El juego compila los `.bp` al empezar, así nunca ejecuta una versión vieja de `generado/`.
 - **El editor.** Los scripts nuevos son `.rau` y su clase toma el nombre del archivo (`enemigo_volador.rau` → `EnemigoVolador`). Los `.rau` tienen resaltado, autocompletado, «Ordenar código» (el formateador de Rau) y errores en vivo: se compila el proyecto entero, porque un error en otro script impide ejecutar todos.
 - **Juegos exportados.** Al exportar, los `.rau` se compilan una sola vez y se guardan en `.falcon/rau.wasm` (y `.falcon/rau.json`); si alguno tiene errores, la exportación se para y dice dónde. El juego exportado carga ese módulo con el runtime y no lleva el compilador.
 
@@ -145,7 +145,7 @@ Todo está en `src/ara/` de Falcon:
 Al abrir un proyecto con scripts de Águila (`.agl`), Falcon explica qué va a hacer y lo hace si se acepta (si no, queda en el menú Juego):
 
 1. Guarda los `.agl` y las escenas que van a cambiar en `.falcon/copia-aguila-<fecha>/`.
-2. Convierte cada `.agl` en un `.rau` con el mismo nombre (`src/ara/convertir.js`) y comprueba que todo el Rau del proyecto compila junto.
+2. Convierte cada `.agl` en un `.rau` con el mismo nombre (`src/rau/convertir.js`) y comprueba que todo el Rau del proyecto compila junto.
 3. Cambia las escenas para que usen los `.rau` y manda los `.agl` convertidos a la papelera, junto con los `generado/*.agl` de los Blueprints (ahora se compilan a Rau).
 4. Escribe `CONVERSION_RAU.md`: qué se convirtió y qué se quedó en Águila, y por qué. Lo que se queda sigue funcionando con Águila.
 
