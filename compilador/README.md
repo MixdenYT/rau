@@ -10,6 +10,17 @@ Rau empezó escrito en Rust (`crates/`), porque un lenguaje nuevo no puede compi
 | 3b | Optimizador (`optimizar.rau`) y generador de WebAssembly (`generar.rau`, `wasm.rau`) | hecho: **el compilador se compila a sí mismo**, el módulo es idéntico byte a byte al que saca el de Rust y, ejecutado, se vuelve a compilar igual. Falta cargar un proyecto de juego entero (varios archivos sin programa principal), que es como compila Falcon |
 | 4 | El runtime (textos, listas, diccionarios, memoria) en Rau: `nucleo.rau` compila el Rau de bajo nivel en el que está escrito, y el runtime está en [`runtime/`](../runtime/README.md) | hecho: sus 120 funciones. Hace lo mismo que el de Rust en todos los programas del repositorio y en sus pruebas, y **el compilador, compilado por sí mismo, corre sobre él y vuelve a compilarse igual**. Ya es el que va con los programas (`rau wasm`); falta probarlo dentro de Falcon y retirar el de Rust |
 | 5 | Código máquina propio (x86-64 y ARM64), sin Cranelift: `nativo.rau` traduce el programa y el runtime (dos módulos de WebAssembly) a un ejecutable | en marcha: ejecutables de Linux y de Windows para x86-64 que hacen lo mismo que en WebAssembly en todos los programas de prueba. **El compilador, traducido a código máquina por sí mismo, se vuelve a traducir igual byte a byte** y compila más rápido que con el JIT de Cranelift (en Linux y en Windows). ARM64 en Windows: hecho (`arm64.rau`), sin optimizar aún. Faltan macOS y Linux ARM64 |
+| 6 | La orden `rau` en Rau (`orden.rau`), con el runtime dentro (`runtime_incrustado.rau`): `herramientas/rau-propio.sh` la compila una vez con la semilla (este compilador bajo la orden de Rust) y desde ahí **se compila a sí misma sin Rust, igual byte a byte**. Sabe `comprobar` (errores con archivo, línea y el código subrayado) y `compilar` (ejecutables de código máquina propio) | en marcha: falta ejecutar sin compilar antes, `wasm`, `formato`, `instalar`, `lsp`, códigos de salida, y Linux y ARM64 (hechos y probados solo en Windows x64) |
+
+## Rau sin Rust
+
+```bash
+sh herramientas/rau-propio.sh            # deja target/rau-propio/rau.exe (o rau en Linux)
+target/rau-propio/rau.exe comprobar ejemplos/errores.rau
+target/rau-propio/rau.exe compilar ejemplos/hola.rau -o hola.exe
+```
+
+La semilla (este compilador ejecutado una vez con la orden de Rust) hace la primera `rau`; esa se compila a sí misma, y la siguiente vez sale el mismo ejecutable byte a byte (`crates/rau_cli/tests/orden_en_rau.rs`). Para leer lo que se escribe detrás de la orden, Rau tiene `argumentos_del_programa()`.
 
 ## Qué hay
 

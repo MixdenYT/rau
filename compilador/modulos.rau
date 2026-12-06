@@ -14,6 +14,16 @@ estructura Cargador:
     vistos: diccionario[texto, booleano]
     # Dónde empiezan las posiciones del siguiente archivo.
     base: entero
+    # Cada archivo cargado: su ruta, su texto y dónde empiezan sus posiciones (para mostrar los errores).
+    fuentes: Fuentes
+
+estructura Fuentes:
+    rutas: lista[texto]
+    textos: lista[texto]
+    bases: lista[entero]
+
+func fuentes_nuevas() -> Fuentes:
+    devolver Fuentes([], [], [])
 
 # El nombre con el que se usa un módulo: el de su archivo, sin carpetas ni `.rau`.
 func alias_de(ruta: texto) -> texto:
@@ -40,6 +50,9 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
     ar = cg.ar
     base = cg.base
     cg.base = base + largo(bytes(fuente)) + 1
+    agregar(cg.fuentes.rutas, cg.carpeta + ruta)
+    agregar(cg.fuentes.textos, fuente)
+    agregar(cg.fuentes.bases, base)
     prog = analizar_desde(fuente, base, ar, cg.err)
     unido = programa_nuevo()
     si cg.err.hay:
@@ -77,11 +90,15 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
 # Carga el programa de `ruta` con todos los módulos que importe (también los de los módulos), que se buscan
 # junto a él. Devuelve el programa unido: primero lo importado y al final el código del principal.
 func cargar(ruta: texto, ar: Arbol, err: Diagnostico) -> Programa:
+    devolver cargar_con_fuentes(ruta, ar, err, fuentes_nuevas())
+
+# Como `cargar`, y apunta en `fs` cada archivo que carga.
+func cargar_con_fuentes(ruta: texto, ar: Arbol, err: Diagnostico, fs: Fuentes) -> Programa:
     # En Windows la carpeta también puede venir separada con `\`.
     partes = dividir(reemplazar(ruta, "\\", "/"), "/")
     nombre = sacar(partes)
     carpeta = ""
     si largo(partes) > 0:
         carpeta = unir(partes, "/") + "/"
-    cg = Cargador(ar, err, carpeta, {nombre: verdadero}, 0)
+    cg = Cargador(ar, err, carpeta, {nombre: verdadero}, 0, fs)
     devolver cargar_archivo(cg, nombre, leer_archivo(ruta), verdadero)

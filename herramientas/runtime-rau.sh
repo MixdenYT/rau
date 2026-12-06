@@ -18,3 +18,5 @@ printf '%s\n' \
     "runtime $R/rust/rau_runtime.wasm" "nucleo runtime/runtime.rau $R/rau_runtime.wasm" |
     cargo run --release -q -p rau_cli -- compilador/rau.rau | grep -v '^=== fin$'
 ls -l $R/rau_runtime.wasm $R/rau_runtime_sistema.wasm | awk '{ print "runtime: " $NF " (" $5 " bytes)" }'
+# El runtime de consola va también dentro de la orden `rau` escrita en Rau (`compilador/orden.rau`).
+node herramientas/incrustar-runtime.mjs

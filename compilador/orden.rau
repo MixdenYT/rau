@@ -1,0 +1,169 @@
+# La orden `rau` escrita en Rau: lo mismo que `crates/rau_cli` (la de Rust), pero hecha solo con el compilador de
+# esta carpeta. Compilada a código máquina por sí misma (`herramientas/rau-propio.sh`) es un `rau` que no necesita
+# Rust ni nada más: lleva dentro el runtime (`runtime_incrustado.rau`) y escribe ejecutables sin enlazador.
+#
+#     rau comprobar programa.rau          comprueba sintaxis y tipos
+#     rau compilar programa.rau [-o x]    genera un ejecutable de código máquina propio
+#     rau version | rau ayuda
+#
+# Aún no sabe ejecutar un programa sin compilarlo antes (`rau programa.rau`), ni `wasm`, `formato`, `instalar` ni
+# `lsp`: eso sigue en la orden de Rust.
+importar lexico
+importar arbol
+importar sintaxis
+importar modulos
+importar comprobar
+importar optimizar
+importar wasm
+importar generar
+importar nucleo
+importar nativo
+importar runtime_incrustado
+
+const VERSION = "0.4.0"
+
+func mostrar_ayuda():
+    imprimir("Rau — un lenguaje de programación en español, con sintaxis tipo Python y tipos estáticos.")
+    imprimir("Esta orden `rau` está escrita en Rau y compilada por sí misma: no necesita Rust.")
+    imprimir("")
+    imprimir("USO:")
+    imprimir("    rau comprobar <archivo.rau>              Solo comprueba sintaxis y tipos")
+    imprimir("    rau compilar <archivo.rau> [-o salida]   Genera un ejecutable de código máquina (de Windows si la salida")
+    imprimir("                                             acaba en .exe; si no se indica, el del sistema en el que estás)")
+    imprimir("    rau version                              Muestra la versión")
+    imprimir("    rau ayuda                                Muestra esta ayuda")
+
+# ¿Estamos en Windows? Linux tiene `/proc/self/cmdline`; Windows no.
+func en_windows() -> booleano:
+    devolver no existe_archivo("/proc/self/cmdline")
+
+# ---------- Errores ----------
+
+func repetir(t: texto, n: entero) -> texto:
+    r = ""
+    para i en rango(n):
+        r += t
+    devolver r
+
+# Cuántos caracteres (no bytes) hay en `letras` de `desde` a `hasta`.
+func caracteres(letras: lista[entero], desde: entero, hasta: entero) -> entero:
+    n = 0
+    para i en rango(desde, hasta):
+        si letras[i] < 128 o letras[i] >= 192:
+            n += 1
+    devolver n
+
+# Muestra un error con su archivo, su línea y el código subrayado, como la orden de Rust.
+func mostrar_error(d: Diagnostico, fs: Fuentes):
+    imprimir("error: {d.mensaje}")
+    archivo = -1
+    para i en rango(largo(fs.bases)):
+        si fs.bases[i] <= d.ini:
+            archivo = i
+    si archivo < 0:
+        devolver
+    letras = bytes(fs.textos[archivo])
+    pos = minimo(d.ini - fs.bases[archivo], largo(letras))
+    fin = minimo(maximo(d.fin - fs.bases[archivo], pos), largo(letras))
+    inicio_linea = pos
+    mientras inicio_linea > 0 y letras[inicio_linea - 1] != 10:
+        inicio_linea -= 1
+    fin_linea = pos
+    mientras fin_linea < largo(letras) y letras[fin_linea] != 10 y letras[fin_linea] != 13:
+        fin_linea += 1
+    numero = 1
+    para i en rango(inicio_linea):
+        si letras[i] == 10:
+            numero += 1
+    columna = caracteres(letras, inicio_linea, pos) + 1
+    imprimir("  --> {fs.rutas[archivo]}:{numero}:{columna}")
+    margen = repetir(" ", largo(texto(numero)))
+    imprimir(margen + " |")
+    codigo = texto_de_bytes(letras, inicio_linea, fin_linea)
+    imprimir("{numero} | {codigo}")
+    marcas = maximo(caracteres(letras, pos, minimo(fin, fin_linea)), 1)
+    imprimir(margen + " | " + repetir(" ", columna - 1) + repetir("^", marcas) + " " + d.etiqueta)
+    si d.nota != "":
+        imprimir("{margen} = ayuda: {d.nota}")
+
+# ---------- Compilar ----------
+
+# Carga y comprueba el programa de `ruta`. Devuelve el comprobador, o nada útil si hubo errores (ya mostrados):
+# entonces `bien` queda en falso.
+estructura Comprobado:
+    bien: booleano
+    c: Comprobador
+
+func comprobar_archivo(ruta: texto) -> Comprobado:
+    vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()))
+    si no existe_archivo(ruta):
+        imprimir("error: no existe el archivo `{ruta}`")
+        devolver vacio
+    ar = arbol_nuevo()
+    err = diagnostico_nuevo()
+    fs = fuentes_nuevas()
+    prog = cargar_con_fuentes(ruta, ar, err, fs)
+    si err.hay:
+        mostrar_error(err, fs)
+        devolver vacio
+    c = comprobador_nuevo(ar)
+    comprobar(c, prog)
+    si c.pendiente != "":
+        imprimir("error: el compilador escrito en Rau todavía no sabe compilar esto: {c.pendiente}")
+        devolver vacio
+    si largo(c.errores) > 0:
+        para e en c.errores:
+            mostrar_error(e, fs)
+        imprimir("{largo(c.errores)} error(es) encontrados")
+        devolver vacio
+    devolver Comprobado(verdadero, c)
+
+# `programa.rau` → `programa` (o `programa.exe` en Windows).
+func salida_por_defecto(ruta: texto) -> texto:
+    letras = bytes(ruta)
+    fin = largo(letras)
+    si fin >= 4 y texto_de_bytes(letras, fin - 4, fin) == ".rau":
+        fin -= 4
+    base = texto_de_bytes(letras, 0, fin)
+    si en_windows():
+        devolver base + ".exe"
+    devolver base
+
+func compilar_archivo(ruta: texto, salida: texto):
+    r = comprobar_archivo(ruta)
+    si no r.bien:
+        devolver
+    optimizar(r.c)
+    runtime = runtime_sistema_incrustado()
+    modulo = compilar_wasm(r.c, leer_runtime(runtime))
+    destino = bytes(salida)
+    windows = largo(destino) >= 4 y minusculas(texto_de_bytes(destino, largo(destino) - 4, largo(destino))) == ".exe"
+    no_traducido: lista[texto] = []
+    ejecutable = compilar_nativo(modulo, runtime, no_traducido, windows)
+    si largo(no_traducido) > 0:
+        para falta en no_traducido:
+            imprimir("error: el código máquina propio aún no sabe traducir {falta}")
+        devolver
+    escribir_bytes(salida, ejecutable)
+    imprimir("✔ ejecutable: {salida}")
+
+# ---------- La orden ----------
+
+args = argumentos_del_programa()
+orden = ""
+si largo(args) > 0:
+    orden = args[0]
+si orden == "" o orden == "ayuda" o orden == "--help" o orden == "-h":
+    mostrar_ayuda()
+sino si orden == "version" o orden == "--version" o orden == "-V":
+    imprimir("rau {VERSION} (escrito en Rau)")
+sino si orden == "comprobar" y largo(args) == 2:
+    si comprobar_archivo(args[1]).bien:
+        imprimir("✔ `{args[1]}` no tiene errores")
+sino si orden == "compilar" y largo(args) == 2:
+    compilar_archivo(args[1], salida_por_defecto(args[1]))
+sino si orden == "compilar" y largo(args) == 4 y args[2] == "-o":
+    compilar_archivo(args[1], args[3])
+sino:
+    imprimir("argumentos no válidos\n")
+    mostrar_ayuda()

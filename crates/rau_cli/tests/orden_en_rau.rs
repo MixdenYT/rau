@@ -1,0 +1,93 @@
+//! La orden `rau` escrita en Rau (`compilador/orden.rau`): compilada a código máquina propio no necesita Rust,
+//! se compila a sí misma igual byte a byte y compila programas que hacen lo mismo que con el JIT.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+fn raiz() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn decodificar_base64(t: &str) -> Vec<u8> {
+    let valor = |c: u8| match c {
+        b'A'..=b'Z' => Some(c - b'A'),
+        b'a'..=b'z' => Some(c - b'a' + 26),
+        b'0'..=b'9' => Some(c - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    };
+    let mut r = Vec::new();
+    for g in t.as_bytes().chunks(4) {
+        let v: Vec<Option<u8>> = g.iter().map(|&c| valor(c)).collect();
+        let (a, b) = (v[0].unwrap(), v[1].unwrap());
+        r.push(a << 2 | b >> 4);
+        if let Some(c) = v[2] {
+            r.push((b & 15) << 4 | c >> 2);
+            if let Some(d) = v[3] {
+                r.push((c & 3) << 6 | d);
+            }
+        }
+    }
+    r
+}
+
+/// `compilador/runtime_incrustado.rau` lleva el runtime de consola de ahora (si no, `herramientas/runtime-rau.sh`
+/// o `node herramientas/incrustar-runtime.mjs` lo ponen al día).
+#[test]
+fn el_runtime_incrustado_esta_al_dia() {
+    let fuente = std::fs::read_to_string(raiz().join("compilador/runtime_incrustado.rau")).unwrap();
+    let b64 = fuente.split("const RUNTIME_SISTEMA = \"").nth(1).and_then(|s| s.split('"').next()).expect("falta RUNTIME_SISTEMA");
+    let runtime = std::fs::read(raiz().join("crates/rau_wasm/runtime/rau_runtime_sistema.wasm")).unwrap();
+    assert!(decodificar_base64(b64) == runtime, "el runtime incrustado está viejo: ejecuta `node herramientas/incrustar-runtime.mjs`");
+}
+
+fn ejecutar(c: &mut Command) -> String {
+    let s = c.output().unwrap();
+    assert!(s.status.success(), "{}", String::from_utf8_lossy(&s.stderr));
+    String::from_utf8(s.stdout).unwrap().replace("\r\n", "\n")
+}
+
+/// Lo que hace `herramientas/rau-propio.sh`: la semilla (el compilador en Rau bajo el JIT de Rust) hace `etapa1`;
+/// `etapa1` se compila a sí misma (`etapa2`) y `etapa2` otra vez (`etapa3`), que tiene que salir igual.
+#[test]
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
+    let c = std::env::temp_dir().join(format!("rau_orden_en_rau_{}", std::process::id()));
+    std::fs::create_dir_all(&c).unwrap();
+    let runtime = raiz().join("crates/rau_wasm/runtime/rau_runtime_sistema.wasm");
+    let orden = raiz().join("compilador/orden.rau");
+    let (wasm, etapa1, etapa2, etapa3) = (c.join("orden.wasm"), c.join("etapa1.exe"), c.join("etapa2.exe"), c.join("etapa3.exe"));
+    let ordenes = format!(
+        "runtime {r}\nwasm {o} {w}\nnativo {w} {r} {e}\n",
+        r = runtime.display(),
+        o = orden.display(),
+        w = wasm.display(),
+        e = etapa1.display()
+    );
+    let mut semilla = Command::new(env!("CARGO_BIN_EXE_rau")).arg(raiz().join("compilador/rau.rau")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    std::io::Write::write_all(&mut semilla.stdin.take().unwrap(), ordenes.as_bytes()).unwrap();
+    let respuesta = String::from_utf8(semilla.wait_with_output().unwrap().stdout).unwrap();
+    assert!(!respuesta.contains("error"), "{respuesta}");
+
+    ejecutar(Command::new(&etapa1).arg("compilar").arg(&orden).arg("-o").arg(&etapa2));
+    ejecutar(Command::new(&etapa2).arg("compilar").arg(&orden).arg("-o").arg(&etapa3));
+    assert!(std::fs::read(&etapa2).unwrap() == std::fs::read(&etapa3).unwrap(), "la orden en Rau no se compila a sí misma igual");
+
+    // Compila programas que dan lo mismo que con el JIT.
+    for nombre in ["hola", "primos", "importar", "constantes"] {
+        let programa = raiz().join(format!("ejemplos/{nombre}.rau"));
+        let exe = c.join(format!("{nombre}.exe"));
+        ejecutar(Command::new(&etapa3).arg("compilar").arg(&programa).arg("-o").arg(&exe));
+        let jit = ejecutar(Command::new(env!("CARGO_BIN_EXE_rau")).arg(&programa));
+        assert_eq!(ejecutar(&mut Command::new(&exe)), jit, "{nombre}");
+    }
+
+    // Los errores, con su archivo, su línea y el código subrayado.
+    let errores = ejecutar(Command::new(&etapa3).arg("comprobar").arg("ejemplos/errores.rau").current_dir(raiz()));
+    assert!(errores.contains("error: no se puede usar `+` entre texto y entero\n  --> ejemplos/errores.rau:6:10\n"), "{errores}");
+    assert!(errores.contains("^^^^^^^^^^^^^^^ tipos incompatibles"), "{errores}");
+    assert!(errores.contains("3 error(es) encontrados"), "{errores}");
+    assert!(ejecutar(Command::new(&etapa3).arg("version")).contains("escrito en Rau"));
+    let _ = std::fs::remove_dir_all(c);
+}
