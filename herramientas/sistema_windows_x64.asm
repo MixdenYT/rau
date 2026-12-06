@@ -5,7 +5,8 @@
 ; argumentos en rdi, rsi, rdx; devuelve en rax (un negativo si falla) y, como `syscall`, solo cambia rax, rcx y r11.
 ; Así el resto del código máquina es el mismo que en Linux: donde allí hay `syscall`, aquí hay `call llamada`.
 ; Sabe: read (0), write (1), open (2), close (3), stat (4), lseek (8), mmap (9, solo reserva), 10 (no es mprotect:
-; confirma memoria ya reservada, que Windows no da hasta que se pide), exit (60) y clock_gettime (228).
+; confirma memoria ya reservada, que Windows no da hasta que se pide), exit (60), clock_gettime (228) y 500 (no existe
+; en Linux: la línea de órdenes del proceso en UTF-8).
 ;
 ; Detrás va `sistema`: `herramientas/sistema_linux_x64.s` con `call llamada` en vez de `syscall`. Acaba en `push r13`:
 ; la llamada a `rau_wasm_reservar` y el `ret` los pone `nativo.rau`.
@@ -98,6 +99,8 @@ llamada:
     je w_exit
     cmp eax, 228
     je w_reloj
+    cmp eax, 500
+    je w_ordenes
     mov rax, -38
 w_fin:
     movdqu xmm0, xmmword ptr [rbp-160]
@@ -409,6 +412,24 @@ w_reloj:
     mov [rbx+8], rdx
     jmp w_cero
 
+; 500 (destino, capacidad): la línea de órdenes del proceso, en UTF-8; con capacidad 0, cuántos bytes ocupa. Se
+; lee del PEB (gs:[60h]): sus parámetros (+20h) guardan la línea como UNICODE_STRING en +70h (largo en bytes) y +78h.
+w_ordenes:
+    mov rax, qword ptr gs:[60h]
+    mov rax, [rax+20h]
+    movzx r9d, word ptr [rax+70h]
+    shr r9d, 1
+    mov r8, [rax+78h]
+    mov ecx, 65001
+    xor edx, edx
+    mov [rsp+32], rdi
+    mov [rsp+40], rsi
+    mov qword ptr [rsp+48], 0
+    mov qword ptr [rsp+56], 0
+    LLAMAR IAT_WideCharToMultiByte
+    mov eax, eax
+    jmp w_fin
+
 ; El manejador de un descriptor: 0, 1 y 2 son la entrada, la salida y la de errores; los demás ya lo son.
 manija:
     mov rax, rcx
@@ -452,6 +473,8 @@ sistema::
     je x_existe
     cmp rax, 4
     je x_leer_linea
+    cmp rax, 5
+    je x_ordenes
 x_fallo:
     mov rax, -1
 x_fin:
@@ -607,6 +630,28 @@ x_linea:
     lea rsi, [rbp-4392]
     mov rcx, r13
     rep movsb
+    mov rax, r13
+    shl r14, 32
+    or rax, r14
+    jmp x_fin
+; op 5: los argumentos, como un byte 1 y la línea de órdenes de Windows entera (los separa el runtime). En Linux no
+; hay `op` 5: el runtime lee /proc/self/cmdline.
+x_ordenes:
+    xor edi, edi
+    xor esi, esi
+    mov eax, 500
+    call llamada
+    test rax, rax
+    jle x_fallo
+    mov rbx, rax
+    lea r13, [rax+1]
+    call x_pedir
+    mov r14, rax
+    mov byte ptr [r15+rax], 1
+    lea rdi, [r15+rax+1]
+    mov rsi, rbx
+    mov eax, 500
+    call llamada
     mov rax, r13
     shl r14, 32
     or rax, r14

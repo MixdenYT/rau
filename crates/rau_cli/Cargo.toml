@@ -15,6 +15,7 @@ path = "src/main.rs"
 rau_sintaxis.workspace = true
 rau_semantica.workspace = true
 rau_interprete.workspace = true
+rau_runtime.workspace = true
 rau_wasm.workspace = true
 rau_lsp.workspace = true
 rau_paquetes.workspace = true

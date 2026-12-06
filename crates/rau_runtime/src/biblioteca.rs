@@ -223,6 +223,116 @@ mod archivos {
     }
 }
 
+/// Los argumentos del programa cuando no son los del proceso: `rau programa.rau a b` fija `["a", "b"]`.
+static ARGUMENTOS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+
+/// Fija lo que devolverá `argumentos_del_programa()` (solo la primera vez cuenta).
+pub fn fijar_argumentos(argumentos: Vec<String>) {
+    let _ = ARGUMENTOS.set(argumentos);
+}
+
+/// `argumentos_del_programa()`: lo que se le pasó al programa al ejecutarlo, sin el nombre del programa.
+pub fn argumentos() -> Vec<String> {
+    if let Some(a) = ARGUMENTOS.get() {
+        return a.clone();
+    }
+    argumentos_del_proceso()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn argumentos_del_proceso() -> Vec<String> {
+    std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect()
+}
+
+/// En WebAssembly se los pide al anfitrión (`op` 5); si no los da, se leen de `/proc/self/cmdline` (así los
+/// encuentra un ejecutable de Linux hecho con `compilador/nativo.rau`), y si tampoco, no hay.
+#[cfg(target_arch = "wasm32")]
+fn argumentos_del_proceso() -> Vec<String> {
+    #[cfg(feature = "sistema")]
+    {
+        if let Some(b) = crate::wasm::sistema::argumentos().or_else(|| archivos::leer("/proc/self/cmdline").ok()) {
+            return separar_argumentos(&b);
+        }
+    }
+    Vec::new()
+}
+
+/// Separa los argumentos que entrega el anfitrión y quita el primero (el programa). Llegan de dos formas:
+///
+/// - cada uno terminado en un byte 0, como en `/proc/self/cmdline` de Linux (el primero, el programa);
+/// - un byte 1 y detrás la línea de órdenes entera, como la da Windows: se separa como `CommandLineToArgvW`.
+pub fn separar_argumentos(b: &[u8]) -> Vec<String> {
+    let mut r = Vec::new();
+    if let Some((&1, linea)) = b.split_first() {
+        let es_blanco = |c: u8| c == b' ' || c == b'\t';
+        let mut i = 0;
+        // El programa: hasta las siguientes comillas si empieza con ellas; si no, hasta el primer blanco.
+        if linea.first() == Some(&b'"') {
+            i = linea[1..].iter().position(|&c| c == b'"').map_or(linea.len(), |p| p + 2);
+        } else {
+            while i < linea.len() && !es_blanco(linea[i]) {
+                i += 1;
+            }
+        }
+        loop {
+            while i < linea.len() && es_blanco(linea[i]) {
+                i += 1;
+            }
+            if i >= linea.len() {
+                break;
+            }
+            let mut a = Vec::new();
+            let mut comillas = false;
+            while i < linea.len() {
+                let c = linea[i];
+                if es_blanco(c) && !comillas {
+                    break;
+                }
+                if c == b'\\' {
+                    let mut n = 0;
+                    while i < linea.len() && linea[i] == b'\\' {
+                        n += 1;
+                        i += 1;
+                    }
+                    if linea.get(i) == Some(&b'"') {
+                        a.extend(std::iter::repeat_n(b'\\', n / 2));
+                        if n % 2 == 1 {
+                            a.push(b'"');
+                            i += 1;
+                        }
+                    } else {
+                        a.extend(std::iter::repeat_n(b'\\', n));
+                    }
+                } else if c == b'"' {
+                    if comillas && linea.get(i + 1) == Some(&b'"') {
+                        a.push(b'"');
+                        i += 2;
+                    } else {
+                        comillas = !comillas;
+                        i += 1;
+                    }
+                } else {
+                    a.push(c);
+                    i += 1;
+                }
+            }
+            r.push(String::from_utf8_lossy(&a).into_owned());
+        }
+    } else {
+        let mut i = 0;
+        let mut primero = true;
+        while i < b.len() {
+            let fin = b[i..].iter().position(|&c| c == 0).map_or(b.len(), |p| i + p);
+            if !primero {
+                r.push(String::from_utf8_lossy(&b[i..fin]).into_owned());
+            }
+            primero = false;
+            i = fin + 1;
+        }
+    }
+    r
+}
+
 pub fn leer_archivo(ruta: &str) -> Result<String, String> {
     let texto = archivos::leer(ruta).and_then(|b| String::from_utf8(b).map_err(|_| std::io::Error::new(ErrorKind::InvalidData, "stream did not contain valid UTF-8")));
     texto.map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo(&e)))

@@ -2950,5 +2950,6 @@ fn nombre_lib(l: Lib) -> &'static str {
         Lib::EscribirBytes => "rau_lib_escribir_bytes",
         Lib::EsLetra => "rau_lib_es_letra",
         Lib::EsAlfanumerico => "rau_lib_es_alfanumerico",
+        Lib::Argumentos => "rau_lib_argumentos",
     }
 }

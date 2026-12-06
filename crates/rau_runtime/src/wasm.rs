@@ -60,6 +60,8 @@ impl BufRead for SinEntrada {
 /// - `op` 1: escribe `datos` en el archivo `ruta` (lo crea o lo sustituye); `op` 2: los añade al final. Devuelve 0.
 /// - `op` 3: 1 si `ruta` es un archivo que existe, 0 si no.
 /// - `op` 4: lee una línea de la entrada, con su salto de línea si lo tiene; se devuelve como en `op` 0.
+/// - `op` 5: los argumentos del programa, cada uno terminado en un 0 y el primero el programa (como
+///   `/proc/self/cmdline`), o un byte 1 y la línea de órdenes de Windows entera; se devuelve como en `op` 0.
 ///
 /// Si no se puede (el archivo no existe, se acabó la entrada...), devuelve `u64::MAX`.
 #[cfg(feature = "sistema")]
@@ -94,6 +96,11 @@ pub(crate) mod sistema {
 
     pub fn existe(ruta: &str) -> bool {
         pedir(3, ruta, &[]) == Some(1)
+    }
+
+    /// Los argumentos del programa (`op` 5), como los separa `biblioteca::separar_argumentos`.
+    pub fn argumentos() -> Option<Vec<u8>> {
+        pedir(5, "", &[]).map(bytes)
     }
 
     /// La entrada del programa: se le pide al anfitrión línea a línea.

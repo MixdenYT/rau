@@ -1,0 +1,3 @@
+# `argumentos_del_programa()` sin argumentos: el anfitrión da solo el programa y la lista queda vacía.
+a = argumentos_del_programa()
+imprimir(largo(a), a)

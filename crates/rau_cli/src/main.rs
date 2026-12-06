@@ -15,8 +15,9 @@ const AYUDA: &str = "\
 Rau — un lenguaje de programación en español, con sintaxis tipo Python y tipos estáticos.
 
 USO:
-    rau <archivo.rau>                Ejecuta un programa
-    rau ejecutar <archivo.rau>       Ejecuta un programa
+    rau <archivo.rau> [argumentos]   Ejecuta un programa (lo de detrás lo recibe con `argumentos_del_programa()`)
+    rau ejecutar <archivo.rau> [argumentos]
+                                     Ejecuta un programa
     rau comprobar <archivo.rau>      Solo comprueba sintaxis y tipos
     rau compilar <archivo.rau> [-o salida]
                                      Genera un ejecutable independiente
@@ -293,6 +294,9 @@ fn formato(ruta: &str, modo: ModoFormato) -> ExitCode {
     }
 }
 
+/// Las órdenes de `rau`: un archivo con uno de estos nombres se ejecuta con `rau ejecutar`.
+const ORDENES: &[&str] = &["ejecutar", "comprobar", "compilar", "wasm", "formato", "lsp", "instalar", "ayuda", "version"];
+
 fn principal(args: Vec<String>) -> ExitCode {
     // Un ejecutable generado con `rau compilar` ejecuta su programa y se ignora la línea de órdenes.
     if let Some(archivos) = incrustado() {
@@ -304,6 +308,18 @@ fn principal(args: Vec<String>) -> ExitCode {
         };
     }
 
+    // `rau programa.rau a b` y `rau ejecutar programa.rau a b`: lo que va detrás del programa es suyo
+    // (`argumentos_del_programa()`), aunque empiece por `-`. `--tiempo` solo cuenta delante.
+    let delante = args.iter().take_while(|a| *a == "--tiempo").count();
+    let ejecuta = match args.get(delante).map(String::as_str) {
+        Some("ejecutar") => Some(delante + 1),
+        Some(r) if !r.starts_with('-') && !ORDENES.contains(&r) => Some(delante),
+        _ => None,
+    };
+    let mut args = args;
+    if let Some(i) = ejecuta.filter(|&i| i < args.len()) {
+        rau_runtime::biblioteca::fijar_argumentos(args.split_off(i + 1));
+    }
     let tiempo = args.iter().any(|a| a == "--tiempo");
     let resto: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a != "--tiempo").collect();
     let (orden, ruta) = match resto.as_slice() {
@@ -319,7 +335,7 @@ fn principal(args: Vec<String>) -> ExitCode {
         ["compilar", r] => return compilar(r, None),
         ["compilar", r, "-o", s] => return compilar(r, Some(s)),
         [o @ ("ejecutar" | "comprobar"), r] => (*o, *r),
-        [r] if !r.starts_with('-') && !matches!(*r, "ejecutar" | "comprobar" | "compilar" | "wasm" | "formato" | "lsp" | "instalar") => ("ejecutar", *r),
+        [r] if !r.starts_with('-') && !ORDENES.contains(r) => ("ejecutar", *r),
         _ => { eprintln!("argumentos no válidos\n\n{AYUDA}"); return ExitCode::FAILURE; }
     };
 

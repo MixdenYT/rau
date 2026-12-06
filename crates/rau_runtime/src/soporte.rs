@@ -1252,6 +1252,14 @@ pub extern "C" fn rau_lib_tcp_cerrar(ctx: PCtx, h: i64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_argumentos(_ctx: PCtx) -> *mut Lista {
+    let argumentos = biblioteca::argumentos();
+    let lista = rau_lista_nueva(ELEM_TEXTO, argumentos.len() as i64);
+    argumentos.into_iter().for_each(|a| rau_lista_push(lista, nuevo(a) as u64));
+    lista
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_entorno(_ctx: PCtx, nombre: *mut Texto) -> *mut Texto {
     let r = biblioteca::entorno(unsafe { leer(nombre) });
     rau_soltar(nombre);

@@ -112,7 +112,8 @@ const globalesDe = (exportaciones) => {
  *   - `esperar(segundos)`: promesa que se resuelve cuando hay que seguir. Por defecto, tiempo real.
  *   - `sistema`: archivos y entrada, para el runtime de consola (`rau_runtime_sistema.wasm`): `leerArchivo(ruta)`
  *     (sus bytes, o null si no existe), `escribirArchivo(ruta, bytes, alFinal)`, `existeArchivo(ruta)` y
- *     `leerLinea()` (una línea de la entrada con su salto, como texto o bytes, o null si se acabó).
+ *     `leerLinea()` (una línea de la entrada con su salto, como texto o bytes, o null si se acabó) y `argumentos`
+ *     (la lista de textos que recibe el programa con `argumentos_del_programa()`; si no está, ninguno).
  *   - `anfitrion`: las externas, por su nombre de importación (`f`, `Tipo.m`, `Tipo.p`, `Tipo.p=`, `f#2`...),
  *     u otra función que recibe el objeto devuelto y devuelve esas externas.
  *   - `foto`: `true` para poder hacer fotos de la memoria (`rau.foto()` y `rau.restaurar(foto)`), o una foto ya
@@ -178,6 +179,8 @@ export async function cargar(programa, opciones = {}) {
       }
       if (op === 3) return sistema.existeArchivo?.(ruta) ? 1n : 0n;
       if (op === 4) return devolver(sistema.leerLinea?.());
+      // Cada argumento terminado en un 0 y, delante, el programa (vacío), como `/proc/self/cmdline`.
+      if (op === 5) return devolver(['', ...(sistema.argumentos ?? [])].map((a) => a + '\0').join(''));
     } catch {
       // Un archivo que no se puede leer o escribir: el programa recibe el error de Rau.
     }
@@ -445,15 +448,17 @@ export async function ejecutar(programa, opciones = {}) {
   return { error: rau.error(), vivos: rau.vivos() };
 }
 
-// `node rau.mjs programa.wasm [rau_runtime.wasm]`
+// `node rau.mjs programa.wasm [rau_runtime.wasm] [-- argumentos del programa]`
 const esNode = typeof process !== 'undefined' && process.versions?.node;
 if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1] ?? '').href) {
   const { readFile } = await import('node:fs/promises');
   const fs = await import('node:fs');
   const { dirname, join } = await import('node:path');
-  const [archivo, rutaRuntime] = process.argv.slice(2);
+  const separador = process.argv.indexOf('--', 2);
+  const [archivo, rutaRuntime] = process.argv.slice(2, separador < 0 ? undefined : separador);
+  const argumentos = separador < 0 ? [] : process.argv.slice(separador + 1);
   if (!archivo) {
-    console.error('uso: node rau.mjs programa.wasm [rau_runtime.wasm]');
+    console.error('uso: node rau.mjs programa.wasm [rau_runtime.wasm] [-- argumentos]');
     process.exit(2);
   }
   // Un programa fusionado no necesita el runtime aparte; si está, se usa.
@@ -486,6 +491,7 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
     escribirArchivo: (ruta, bytes, alFinal) => (alFinal ? fs.appendFileSync : fs.writeFileSync)(ruta, bytes),
     existeArchivo: (ruta) => fs.statSync(ruta, { throwIfNoEntry: false })?.isFile() ?? false,
     leerLinea,
+    argumentos,
   };
   const r = await ejecutar(await readFile(archivo), { runtime, sistema, escribir: (t) => process.stdout.write(t) });
   if (r.error) {

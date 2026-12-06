@@ -7,7 +7,8 @@
 #     `rau_wasm_reservar(largo)` y escribe ahí los bytes (o devuelve 0 si el archivo está vacío);
 #   - `op` 1: escribe `datos` en el archivo (lo crea o lo sustituye); `op` 2: los añade al final. Devuelve 0;
 #   - `op` 3: 1 si `ruta` es un archivo que existe, 0 si no;
-#   - `op` 4: lee una línea de la entrada, con su salto de línea si lo tiene; se devuelve como en `op` 0.
+#   - `op` 4: lee una línea de la entrada, con su salto de línea si lo tiene; se devuelve como en `op` 0;
+#   - `op` 5: los argumentos del programa (ver `rau_lib_argumentos`); se devuelven como en `op` 0.
 #
 # Si no se puede (el archivo no existe, se acabó la entrada...), devuelve -1.
 importar memoria
@@ -125,6 +126,90 @@ func rau_lib_modificado_archivo(ctx: entero, ruta: entero) -> entero:
     no_se_pudo_leer(ctx, ruta, sin_archivos())
     rau_soltar(ruta)
     devolver 0
+
+# `argumentos_del_programa()`: lo que se le pasó al programa, sin su nombre. Se piden al anfitrión (`op` 5); si no los da (un
+# ejecutable de Linux), se leen de `/proc/self/cmdline`, y si tampoco, no hay. Llegan cada uno terminado en un 0
+# (el primero, el programa) o, de Windows, como un 1 y la línea de órdenes entera.
+func rau_lib_argumentos(ctx: entero) -> entero:
+    l = rau_lista_nueva(ELEM_TEXTO, 0)
+    r = pedir_al_sistema(5, 0, 0, 0, 0)
+    si r == -1:
+        ruta = dato("/proc/self/cmdline")
+        r = pedir_al_sistema(0, ruta + 4, leer32(ruta), 0, 0)
+    si r == -1:
+        devolver l
+    ini = bits_der(r, 32)
+    fin = ini + bits_y(r, TROZO)
+    si fin > ini y leer8(ini) == 1:
+        argumentos_de_windows(l, ini + 1, fin)
+    sino:
+        i = ini
+        primero = verdadero
+        mientras i < fin:
+            j = i
+            mientras j < fin y leer8(j) != 0:
+                j += 1
+            si no primero:
+                rau_lista_push(l, texto_copiado(i, j - i))
+            primero = falso
+            i = j + 1
+    liberar_entrega(r)
+    devolver l
+
+func es_blanco(c: entero) -> booleano:
+    devolver c == 32 o c == 9
+
+# Separa la línea de órdenes de Windows como `CommandLineToArgvW`. El primero (el programa) llega hasta las
+# siguientes comillas si empieza con ellas, o hasta el primer blanco, y no se guarda. En los demás: las comillas
+# agrupan, `""` dentro de comillas es una comilla, y las barras `\` solo son especiales delante de una comilla
+# (2n barras: n barras y la comilla agrupa; 2n + 1: n barras y una comilla tal cual).
+func argumentos_de_windows(l: entero, ini: entero, fin: entero):
+    i = ini
+    si i < fin y leer8(i) == 34:
+        i += 1
+        mientras i < fin y leer8(i) != 34:
+            i += 1
+        i += 1
+    sino:
+        mientras i < fin y no es_blanco(leer8(i)):
+            i += 1
+    t = tira_temporal
+    mientras verdadero:
+        mientras i < fin y es_blanco(leer8(i)):
+            i += 1
+        si i >= fin:
+            romper
+        tira_vaciar(t)
+        comillas = falso
+        mientras i < fin:
+            c = leer8(i)
+            si es_blanco(c) y no comillas:
+                romper
+            si c == 92:
+                n = 0
+                mientras i < fin y leer8(i) == 92:
+                    n += 1
+                    i += 1
+                si i < fin y leer8(i) == 34:
+                    para k en rango(n // 2):
+                        tira_byte(t, 92)
+                    si n % 2 == 1:
+                        tira_byte(t, 34)
+                        i += 1
+                sino:
+                    para k en rango(n):
+                        tira_byte(t, 92)
+            sino si c == 34:
+                si comillas y i + 1 < fin y leer8(i + 1) == 34:
+                    tira_byte(t, 34)
+                    i += 2
+                sino:
+                    comillas = no comillas
+                    i += 1
+            sino:
+                tira_byte(t, c)
+                i += 1
+        rau_lista_push(l, texto_de_tira(t))
 
 # `leer(mensaje)`: escribe el mensaje, lo consume y devuelve una línea de la entrada, sin su salto de línea. Al
 # llegar al final de la entrada devuelve el texto vacío.

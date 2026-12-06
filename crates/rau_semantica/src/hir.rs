@@ -223,6 +223,9 @@ pub enum Lib {
     /// Bytes: `bytes(texto)`, `texto_de_bytes(lista, desde, hasta)`, `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)`,
     /// y caracteres por su código Unicode: `es_letra(código)` y `es_alfanumerico(código)`.
     Bytes, TextoDeBytes, LeerBytes, EscribirBytes, EsLetra, EsAlfanumerico,
+    /// `argumentos_del_programa()`: lo que se le pasó al programa al ejecutarlo (`rau programa.rau a b`, `./programa a b`), sin
+    /// el nombre del programa.
+    Argumentos,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

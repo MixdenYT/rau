@@ -515,6 +515,7 @@ dependencies = [
  "rau_interprete",
  "rau_lsp",
  "rau_paquetes",
+ "rau_runtime",
  "rau_semantica",
  "rau_sintaxis",
  "rau_wasm",
