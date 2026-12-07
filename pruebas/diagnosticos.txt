@@ -3601,14 +3601,14 @@ error: `piso` espera 1 argumento, pero recibe 2
   |     ^^^^^^^^^^ número de argumentos incorrecto
 1 error encontrado
 === caso 304
-x = rango(3)
+x = rango(1, 2, 3)
 === diagnostico
-error: `rango` solo se puede usar en un bucle `para`
+error: `rango` espera 1 o 2 argumentos, pero recibe 3
   --> target/pruebas_casos/caso.rau:1:5
   |
-1 | x = rango(3)
-  |     ^^^^^^^^ aquí no
-  = ayuda: ejemplo: `para i en rango(10):`
+1 | x = rango(1, 2, 3)
+  |     ^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `rango(hasta)` o `rango(desde, hasta)`
 1 error encontrado
 === caso 305
 x = -"a"

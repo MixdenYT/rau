@@ -758,8 +758,21 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si nombre == "abs" o nombre == "raiz" o nombre == "piso" o nombre == "techo" o nombre == "redondear" o nombre == "potencia" o nombre == "minimo" o nombre == "maximo" o nombre == "sen" o nombre == "cos" o nombre == "tan" o nombre == "asen" o nombre == "acos" o nombre == "atan" o nombre == "atan2":
         devolver c_matematica(c, nombre, e, amb)
     si nombre == "rango":
-        informar_en(c, "`rango` solo se puede usar en un bucle `para`", e, "aquí no", "ejemplo: `para i en rango(10):`")
-        devolver c_error(c)
+        # Fuera de un `para`, `rango` da la lista de sus números.
+        si n_args != 1 y n_args != 2:
+            informar_en(c, "`rango` espera 1 o 2 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", "se llama así: `rango(hasta)` o `rango(desde, hasta)`")
+            devolver c_error(c)
+        desde = hn(c.h, H.h_entero, 0, 0, 0, 0)
+        hasta = -1
+        para k en rango(args + 1, args + 1 + n_args):
+            h = c_expr(c, ar.listas[k], amb)
+            si c.t != T_ENTERO y c.t != T_ERROR:
+                informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "")
+            si hasta >= 0:
+                desde = hasta
+            hasta = h
+        c.t = T_LISTA_ENTERO
+        devolver hp(c.h, H.h_lib, LIB_RANGO_LISTA, h_lista(c.h, [desde, hasta]), T_LISTA_ENTERO, 0, ar.ini[e], ar.fin[e])
     # Una externa o, dentro de una clase, una función de la clase o un método del tipo base.
     h = llamada_de_juego(c, nombre, e, amb)
     si h >= 0:

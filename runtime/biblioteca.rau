@@ -464,6 +464,15 @@ func rau_lib_sublista(ctx: entero, l: entero, desde: entero, hasta: entero) -> e
         k += 1
     devolver nueva
 
+# `rango(desde, hasta)` fuera de un `para`: la lista de los enteros desde `desde` hasta justo antes de `hasta`.
+func rau_lib_rango_lista(ctx: entero, desde: entero, hasta: entero) -> entero:
+    nueva = rau_lista_nueva(ELEM_ENTERO, 0)
+    k = desde
+    mientras k < hasta:
+        rau_lista_push(nueva, k)
+        k += 1
+    devolver nueva
+
 # `suma(lista)`: la suma de una lista de enteros o de decimales, como ranura.
 func rau_lib_suma(ctx: entero, l: entero) -> entero:
     n = leer32(l + L_LARGO)

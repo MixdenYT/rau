@@ -6077,3 +6077,21 @@ x = [1, 2, 3]
 afirmar(suma(x) == 7, "suman {suma(x)}, no 7")
 === error
 suman 6, no 7
+=== caso 467
+# `rango` fuera de un `para` da la lista de sus enteros.
+l = rango(3)
+insertar(l, 1, 7)
+imprimir(l)
+imprimir(rango(2, 6), largo(rango(0)), suma(rango(1, 101)))
+imprimir(3 en rango(5), rango(5, 2))
+func pares(n: entero) -> lista[entero]:
+    r = rango(n)
+    para i en rango(largo(r)):
+        r[i] = r[i] * 2
+    devolver r
+imprimir(pares(4))
+=== salida
+[0, 7, 1, 2]
+[2, 3, 4, 5] 0 5050
+verdadero []
+[0, 2, 4, 6]
