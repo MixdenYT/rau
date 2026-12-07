@@ -196,8 +196,8 @@ fn correr(fuentes: &Fuentes, hir: &rau_semantica::hir::Programa, tiempo: Option<
     }
 }
 
-/// Un programa que termina bien no deja nada en memoria: lo que quede son datos que se apuntan en círculo (a través
-/// de listas), que el conteo de referencias no libera. Se avisa, para poder encontrarlos y romper el círculo.
+/// Un programa que termina bien no deja nada en memoria (lo que se apunta en círculo lo libera el recolector de
+/// ciclos). Si queda algo, es un fallo del runtime: se avisa para poder encontrarlo.
 fn avisar_de_fugas(vivos: i64) {
     if vivos > 0 {
         eprintln!("{}", aviso_de_fugas(vivos));
@@ -205,7 +205,7 @@ fn avisar_de_fugas(vivos: i64) {
 }
 
 fn aviso_de_fugas(vivos: i64) -> String {
-    format!("aviso: al terminar quedaron {vivos} objeto(s) sin liberar: datos que se apuntan en círculo (a través de listas)")
+    format!("aviso: al terminar quedaron {vivos} objeto(s) sin liberar (es un fallo de Rau, no de tu programa: avísanos)")
 }
 
 /// Compila a WebAssembly: deja en la carpeta `salida` (por defecto, una con el nombre del programa) el módulo del

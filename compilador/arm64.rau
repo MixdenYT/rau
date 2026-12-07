@@ -3120,7 +3120,7 @@ func compilar_arm64(programa: lista[entero], runtime: lista[entero], errores: li
     a64_mov_const(c, 0, 1, verdadero)
     a64_al_sistema(nat, SC_EXIT)
     a64_parchear(c, sin_error, largo(c))
-    # Sin error: si quedan datos que se apuntan en círculo (`rau_wasm_vivos`), se avisa con cuántos.
+    # Sin error: si queda algo sin liberar (`rau_wasm_vivos`), se avisa con cuánto.
     a64_bl_exportada(nat, rt, "rau_wasm_vivos")
     sin_fugas = a64_cbz(c, 0, falso, verdadero)
     a64_mov(c, 20, 0, verdadero)

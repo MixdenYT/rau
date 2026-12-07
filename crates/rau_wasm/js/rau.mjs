@@ -576,6 +576,6 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
     process.exitCode = 1;
   } else if (r.vivos > 0) {
     // Lo que queda al terminar bien son datos que se apuntan en círculo (el conteo de referencias no los libera).
-    console.error(`aviso: al terminar quedaron ${r.vivos} objeto(s) sin liberar: datos que se apuntan en círculo (a través de listas)`);
+    console.error(`aviso: al terminar quedaron ${r.vivos} objeto(s) sin liberar (es un fallo de Rau, no de tu programa: avísanos)`);
   }
 }

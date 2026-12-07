@@ -35,7 +35,7 @@ const RESERVA = 8590000128
 const DIR_PAGINAS = 4194424
 const PREFIJO_ERROR = "error en ejecución: "
 const AVISO_FUGAS = "aviso: al terminar quedaron "
-const AVISO_FUGAS_2 = " objeto(s) sin liberar: datos que se apuntan en círculo (a través de listas)"
+const AVISO_FUGAS_2 = " objeto(s) sin liberar (es un fallo de Rau, no de tu programa: avísanos)"
 # Los números de las funciones: módulo × MODULO + índice. El módulo 0 es el runtime; el 1, el programa; el 2, lo
 # que pone este generador (lo del anfitrión y las instrucciones largas).
 const MODULO = 1000000
@@ -10227,8 +10227,8 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     c += [184, 60, 0, 0, 0, 191, 1, 0, 0, 0]
     al_sistema(nat)
     parchear(c, sin_error, largo(c))
-    # Sin error no queda nada en memoria, salvo datos que se apuntan en círculo (el conteo de referencias no los
-    # libera): si quedan (`rau_wasm_vivos`), se avisa con cuántos. test rax, rax; jz salir
+    # Sin error no queda nada en memoria (`rau_wasm_vivos` libera antes lo que se apunta en círculo): si queda algo,
+    # se avisa con cuánto. test rax, rax; jz salir
     llamar_exportada(nat, rt, "rau_wasm_vivos")
     c += [72, 133, 192, 15, 132, 0, 0, 0, 0]
     sin_fugas = largo(c) - 4
