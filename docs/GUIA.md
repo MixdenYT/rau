@@ -411,7 +411,7 @@ radio = decimal(leer("Radio: "))     # decimal("") da error: el usuario debe esc
 imprimir("Hola, {nombre}. Área: {PI * potencia(radio, 2)}")
 ```
 
-Los nombres de las funciones integradas están reservados: no se pueden usar para definir funciones propias.
+Si defines una función con el nombre de una integrada, tu programa usa la tuya y el compilador te avisa («`largo` también es una función integrada»). Solo están reservados del todo `imprimir`, `texto`, `entero`, `decimal`, `rango`, `retrollamada`, `avisar` y `esperar`.
 
 ## Paquetes y dependencias
 

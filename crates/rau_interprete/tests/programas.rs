@@ -101,6 +101,22 @@ fn error_contiene(src: &str, fragmento: &str) {
     assert!(e.contains(fragmento), "el error `{e}` no contiene `{fragmento}`");
 }
 
+/// Una función del programa puede llamarse como una integrada: se usa la del programa (con un aviso), para que
+/// añadir integradas no rompa programas. Las que son parte del lenguaje siguen reservadas.
+#[test]
+fn funciones_propias_con_nombre_de_integrada() {
+    let src = "func largo(x: lista[entero]) -> entero:\n    devolver 42\n\nfunc abs(n: entero) -> entero:\n    devolver n * 2\n\nfunc claves() -> texto:\n    devolver \"mías\"\n\nimprimir(largo([1, 2, 3]), abs(-4), claves(), maximo(1, 2))\npara i en rango(largo([])):\n    imprimir(i)\n    romper\n";
+    assert_eq!(ok_jit(src), "42 -8 mías 2\n0\n");
+    let ast = rau_sintaxis::analizar(src).unwrap();
+    let avisos: Vec<String> = rau_semantica::avisos(&ast).into_iter().map(|d| d.mensaje).collect();
+    assert_eq!(avisos, ["`largo` también es una función integrada", "`abs` también es una función integrada", "`claves` también es una función integrada"]);
+    assert!(rau_semantica::avisos(&rau_sintaxis::analizar("func f():\n    pasar\n").unwrap()).is_empty());
+    for fija in rau_semantica::INTEGRADAS_FIJAS {
+        error_jit(&format!("func {fija}(x: entero):\n    pasar\n"), "función integrada");
+    }
+    error_jit("estructura abs:\n    n: entero\n", "integrad");
+}
+
 #[test]
 fn recursion_fibonacci() {
     let src = "func fib(n: entero) -> entero:\n    si n < 2:\n        devolver n\n    devolver fib(n - 1) + fib(n - 2)\nimprimir(fib(20))\n";
@@ -1097,7 +1113,6 @@ imprimir(seno(30))
     );
     error_contiene("imprimir(atan2(1))\n", "espera 2 argumento(s), pero recibe 1");
     error_contiene("imprimir(sen(\"x\"))\n", "solo funciona con números");
-    error_contiene("func tan(x: decimal) -> decimal:\n    devolver x\n", "función integrada");
 }
 
 #[test]
@@ -1114,7 +1129,6 @@ fn matematicas_errores() {
     error_contiene("imprimir(abs(\"x\"))\n", "solo funciona con números");
     error_contiene("imprimir(raiz(1, 2))\n", "espera 1 argumento(s), pero recibe 2");
     error_contiene("imprimir(minimo(1))\n", "espera 2 argumento(s), pero recibe 1");
-    error_contiene("func abs(n: entero) -> entero:\n    devolver n\n", "función integrada");
 }
 
 #[test]
@@ -1273,7 +1287,6 @@ fn biblioteca_de_textos_y_listas_errores() {
     error_jit("x: lista[entero] = []\nimprimir(sacar(x))\n", "lista vacía");
     error_jit("ordenar(5)\n", "necesita una lista");
     error_jit("estructura P:\n    n: entero\nordenar([P(1)])\n", "no se puede ordenar una lista de P");
-    error_jit("func ordenar(x: entero):\n    pasar\n", "función integrada");
 }
 
 #[test]
@@ -1580,7 +1593,6 @@ fn diccionarios_errores() {
     error_jit("d: diccionario[texto] = {}\n", "`,`");
     error_jit("d = {\"a\": 1\n", "`}`");
     error_jit("d = {\"a\" 1}\n", "`:`");
-    error_jit("func claves():\n    pasar\n", "función integrada");
     error_jit("d = {1: 2}\nimprimir(d == d)\n", "no se puede usar `==`");
 }
 

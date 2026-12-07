@@ -117,12 +117,20 @@ estructura Comprobador:
     prop: entero
     # Lo primero que este comprobador aún no sabe comprobar, si lo ha encontrado.
     pendiente: texto
+    # Las funciones del programa que se llaman como una integrada (se usan ellas), y el aviso de cada una.
+    propias: diccionario[texto, booleano]
+    avisos: lista[Diagnostico]
+
+# Las integradas que son parte del lenguaje: un programa no puede definir una función con su nombre. Con el de
+# cualquier otra sí: se usa la del programa, con un aviso (así añadir una integrada no rompe los programas que ya
+# tenían una función con ese nombre).
+const INTEGRADAS_FIJAS = " imprimir texto entero decimal rango retrollamada avisar esperar "
 
 # Las funciones integradas (sus nombres no se pueden usar para otra cosa).
 const NOMBRES_INTEGRADAS = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada avisar argumentos_del_programa salir ejecutar_programa crear_carpeta borrar_archivo leer_entrada"
 
 func comprobador_nuevo(ar: Arbol) -> Comprobador:
-    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "")
+    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "", {}, [])
     para n en dividir(NOMBRES_INTEGRADAS, " "):
         c.integradas[n] = verdadero
     devolver c
@@ -428,6 +436,8 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver c_retrollamada(c, e)
     si nombre == "avisar":
         devolver c_avisar(c, e, amb)
+    si tiene(c.propias, nombre):
+        devolver c_llamar_propia(c, e, sin_nodos(), amb)
     si nombre == "esperar" y c.juego.esperar >= 0:
         # La implementa el programa: es una función más.
         si n_args != 1:
@@ -665,6 +675,14 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             agregar(hs, ajustar(c, h, c.t, esperado))
         c.t = est.tipo
         devolver hn(c.h, H.h_nueva, i_estr, h_lista(c.h, hs), est.tipo, 0)
+    devolver c_llamar_propia(c, e, hs, amb)
+
+# La llamada `e` a una función del programa. `hs` es una lista vacía donde dejar los argumentos.
+func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) -> entero:
+    ar = c.ar
+    nombre = texto_de_nodo(ar, ar.a[e])
+    args = ar.b[e]
+    n_args = ar.listas[args]
     si no tiene(c.firmas, nombre):
         informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", "")
         devolver c_error(c)
@@ -2100,8 +2118,11 @@ func comprobar(c: Comprobador, prog: Programa):
             continuar
         nombre = texto_de_nodo(ar, ar.a[f])
         si tiene(c.integradas, nombre):
-            informar_en(c, "`{nombre}` es una función integrada", ar.a[f], "elige otro nombre", "")
-            continuar
+            si contiene(INTEGRADAS_FIJAS, " {nombre} ") o i >= largo(prog.funciones):
+                informar_en(c, "`{nombre}` es una función integrada", ar.a[f], "elige otro nombre", "")
+                continuar
+            c.propias[nombre] = verdadero
+            agregar(c.avisos, Diagnostico(verdadero, "`{nombre}` también es una función integrada", ar.ini[ar.a[f]], ar.fin[ar.a[f]], "aquí se usa la del programa", "las llamadas a `{nombre}` de este programa usan esta función, no la integrada"))
         si estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o tiene(c.const_valor, nombre):
             informar_en(c, "`{nombre}` ya es el nombre de una estructura, enumeración o constante", ar.a[f], "elige otro nombre", "")
             continuar

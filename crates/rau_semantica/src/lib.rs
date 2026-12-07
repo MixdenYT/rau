@@ -31,6 +31,21 @@ pub const INTEGRADAS: &[&str] = &[
     "argumentos_del_programa", "salir", "ejecutar_programa", "crear_carpeta", "borrar_archivo", "leer_entrada",
 ];
 
+/// Las integradas que son parte del lenguaje (conversiones, `para … en rango`, `imprimir`, lo de los juegos): un programa
+/// no puede definir una función con su nombre. Con el de cualquier otra sí: se usa la del programa, con un aviso
+/// (así añadir una integrada no rompe los programas que ya tenían una función con ese nombre).
+pub const INTEGRADAS_FIJAS: &[&str] = &["imprimir", "texto", "entero", "decimal", "rango", "retrollamada", "avisar", "esperar"];
+
+/// Los avisos de un programa: cosas que no son errores pero conviene saber. Hoy, las funciones que se llaman como una
+/// integrada.
+pub fn avisos(prog: &ast::Programa) -> Vec<Diagnostico> {
+    prog.funciones.iter()
+        .filter(|f| INTEGRADAS.contains(&f.nombre.as_str()) && !INTEGRADAS_FIJAS.contains(&f.nombre.as_str()))
+        .map(|f| Diagnostico::new(format!("`{}` también es una función integrada", f.nombre), f.nombre_span.clone(), "aquí se usa la del programa")
+            .con_nota(format!("las llamadas a `{}` de este programa usan esta función, no la integrada", f.nombre)))
+        .collect()
+}
+
 /// Constantes de la biblioteca estándar. Un programa puede definir las suyas con el mismo nombre.
 const CONSTANTES_ESTANDAR: &[(&str, f64)] = &[("PI", std::f64::consts::PI), ("E", std::f64::consts::E)];
 pub(crate) const TIPOS_INTEGRADOS: &[&str] = &["booleano", "lista", "diccionario", "nada"];
@@ -119,6 +134,8 @@ struct Comprobador {
     /// Cada `paralelo para` (su cabecera) con las funciones a las que llama: se comprueban al final, con todas ya bajadas.
     paralelos: Vec<(std::ops::Range<usize>, Vec<u32>)>,
     errores: Vec<Diagnostico>,
+    /// Las funciones del programa que se llaman como una integrada: se usan ellas.
+    propias: HashSet<String>,
 }
 
 /// Lo que hay detrás de `objeto.nombre`: un campo de una estructura o una propiedad de un tipo externo.
@@ -138,7 +155,7 @@ pub fn comprobar(prog: &ast::Programa) -> Result<hir::Programa, Vec<Diagnostico>
 
 /// Como `comprobar`, pero sin optimizar la HIR (para comparar en las pruebas).
 pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Vec<Diagnostico>> {
-    let mut c = Comprobador { firmas: HashMap::new(), estructuras: HashMap::new(), enums: HashMap::new(), consts: HashMap::new(), globales: HashMap::new(), tipos_globales: Vec::new(), modulos: HashMap::new(), exhaustivos: HashSet::new(), constructores: HashMap::new(), ext: Default::default(), clases_de_script: Vec::new(), clase: None, clases_hir: Vec::new(), paralelos: Vec::new(), errores: Vec::new() };
+    let mut c = Comprobador { firmas: HashMap::new(), estructuras: HashMap::new(), enums: HashMap::new(), consts: HashMap::new(), globales: HashMap::new(), tipos_globales: Vec::new(), modulos: HashMap::new(), exhaustivos: HashSet::new(), constructores: HashMap::new(), ext: Default::default(), clases_de_script: Vec::new(), clase: None, clases_hir: Vec::new(), paralelos: Vec::new(), errores: Vec::new(), propias: HashSet::new() };
 
     for m in &prog.modulos {
         c.modulos.entry(m.nombre.clone()).or_default().extend(m.miembros.iter().cloned());
@@ -297,8 +314,11 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
             continue;
         }
         if INTEGRADAS.contains(&f.nombre.as_str()) {
-            c.error(Diagnostico::new(format!("`{}` es una función integrada", f.nombre), f.nombre_span.clone(), "elige otro nombre"));
-            continue;
+            if INTEGRADAS_FIJAS.contains(&f.nombre.as_str()) || i >= prog.funciones.len() {
+                c.error(Diagnostico::new(format!("`{}` es una función integrada", f.nombre), f.nombre_span.clone(), "elige otro nombre"));
+                continue;
+            }
+            c.propias.insert(f.nombre.clone());
         }
         if c.estructuras.contains_key(&f.nombre) || c.enums.contains_key(&f.nombre) || c.consts.contains_key(&f.nombre) {
             c.error(Diagnostico::new(format!("`{}` ya es el nombre de una estructura, enumeración o constante", f.nombre), f.nombre_span.clone(), "elige otro nombre"));
@@ -1512,7 +1532,7 @@ impl Comprobador {
                     error
                 }
             },
-            ExprK::Llamada { nombre, nombre_span, args } => match nombre.as_str() {
+            ExprK::Llamada { nombre, nombre_span, args } => match if self.propias.contains(nombre) { "" } else { nombre.as_str() } {
                 "retrollamada" => self.retrollamada(args, &e.span),
                 "avisar" => self.avisar(args, &e.span, amb),
                 "esperar" if self.ext.esperar.is_some() => {

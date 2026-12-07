@@ -69,7 +69,11 @@ func caracteres(letras: lista[entero], desde: entero, hasta: entero) -> entero:
 
 # Muestra un error con su archivo, su línea y el código subrayado, como la orden de Rust.
 func mostrar_error(d: Diagnostico, fs: Fuentes):
-    imprimir("error: {d.mensaje}")
+    mostrar_como("error", d, fs)
+
+# Como `mostrar_error`, con otra palabra delante (`aviso`).
+func mostrar_como(que: texto, d: Diagnostico, fs: Fuentes):
+    imprimir("{que}: {d.mensaje}")
     archivo = -1
     para i en rango(largo(fs.bases)):
         si fs.bases[i] <= d.ini:
@@ -108,7 +112,8 @@ estructura Comprobado:
     bien: booleano
     c: Comprobador
 
-func comprobar_archivo(ruta: texto) -> Comprobado:
+# Con `con_avisos`, muestra también los avisos (al ejecutar un programa no: se mezclarían con lo que escribe).
+func comprobar_archivo(ruta: texto, con_avisos: booleano) -> Comprobado:
     vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()))
     si no existe_archivo(ruta):
         imprimir("error: no existe el archivo `{ruta}`")
@@ -125,6 +130,9 @@ func comprobar_archivo(ruta: texto) -> Comprobado:
     si c.pendiente != "":
         imprimir("error: el compilador escrito en Rau todavía no sabe compilar esto: {c.pendiente}")
         devolver vacio
+    si con_avisos:
+        para e en c.avisos:
+            mostrar_como("aviso", e, fs)
     si largo(c.errores) > 0:
         para e en c.errores:
             mostrar_error(e, fs)
@@ -145,7 +153,7 @@ func salida_por_defecto(ruta: texto) -> texto:
 
 # Devuelve si salió bien.
 func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano:
-    r = comprobar_archivo(ruta)
+    r = comprobar_archivo(ruta, no callado)
     si no r.bien:
         devolver falso
     optimizar(r.c)
@@ -191,7 +199,7 @@ func ejecutar_archivo(ruta: texto, argumentos: lista[texto]) -> entero:
 # Compila a WebAssembly: deja en `carpeta` el módulo del programa, el runtime y el cargador de JavaScript. Se
 # ejecuta con `node rau.mjs programa.wasm`. Devuelve si salió bien.
 func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
-    r = comprobar_archivo(ruta)
+    r = comprobar_archivo(ruta, verdadero)
     si no r.bien:
         devolver falso
     optimizar(r.c)
@@ -266,7 +274,7 @@ sino si orden == "ejecutar" y largo(args) >= 2:
 sino si es_programa(orden):
     salir(ejecutar_archivo(orden, resto(args, 1)))
 sino si orden == "comprobar" y largo(args) == 2:
-    si comprobar_archivo(args[1]).bien:
+    si comprobar_archivo(args[1], verdadero).bien:
         imprimir("✔ `{args[1]}` no tiene errores")
     sino:
         salir(1)

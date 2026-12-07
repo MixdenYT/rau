@@ -35,15 +35,21 @@ OPCIONES:
 
 /// Muestra un error con el código subrayado, en el archivo (programa o módulo) donde está.
 fn mostrar(fuentes: &Fuentes, d: &Diagnostico) {
+    mostrar_como(fuentes, d, true)
+}
+
+/// Como `mostrar`; con `es_error` en falso, lo muestra como un aviso.
+fn mostrar_como(fuentes: &Fuentes, d: &Diagnostico, es_error: bool) {
     let Some((f, span)) = fuentes.localizar(&d.span).or_else(|| fuentes.0.first().map(|f| (f, 0..0))) else {
-        eprintln!("error: {}", d.mensaje);
+        eprintln!("{}: {}", if es_error { "error" } else { "aviso" }, d.mensaje);
         return;
     };
     let nombre = f.nombre.as_str();
-    let mut r = Report::build(ReportKind::Error, (nombre, span.clone()))
+    let (clase, color) = if es_error { (ReportKind::Error, Color::Red) } else { (ReportKind::Custom("Aviso", Color::Yellow), Color::Yellow) };
+    let mut r = Report::build(clase, (nombre, span.clone()))
         .with_config(Config::default().with_index_type(IndexType::Byte))
         .with_message(&d.mensaje)
-        .with_label(Label::new((nombre, span)).with_message(&d.etiqueta).with_color(Color::Red));
+        .with_label(Label::new((nombre, span)).with_message(&d.etiqueta).with_color(color));
     if let Some(n) = &d.nota {
         r = r.with_help(n);
     }
@@ -98,12 +104,16 @@ fn incrustado() -> Option<Vec<(String, String)>> {
 }
 
 /// Carga el programa y sus módulos, y comprueba tipos; los errores se muestran aquí.
-fn cargar(clave: &str, nombre: &str, texto: String, leer: rau_sintaxis::modulos::Lector) -> (Fuentes, Option<rau_semantica::hir::Programa>) {
+/// Con `con_avisos`, también los avisos (un ejecutable ya compilado no los repite cada vez que se lanza).
+fn cargar(clave: &str, nombre: &str, texto: String, leer: rau_sintaxis::modulos::Lector, con_avisos: bool) -> (Fuentes, Option<rau_semantica::hir::Programa>) {
     let (fuentes, ast) = rau_sintaxis::modulos::cargar(clave, nombre, texto, leer);
     let ast = match ast {
         Ok(a) => a,
         Err(d) => { mostrar(&fuentes, &d); return (fuentes, None); }
     };
+    if con_avisos {
+        for d in &rau_semantica::avisos(&ast) { mostrar_como(&fuentes, d, false); }
+    }
     match rau_semantica::comprobar(&ast) {
         Ok(h) => (fuentes, Some(h)),
         Err(errores) => {
@@ -154,7 +164,7 @@ fn cargar_archivo(ruta: &str) -> Result<(Fuentes, Option<rau_semantica::hir::Pro
         }
         leido
     };
-    Ok(cargar(&clave, ruta, texto, &leer))
+    Ok(cargar(&clave, ruta, texto, &leer, true))
 }
 
 /// Los archivos `.ara` son de cuando el lenguaje se llamaba Ara: se siguen leyendo, con un aviso.
@@ -302,7 +312,7 @@ fn principal(args: Vec<String>) -> ExitCode {
     if let Some(archivos) = incrustado() {
         let Some((clave, texto)) = archivos.first().cloned() else { return ExitCode::FAILURE };
         let leer = |k: &str| archivos.iter().find(|(c, _)| c == k).map(|(c, t)| (c.clone(), t.clone()));
-        return match cargar(&clave, "<programa>", texto, &leer) {
+        return match cargar(&clave, "<programa>", texto, &leer, false) {
             (fuentes, Some(hir)) => correr(&fuentes, &hir, None),
             (_, None) => ExitCode::FAILURE,
         };

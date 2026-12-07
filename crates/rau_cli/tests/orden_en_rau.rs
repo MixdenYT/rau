@@ -120,6 +120,13 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
     assert!(errores.contains("error: no se puede usar `+` entre texto y entero\n  --> ejemplos/errores.rau:6:10\n"), "{errores}");
     assert!(errores.contains("^^^^^^^^^^^^^^^ tipos incompatibles"), "{errores}");
     assert!(errores.contains("3 error(es) encontrados"), "{errores}");
+    // Una función con nombre de integrada: un aviso al comprobar, y al ejecutar se usa la del programa.
+    let propia = c.join("propia.rau");
+    std::fs::write(&propia, "func largo(x: lista[entero]) -> entero:\n    devolver 42\n\nimprimir(largo([1]))\n").unwrap();
+    let s = Command::new(&etapa3).arg("comprobar").arg(&propia).output().unwrap();
+    assert_eq!(s.status.code(), Some(0), "un aviso no es un error");
+    let avisos = String::from_utf8(s.stdout).unwrap().replace("\r\n", "\n");
+    assert!(avisos.contains("aviso: `largo` también es una función integrada\n") && avisos.contains(":1:6\n") && avisos.contains("^^^^^ aquí se usa la del programa"), "{avisos}");
     assert!(ejecutar(Command::new(&etapa3).arg("version")).contains("escrito en Rau"));
     assert_eq!(Command::new(&etapa3).arg("--nada").output().unwrap().status.code(), Some(2), "argumentos no válidos");
     #[cfg(target_os = "linux")]
@@ -222,6 +229,8 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
             cambio(6, "importar bien\nimprimir(doble(2), bien.doble(3))\nimprimir(nada)\n"),
             cambio(7, "importar no_esta\n"),
             cambio(8, "si 1 +:\n    pasar\n"),
+            // Un aviso (una función con nombre de integrada) junto a un error.
+            cambio(80, "func largo(x: lista[entero]) -> entero:\n    devolver 1\nimprimir(largo([1]) + \"a\")\n"),
             cambio(9, grande),
             json!({"jsonrpc": "2.0", "id": "con texto", "method": "textDocument/completion", "params": {"textDocument": {"uri": uri}, "position": {"line": 0, "character": 0}}}),
             pedir(5, "textDocument/formatting", &uri, 0, 0),

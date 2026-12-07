@@ -242,7 +242,7 @@ Los argumentos se evalúan de izquierda a derecha y se pasan por valor (las refe
 
 ### 5.2 Impresión
 
-`imprimir(a, b, …)` escribe los valores separados por un espacio y un salto de línea. Los textos se escriben sin comillas; los textos dentro de listas, diccionarios y estructuras se escriben con comillas simples (`['x', 'y']`, como Python). Un decimal entero se escribe con `.0` (`3.0`) y los muy grandes o pequeños en notación científica (`1e+20`).
+`imprimir(a, b, …)` escribe los valores separados por un espacio y un salto de línea. Los textos se escriben sin comillas; los textos dentro de listas, diccionarios y estructuras se escriben con comillas simples (`['x', 'y']`, como Python). Un decimal se escribe con las menos cifras que, al leerlas, dan el mismo valor (`0.1 + 0.2` es `0.30000000000000004`), siempre con punto o exponente: uno sin parte fraccionaria lleva `.0` (`3.0`). Si su valor absoluto es menor que 10⁻⁴ o es 10¹⁶ o más, va en notación científica, con el signo del exponente y al menos dos cifras en él (`1e+16`, `2.5e-07`, `1.2345678901234568e+17`). Los no finitos se escriben `inf`, `-inf` y `nan`, y el cero negativo `-0.0`. Es lo mismo que escribe Python.
 
 ### 5.3 Literales de lista y diccionario
 
@@ -336,7 +336,6 @@ Se puede usar, pero una 1.x podrá cambiarlo avisando en las notas de la versió
 - **Red:** `tcp_*`, `http_obtener`, `http_pedir` y `entorno`. Son la base de los servidores escritos en Rau y aún les falta, por ejemplo, cabeceras de respuesta en el cliente o TLS en los servidores; puede que acaben en un módulo de la biblioteca en vez de como integradas.
 - **`global`:** las variables globales que cambian de valor solo funcionan con el JIT (el motor de referencia no las soporta).
 - **Paquetes:** `rau.toml`, `[dependencias]` y `rau instalar` (hoy solo descargan por git, sin versiones ni registro).
-- **La salida de `imprimir` para decimales** muy grandes o muy pequeños.
 - **Juegos** (`externa`, `clase … extiende`, `cuando`, `exportar` y `esperar` dentro de eventos): solo con WebAssembly; diseño y reglas en [`JUEGOS.md`](JUEGOS.md).
 - **WebAssembly** (`rau wasm`): mismo lenguaje y mismas comprobaciones que el JIT, pero sin archivos, red, `leer`, `esperar` ni variables de entorno; la recursión puede quedarse sin pila antes de las 10 000 llamadas. Ver [`WASM.md`](WASM.md).
 - **Las herramientas:** opciones de la línea de órdenes, el formateador (`rau formato`), el servidor de lenguaje y la extensión de VS Code. No forman parte del lenguaje.
@@ -346,9 +345,20 @@ Se puede usar, pero una 1.x podrá cambiarlo avisando en las notas de la versió
 - Las versiones siguen el esquema `mayor.menor.parche`. Una versión de **parche** solo arregla errores; una **menor** añade cosas (integradas, mensajes mejores, optimizaciones) y puede cambiar lo experimental; una **mayor** es la única que puede romper lo estable.
 - Arreglar un caso en que la implementación no cumple esta especificación no cuenta como ruptura: manda la especificación. Si un arreglo así puede romper programas reales, se anuncia en las notas de la versión.
 - Antes de quitar o cambiar algo estable, al menos una versión menor lo marca como obsoleto con un aviso de compilación.
-- Añadir una función integrada es compatible, aunque un programa ya tuviera una función propia con ese nombre: en ese caso el compilador avisará y seguirá usando la del programa. (Hoy definir una función con el nombre de una integrada es un error; la 1.0 lo cambiará a este aviso para que añadir integradas no rompa nada.)
+- Añadir una función integrada es compatible, aunque un programa ya tuviera una función propia con ese nombre: en ese caso el compilador avisa («`nombre` también es una función integrada») y usa la del programa en todo él. Solo siguen reservados los nombres de las integradas que son parte del lenguaje (`imprimir`, `texto`, `entero`, `decimal`, `rango`, `retrollamada`, `avisar` y `esperar`): definir una función con uno de ellos es un error, y a esa lista no se le añadirá ninguno en una 1.x. Tampoco se puede dar el nombre de una integrada a una estructura, una enumeración, una constante o una global.
 - Las optimizaciones no cuentan como cambio observable, salvo lo dicho en §9 sobre la profundidad de recursión.
 
-### 10.4 Pendiente para la 1.0
+### 10.4 Cerrado para la 1.0
 
-Falta decidir o cerrar: comparación de diccionarios, orden entre listas, listas de diccionarios, valores por defecto en los campos y argumentos con nombre, excepciones, versiones y registro para los paquetes y la forma exacta de la salida de `imprimir` para decimales muy grandes o pequeños. Lo que no está en este documento puede cambiar.
+Lo que quedaba por decidir queda así. Lo que «no entra» sigue siendo un error de compilación, de modo que una versión posterior puede añadirlo sin romper nada:
+
+- **Comparar diccionarios** (`==`, `!=`): no entra; es el error «no se puede usar `==`». Las listas sí se comparan con `==` y `!=`, elemento a elemento.
+- **Orden entre listas** (`<`, `<=`, `>`, `>=`): no entra. `ordenar` solo ordena listas de `entero`, `decimal`, `texto` o `booleano`.
+- **Listas de diccionarios:** no entran («una lista no puede contener valores de tipo diccionario»). Sí valen un diccionario de listas y una lista de estructuras que tengan un diccionario en un campo.
+- **Valores por defecto en los campos y argumentos con nombre:** no entran. Una estructura se crea con todos sus campos, en orden, o con su `crear`.
+- **Excepciones:** no entran. Un error en ejecución termina el programa con su diagnóstico (§6); lo que puede fallar de forma esperada se pregunta antes (`existe_archivo`, `tiene`) o devuelve un valor que lo dice (`tcp_aceptar` da `-1`, `http_obtener` da `""`).
+- **Versiones y registro de paquetes:** no entran en el lenguaje; `rau.toml` y `rau instalar` siguen siendo experimentales (§10.2).
+- **La salida de `imprimir` para decimales:** es estable, como la describe §5.2.
+- **Funciones propias con nombre de integrada:** un aviso, no un error (§10.3).
+
+Lo que no está en este documento puede cambiar.

@@ -182,7 +182,7 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 
 - [x] Borrador de la especificación ([`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md)): gramática, tipos, semántica y errores según la implementación
 - [x] Borrador de especificación estable (§10: qué queda congelado para la 1.0, qué es experimental y la política de versiones) y prueba que comprueba que cada integrada y cada palabra reservada están documentadas
-- [ ] Especificación 1.0 definitiva: cerrar los puntos de §10.4 y pasar de error a aviso las funciones propias con nombre de integrada (§10.3)
+- [x] Especificación 1.0 definitiva: los puntos de §10.4 están cerrados y una función propia con nombre de integrada es un aviso, no un error (§10.3)
 - [x] Flujo de release para binarios de Windows, macOS y Linux (`.github/workflows/release.yml`; se activa al subir una etiqueta `v*`)
 - [ ] Vídeo de presentación del proceso
 

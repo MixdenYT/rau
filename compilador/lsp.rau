@@ -335,7 +335,8 @@ func lsp_ruta_de_uri(uri: texto) -> texto:
     devolver texto_de_bytes(s, desde, largo(s))
 
 # El aviso de LSP del error `d`. Uno de otro archivo (un módulo importado) se muestra al principio de este.
-func lsp_aviso(d: Diagnostico, fs: Fuentes, cs: lista[entero]) -> texto:
+# `gravedad`: 1 un error, 2 un aviso.
+func lsp_aviso(d: Diagnostico, fs: Fuentes, cs: lista[entero], gravedad: entero) -> texto:
     mensaje = d.mensaje
     si d.etiqueta != "" y d.etiqueta != d.mensaje:
         mensaje = "{mensaje} ({d.etiqueta})"
@@ -350,7 +351,7 @@ func lsp_aviso(d: Diagnostico, fs: Fuentes, cs: lista[entero]) -> texto:
         donde = lsp_rango(cs, d.ini - fs.bases[0], d.fin - fs.bases[0])
     sino si archivo > 0:
         mensaje = "en `{fs.rutas[archivo]}`: {mensaje}"
-    devolver json_objeto(["range", donde, "severity", "1", "source", json_citar("rau"), "message", json_citar(mensaje)])
+    devolver json_objeto(["range", donde, "severity", texto(gravedad), "source", json_citar("rau"), "message", json_citar(mensaje)])
 
 # Los errores del documento abierto en `uri` (con su texto actual), como una lista de JSON. Los módulos que
 # importe se buscan junto a su archivo.
@@ -365,12 +366,14 @@ func lsp_diagnosticar(uri: texto, fuente: texto) -> texto:
     cs = bytes(fuente)
     avisos: lista[texto] = []
     si err.hay:
-        agregar(avisos, lsp_aviso(err, fs, cs))
+        agregar(avisos, lsp_aviso(err, fs, cs, 1))
     sino:
         c = comprobador_nuevo(ar)
         comprobar(c, prog)
         para e en c.errores:
-            agregar(avisos, lsp_aviso(e, fs, cs))
+            agregar(avisos, lsp_aviso(e, fs, cs, 1))
+        para e en c.avisos:
+            agregar(avisos, lsp_aviso(e, fs, cs, 2))
     devolver json_lista(avisos)
 
 # ---------- Nombres del documento ----------
