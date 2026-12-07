@@ -23,7 +23,11 @@ fn binaria(op: OpBin, a: Expr, b: Expr) -> Expr {
 
 /// Quien llama a una variable `y` o `en` choca con una palabra reservada: se lo explicamos.
 fn con_nota_reservada(d: Diagnostico, t: &Tok) -> Diagnostico {
-    if t.es_palabra_clave() {
+    if matches!(t, Tok::Sino) {
+        d.con_nota("`sino` va justo después del bloque de un `si`, con su misma sangría (es una palabra reservada: no sirve como nombre)")
+    } else if matches!(t, Tok::Caso) {
+        d.con_nota("`caso` va dentro de un `segun` (es una palabra reservada: no sirve como nombre)")
+    } else if t.es_palabra_clave() {
         d.con_nota(format!("{t} es una palabra reservada de Rau y no se puede usar como nombre; elige otra (por ejemplo `{0}_1` o un nombre más descriptivo)", t.to_string().trim_matches('`')))
     } else {
         d

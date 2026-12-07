@@ -184,6 +184,10 @@ func error_esperado(p: Analizador, que: texto, nota: texto):
 func nota_reservada(p: Analizador, i: entero, nota: texto) -> texto:
     si es_reservada(p.toks.tipo[i]):
         palabra = simbolo_de(p.toks.tipo[i])
+        si palabra == "sino":
+            devolver "`sino` va justo después del bloque de un `si`, con su misma sangría (es una palabra reservada: no sirve como nombre)"
+        si palabra == "caso":
+            devolver "`caso` va dentro de un `segun` (es una palabra reservada: no sirve como nombre)"
         devolver "`{palabra}` es una palabra reservada de Rau y no se puede usar como nombre; elige otra (por ejemplo `{palabra}_1` o un nombre más descriptivo)"
     devolver nota
 
