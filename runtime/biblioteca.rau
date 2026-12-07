@@ -86,6 +86,46 @@ func rau_lib_dividir(ctx: entero, t: entero, sep: entero) -> entero:
     rau_soltar(sep)
     devolver l
 
+# ¿Son iguales los `n` bytes que hay en `a` y en `b`?
+func mismos_bytes(a: entero, b: entero, n: entero) -> booleano:
+    i = 0
+    mientras i < n:
+        si leer8(a + i) != leer8(b + i):
+            devolver falso
+        i += 1
+    devolver verdadero
+
+func rau_lib_empieza_con(ctx: entero, t: entero, sub: entero) -> entero:
+    n = largo_de_texto(sub)
+    r = n <= largo_de_texto(t) y mismos_bytes(t + TX_BYTES, sub + TX_BYTES, n)
+    rau_soltar(t)
+    rau_soltar(sub)
+    devolver entero(r)
+
+func rau_lib_termina_con(ctx: entero, t: entero, sub: entero) -> entero:
+    n = largo_de_texto(sub)
+    nt = largo_de_texto(t)
+    r = n <= nt y mismos_bytes(t + TX_BYTES + nt - n, sub + TX_BYTES, n)
+    rau_soltar(t)
+    rau_soltar(sub)
+    devolver entero(r)
+
+# `posicion(texto, trozo)`: en qué letra empieza `trozo` por primera vez (la primera es la 0); -1 si no está.
+func rau_lib_posicion(ctx: entero, t: entero, sub: entero) -> entero:
+    ini = t + TX_BYTES
+    p = buscar_bytes(ini, ini + largo_de_texto(t), sub + TX_BYTES, largo_de_texto(sub))
+    r = -1
+    si p >= 0:
+        r = 0
+        mientras ini < p:
+            # Los bytes 10xxxxxx continúan una letra: no empiezan otra.
+            si bits_y(leer8(ini), 192) != 128:
+                r += 1
+            ini += 1
+    rau_soltar(t)
+    rau_soltar(sub)
+    devolver r
+
 # `letras(texto)`: una lista con cada letra (cada carácter Unicode: de 1 a 4 bytes en UTF-8) del texto.
 func rau_lib_letras(ctx: entero, t: entero) -> entero:
     l = rau_lista_nueva(ELEM_TEXTO, 0)

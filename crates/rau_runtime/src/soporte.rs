@@ -1754,6 +1754,30 @@ pub extern "C" fn rau_lib_contiene_texto(_ctx: PCtx, t: *mut Texto, sub: *mut Te
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_empieza_con(_ctx: PCtx, t: *mut Texto, sub: *mut Texto) -> u64 {
+    let r = unsafe { leer(t) }.starts_with(unsafe { leer(sub) });
+    rau_soltar(t);
+    rau_soltar(sub);
+    r as u64
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_termina_con(_ctx: PCtx, t: *mut Texto, sub: *mut Texto) -> u64 {
+    let r = unsafe { leer(t) }.ends_with(unsafe { leer(sub) });
+    rau_soltar(t);
+    rau_soltar(sub);
+    r as u64
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_posicion(_ctx: PCtx, t: *mut Texto, sub: *mut Texto) -> i64 {
+    let r = biblioteca::posicion(unsafe { leer(t) }, unsafe { leer(sub) });
+    rau_soltar(t);
+    rau_soltar(sub);
+    r
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_reemplazar(_ctx: PCtx, t: *mut Texto, viejo: *mut Texto, nuevo: *mut Texto) -> *mut Texto {
     let r = biblioteca::reemplazar(unsafe { leer(t) }, unsafe { leer(viejo) }, unsafe { leer(nuevo) });
     rau_soltar(t);

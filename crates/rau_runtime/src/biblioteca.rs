@@ -497,6 +497,11 @@ pub fn existe_archivo(ruta: &str) -> bool {
 // ---------- Textos ----------
 
 /// Número de caracteres (no de bytes), como `len` de Python.
+/// En qué letra de `s` empieza `trozo` por primera vez (la primera es la 0); -1 si no está.
+pub fn posicion(s: &str, trozo: &str) -> i64 {
+    s.find(trozo).map_or(-1, |b| s[..b].chars().count() as i64)
+}
+
 pub fn largo_texto(s: &str) -> i64 {
     s.chars().count() as i64
 }

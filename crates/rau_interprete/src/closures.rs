@@ -454,6 +454,10 @@ impl<'h> Compilador<'h> {
                 let llamar = self.llamada(*f, args);
                 Box::new(move |c| { llamar(c)?; Ok(c.ret_n as i64) })
             }
+            Expr::Lib(Lib::Posicion, args, ..) => {
+                let (a, b) = (self.txt(&args[0]), self.txt(&args[1]));
+                Box::new(move |c| { let (t, sub) = (a(c)?, b(c)?); Ok(biblioteca::posicion(&t, &sub)) })
+            }
             Expr::Lib(Lib::LargoTexto, args, ..) => {
                 let a = self.txt(&args[0]);
                 Box::new(move |c| Ok(biblioteca::largo_texto(&a(c)?)))
@@ -648,6 +652,10 @@ impl<'h> Compilador<'h> {
                     let b = self.txt(&args[1]);
                     Box::new(move |c| { let (t, sub) = (a(c)?, b(c)?); Ok(t.contains(&*sub)) })
                 }
+            }
+            Expr::Lib(l @ (Lib::EmpiezaCon | Lib::TerminaCon), args, ..) => {
+                let (a, b, l) = (self.txt(&args[0]), self.txt(&args[1]), *l);
+                Box::new(move |c| { let (t, sub) = (a(c)?, b(c)?); Ok(if l == Lib::EmpiezaCon { t.starts_with(&*sub) } else { t.ends_with(&*sub) }) })
             }
             Expr::Lib(l @ (Lib::EsLetra | Lib::EsAlfanumerico), args, ..) => {
                 let (a, l) = (self.ent(&args[0]), *l);

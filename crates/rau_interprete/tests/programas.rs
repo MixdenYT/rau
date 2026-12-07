@@ -1267,6 +1267,17 @@ imprimir(vacia, contiene(vacia, 1))
 }
 
 #[test]
+fn empieza_con_termina_con_y_posicion() {
+    let src = "\
+imprimir(empieza_con(\"año nuevo\", \"añ\"), empieza_con(\"a\", \"ab\"), empieza_con(\"x\", \"\"), termina_con(\"año nuevo\", \"evo\"), termina_con(\"o\", \"año\"))
+imprimir(posicion(\"año ñu\", \"ñu\"), posicion(\"abc\", \"z\"), posicion(\"abc\", \"\"), posicion(\"€😀x\", \"x\"))
+";
+    let esperado = "verdadero falso verdadero verdadero falso\n4 -1 0 2\n";
+    assert_eq!(ok_jit(src), esperado);
+    error_contiene("imprimir(empieza_con(\"a\", 1))\n", "tipos incompatibles");
+}
+
+#[test]
 fn letras_da_cada_caracter_de_un_texto() {
     let src = "\
 l = letras(\"año ñ€😀\")

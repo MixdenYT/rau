@@ -2963,5 +2963,8 @@ fn nombre_lib(l: Lib) -> &'static str {
         Lib::ImprimirError => "rau_lib_imprimir_error",
         Lib::LiberarCiclos => "rau_lib_liberar_ciclos",
         Lib::Letras => "rau_lib_letras",
+        Lib::EmpiezaCon => "rau_lib_empieza_con",
+        Lib::TerminaCon => "rau_lib_termina_con",
+        Lib::Posicion => "rau_lib_posicion",
     }
 }

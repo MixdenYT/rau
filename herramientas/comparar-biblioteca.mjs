@@ -53,7 +53,7 @@ function expr(tipo, hondo, vars) {
         () => `(${x('e')} ${uno(['+', '-', '*', '//', '%'])} ${x('e')})`,
         () => `abs(${x('e')})`, () => `minimo(${x('e')}, ${x('e')})`, () => `maximo(${x('e')}, ${x('e')})`,
         () => `potencia(${x('e')}, ${uno(['0', '1', '2', '3', '10', '62', '63', '64', '-1'])})`,
-        () => `entero(${x('t')})`, () => `entero(${x('d')})`, () => `entero(${x('b')})`,
+        () => `entero(${x('t')})`, () => `posicion(${x('t')}, ${x('t')})`, () => `entero(empieza_con(${x('t')}, ${x('t')}))`, () => `entero(termina_con(${x('t')}, ${x('t')}))`, () => `entero(${x('d')})`, () => `entero(${x('b')})`,
         () => `piso(${x('d')})`, () => `techo(${x('d')})`, () => `redondear(${x('d')})`,
         () => `largo(${x(uno(['t', 'E', 'T', 'M', 'D']))})`,
         () => `${x('E')}[${x('e')}]`, () => `${x('M')}[${x('t')}]`, () => `sacar(${x('E')})`,

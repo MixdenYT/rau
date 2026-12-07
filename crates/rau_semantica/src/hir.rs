@@ -242,6 +242,8 @@ pub enum Lib {
     LiberarCiclos,
     /// `letras(texto)`: una lista con cada letra (cada carácter Unicode) del texto.
     Letras,
+    /// `empieza_con(texto, principio)`, `termina_con(texto, final)` y `posicion(texto, trozo)` (en letras; -1 si no está).
+    EmpiezaCon, TerminaCon, Posicion,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

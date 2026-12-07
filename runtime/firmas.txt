@@ -45,6 +45,7 @@ rau_lib_crear_carpeta(i32, i32) -> i64
 rau_lib_crear_fecha(i32, i64, i64, i64, i64, i64, i64) -> i64
 rau_lib_dividir(i32, i32, i32) -> i32
 rau_lib_ejecutar_programa(i32, i32, i32) -> i64
+rau_lib_empieza_con(i32, i32, i32) -> i64
 rau_lib_entorno(i32, i32) -> i32
 rau_lib_es_alfanumerico(i32, i64) -> i64
 rau_lib_es_letra(i32, i64) -> i64
@@ -68,6 +69,7 @@ rau_lib_mayusculas(i32, i32) -> i32
 rau_lib_minusculas(i32, i32) -> i32
 rau_lib_modificado_archivo(i32, i32) -> i64
 rau_lib_ordenar(i32, i32) -> i64
+rau_lib_posicion(i32, i32, i32) -> i64
 rau_lib_quitar(i32, i32, i64) -> i64
 rau_lib_recortar(i32, i32) -> i32
 rau_lib_reemplazar(i32, i32, i32, i32) -> i32
@@ -84,6 +86,7 @@ rau_lib_tcp_escuchar(i32, i64) -> i64
 rau_lib_tcp_esperar(i32, i64, i64) -> i64
 rau_lib_tcp_leer(i32, i64) -> i32
 rau_lib_tcp_puerto(i32, i64) -> i64
+rau_lib_termina_con(i32, i32, i32) -> i64
 rau_lib_texto_de_bytes(i32, i32, i64, i64) -> i32
 rau_lib_tiene(i32, i32, i64) -> i64
 rau_lib_unir(i32, i32, i32) -> i32

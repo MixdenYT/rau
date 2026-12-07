@@ -236,6 +236,9 @@ fn soporte_tabla() -> Vec<(&'static str, *const u8, Vec<Type>, Option<Type>)> {
         ("rau_lib_imprimir_error", rau_lib_imprimir_error as *const u8, vec![I64, I64], Some(I64)),
         ("rau_lib_liberar_ciclos", rau_lib_liberar_ciclos as *const u8, vec![I64], Some(I64)),
         ("rau_lib_letras", rau_lib_letras as *const u8, vec![I64, I64], Some(I64)),
+        ("rau_lib_empieza_con", rau_lib_empieza_con as *const u8, vec![I64, I64, I64], Some(I64)),
+        ("rau_lib_termina_con", rau_lib_termina_con as *const u8, vec![I64, I64, I64], Some(I64)),
+        ("rau_lib_posicion", rau_lib_posicion as *const u8, vec![I64, I64, I64], Some(I64)),
         ("rau_lib_ejecutar_programa", rau_lib_ejecutar_programa as *const u8, vec![I64, I64, I64], Some(I64)),
     ]
 }
@@ -1099,6 +1102,9 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     Lib::ImprimirError => "rau_lib_imprimir_error",
                     Lib::LiberarCiclos => "rau_lib_liberar_ciclos",
                     Lib::Letras => "rau_lib_letras",
+                    Lib::EmpiezaCon => "rau_lib_empieza_con",
+                    Lib::TerminaCon => "rau_lib_termina_con",
+                    Lib::Posicion => "rau_lib_posicion",
                 };
                 // Los textos se pasan con su propia referencia (la función los consume); las listas se prestan.
                 let (mut vs, mut prestadas) = (vec![self.ctx], Vec::new());
