@@ -3601,14 +3601,14 @@ error: `piso` espera 1 argumento, pero recibe 2
   |     ^^^^^^^^^^ número de argumentos incorrecto
 1 error encontrado
 === caso 304
-x = rango(1, 2, 3)
+x = rango(1, 2, 3, 4)
 === diagnostico
-error: `rango` espera 1 o 2 argumentos, pero recibe 3
+error: `rango` espera de 1 a 3 argumentos, pero recibe 4
   --> target/pruebas_casos/caso.rau:1:5
   |
-1 | x = rango(1, 2, 3)
-  |     ^^^^^^^^^^^^^^ número de argumentos incorrecto
-  = ayuda: se llama así: `rango(hasta)` o `rango(desde, hasta)`
+1 | x = rango(1, 2, 3, 4)
+  |     ^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `rango(hasta)`, `rango(desde, hasta)` o `rango(desde, hasta, paso)`
 1 error encontrado
 === caso 305
 x = -"a"
@@ -3907,23 +3907,23 @@ error: los límites de `rango` deben ser enteros
 para i en rango():
     pasar
 === diagnostico
-error: `rango` espera 1 o 2 argumentos, pero recibe 0
+error: `rango` espera de 1 a 3 argumentos, pero recibe 0
   --> target/pruebas_casos/caso.rau:1:11
   |
 1 | para i en rango():
   |           ^^^^^^^ número de argumentos incorrecto
-  = ayuda: ejemplos: `rango(10)` o `rango(2, 10)`
+  = ayuda: ejemplos: `rango(10)`, `rango(2, 10)` o `rango(10, 0, -1)`
 1 error encontrado
 === caso 334
-para i en rango(1, 2, 3):
+para i en rango(1, 2, 3, 4):
     romper
 === diagnostico
-error: `rango` espera 1 o 2 argumentos, pero recibe 3
+error: `rango` espera de 1 a 3 argumentos, pero recibe 4
   --> target/pruebas_casos/caso.rau:1:11
   |
-1 | para i en rango(1, 2, 3):
-  |           ^^^^^^^^^^^^^^ número de argumentos incorrecto
-  = ayuda: ejemplos: `rango(10)` o `rango(2, 10)`
+1 | para i en rango(1, 2, 3, 4):
+  |           ^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: ejemplos: `rango(10)`, `rango(2, 10)` o `rango(10, 0, -1)`
 1 error encontrado
 === caso 335
 para i en 5:

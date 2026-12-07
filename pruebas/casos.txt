@@ -6095,3 +6095,25 @@ imprimir(pares(4))
 [2, 3, 4, 5] 0 5050
 verdadero []
 [0, 2, 4, 6]
+=== caso 468
+# `rango` con paso, también hacia abajo.
+para i en rango(0, 10, 3):
+    imprimir(i)
+para i en rango(3, 0, -1):
+    si i == 2:
+        continuar
+    imprimir(i)
+imprimir(rango(10, 0, -4), rango(0, 5, 10), rango(1, 1, 1))
+=== salida
+0
+3
+6
+9
+3
+1
+[10, 6, 2] [0] []
+=== caso 469
+p = 0
+imprimir(rango(0, 3, p))
+=== error
+el paso de `rango` no puede ser 0

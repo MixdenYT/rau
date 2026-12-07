@@ -759,8 +759,10 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver c_matematica(c, nombre, e, amb)
     si nombre == "rango":
         # Fuera de un `para`, `rango` da la lista de sus números.
+        si n_args == 3:
+            devolver c_rango_con_paso(c, e, amb)
         si n_args != 1 y n_args != 2:
-            informar_en(c, "`rango` espera 1 o 2 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", "se llama así: `rango(hasta)` o `rango(desde, hasta)`")
+            informar_en(c, "`rango` espera de 1 a 3 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", "se llama así: `rango(hasta)`, `rango(desde, hasta)` o `rango(desde, hasta, paso)`")
             devolver c_error(c)
         desde = hn(c.h, H.h_entero, 0, 0, 0, 0)
         hasta = -1
@@ -1420,6 +1422,19 @@ func nombres_de(amb: Ambito) -> diccionario[entero, texto]:
 
 # `paralelo para i en rango(a, b):`. El cuerpo se comprueba como el de un `para` y se le exige lo que explica
 # `paralelo.rau`. Sus variables (también `i`) son solo suyas: no se ven después del bucle.
+# `rango(desde, hasta, paso)`: la lista de sus enteros (la llamada `e` tiene tres argumentos).
+func c_rango_con_paso(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    ar = c.ar
+    args = ar.b[e]
+    hs = sin_nodos()
+    para k en rango(args + 1, args + 4):
+        h = c_expr(c, ar.listas[k], amb)
+        si c.t != T_ENTERO y c.t != T_ERROR:
+            informar_en(c, "los límites y el paso de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "")
+        agregar(hs, h)
+    c.t = T_LISTA_ENTERO
+    devolver hp(c.h, H.h_lib, LIB_RANGO_PASO, h_lista(c.h, hs), T_LISTA_ENTERO, 0, ar.ini[e], ar.fin[e])
+
 func c_paralelo(c: Comprobador, s: entero, amb: Ambito) -> entero:
     ar = c.ar
     recorrido = ar.b[s]
@@ -1523,8 +1538,12 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 hasta = h
             si n == 1:
                 desde = hn(c.h, H.h_entero, 0, 0, 0, 0)
+        sino si n == 3:
+            # Con paso, se recorre la lista de sus números.
+            lista = c_rango_con_paso(c, recorrido, amb)
+            t_lista = T_LISTA_ENTERO
         sino:
-            informar_en(c, "`rango` espera 1 o 2 argumentos, pero recibe {n}", recorrido, "número de argumentos incorrecto", "ejemplos: `rango(10)` o `rango(2, 10)`")
+            informar_en(c, "`rango` espera de 1 a 3 argumentos, pero recibe {n}", recorrido, "número de argumentos incorrecto", "ejemplos: `rango(10)`, `rango(2, 10)` o `rango(10, 0, -1)`")
     sino si ar.tipo[recorrido] == Nodo.n_llamada y texto_de_nodo(ar, ar.a[recorrido]) == "para":
         # `para clave, valor en d:`: el diccionario se guarda en una variable oculta.
         segunda_n = ar.listas[ar.b[recorrido] + 1]

@@ -230,7 +230,7 @@ Si alguna variante lleva datos (`circulo(radio: decimal)`), los valores de la en
 
 ### 4.9 Bucles
 
-`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. En la cabecera de un `para`, `rango` no crea ninguna lista; en cualquier otro sitio es una expresión de tipo `lista[entero]` con esos enteros (vacía si `a >= b`). `para x en lista` recorre sus elementos; `para k en diccionario`, sus claves. `para k, v en diccionario` recorre las claves (las que había al empezar) y pone en `v` el valor de cada una, leído al principio de la vuelta; quitar dentro del bucle una clave aún no recorrida es un error de ejecución. No vale con listas ni con `paralelo para`. Un `para` introduce la variable del bucle, que sigue viva al terminar.
+`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. `rango(a, b, p)` va de `p` en `p` sin llegar a `b` (hacia abajo si `p` es negativo; `p == 0` es un error de ejecución). En la cabecera de un `para`, `rango` con uno o dos argumentos no crea ninguna lista; en cualquier otro sitio es una expresión de tipo `lista[entero]` con esos enteros (vacía si `a >= b`). `para x en lista` recorre sus elementos; `para k en diccionario`, sus claves. `para k, v en diccionario` recorre las claves (las que había al empezar) y pone en `v` el valor de cada una, leído al principio de la vuelta; quitar dentro del bucle una clave aún no recorrida es un error de ejecución. No vale con listas ni con `paralelo para`. Un `para` introduce la variable del bucle, que sigue viva al terminar.
 
 ### 4.10 Llamadas
 

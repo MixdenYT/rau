@@ -473,6 +473,22 @@ func rau_lib_rango_lista(ctx: entero, desde: entero, hasta: entero) -> entero:
         k += 1
     devolver nueva
 
+# `rango(desde, hasta, paso)`: los enteros desde `desde`, de `paso` en `paso`, sin llegar a `hasta` (hacia abajo si
+# el paso es negativo).
+func rau_lib_rango_paso(ctx: entero, desde: entero, hasta: entero, paso: entero) -> entero:
+    si paso == 0:
+        error_fijo(ctx, dato("el paso de `rango` no puede ser 0"))
+        devolver 0
+    nueva = rau_lista_nueva(ELEM_ENTERO, 0)
+    k = desde
+    mientras (paso > 0 y k < hasta) o (paso < 0 y k > hasta):
+        rau_lista_push(nueva, k)
+        # Si el siguiente no cabe en un entero, ya se pasó del final.
+        si (paso > 0 y k > 9223372036854775807 - paso) o (paso < 0 y k < -9223372036854775807 - paso):
+            romper
+        k += paso
+    devolver nueva
+
 # `suma(lista)`: la suma de una lista de enteros o de decimales, como ranura.
 func rau_lib_suma(ctx: entero, l: entero) -> entero:
     n = leer32(l + L_LARGO)

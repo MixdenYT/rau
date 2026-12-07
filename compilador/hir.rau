@@ -152,6 +152,7 @@ const LIB_SUMA = 65
 const LIB_MINIMO_LISTA = 66
 const LIB_MAXIMO_LISTA = 67
 const LIB_RANGO_LISTA = 70
+const LIB_RANGO_PASO = 71
 const LIB_CLAVES = 16
 const LIB_VALORES = 17
 const LIB_TIENE = 18

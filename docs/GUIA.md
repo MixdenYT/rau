@@ -297,6 +297,8 @@ para i en rango(10):        # 0..9
     ...
 para i en rango(2, 10):     # 2..9
     ...
+para i en rango(10, 0, -1): # 10..1, de uno en uno hacia abajo (el tercero es el paso)
+    ...
 ```
 
 Dentro de los bucles: `romper` sale del bucle y `continuar` salta a la siguiente vuelta. `pasar` es una sentencia vacía.
@@ -353,7 +355,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `agregar(lista, x)` | Añade `x` al final de la lista |
 | `entero(x)` | De `decimal` (trunca), `texto` (lo interpreta), `booleano` (0 o 1) o una variante de una enumeración (su posición) |
 | `decimal(x)` | De `entero`, `texto` o `booleano` |
-| `rango(fin)`, `rango(inicio, fin)` | En un `para`, recorre esos enteros; en cualquier otro sitio, da la lista: `rango(3)` es `[0, 1, 2]` |
+| `rango(fin)`, `rango(inicio, fin)`, `rango(inicio, fin, paso)` | En un `para`, recorre esos enteros; en cualquier otro sitio, da la lista: `rango(3)` es `[0, 1, 2]` |
 | `leer()`, `leer(mensaje)` | Escribe el mensaje, lee una línea de la entrada y la devuelve como `texto` (vacío si no hay más) |
 | `abs(x)` | Valor absoluto (`entero` o `decimal`) |
 | `raiz(x)` | Raíz cuadrada, siempre `decimal`; error si `x` es negativo |
