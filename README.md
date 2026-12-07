@@ -4,7 +4,7 @@
 
 **Un lenguaje de programación en español, con la sencillez de Python y la velocidad de un lenguaje compilado.**
 
-[![CI](https://github.com/MixdenYT/ara/actions/workflows/ci.yml/badge.svg)](https://github.com/MixdenYT/ara/actions/workflows/ci.yml)
+[![CI](https://github.com/MixdenYT/rau/actions/workflows/ci.yml/badge.svg)](https://github.com/MixdenYT/rau/actions/workflows/ci.yml)
 ![Versión](https://img.shields.io/badge/versión-0.4.0-blue)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 ![Autoalojado](https://img.shields.io/badge/compilador-escrito%20en%20Ara-orange)
@@ -123,14 +123,14 @@ Ejemplos: [`ventana_triangulo.rau`](ejemplos/ventana_triangulo.rau) (ventana Win
 En Linux (x86-64), una línea y sin instalar nada más: descarga la orden `rau` escrita en Rau (un ejecutable de unos 3 MB, sin dependencias) de la última publicación y la deja en `~/.local/bin`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MixdenYT/ara/main/instalar.sh | sh
+curl -fsSL https://raw.githubusercontent.com/MixdenYT/rau/main/instalar.sh | sh
 ```
 
-Para Windows y macOS, los paquetes de cada [publicación](https://github.com/MixdenYT/ara/releases). Y desde las fuentes, con [Rust](https://rustup.rs) 1.85 o superior (así tienes además el intérprete con JIT):
+Para Windows y macOS, los paquetes de cada [publicación](https://github.com/MixdenYT/rau/releases). Y desde las fuentes, con [Rust](https://rustup.rs) 1.85 o superior (así tienes además el intérprete con JIT):
 
 ```bash
-git clone https://github.com/MixdenYT/ara.git
-cd ara
+git clone https://github.com/MixdenYT/rau.git
+cd rau
 cargo install --path crates/rau_cli
 ```
 

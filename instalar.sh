@@ -2,12 +2,12 @@
 # Instala la orden `rau` sin compilar nada: descarga de la última publicación el ejecutable escrito en Rau y
 # compilado por sí mismo (un solo archivo de unos 3 MB, sin dependencias) y lo deja en ~/.local/bin.
 #
-#     curl -fsSL https://raw.githubusercontent.com/MixdenYT/ara/main/instalar.sh | sh
+#     curl -fsSL https://raw.githubusercontent.com/MixdenYT/rau/main/instalar.sh | sh
 #
 # Variables: RAU_DESTINO (la carpeta donde dejarlo), RAU_VERSION (una etiqueta, como v1.0.0; por defecto la última)
 # y RAU_ORIGEN (otra dirección de la que descargar, para probar el instalador).
 set -eu
-repositorio="MixdenYT/ara"
+repositorio="MixdenYT/rau"
 destino="${RAU_DESTINO:-$HOME/.local/bin}"
 case "$(uname -s) $(uname -m)" in
     "Linux x86_64" | "Linux amd64") archivo=rau-propio-linux-x86_64 ;;

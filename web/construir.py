@@ -13,7 +13,7 @@ import markdown
 
 RAIZ = Path(__file__).resolve().parent.parent
 SALIDA = Path(sys.argv[1]) if len(sys.argv) > 1 else RAIZ / "web" / "sitio"
-REPO = "https://github.com/MixdenYT/ara"
+REPO = "https://github.com/MixdenYT/rau"
 
 # (archivo de origen, página de salida, título, texto del menú)
 PAGINAS = [
@@ -226,7 +226,7 @@ para i en rango(10):
     imprimir("fib({i}) =", fibonacci(i))
 """
 
-INSTALAR = """git clone https://github.com/MixdenYT/ara.git
+INSTALAR = """git clone https://github.com/MixdenYT/rau.git
 cd rau
 cargo install --path crates/rau_cli"""
 

@@ -8,7 +8,7 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 authors = ["Mixden"]
-repository = "https://github.com/MixdenYT/ara"
+repository = "https://github.com/MixdenYT/rau"
 
 [workspace.dependencies]
 rau_sintaxis = { path = "crates/rau_sintaxis" }
