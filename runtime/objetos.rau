@@ -18,6 +18,8 @@ const O_CAMPOS = 8
 #     de los campos que usa (4 bytes cada uno).
 const DE_CAMPOS = 8
 const DE_VARIANTES = 20
+# Si sus objetos pueden estar en un ciclo: 0 si aún no se ha mirado, 1 si no y 2 si sí.
+const DE_CICLICO = 32
 const CAMPO = 16
 
 # Una copia, que nunca se libera, de los `n` bytes que hay en `dir`.
@@ -27,8 +29,8 @@ func copia_fija(dir: entero, n: entero) -> entero:
     devolver p
 
 func rau_wasm_descriptor(dir: entero, n: entero) -> entero:
-    d = reservar(32)
-    llenar_memoria(d, 0, 32)
+    d = reservar(48)
+    llenar_memoria(d, 0, 48)
     poner32(d, copia_fija(dir, n))
     poner32(d + 4, n)
     devolver d
@@ -54,12 +56,49 @@ func campos_de(d: entero) -> entero:
 # Un objeto con todos los campos a cero; el código generado los rellena enseguida.
 func rau_estructura_nueva(d: entero) -> entero:
     tamano = O_CAMPOS + 8 * campos_de(d)
+    ciclico = leer32(d + DE_CICLICO)
+    si ciclico == 0:
+        ciclico = decidir_rastreo(d)
+    si ciclico == 2:
+        # Aquí, antes de crear el objeto: el código generado no tiene nada a medias.
+        si ciclos_nuevos >= ciclos_umbral:
+            recoger_si_toca()
+        obj = reservar(tamano + 8) + 8
+        limpiar(obj, tamano)
+        poner32(obj, 1)
+        poner32(obj + O_DESCRIPTOR, d)
+        poner32(obj - 8, rastrear(obj + R_OBJETO))
+        vivos += 1
+        devolver obj
     obj = reservar(tamano)
     limpiar(obj, tamano)
     poner32(obj, 1)
     poner32(obj + O_DESCRIPTOR, d)
     vivos += 1
     devolver obj
+
+# Si los objetos que describe `d` van en el registro del recolector de ciclos (algún campo guarda una lista, un
+# objeto o un diccionario): esos llevan delante 8 bytes con su sitio en él. Se decide con el primer objeto.
+# Devuelve lo que deja en `DE_CICLICO`: 1 si no y 2 si sí.
+func decidir_rastreo(d: entero) -> entero:
+    c = 1
+    campos = leer32(d + DE_CAMPOS)
+    para i en rango(campos_de(d)):
+        si guarda_referencias(leer64(campos + i * CAMPO + 8)):
+            c = 2
+    poner32(d + DE_CICLICO, c)
+    devolver c
+
+# Libera el bloque de un objeto que ya soltó sus campos.
+func liberar_objeto(obj: entero):
+    d = leer32(obj + O_DESCRIPTOR)
+    tamano = O_CAMPOS + 8 * campos_de(d)
+    si leer32(d + DE_CICLICO) == 2:
+        olvidar(leer32(obj - 8))
+        liberar(obj - 8, tamano + 8)
+    sino:
+        liberar(obj, tamano)
+    vivos -= 1
 
 func rau_estructura_retener(obj: entero):
     si obj != 0:
@@ -80,8 +119,7 @@ func rau_estructura_soltar(obj: entero):
         # Los números y los booleanos (lo habitual en un vector o un color) no tienen nada que soltar.
         si elem == ELEM_TEXTO o elem == ELEM_LISTA o elem == ELEM_ESTRUCTURA o elem == ELEM_DICCIONARIO:
             soltar_ranura(elem, leer64(obj + O_CAMPOS + i * 8))
-    liberar(obj, O_CAMPOS + 8 * n)
-    vivos -= 1
+    liberar_objeto(obj)
 
 func rau_error_sin_valor(ctx: entero):
     fallar(ctx, dato("esta variable todavía no tiene valor: asígnale un objeto antes de usarla"))

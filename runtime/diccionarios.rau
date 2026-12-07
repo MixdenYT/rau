@@ -21,6 +21,8 @@ const DI_CAPACIDAD = 24
 const DI_HUECOS = 28
 const DI_INDICE = 32
 const DI_CASILLAS = 36
+# Su sitio en el registro del recolector de ciclos (ver `ciclos.rau`), o `SIN_RASTREO`.
+const DI_SITIO = 40
 # Una entrada: la clave y el valor (8 bytes cada uno), el hash de la clave y si sigue viva (4 bytes cada uno).
 const ENTRADA = 24
 # La casilla de una entrada que se quitó: ahí no se acaba la búsqueda.
@@ -113,11 +115,15 @@ func dic_rehacer(d: entero):
         dic_indexar(d, leer32(entradas + i * ENTRADA + 16), i)
 
 func rau_dic_nuevo(clave_texto: entero, elem: entero) -> entero:
-    d = reservar(40)
-    limpiar(d, 40)
+    d = reservar(48)
+    limpiar(d, 48)
     poner32(d, 1)
     poner32(d + DI_CLAVE_TEXTO, entero(clave_texto != 0))
     poner64(d + DI_ELEM, elem)
+    si guarda_referencias(elem):
+        poner32(d + DI_SITIO, rastrear(d + R_DIC))
+    sino:
+        poner32(d + DI_SITIO, SIN_RASTREO)
     vivos += 1
     devolver d
 
@@ -211,7 +217,8 @@ func rau_dic_soltar(d: entero):
         liberar(entradas, leer32(d + DI_CAPACIDAD) * ENTRADA)
     si leer32(d + DI_CASILLAS) > 0:
         liberar(leer32(d + DI_INDICE), leer32(d + DI_CASILLAS) * 4)
-    liberar(d, 40)
+    olvidar(leer32(d + DI_SITIO))
+    liberar(d, 48)
     vivos -= 1
 
 func rau_lib_tiene(ctx: entero, d: entero, k: entero) -> entero:

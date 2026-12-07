@@ -78,14 +78,20 @@ func lista_sin_contar(elem: entero, capacidad: entero, cuenta: entero) -> entero
     dentro = capacidad
     si capacidad > DENTRO_MAXIMO:
         dentro = 0
-    tamano = bits_y(L_DENTRO + dentro * tam_elemento(elem) + 15, -16)
-    l = reservar(tamano)
+    # Las que pueden estar en un ciclo llevan delante 8 bytes con su sitio en el registro (ver `ciclos.rau`).
+    prefijo = 0
+    si guarda_referencias(elem):
+        prefijo = 8
+    tamano = bits_y(prefijo + L_DENTRO + dentro * tam_elemento(elem) + 15, -16)
+    l = reservar(tamano) + prefijo
     # La cuenta y, a cero, el largo.
     poner64(l, cuenta)
-    poner32(l + L_CAPACIDAD, caben(tamano - L_DENTRO, elem))
+    poner32(l + L_CAPACIDAD, caben(tamano - prefijo - L_DENTRO, elem))
     poner32(l + L_DATOS, l + L_DENTRO)
     poner32(l + L_ELEM, elem)
     poner32(l + L_BLOQUE, tamano)
+    si prefijo != 0:
+        poner32(l - 8, rastrear(l + R_LISTA))
     si capacidad > DENTRO_MAXIMO:
         lista_ampliar(l, capacidad)
     devolver l
@@ -114,7 +120,7 @@ func lista_ampliar(l: entero, minima: entero):
 
 func rau_lista_nueva(elem: entero, capacidad: entero) -> entero:
     vivos += 1
-    si capacidad > DENTRO_MAXIMO:
+    si capacidad > DENTRO_MAXIMO o guarda_referencias(elem):
         devolver lista_sin_contar(elem, capacidad, 1)
     # Lo de siempre (una lista corta, con los elementos dentro), aquí mismo: una llamada menos.
     tamano = bits_y(L_DENTRO + capacidad * tam_elemento(elem) + 15, -16)
@@ -173,7 +179,11 @@ func rau_lista_soltar(l: entero):
     datos = leer32(l + L_DATOS)
     si datos != l + L_DENTRO:
         liberar(datos, leer32(l + L_CAPACIDAD) * tam_elemento(elem))
-    liberar(l, leer32(l + L_BLOQUE))
+    si guarda_referencias(elem):
+        olvidar(leer32(l - 8))
+        liberar(l - 8, leer32(l + L_BLOQUE))
+    sino:
+        liberar(l, leer32(l + L_BLOQUE))
     vivos -= 1
 
 func rau_error_indice(ctx: entero, i: entero, n: entero):

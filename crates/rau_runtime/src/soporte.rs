@@ -11,7 +11,7 @@
 
 use crate::formatear_decimal;
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use crate::biblioteca;
 use std::io::{BufRead, Write};
@@ -109,6 +109,8 @@ pub struct Lista {
     cap: usize,
     datos: *mut u64,
     elem: i64,
+    /// Su sitio en el registro del recolector de ciclos, o `SIN_RASTREO`.
+    gc: u32,
 }
 
 // Dónde lee el código generado cada campo. Dependen del tamaño de los punteros: en `wasm32`, `len`, `cap` y
@@ -126,10 +128,10 @@ impl Lista {
     fn nueva(elem: i64, capacidad: usize, rc: usize) -> Lista {
         if elem == ELEM_BOOLEANO {
             let mut v = ManuallyDrop::new(Vec::<u8>::with_capacity(capacidad));
-            return Lista { rc, len: 0, cap: v.capacity(), datos: v.as_mut_ptr() as *mut u64, elem };
+            return Lista { rc, len: 0, cap: v.capacity(), datos: v.as_mut_ptr() as *mut u64, elem, gc: SIN_RASTREO };
         }
         let mut v = ManuallyDrop::new(Vec::<u64>::with_capacity(capacidad));
-        Lista { rc, len: 0, cap: v.capacity(), datos: v.as_mut_ptr(), elem }
+        Lista { rc, len: 0, cap: v.capacity(), datos: v.as_mut_ptr(), elem, gc: SIN_RASTREO }
     }
 
     /// Las listas de booleanos guardan un byte por elemento (`Vec<u8>`); las demás, 8 (`Vec<u64>`).
@@ -257,6 +259,8 @@ pub struct Dic {
     /// El índice no copia las claves: apunta a los bytes del `Texto` de la entrada. Siguen ahí mientras la entrada
     /// exista, porque el diccionario guarda una referencia y un texto solo se amplía en el sitio si nadie más lo tiene.
     por_texto: HashMap<&'static str, usize>,
+    /// Su sitio en el registro del recolector de ciclos, o `SIN_RASTREO`.
+    gc: u32,
 }
 
 impl Dic {
@@ -321,12 +325,23 @@ impl Dic {
     }
 }
 
-impl Drop for Dic {
-    fn drop(&mut self) {
-        for (k, v) in self.vivas() {
+impl Dic {
+    /// Lo deja vacío y suelta lo que guardaba.
+    fn vaciar(&mut self) {
+        // El índice primero: apunta a los bytes de las claves.
+        self.por_texto.clear();
+        self.por_entero.clear();
+        self.huecos = 0;
+        for (k, v) in std::mem::take(&mut self.entradas).into_iter().flatten() {
             soltar_ranura(self.clase_clave(), k);
             soltar_ranura(self.clase_valor, v);
         }
+    }
+}
+
+impl Drop for Dic {
+    fn drop(&mut self) {
+        self.vaciar();
     }
 }
 
@@ -362,7 +377,11 @@ fn dic_o_fallar<'a>(ctx: PCtx, d: *mut Dic) -> Option<&'a mut Dic> {
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_dic_nuevo(clave_texto: i64, clase_valor: i64) -> *mut Dic {
     VIVOS.with(|v| v.set(v.get() + 1));
-    Box::into_raw(Box::new(Dic { rc: 1, clave_texto: clave_texto != 0, clase_valor, entradas: Vec::new(), huecos: 0, por_entero: HashMap::new(), por_texto: HashMap::new() }))
+    let d = Box::into_raw(Box::new(Dic { rc: 1, clave_texto: clave_texto != 0, clase_valor, entradas: Vec::new(), huecos: 0, por_entero: HashMap::new(), por_texto: HashMap::new(), gc: SIN_RASTREO }));
+    if guarda_referencias(clase_valor) {
+        unsafe { (*d).gc = rastrear(Rastreado::Dic(d)) };
+    }
+    d
 }
 
 /// `d[k] = v` y los literales: `d` se presta; `k` y `v` pasan a ser del diccionario.
@@ -410,6 +429,7 @@ pub extern "C" fn rau_dic_soltar(d: *mut Dic) {
     unsafe {
         (*d).rc -= 1;
         if (*d).rc == 0 {
+            olvidar((*d).gc);
             drop(Box::from_raw(d));
             VIVOS.with(|v| v.set(v.get() - 1));
         }
@@ -492,6 +512,29 @@ pub struct Descriptor {
     pub campos: Vec<(String, i64)>,
     /// Solo en una enumeración con datos: el nombre de cada variante y los campos que usa (ver `hir::Estructura`).
     pub variantes: Vec<(String, Vec<u32>)>,
+    /// Si sus objetos pueden estar en un ciclo (algún campo guarda una lista, un objeto o un diccionario): 0 si aún
+    /// no se ha mirado, 1 si no y 2 si sí. Se decide al crear el primer objeto, con todos los campos ya puestos.
+    pub ciclico: std::sync::atomic::AtomicU8,
+}
+
+impl Descriptor {
+    pub fn nuevo(nombre: String, campos: Vec<(String, i64)>, variantes: Vec<(String, Vec<u32>)>) -> Descriptor {
+        Descriptor { nombre, campos, variantes, ciclico: std::sync::atomic::AtomicU8::new(0) }
+    }
+
+    /// Si sus objetos van en el registro del recolector de ciclos (y llevan delante 8 bytes con su sitio en él).
+    #[inline]
+    fn rastreado(&self) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        match self.ciclico.load(Relaxed) {
+            0 => {
+                let si = self.campos.iter().any(|(_, clase)| guarda_referencias(*clase));
+                self.ciclico.store(1 + si as u8, Relaxed);
+                si
+            }
+            c => c == 2,
+        }
+    }
 }
 
 /// Un objeto: cabecera (cuenta de referencias y descriptor) seguida de una ranura de 64 bits por campo.
@@ -505,8 +548,27 @@ pub struct Objeto {
 /// Los campos van justo después de la cabecera: 16 bytes en 64 bits y 8 en `wasm32`.
 pub const OFF_CAMPOS: i32 = std::mem::size_of::<Objeto>() as i32;
 
-fn disposicion(n_campos: usize) -> std::alloc::Layout {
-    std::alloc::Layout::from_size_align(OFF_CAMPOS as usize + 8 * n_campos, 8).expect("tamaño de objeto razonable")
+/// Lo que ocupa un objeto: si va en el registro del recolector de ciclos, con 8 bytes delante para su sitio en él.
+fn disposicion(n_campos: usize, rastreado: bool) -> std::alloc::Layout {
+    std::alloc::Layout::from_size_align(OFF_CAMPOS as usize + 8 * n_campos + PREFIJO * rastreado as usize, 8).expect("tamaño de objeto razonable")
+}
+
+/// Los bytes que lleva delante un objeto rastreado.
+const PREFIJO: usize = 8;
+
+/// Libera el bloque de un objeto que ya soltó sus campos.
+unsafe fn liberar_objeto(o: *mut Objeto) {
+    unsafe {
+        let desc = &*(*o).desc;
+        if desc.rastreado() {
+            let base = (o as *mut u8).sub(PREFIJO);
+            olvidar(*(base as *const u32));
+            std::alloc::dealloc(base, disposicion(desc.campos.len(), true));
+        } else {
+            std::alloc::dealloc(o as *mut u8, disposicion(desc.campos.len(), false));
+        }
+        VIVOS.with(|v| v.set(v.get() - 1));
+    }
 }
 
 /// SAFETY (para las funciones de abajo): `o` es un objeto creado por `rau_estructura_nueva` y vivo.
@@ -561,13 +623,22 @@ fn formatear_posible_objeto(o: *mut Objeto) -> String {
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_estructura_nueva(desc: *const Descriptor) -> *mut Objeto {
     let n = unsafe { (*desc).campos.len() };
-    let capa = disposicion(n);
+    let rastreado = unsafe { (*desc).rastreado() };
+    if rastreado {
+        // Aquí, antes de crear el objeto: el código generado no tiene nada a medias.
+        recoger_si_toca();
+    }
+    let capa = disposicion(n, rastreado);
     // SAFETY: el tamaño nunca es cero (la cabecera ya ocupa 16 bytes).
-    let o = unsafe { std::alloc::alloc_zeroed(capa) } as *mut Objeto;
-    if o.is_null() {
+    let base = unsafe { std::alloc::alloc_zeroed(capa) };
+    if base.is_null() {
         std::alloc::handle_alloc_error(capa);
     }
+    let o = unsafe { base.add(PREFIJO * rastreado as usize) } as *mut Objeto;
     unsafe { o.write(Objeto { rc: 1, desc }) };
+    if rastreado {
+        unsafe { *(base as *mut u32) = rastrear(Rastreado::Objeto(o)) };
+    }
     VIVOS.with(|v| v.set(v.get() + 1));
     o
 }
@@ -595,8 +666,7 @@ pub extern "C" fn rau_estructura_soltar(o: *mut Objeto) {
                     soltar_ranura(*clase, x);
                 }
             }
-            std::alloc::dealloc(o as *mut u8, disposicion(desc.campos.len()));
-            VIVOS.with(|v| v.set(v.get() - 1));
+            liberar_objeto(o);
         }
     }
 }
@@ -623,7 +693,11 @@ pub extern "C" fn rau_imprimir_estructura(ctx: PCtx, o: *mut Objeto) {
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_lista_nueva(elem: i64, capacidad: i64) -> *mut Lista {
     VIVOS.with(|v| v.set(v.get() + 1));
-    Box::into_raw(Box::new(Lista::nueva(elem, capacidad as usize, 1)))
+    let l = Box::into_raw(Box::new(Lista::nueva(elem, capacidad as usize, 1)));
+    if guarda_referencias(elem) {
+        unsafe { (*l).gc = rastrear(Rastreado::Lista(l)) };
+    }
+    l
 }
 
 /// Añade a una lista recién creada por un literal `[a, b]`.
@@ -654,6 +728,7 @@ pub extern "C" fn rau_lista_soltar(l: *mut Lista) {
     unsafe {
         (*l).rc -= 1;
         if (*l).rc == 0 {
+            olvidar((*l).gc);
             drop(Box::from_raw(l));
             VIVOS.with(|v| v.set(v.get() - 1));
         }
@@ -905,6 +980,286 @@ impl Drop for Ctx<'_> {
 
 pub type PCtx = *mut Ctx<'static>;
 
+// ---------- Recolector de ciclos ----------
+//
+// El conteo de referencias no libera los datos que se apuntan en círculo. Solo pueden estar en un círculo las listas
+// y los diccionarios que guardan listas, objetos o diccionarios, y los objetos con algún campo así: esos (los
+// «rastreados») se apuntan en un registro al nacer y se borran de él al morir. Recoger es lo que hace CPython: a la
+// cuenta de cada rastreado se le restan las referencias que le llegan desde otros rastreados; los que se quedan con
+// algo tienen quien los use desde fuera (una variable, una global, un dato sin rastrear) y, con todo lo que se
+// alcanza desde ellos, siguen vivos. El resto solo se sostiene a sí mismo: se vacía y se libera.
+//
+// No hace falta mirar la pila ni las variables: una referencia que no sale de un rastreado es, por definición, de
+// fuera. Las variables prestadas (sin contar) tampoco estorban: el compilador solo presta lo que otra referencia
+// contada mantiene vivo.
+
+/// El `gc` de una lista o un diccionario que no está en el registro.
+const SIN_RASTREO: u32 = u32::MAX;
+/// Con menos rastreados nuevos que estos desde la última vez no se recoge solo.
+const UMBRAL_MINIMO: usize = 10_000;
+const ESPERA_MAXIMA: usize = 8;
+
+/// Para las pruebas: la variable de entorno `RAU_UMBRAL_CICLOS` cambia el mínimo (con 1 se recoge a cada objeto).
+fn umbral_minimo() -> usize {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static MINIMO: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+        *MINIMO.get_or_init(|| std::env::var("RAU_UMBRAL_CICLOS").ok().and_then(|v| v.parse().ok()).unwrap_or(UMBRAL_MINIMO))
+    }
+    #[cfg(target_arch = "wasm32")]
+    UMBRAL_MINIMO
+}
+
+#[derive(Clone, Copy)]
+enum Rastreado {
+    Lista(*mut Lista),
+    Dic(*mut Dic),
+    Objeto(*mut Objeto),
+}
+
+struct Registro {
+    /// Cada rastreado vivo y, mientras se recoge, la cuenta que le queda.
+    objetos: Vec<(Rastreado, usize)>,
+    /// Rastreados creados desde la última recogida, y cuántos quedaron vivos en ella.
+    nuevos: usize,
+    umbral: usize,
+    /// Por cuánto se multiplica la espera: se dobla (hasta `ESPERA_MAXIMA`) cada vez que una recogida no encuentra
+    /// nada, y vuelve a 1 cuando encuentra algo. Un programa que no hace ciclos casi no gasta tiempo en buscarlos.
+    espera: usize,
+}
+
+thread_local! {
+    static REGISTRO: RefCell<Registro> = const { RefCell::new(Registro { objetos: Vec::new(), nuevos: 0, umbral: 0, espera: 1 }) };
+    /// Dentro de un `paralelo para` (o recogiendo ya) no se recoge solo.
+    static SIN_RECOGER: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Si una ranura de la clase `clase` puede llevar a un ciclo.
+#[inline]
+fn guarda_referencias(clase: i64) -> bool {
+    matches!(clase, ELEM_LISTA | ELEM_ESTRUCTURA | ELEM_DICCIONARIO)
+}
+
+/// Apunta un rastreado recién creado y devuelve su sitio.
+fn rastrear(r: Rastreado) -> u32 {
+    REGISTRO.with(|reg| {
+        let mut reg = reg.borrow_mut();
+        reg.objetos.push((r, 0));
+        reg.nuevos += 1;
+        (reg.objetos.len() - 1) as u32
+    })
+}
+
+/// Dónde guarda un rastreado su sitio en el registro.
+unsafe fn sitio_de(r: Rastreado) -> *mut u32 {
+    unsafe {
+        match r {
+            Rastreado::Lista(l) => &raw mut (*l).gc,
+            Rastreado::Dic(d) => &raw mut (*d).gc,
+            Rastreado::Objeto(o) => (o as *mut u8).sub(PREFIJO) as *mut u32,
+        }
+    }
+}
+
+/// Borra del registro al que está en `sitio` (si es uno): el último pasa a ocupar su lugar.
+#[inline]
+fn olvidar(sitio: u32) {
+    if sitio == SIN_RASTREO {
+        return;
+    }
+    REGISTRO.with(|reg| {
+        let mut reg = reg.borrow_mut();
+        reg.objetos.swap_remove(sitio as usize);
+        if let Some(&(movido, _)) = reg.objetos.get(sitio as usize) {
+            // SAFETY: lo que hay en el registro está vivo.
+            unsafe { *sitio_de(movido) = sitio };
+        }
+    })
+}
+
+/// El sitio en el registro de lo que guarda una ranura de la clase `clase`, si está rastreado.
+unsafe fn sitio_de_ranura(clase: i64, x: u64) -> Option<usize> {
+    unsafe {
+        let sitio = match clase {
+            ELEM_LISTA if x != 0 => (*(x as *mut Lista)).gc,
+            ELEM_DICCIONARIO if x != 0 => (*(x as *mut Dic)).gc,
+            ELEM_ESTRUCTURA if x != 0 && (*(*(x as *mut Objeto)).desc).rastreado() => *sitio_de(Rastreado::Objeto(x as *mut Objeto)),
+            _ => SIN_RASTREO,
+        };
+        (sitio != SIN_RASTREO).then_some(sitio as usize)
+    }
+}
+
+/// Llama a `f` con el sitio de cada rastreado al que `r` guarda una referencia.
+unsafe fn cada_hijo(r: Rastreado, mut f: impl FnMut(usize)) {
+    unsafe {
+        match r {
+            Rastreado::Lista(l) => {
+                for &x in (*l).elementos().iter() {
+                    sitio_de_ranura((*l).elem, x).map(&mut f);
+                }
+            }
+            Rastreado::Dic(d) => {
+                for (_, v) in (*d).vivas() {
+                    sitio_de_ranura((*d).clase_valor, v).map(&mut f);
+                }
+            }
+            Rastreado::Objeto(o) => {
+                for ((_, clase), &x) in (*(*o).desc).campos.iter().zip(campos_de(o)) {
+                    sitio_de_ranura(*clase, x).map(&mut f);
+                }
+            }
+        }
+    }
+}
+
+unsafe fn cuenta_de(r: Rastreado) -> *mut usize {
+    match r {
+        Rastreado::Lista(l) => l as *mut usize,
+        Rastreado::Dic(d) => d as *mut usize,
+        Rastreado::Objeto(o) => o as *mut usize,
+    }
+}
+
+/// Libera los datos que solo se sostienen entre sí. Devuelve cuántos objetos (de cualquier clase) se liberaron.
+pub fn recoger_ciclos() -> i64 {
+    let basura: Vec<Rastreado> = REGISTRO.with(|reg| {
+        let mut reg = reg.borrow_mut();
+        reg.nuevos = 0;
+        let n = reg.objetos.len();
+        for i in 0..n {
+            // SAFETY: lo que hay en el registro está vivo, y la cuenta es lo primero de los tres.
+            reg.objetos[i].1 = unsafe { *cuenta_de(reg.objetos[i].0) };
+        }
+        // Fuera las referencias que vienen de otros rastreados.
+        let mut coherente = true;
+        for i in 0..n {
+            let r = reg.objetos[i].0;
+            unsafe {
+                cada_hijo(r, |h| {
+                    if reg.objetos[h].1 == 0 {
+                        coherente = false;
+                    } else {
+                        reg.objetos[h].1 -= 1;
+                    }
+                })
+            };
+        }
+        if !coherente {
+            // Más referencias guardadas que contadas: algo está a medias. No se toca nada.
+            return Vec::new();
+        }
+        // Los que aún tienen cuenta, y todo lo que se alcanza desde ellos, se quedan.
+        const VIVO: usize = usize::MAX;
+        let mut pendientes: Vec<usize> = (0..n).filter(|&i| reg.objetos[i].1 > 0).collect();
+        for &i in &pendientes {
+            reg.objetos[i].1 = VIVO;
+        }
+        while let Some(i) = pendientes.pop() {
+            let r = reg.objetos[i].0;
+            unsafe {
+                cada_hijo(r, |h| {
+                    if reg.objetos[h].1 != VIVO {
+                        reg.objetos[h].1 = VIVO;
+                        pendientes.push(h);
+                    }
+                })
+            };
+        }
+        let basura: Vec<Rastreado> = reg.objetos.iter().filter(|(_, c)| *c != VIVO).map(|(r, _)| *r).collect();
+        reg.umbral = n - basura.len();
+        reg.espera = if basura.is_empty() { (reg.espera * 2).min(ESPERA_MAXIMA) } else { 1 };
+        basura
+    });
+    if basura.is_empty() {
+        return 0;
+    }
+    let antes = VIVOS.with(|v| v.get());
+    let recogiendo = SIN_RECOGER.replace(true);
+    // SAFETY: todos están vivos; se sujetan con una referencia más para que ninguno se libere mientras se vacían.
+    unsafe {
+        for &r in &basura {
+            *cuenta_de(r) += 1;
+        }
+        for &r in &basura {
+            match r {
+                Rastreado::Lista(l) => {
+                    let elementos = (*l).elementos().into_owned();
+                    (*l).len = 0;
+                    for x in elementos {
+                        soltar_ranura((*l).elem, x);
+                    }
+                }
+                Rastreado::Dic(d) => (*d).vaciar(),
+                Rastreado::Objeto(o) => {
+                    let desc = &*(*o).desc;
+                    let campos = (o as *mut u8).add(OFF_CAMPOS as usize) as *mut u64;
+                    for (i, (_, clase)) in desc.campos.iter().enumerate() {
+                        if matches!(*clase, ELEM_TEXTO | ELEM_LISTA | ELEM_ESTRUCTURA | ELEM_DICCIONARIO) {
+                            let x = campos.add(i).replace(0);
+                            if x != 0 {
+                                soltar_ranura(*clase, x);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for &r in &basura {
+            match r {
+                Rastreado::Lista(l) => rau_lista_soltar(l),
+                Rastreado::Dic(d) => rau_dic_soltar(d),
+                Rastreado::Objeto(o) => {
+                    // Sus campos ya están sueltos (y a cero): solo queda el bloque.
+                    (*o).rc -= 1;
+                    if (*o).rc == 0 {
+                        liberar_objeto(o);
+                    }
+                }
+            }
+        }
+    }
+    SIN_RECOGER.set(recogiendo);
+    antes - VIVOS.with(|v| v.get())
+}
+
+/// Al acabar un programa: si terminó bien, libera lo que solo se sostiene en círculo. Después el registro queda
+/// vacío, porque lo que siga vivo (las fugas de un programa que falló) ya no se puede recorrer: sus descriptores
+/// desaparecen con el programa.
+pub fn terminar_ciclos(bien: bool) {
+    if bien && !SIN_RECOGER.get() {
+        recoger_ciclos();
+    }
+    REGISTRO.with(|reg| {
+        let mut reg = reg.borrow_mut();
+        for &(r, _) in &reg.objetos {
+            // SAFETY: lo que hay en el registro está vivo.
+            unsafe { *sitio_de(r) = SIN_RASTREO };
+        }
+        reg.objetos.clear();
+        (reg.nuevos, reg.umbral, reg.espera) = (0, 0, 1);
+    })
+}
+
+/// Recoge si desde la última vez se han creado bastantes rastreados (tantos como quedaron vivos entonces, y al
+/// menos `UMBRAL_MINIMO`): así el trabajo de recoger crece como mucho al ritmo del de crear.
+#[inline]
+fn recoger_si_toca() {
+    let toca = REGISTRO.with(|reg| {
+        let reg = reg.borrow();
+        reg.nuevos >= reg.umbral.max(umbral_minimo()) * reg.espera
+    });
+    if toca && !SIN_RECOGER.get() {
+        recoger_ciclos();
+    }
+}
+
+/// `liberar_ciclos()`
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_liberar_ciclos(_ctx: PCtx) -> i64 {
+    if SIN_RECOGER.get() { 0 } else { recoger_ciclos() }
+}
+
 // ---------- Bucles paralelos ----------
 
 /// El cuerpo compilado de un `paralelo para`: `(ctx, profundidad, desde, hasta, variables)` ejecuta en orden las
@@ -950,6 +1305,8 @@ pub extern "C" fn rau_paralelo(ctx: PCtx, cuerpo: CuerpoParalelo, prof: u64, var
     let prestadas = Prestadas(variables);
     let trabajar = || {
         let prestadas = &prestadas;
+        // Mientras dura el bucle no se recogen ciclos: los datos de fuera se comparten entre hilos.
+        let antes = SIN_RECOGER.replace(true);
         // Cada hilo tiene su contexto: ahí deja su error. El cuerpo no imprime ni lee la entrada.
         let (mut nada, mut vacia) = (std::io::sink(), std::io::empty());
         let mut propio = Ctx::nuevo(&mut nada, &mut vacia);
@@ -970,6 +1327,7 @@ pub extern "C" fn rau_paralelo(ctx: PCtx, cuerpo: CuerpoParalelo, prof: u64, var
                 break;
             }
         }
+        SIN_RECOGER.set(antes);
     };
     std::thread::scope(|s| {
         for _ in 1..hilos {

@@ -238,6 +238,8 @@ pub enum Lib {
     LeerEntrada,
     /// `imprimir_error(mensaje)`: escribe el texto y un salto de línea en la salida de errores.
     ImprimirError,
+    /// `liberar_ciclos()`: libera los datos que solo se sostienen entre sí y dice cuántos objetos eran.
+    LiberarCiclos,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

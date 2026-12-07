@@ -117,7 +117,7 @@ q = p                            # las estructuras se comparten, como las listas
 
 Los campos pueden ser de cualquier tipo, incluidas otras estructuras (`l.fin.x = 10`) y listas, y puedes hacer `lista[Punto]`. Una estructura no puede contenerse a sí misma. Una variable declarada en una rama que no se ejecutó no tiene objeto: usarla es un error de ejecución con su posición.
 
-Dos objetos del mismo tipo se comparan con `==` y `!=` campo a campo, como las `dataclass` de Python: `Punto(1, 2) == Punto(1, 2)` es `verdadero` aunque sean objetos distintos. La comparación entra en las listas y estructuras que contengan (también vale `[p, q] == [r, s]`). No se pueden comparar las estructuras que tengan diccionarios. Las referencias circulares a través de listas pueden dejar memoria sin liberar, y compararlas da un error.
+Dos objetos del mismo tipo se comparan con `==` y `!=` campo a campo, como las `dataclass` de Python: `Punto(1, 2) == Punto(1, 2)` es `verdadero` aunque sean objetos distintos. La comparación entra en las listas y estructuras que contengan (también vale `[p, q] == [r, s]`). No se pueden comparar las estructuras que tengan diccionarios. Los datos que se apuntan en círculo (un nodo que está en la lista de sus propios vecinos) se liberan solos, algo más tarde que los demás, cuando pasa el recolector de ciclos (`liberar_ciclos()` lo llama en el momento); compararlos da un error.
 
 ### Constructor propio: `crear`
 
@@ -345,6 +345,7 @@ func mayor(a: entero, b: entero) -> entero:
 |---|---|
 | `imprimir(a, b, …)` | Muestra los valores separados por espacios |
 | `imprimir_error(mensaje)` | Escribe el texto (y un salto de línea) por la salida de errores, no por la normal: para avisos y errores de un programa cuya salida se guarda o se pasa a otro (`programa > datos.txt`) |
+| `liberar_ciclos()` | Libera ahora los datos que solo se sostienen entre sí (los que se apuntan en círculo) y devuelve cuántos objetos eran. No hace falta llamarla: Rau lo hace solo cada cierto tiempo y al terminar; sirve para elegir el momento (al acabar un nivel de un juego, por ejemplo) |
 | `texto(x)` | Convierte cualquier valor a texto |
 | `agregar(lista, x)` | Añade `x` al final de la lista |
 | `entero(x)` | De `decimal` (trunca), `texto` (lo interpreta), `booleano` (0 o 1) o una variante de una enumeración (su posición) |

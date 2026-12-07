@@ -130,6 +130,24 @@ fn imprimir_error_no_va_a_la_salida_normal() {
     error_jit("imprimir_error(\"a\", \"b\")\n", "espera 1 argumento(s)");
 }
 
+/// El recolector de ciclos: los datos que se apuntan en círculo se liberan (con `liberar_ciclos()`, solos al crear
+/// muchos y al terminar), lo que sigue en uso no se toca, y no queda nada vivo al acabar. Igual con el JIT y en WebAssembly.
+#[test]
+fn los_ciclos_se_liberan() {
+    let src = include_str!("../../../ejemplos/ciclos.rau");
+    let esperado = "nada que liberar: 0\nsala 0 → sala 1 · ramas: 2\nliberados: 153\notra vez: 0\nsala 0 → sala 2\n30000 puertas; quedaban menos de 200000 objetos: verdadero\nliberados: 2 · puertas de la casa: 2\n";
+    assert_eq!(ok_jit(src), esperado);
+    // Ciclos solo de objetos, a través de un diccionario y de una enumeración con datos; y basura que cuelga de un ciclo.
+    let src = "estructura Par:\n    nombre: texto\n    otro: lista[Par]\n    notas: diccionario[texto, Par]\n    etiquetas: lista[texto]\nenumeracion Arbol:\n    hoja\n    nodo(hijos: lista[Arbol], nombre: texto)\nfunc lio(n: entero):\n    a = Par(\"a{n}\", [], {}, [\"x{n}\", \"y\"])\n    b = Par(\"b{n}\", [a], {}, [])\n    agregar(a.otro, b)\n    a.notas[\"yo\"] = a\n    b.notas[\"el\"] = a\n    hijos: lista[Arbol] = [Arbol.hoja]\n    t = Arbol.nodo(hijos, \"raíz {n}\")\n    agregar(hijos, t)\npara i en rango(3):\n    lio(i)\nimprimir(liberar_ciclos())\nlio(9)\nvivo = Par(\"vivo\", [], {}, [\"z\"])\nagregar(vivo.otro, vivo)\nimprimir(liberar_ciclos(), vivo.otro[0].otro[0].nombre, vivo.etiquetas)\n";
+    let salida = ok_jit(src);
+    assert!(salida.ends_with(" vivo ['z']\n"), "{salida}");
+    let cuentas: Vec<i64> = salida.split_whitespace().filter_map(|p| p.parse().ok()).collect();
+    assert_eq!(cuentas[0], cuentas[1] * 3, "{salida}");
+    assert!(cuentas[1] >= 8, "{salida}");
+    error_jit("liberar_ciclos(1)\n", "espera 0 argumento(s)");
+    error_jit("x: texto = liberar_ciclos()\n", "tipos incompatibles");
+}
+
 #[test]
 fn recursion_fibonacci() {
     let src = "func fib(n: entero) -> entero:\n    si n < 2:\n        devolver n\n    devolver fib(n - 1) + fib(n - 2)\nimprimir(fib(20))\n";

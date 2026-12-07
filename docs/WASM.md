@@ -24,7 +24,7 @@ Todo el lenguaje, con las mismas garantías:
 - **Comprobaciones:** desbordamiento de enteros, división entre cero, índices fuera de rango, variables sin valor, el límite de recursión y la conversión de decimal a entero.
 - **Errores:** los mismos mensajes y la misma posición en el código.
 - **Valores:** los mismos textos, listas, diccionarios, estructuras y enumeraciones (también con datos), y la misma forma de imprimirlos.
-- **Memoria:** el mismo conteo de referencias, así que no hay fugas ni recolector de basura que pare el programa.
+- **Memoria:** el mismo conteo de referencias y el mismo recolector de ciclos (que solo recorre los datos que pueden apuntarse en círculo), así que no hay fugas ni un recolector de basura general que pare el programa.
 
 Las pruebas lo comprueban: cada programa de `crates/rau_interprete/tests/programas.rs` se ejecuta con el JIT y, compilado a WebAssembly, con Node. Las dos ejecuciones deben dar exactamente la misma salida, el mismo error en la misma posición y ninguna fuga. Hacen falta Node y `RAU_SIN_WASM` sin definir; sin Node, esa parte se salta.
 

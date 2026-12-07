@@ -1,0 +1,7 @@
+nada que liberar: 0
+sala 0 → sala 1 · ramas: 2
+liberados: 153
+otra vez: 0
+sala 0 → sala 2
+30000 puertas; quedaban menos de 200000 objetos: verdadero
+liberados: 2 · puertas de la casa: 2

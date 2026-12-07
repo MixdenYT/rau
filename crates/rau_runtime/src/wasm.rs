@@ -184,7 +184,7 @@ pub extern "C" fn rau_wasm_texto(puntero: *const u8, largo: usize) -> *mut Texto
 /// El descriptor de una estructura o enumeración; los campos y variantes se añaden después.
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_wasm_descriptor(puntero: *const u8, largo: usize) -> *mut Descriptor {
-    Box::into_raw(Box::new(Descriptor { nombre: texto_de(puntero, largo), campos: Vec::new(), variantes: Vec::new() }))
+    Box::into_raw(Box::new(Descriptor::nuevo(texto_de(puntero, largo), Vec::new(), Vec::new())))
 }
 
 #[unsafe(no_mangle)]
@@ -223,6 +223,8 @@ pub extern "C" fn rau_wasm_mensaje_puntero() -> *const u8 {
 /// Textos, listas, diccionarios y objetos que siguen en memoria (para comprobar que no hay fugas).
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_wasm_vivos() -> i64 {
+    // Lo que solo se sostiene en círculo no cuenta: se libera ahora.
+    soporte::rau_lib_liberar_ciclos(std::ptr::null_mut());
     soporte::objetos_vivos()
 }
 

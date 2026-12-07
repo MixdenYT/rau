@@ -270,4 +270,7 @@ func rau_wasm_liberar(p: entero, n: entero):
     liberar(p, maximo(n, 1))
 
 func rau_wasm_vivos() -> entero:
+    # Lo que solo se sostiene en círculo no cuenta: se libera ahora.
+    si sin_recoger == 0:
+        recoger_ciclos()
     devolver vivos

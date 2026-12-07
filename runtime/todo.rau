@@ -5,6 +5,7 @@ importar contexto
 importar listas
 importar objetos
 importar diccionarios
+importar ciclos
 importar numeros
 importar decimales
 importar potencias
@@ -31,4 +32,5 @@ func iniciar():
     cifras = reservar(24)
     tira_mensaje = tira_nueva()
     tira_temporal = tira_nueva()
+    iniciar_ciclos()
     iniciar_decimales()
