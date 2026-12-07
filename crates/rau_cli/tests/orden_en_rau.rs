@@ -37,9 +37,13 @@ fn decodificar_base64(t: &str) -> Vec<u8> {
 #[test]
 fn el_runtime_incrustado_esta_al_dia() {
     let fuente = std::fs::read_to_string(raiz().join("compilador/runtime_incrustado.rau")).unwrap();
-    let b64 = fuente.split("const RUNTIME_SISTEMA = \"").nth(1).and_then(|s| s.split('"').next()).expect("falta RUNTIME_SISTEMA");
-    let runtime = std::fs::read(raiz().join("crates/rau_wasm/runtime/rau_runtime_sistema.wasm")).unwrap();
-    assert!(decodificar_base64(b64) == runtime, "el runtime incrustado está viejo: ejecuta `node herramientas/incrustar-runtime.mjs`");
+    for (nombre, archivo) in [("RUNTIME_SISTEMA", "crates/rau_wasm/runtime/rau_runtime_sistema.wasm"), ("RUNTIME_WEB", "crates/rau_wasm/runtime/rau_runtime.wasm"), ("CARGADOR", "crates/rau_wasm/js/rau.mjs")] {
+        let b64 = fuente.split(&format!("const {nombre} = \"")).nth(1).and_then(|s| s.split('"').next()).unwrap_or_else(|| panic!("falta {nombre}"));
+        // (El cargador, con los saltos de línea de este sistema: `git` puede haberlos cambiado.)
+        let esperado = std::fs::read(raiz().join(archivo)).unwrap();
+        let igual = decodificar_base64(b64) == esperado || String::from_utf8_lossy(&decodificar_base64(b64)).replace("\r\n", "\n") == String::from_utf8_lossy(&esperado).replace("\r\n", "\n");
+        assert!(igual, "{nombre} incrustado está viejo: ejecuta `node herramientas/incrustar-runtime.mjs`");
+    }
 }
 
 /// Con `.exe` el compilador en Rau hace un ejecutable de Windows; sin él, de Linux.
@@ -95,7 +99,9 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
     assert!(errores.contains("^^^^^^^^^^^^^^^ tipos incompatibles"), "{errores}");
     assert!(errores.contains("3 error(es) encontrados"), "{errores}");
     assert!(ejecutar(Command::new(&etapa3).arg("version")).contains("escrito en Rau"));
-    assert_eq!(Command::new(&etapa3).arg("nada").output().unwrap().status.code(), Some(2), "argumentos no válidos");
+    assert_eq!(Command::new(&etapa3).arg("--nada").output().unwrap().status.code(), Some(2), "argumentos no válidos");
+    #[cfg(target_os = "linux")]
+    assert_eq!(Command::new(&etapa3).arg("no_existe.rau").output().unwrap().status.code(), Some(1), "un programa que no existe");
 
     // `salir(código)` en un ejecutable de código máquina propio y con el JIT: lo escrito antes sale y el código llega.
     let programa = c.join("salir.rau");
@@ -106,6 +112,38 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
         for s in [Command::new(&exe).arg(dado).output().unwrap(), Command::new(env!("CARGO_BIN_EXE_rau")).arg(&programa).arg(dado).output().unwrap()] {
             assert_eq!((s.status.code(), String::from_utf8_lossy(&s.stdout).trim()), (Some(sale), "antes"));
         }
+    }
+    // `rau wasm`: el módulo, el runtime y el cargador, los mismos que deja la orden de Rust.
+    let carpeta = c.join("w");
+    let hola = raiz().join("ejemplos/hola.rau");
+    ejecutar(Command::new(&etapa3).arg("wasm").arg(&hola).arg("-o").arg(&carpeta));
+    assert!(std::fs::read(carpeta.join("rau_runtime.wasm")).unwrap() == std::fs::read(raiz().join("crates/rau_wasm/runtime/rau_runtime.wasm")).unwrap());
+    assert!(std::fs::read(carpeta.join("programa.wasm")).unwrap().starts_with(b"\0asm"));
+    assert!(carpeta.join("rau.mjs").is_file());
+
+    // `rau formato`: lo mismo que el formateador de Rust, en todos los programas de ejemplo.
+    for entrada in std::fs::read_dir(raiz().join("ejemplos")).unwrap() {
+        let ruta = entrada.unwrap().path();
+        if ruta.extension().is_some_and(|e| e == "rau") {
+            let de_rust = Command::new(env!("CARGO_BIN_EXE_rau")).arg("formato").arg(&ruta).arg("--stdout").output().unwrap();
+            let de_rau = Command::new(&etapa3).arg("formato").arg(&ruta).arg("--stdout").output().unwrap();
+            assert_eq!(de_rust.status.success(), de_rau.status.success(), "{}", ruta.display());
+            if de_rust.status.success() {
+                assert_eq!(String::from_utf8_lossy(&de_rust.stdout).replace("\r\n", "\n"), String::from_utf8_lossy(&de_rau.stdout).replace("\r\n", "\n"), "{}", ruta.display());
+            }
+        }
+    }
+    let desordenado = c.join("formato.rau");
+    std::fs::write(&desordenado, "si verdadero:\n\timprimir( 1 ,2 )   # dos\n").unwrap();
+    assert_eq!(Command::new(&etapa3).arg("formato").arg(&desordenado).arg("--comprobar").output().unwrap().status.code(), Some(1));
+    ejecutar(Command::new(&etapa3).arg("formato").arg(&desordenado));
+    assert_eq!(std::fs::read_to_string(&desordenado).unwrap(), "si verdadero:\n    imprimir( 1, 2 )  # dos\n");
+
+    // `rau programa.rau argumentos` (en Linux): lo compila a un ejecutable temporal, lo lanza y sale con su código.
+    #[cfg(target_os = "linux")]
+    for orden in [vec![], vec!["ejecutar"]] {
+        let s = Command::new(&etapa3).args(&orden).arg(&programa).arg("9").output().unwrap();
+        assert_eq!((s.status.code(), String::from_utf8_lossy(&s.stdout).trim()), (Some(9), "antes"));
     }
     let _ = std::fs::remove_dir_all(c);
 }

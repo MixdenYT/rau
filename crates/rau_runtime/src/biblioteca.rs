@@ -62,6 +62,24 @@ pub fn ejecutar_programa(programa: &str, _argumentos: &[&str]) -> Result<i64, St
     Err(format!("no se pudo ejecutar \"{programa}\""))
 }
 
+/// `crear_carpeta(ruta)`: crea la carpeta y las que falten por encima; no pasa nada si ya existe.
+pub fn crear_carpeta(ruta: &str) -> Result<(), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    let r = std::fs::create_dir_all(ruta).ok();
+    #[cfg(target_arch = "wasm32")]
+    let r: Option<()> = None;
+    r.ok_or_else(|| format!("no se pudo crear la carpeta \"{ruta}\""))
+}
+
+/// `borrar_archivo(ruta)`: borra el archivo.
+pub fn borrar_archivo(ruta: &str) -> Result<(), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    let r = std::fs::remove_file(ruta).ok();
+    #[cfg(target_arch = "wasm32")]
+    let r: Option<()> = None;
+    r.ok_or_else(|| format!("no se pudo borrar el archivo \"{ruta}\""))
+}
+
 /// Fija la semilla: a partir de ahí la secuencia de números aleatorios es siempre la misma.
 pub fn semilla(n: i64) {
     ESTADO.with(|e| e.set(n as u64));

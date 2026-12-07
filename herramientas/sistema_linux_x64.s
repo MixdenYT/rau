@@ -34,6 +34,10 @@ sistema:
   je estado
   cmp rax, 9
   je ejecutar
+  cmp rax, 10
+  je crear_carpeta
+  cmp rax, 11
+  je borrar
 fallo:
   mov rax, -1
 fin:
@@ -348,6 +352,27 @@ p_espera:
   jmp fin
 p_senal:
   lea eax, [rcx+128]
+  jmp fin
+# op 10: mkdir(ruta, 0755); que ya exista (-17) no es un fallo.
+crear_carpeta:
+  lea rdi, [rbp-4392]
+  mov esi, 493
+  mov eax, 83
+  syscall
+  cmp rax, -17
+  je hecho
+  test rax, rax
+  jnz fallo
+hecho:
+  xor eax, eax
+  jmp fin
+# op 11: unlink(ruta)
+borrar:
+  lea rdi, [rbp-4392]
+  mov eax, 87
+  syscall
+  test rax, rax
+  jnz fallo
   jmp fin
 # Pide r13 bytes al runtime (rau_wasm_reservar, con la convención de este generador: el argumento en la pila).
 pedir:

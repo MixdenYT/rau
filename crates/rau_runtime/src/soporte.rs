@@ -1271,6 +1271,20 @@ pub extern "C" fn rau_lib_salir(ctx: PCtx, codigo: i64) -> u64 {
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_crear_carpeta(ctx: PCtx, ruta: *mut Texto) -> u64 {
+    let r = biblioteca::crear_carpeta(unsafe { leer(ruta) });
+    rau_soltar(ruta);
+    o_fallar(ctx, r.map(|()| 0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_borrar_archivo(ctx: PCtx, ruta: *mut Texto) -> u64 {
+    let r = biblioteca::borrar_archivo(unsafe { leer(ruta) });
+    rau_soltar(ruta);
+    o_fallar(ctx, r.map(|()| 0))
+}
+
 /// `ejecutar_programa(programa, argumentos)`: lo ejecuta, espera a que termine y devuelve su código de salida.
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_ejecutar_programa(ctx: PCtx, programa: *mut Texto, l: *mut Lista) -> i64 {

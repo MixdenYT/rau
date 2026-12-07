@@ -395,6 +395,8 @@ Authorization: Bearer ..."`). Pensada para APIs: espera hasta 10 minutos (10 s p
 | `entorno(nombre)` | Valor de una variable de entorno, o `""` si no existe |
 | `salir(código)` | Termina el programa en ese momento con ese código de salida (de 0 a 255; 0 es «todo bien»). Es lo que mira quien lo ejecutó: la terminal, un script o la integración continua. |
 | `argumentos_del_programa()` | Lo que se escribió detrás del programa al ejecutarlo, como `lista[texto]`: con `rau programa.rau uno "dos tres"`, `["uno", "dos tres"]` (también con un ejecutable de `rau compilar`). Sin el nombre del programa. En WebAssembly lo da el anfitrión (`node rau.mjs programa.wasm rau_runtime_sistema.wasm -- uno dos`); en los ejecutables nativos de Windows ARM64 todavía es una lista vacía |
+| `crear_carpeta(ruta)` | Crea la carpeta y las que falten por encima: `crear_carpeta("datos/2026")`. No pasa nada si ya existe |
+| `borrar_archivo(ruta)` | Borra un archivo. Falla si no existe |
 | `ejecutar_programa(programa, argumentos)` | Ejecuta otro programa con esos argumentos (`lista[texto]`), espera a que termine y devuelve su código de salida: `ejecutar_programa("git", ["status"])`. Se busca en `PATH` si no lleva carpeta; escribe y lee donde tu programa. Falla si no se puede ejecutar |
 | `PI`, `E` | Constantes matemáticas (un programa puede definir las suyas con esos nombres) |
 

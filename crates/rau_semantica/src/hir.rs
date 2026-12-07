@@ -230,6 +230,10 @@ pub enum Lib {
     Salir,
     /// `ejecutar_programa(programa, argumentos)`: ejecuta otro programa, espera a que termine y devuelve su código de salida.
     EjecutarPrograma,
+    /// `crear_carpeta(ruta)`: crea la carpeta y las que falten por encima.
+    CrearCarpeta,
+    /// `borrar_archivo(ruta)`: borra el archivo.
+    BorrarArchivo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

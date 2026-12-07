@@ -116,7 +116,8 @@ const globalesDe = (exportaciones) => {
  *     (la lista de textos que recibe el programa con `argumentos_del_programa()`; si no está, ninguno). Y, si se
  *     quiere, `entorno()` (un objeto con las variables de entorno), `esperar(segundos)` (para el programa ese
  *     tiempo) y `estadoDeArchivo(ruta)` (`{ tamano, modificado, esArchivo }`, o null si no existe) y
- *     `ejecutar(programa, argumentos)` (lo ejecuta, espera y devuelve su código de salida, o null si no puede).
+ *     `ejecutar(programa, argumentos)` (lo ejecuta, espera y devuelve su código de salida, o null si no puede),
+ *     `crearCarpeta(ruta)` y `borrarArchivo(ruta)` (lanzan un error si no pueden).
  *   - `anfitrion`: las externas, por su nombre de importación (`f`, `Tipo.m`, `Tipo.p`, `Tipo.p=`, `f#2`...),
  *     u otra función que recibe el objeto devuelto y devuelve esas externas.
  *   - `foto`: `true` para poder hacer fotos de la memoria (`rau.foto()` y `rau.restaurar(foto)`), o una foto ya
@@ -197,6 +198,16 @@ export async function cargar(programa, opciones = {}) {
         const textos = decodificadorRuntime.decode(datos.subarray(8)).split('\0');
         const codigo = sistema.ejecutar(ruta, textos.slice(1, cuantos));
         return codigo == null ? NO_SE_PUEDE : BigInt(codigo);
+      }
+      if (op === 10) {
+        if (!sistema.crearCarpeta) return NO_SE_PUEDE;
+        sistema.crearCarpeta(ruta);
+        return 0n;
+      }
+      if (op === 11) {
+        if (!sistema.borrarArchivo) return NO_SE_PUEDE;
+        sistema.borrarArchivo(ruta);
+        return 0n;
       }
       if (op === 8) {
         if (!sistema.estadoDeArchivo) return NO_SE_PUEDE;
@@ -522,6 +533,8 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
     leerLinea,
     argumentos,
     entorno: () => process.env,
+    crearCarpeta: (ruta) => fs.mkdirSync(ruta, { recursive: true }),
+    borrarArchivo: (ruta) => fs.unlinkSync(ruta),
     ejecutar: (programa, args) => {
       const r = childProcess.spawnSync(programa, args, { stdio: 'inherit' });
       if (r.error) return null;

@@ -28,7 +28,7 @@ pub const INTEGRADAS: &[&str] = &[
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
     "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico", "retrollamada", "avisar",
-    "argumentos_del_programa", "salir", "ejecutar_programa",
+    "argumentos_del_programa", "salir", "ejecutar_programa", "crear_carpeta", "borrar_archivo",
 ];
 
 /// Constantes de la biblioteca estándar. Un programa puede definir las suyas con el mismo nombre.
@@ -1638,7 +1638,7 @@ impl Comprobador {
                 "leer_archivo" | "escribir_archivo" | "agregar_archivo" | "existe_archivo" | "mayusculas" | "minusculas" | "recortar"
                 | "reemplazar" | "dividir" | "unir" | "aleatorio" | "aleatorio_entre" | "semilla" | "ahora" | "esperar"
                 | "tcp_escuchar" | "tcp_puerto" | "tcp_aceptar" | "tcp_leer" | "tcp_enviar" | "tcp_enviar_archivo" | "tcp_cerrar" | "entorno" | "tamano_archivo" | "modificado_archivo" | "http_obtener" | "crear_fecha" | "formatear_fecha" | "tcp_enviar_archivo_gzip" | "http_pedir" | "formatear_fecha_en" | "tcp_esperar"
-                | "bytes" | "texto_de_bytes" | "leer_bytes" | "escribir_bytes" | "es_letra" | "es_alfanumerico" | "argumentos_del_programa" | "salir" | "ejecutar_programa" => {
+                | "bytes" | "texto_de_bytes" | "leer_bytes" | "escribir_bytes" | "es_letra" | "es_alfanumerico" | "argumentos_del_programa" | "salir" | "ejecutar_programa" | "crear_carpeta" | "borrar_archivo" => {
                     let (l, params, resultado): (Lib, &[Tipo], Tipo) = match nombre.as_str() {
                         "leer_archivo" => (Lib::LeerArchivo, &[Tipo::Texto], Tipo::Texto),
                         "escribir_archivo" => (Lib::EscribirArchivo, &[Tipo::Texto, Tipo::Texto], Tipo::Nada),
@@ -1679,6 +1679,8 @@ impl Comprobador {
                         "es_alfanumerico" => (Lib::EsAlfanumerico, &[Tipo::Entero], Tipo::Booleano),
                         "argumentos_del_programa" => (Lib::Argumentos, &[], Tipo::ListaTexto),
                         "salir" => (Lib::Salir, &[Tipo::Entero], Tipo::Nada),
+                        "crear_carpeta" => (Lib::CrearCarpeta, &[Tipo::Texto], Tipo::Nada),
+                        "borrar_archivo" => (Lib::BorrarArchivo, &[Tipo::Texto], Tipo::Nada),
                         "ejecutar_programa" => (Lib::EjecutarPrograma, &[Tipo::Texto, Tipo::ListaTexto], Tipo::Entero),
                         _ => (Lib::Unir, &[Tipo::ListaTexto, Tipo::Texto], Tipo::Texto),
                     };

@@ -16,6 +16,8 @@
 #   - `op` 9: ejecuta el programa `ruta` y espera a que termine. `datos` lleva cuántos argumentos hay (4 bytes,
 #     contando el nombre del programa, que es el primero), cuántas variables de entorno (4 bytes) y unos y otras,
 #     cada uno terminado en un 0. Devuelve su código de salida (128 + la señal si lo paró una).
+#   - `op` 10: crea la carpeta `ruta` (solo esa: las de encima tienen que existir). 0 también si ya existía;
+#   - `op` 11: borra el archivo `ruta`. Devuelve 0.
 #
 # Si no se puede (el archivo no existe, se acabó la entrada...), devuelve -1.
 importar memoria
@@ -202,6 +204,32 @@ func rau_lib_argumentos(ctx: entero) -> entero:
             i = j + 1
     liberar_entrega(r)
     devolver l
+
+# Deja en `ctx` el error «`que`"ruta"».
+func fallo_con_ruta(ctx: entero, que: entero, ruta: entero):
+    m = fallo(ctx)
+    tira_dato(m, que)
+    tira_texto(m, ruta)
+    tira_byte(m, 34)
+
+# `crear_carpeta(ruta)`: crea la carpeta y las que falten por encima. No pasa nada si ya existe.
+func rau_lib_crear_carpeta(ctx: entero, ruta: entero) -> entero:
+    n = largo_de_texto(ruta)
+    para k en rango(1, n):
+        c = leer8(ruta + TX_BYTES + k)
+        si c == 47 o c == 92:
+            pedir_al_sistema(10, ruta + TX_BYTES, k, 0, 0)
+    si pedir_al_sistema(10, ruta + TX_BYTES, n, 0, 0) == -1:
+        fallo_con_ruta(ctx, dato("no se pudo crear la carpeta \""), ruta)
+    rau_soltar(ruta)
+    devolver 0
+
+# `borrar_archivo(ruta)`: borra el archivo. Falla si no existe o no se puede.
+func rau_lib_borrar_archivo(ctx: entero, ruta: entero) -> entero:
+    si pedir_al_sistema(11, ruta + TX_BYTES, largo_de_texto(ruta), 0, 0) == -1:
+        fallo_con_ruta(ctx, dato("no se pudo borrar el archivo \""), ruta)
+    rau_soltar(ruta)
+    devolver 0
 
 # Las variables de entorno como las entrega el anfitrión (cada una `NOMBRE=valor` y un 0), o -1.
 func pedir_entorno() -> entero:

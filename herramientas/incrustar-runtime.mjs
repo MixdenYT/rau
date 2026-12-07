@@ -10,12 +10,17 @@ import { fileURLToPath } from 'node:url';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const runtime = readFileSync(join(raiz, 'crates/rau_wasm/runtime/rau_runtime_sistema.wasm'));
-const b64 = runtime.toString('base64');
+const web = readFileSync(join(raiz, 'crates/rau_wasm/runtime/rau_runtime.wasm'));
+const cargador = readFileSync(join(raiz, 'crates/rau_wasm/js/rau.mjs'));
 const texto = `# Lo escribe \`herramientas/incrustar-runtime.mjs\`: no lo cambies a mano.
 #
 # El runtime de consola (\`rau_runtime_sistema.wasm\`, ${runtime.length} bytes) en base64. Con él la orden \`rau\` escrita en
 # Rau sabe qué funciones tiene el runtime y lo traduce a código máquina junto a cada programa.
-const RUNTIME_SISTEMA = "${b64}"
+const RUNTIME_SISTEMA = "${runtime.toString('base64')}"
+# El runtime del navegador y de los juegos (\`rau_runtime.wasm\`, ${web.length} bytes) y el cargador de JavaScript
+# (\`rau.mjs\`, ${cargador.length} bytes): lo que \`rau wasm\` deja junto a cada programa.
+const RUNTIME_WEB = "${web.toString('base64')}"
+const CARGADOR = "${cargador.toString('base64')}"
 
 func valor_base64(c: entero) -> entero:
     si c >= 65 y c <= 90:
@@ -30,9 +35,9 @@ func valor_base64(c: entero) -> entero:
         devolver 63
     devolver -1
 
-# Los bytes del runtime de consola.
-func runtime_sistema_incrustado() -> lista[entero]:
-    letras = bytes(RUNTIME_SISTEMA)
+# Los bytes que hay en un texto en base64.
+func de_base64(t: texto) -> lista[entero]:
+    letras = bytes(t)
     r: lista[entero] = []
     i = 0
     mientras i + 3 < largo(letras):
@@ -47,6 +52,18 @@ func runtime_sistema_incrustado() -> lista[entero]:
             agregar(r, (c % 4) * 64 + d)
         i += 4
     devolver r
+
+# Los bytes del runtime de consola.
+func runtime_sistema_incrustado() -> lista[entero]:
+    devolver de_base64(RUNTIME_SISTEMA)
+
+# Los bytes del runtime del navegador.
+func runtime_web_incrustado() -> lista[entero]:
+    devolver de_base64(RUNTIME_WEB)
+
+# Los bytes del cargador de JavaScript.
+func cargador_incrustado() -> lista[entero]:
+    devolver de_base64(CARGADOR)
 `;
 writeFileSync(join(raiz, 'compilador/runtime_incrustado.rau'), texto);
-console.log(`compilador/runtime_incrustado.rau: ${runtime.length} bytes del runtime`);
+console.log(`compilador/runtime_incrustado.rau: ${runtime.length} + ${web.length} bytes de los runtimes y ${cargador.length} del cargador`);
