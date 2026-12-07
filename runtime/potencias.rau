@@ -281,7 +281,7 @@ func rau_pot_decimal(ctx: entero, a: decimal, b: decimal) -> decimal:
         tira_dato(m, dato(" no es un número real"))
         devolver 0.0
     si a == 0.0 y bits_y(bits_de_decimal(r), ENTERO_MAXIMO) == INFINITO:
-        fallar(ctx, desbordamiento_por_cero())
+        error_fijo(ctx, desbordamiento_por_cero())
         devolver 0.0
     devolver r
 

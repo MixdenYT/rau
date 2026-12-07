@@ -133,7 +133,7 @@ func dic_sin_valor() -> entero:
 # `d[k] = v` y los literales: `d` se presta; `k` y `v` pasan a ser del diccionario.
 func rau_dic_poner(ctx: entero, d: entero, k: entero, v: entero):
     si d == 0:
-        fallar(ctx, dic_sin_valor())
+        error_fijo(ctx, dic_sin_valor())
         devolver
     h = hash_de_clave(d, k)
     casilla = dic_buscar(d, k, h)
@@ -179,7 +179,7 @@ func falta_la_clave(ctx: entero, d: entero, k: entero):
 # `d[k]`: devuelve el valor sin contarlo (el código generado lo retiene). Falla si la clave no existe.
 func rau_dic_obtener(ctx: entero, d: entero, k: entero) -> entero:
     si d == 0:
-        fallar(ctx, dic_sin_valor())
+        error_fijo(ctx, dic_sin_valor())
         devolver 0
     casilla = dic_buscar(d, k, hash_de_clave(d, k))
     r = 0
@@ -223,7 +223,7 @@ func rau_dic_soltar(d: entero):
 
 func rau_lib_tiene(ctx: entero, d: entero, k: entero) -> entero:
     si d == 0:
-        fallar(ctx, dic_sin_valor())
+        error_fijo(ctx, dic_sin_valor())
         devolver 0
     hay = dic_buscar(d, k, hash_de_clave(d, k)) >= 0
     soltar_clave(d, k)
@@ -231,7 +231,7 @@ func rau_lib_tiene(ctx: entero, d: entero, k: entero) -> entero:
 
 func rau_lib_quitar(ctx: entero, d: entero, k: entero) -> entero:
     si d == 0:
-        fallar(ctx, dic_sin_valor())
+        error_fijo(ctx, dic_sin_valor())
         devolver 0
     casilla = dic_buscar(d, k, hash_de_clave(d, k))
     si casilla < 0:
@@ -254,7 +254,7 @@ func rau_lib_quitar(ctx: entero, d: entero, k: entero) -> entero:
 # `claves(d)` (si `de_claves`) o `valores(d)`: una lista nueva con referencias propias a lo que contiene.
 func lista_del_dic(ctx: entero, d: entero, de_claves: booleano) -> entero:
     si d == 0:
-        fallar(ctx, dic_sin_valor())
+        error_fijo(ctx, dic_sin_valor())
         devolver rau_lista_nueva(ELEM_ENTERO, 0)
     elem = leer64(d + DI_ELEM)
     desplazamiento = 8

@@ -130,7 +130,7 @@ func fecha_con_formato(ctx: entero, segundos: entero, formato: entero, desfase: 
             tira_byte(r, c)
             continuar
         si p == fin:
-            fallar(ctx, dato("el formato de fecha termina en un `%` solo"))
+            error_fijo(ctx, dato("el formato de fecha termina en un `%` solo"))
             devolver 0
         c = leer8(p)
         si c == 89:

@@ -71,7 +71,7 @@ func rau_lib_dividir(ctx: entero, t: entero, sep: entero) -> entero:
     l = rau_lista_nueva(ELEM_TEXTO, 0)
     ns = largo_de_texto(sep)
     si ns == 0:
-        fallar(ctx, dato("el separador de `dividir` no puede estar vacío"))
+        error_fijo(ctx, dato("el separador de `dividir` no puede estar vacío"))
     sino:
         ini = t + TX_BYTES
         fin = ini + largo_de_texto(t)
@@ -125,6 +125,19 @@ func rau_lib_posicion(ctx: entero, t: entero, sub: entero) -> entero:
     rau_soltar(t)
     rau_soltar(sub)
     devolver r
+
+# `error_fijo(mensaje)`: acaba el programa con ese error.
+func rau_lib_fallar(ctx: entero, mensaje: entero) -> entero:
+    tira_texto(fallo(ctx), mensaje)
+    rau_soltar(mensaje)
+    devolver 0
+
+# `afirmar(condicion, mensaje)`: si la condición es falsa, acaba el programa con ese error.
+func rau_lib_afirmar(ctx: entero, condicion: entero, mensaje: entero) -> entero:
+    si condicion == 0:
+        tira_texto(fallo(ctx), mensaje)
+    rau_soltar(mensaje)
+    devolver 0
 
 # `repetir(texto, veces)`: el texto repetido esas veces, seguido (vacío si `veces` no es positivo).
 func rau_lib_repetir(ctx: entero, t: entero, veces: entero) -> entero:
@@ -262,7 +275,7 @@ func rau_lib_texto_de_bytes(ctx: entero, l: entero, desde: entero, hasta: entero
             devolver 0
         poner8(r + TX_BYTES + i - desde, x)
     si no utf8_valido(r + TX_BYTES, hasta - desde):
-        fallar(ctx, dato("esos bytes no forman un texto (no son UTF-8 válido)"))
+        error_fijo(ctx, dato("esos bytes no forman un texto (no son UTF-8 válido)"))
         rau_soltar(r)
         devolver 0
     devolver r
@@ -375,7 +388,7 @@ func rau_lib_contiene_lista(ctx: entero, l: entero, x: entero) -> entero:
 func rau_lib_sacar(ctx: entero, l: entero) -> entero:
     n = leer32(l + L_LARGO)
     si n == 0:
-        fallar(ctx, dato("no se puede sacar un elemento de una lista vacía"))
+        error_fijo(ctx, dato("no se puede sacar un elemento de una lista vacía"))
         devolver 0
     poner32(l + L_LARGO, n - 1)
     devolver elemento(l, n - 1)
@@ -413,7 +426,7 @@ func rau_lib_insertar(ctx: entero, l: entero, i: entero, x: entero) -> entero:
         p += n
     si leer32(l) >= INMORTAL o p < 0 o p > n:
         si leer32(l) >= INMORTAL:
-            fallar(ctx, lista_sin_crear())
+            error_fijo(ctx, lista_sin_crear())
         sino:
             rau_error_indice(ctx, i, n)
         si no prestado:
@@ -465,7 +478,7 @@ func rau_lib_suma(ctx: entero, l: entero) -> entero:
         r = s + x
         # Se desborda si los dos sumandos tienen el mismo signo y el resultado, el contrario.
         si bits_y(bits_xor(s, r), bits_xor(x, r)) < 0:
-            fallar(ctx, dato("desbordamiento: el resultado no cabe en un entero de 64 bits"))
+            error_fijo(ctx, dato("desbordamiento: el resultado no cabe en un entero de 64 bits"))
             devolver 0
         s = r
     devolver s
@@ -475,9 +488,9 @@ func extremo_de_lista(ctx: entero, l: entero, mayor: booleano) -> entero:
     n = leer32(l + L_LARGO)
     si n == 0:
         si mayor:
-            fallar(ctx, dato("no se puede calcular el máximo de una lista vacía"))
+            error_fijo(ctx, dato("no se puede calcular el máximo de una lista vacía"))
         sino:
-            fallar(ctx, dato("no se puede calcular el mínimo de una lista vacía"))
+            error_fijo(ctx, dato("no se puede calcular el mínimo de una lista vacía"))
         devolver 0
     decimales = leer32(l + L_ELEM) == ELEM_DECIMAL
     r = elemento(l, 0)

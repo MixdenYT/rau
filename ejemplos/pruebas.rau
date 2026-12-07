@@ -1,0 +1,26 @@
+# Pruebas de un programa: cada función sin parámetros cuyo nombre empieza por `prueba_` es una prueba.
+# `rau probar ejemplos/pruebas.rau` las ejecuta una a una y dice cuáles pasan.
+# `afirmar(condición, mensaje)` para la prueba con ese mensaje si la condición es falsa.
+
+func mitad(n: entero) -> entero:
+    si n % 2 != 0:
+        fallar("{n} no es par")
+    devolver n // 2
+
+func prueba_mitad_de_un_par():
+    afirmar(mitad(10) == 5, "la mitad de 10 es 5")
+    afirmar(mitad(0) == 0, "la mitad de 0 es 0")
+
+func prueba_textos():
+    saludo = "hola " + mayusculas("rau")
+    afirmar(saludo == "hola RAU", "el saludo es «{saludo}»")
+    afirmar("ol" en saludo, "«ol» está en el saludo")
+
+func prueba_listas():
+    numeros = [3, 1, 2]
+    agregar(numeros, 4)
+    afirmar(largo(numeros) == 4, "hay {largo(numeros)} números")
+    afirmar(suma(numeros) == 10, "suman {suma(numeros)}")
+
+# Sin `rau probar`, el programa se ejecuta como cualquier otro.
+imprimir(mitad(8))

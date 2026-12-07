@@ -90,6 +90,26 @@ para dado en ["7", "0", "300"]:
     codigo("salir({dado}) con `rau ejecutar`", correr(".", "\"$RAU\" ejecutar salir.rau {dado}"), sale)
     igual("lo escrito antes de salir", salida(), "antes\n")
 
+# `rau probar`: cada función `prueba_...()` se ejecuta por separado; un error en una no para las demás.
+escribir_archivo("{C}/pruebas.rau", "func doble(n: entero) -> entero:\n    devolver n * 2\n\nfunc prueba_doble():\n    afirmar(doble(2) == 4, \"el doble de 2\")\n\nfunc prueba_que_falla():\n    afirmar(doble(2) == 5, \"el doble de 2 no es 5\")\n\nfunc prueba_con_error():\n    l = [1]\n    imprimir(l[3])\n\nfunc prueba_ultima():\n    pasar\n\nfunc prueba_con_parametros(n: entero):\n    fallar(\"no es una prueba\")\n")
+codigo("probar, con pruebas que fallan", correr(".", "\"$RAU\" probar pruebas.rau"), 1)
+igual("probar dice cuáles pasan", salida(), "✔ prueba_doble\n✘ prueba_que_falla\n✘ prueba_con_error\n✔ prueba_ultima\n\n4 pruebas: fallan 2 (prueba_que_falla, prueba_con_error)\n")
+dentro("el error de una prueba", errores(), "error en ejecución: el doble de 2 no es 5\n  --> pruebas.rau:8:5\n")
+dentro("el error de una prueba enseña el código", errores(), "8 |     afirmar(doble(2) == 5, \"el doble de 2 no es 5\")")
+dentro("otro error en una prueba", errores(), "índice 3 fuera de rango")
+escribir_archivo("{C}/pruebas_bien.rau", "func prueba_una():\n    afirmar(1 + 1 == 2, \"la suma\")\n")
+codigo("probar, todo bien", correr(".", "\"$RAU\" probar pruebas_bien.rau"), 0)
+igual("probar, todo bien", salida(), "✔ prueba_una\n\n1 prueba, y pasa\n")
+escribir_archivo("{C}/sin_pruebas.rau", "imprimir(1)\n")
+codigo("probar un programa sin pruebas", correr(".", "\"$RAU\" probar sin_pruebas.rau"), 1)
+dentro("probar sin pruebas dice cómo se escriben", errores(), "una prueba es una función sin parámetros cuyo nombre empieza por `prueba_`")
+codigo("probar un archivo que no existe", correr(".", "\"$RAU\" probar no_existe.rau"), 1)
+# `fallar` acaba el programa con el código 1 y su mensaje.
+escribir_archivo("{C}/fallar.rau", "imprimir(\"antes\")\nfallar(\"hasta aquí\")\nimprimir(\"después\")\n")
+codigo("fallar", correr(".", "\"$RAU\" fallar.rau"), 1)
+igual("lo escrito antes de fallar", salida(), "antes\n")
+dentro("el mensaje de fallar", errores(), "error en ejecución: hasta aquí\n  --> fallar.rau:2:1\n")
+
 # `rau formato`: `--comprobar` avisa sin tocar, `--stdout` lo escribe y sin opciones cambia el archivo.
 desordenado = "si verdadero:\n\timprimir( 1 ,2 )   # dos\n"
 ordenado = "si verdadero:\n    imprimir( 1, 2 )  # dos\n"

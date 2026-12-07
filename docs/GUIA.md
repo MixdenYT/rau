@@ -407,6 +407,8 @@ func mayor(a: entero, b: entero) -> entero:
 | `http_obtener(url)` | Pide una dirección `http://` o `https://` (GET, TLS incluido) y devuelve el cuerpo; `""` si falla, tarda más de 5 s o no responde 2xx |
 | `modificado_archivo(ruta)` | Última modificación del archivo, en segundos desde 1970 |
 | `entorno(nombre)` | Valor de una variable de entorno, o `""` si no existe |
+| `fallar(mensaje)` | Acaba el programa con ese error, que se muestra con la línea donde ocurrió: `fallar("{n} no es par")`. |
+| `afirmar(condición, mensaje)` | Si la condición es falsa, acaba el programa con ese error. Con ella se escriben las pruebas (ver «Pruebas», más abajo). |
 | `salir(código)` | Termina el programa en ese momento con ese código de salida (de 0 a 255; 0 es «todo bien»). Es lo que mira quien lo ejecutó: la terminal, un script o la integración continua. |
 | `argumentos_del_programa()` | Lo que se escribió detrás del programa al ejecutarlo, como `lista[texto]`: con `rau programa.rau uno "dos tres"`, `["uno", "dos tres"]` (también con un ejecutable de `rau compilar`). Sin el nombre del programa. En WebAssembly lo da el anfitrión (`node rau.mjs programa.wasm rau_runtime_sistema.wasm -- uno dos`); en los ejecutables nativos de Windows ARM64 todavía es una lista vacía |
 | `crear_carpeta(ruta)` | Crea la carpeta y las que falten por encima: `crear_carpeta("datos/2026")`. No pasa nada si ya existe |
@@ -440,6 +442,31 @@ utiles = { git = "https://github.com/usuario/utiles", rev = "v1.0" }   # un repo
 Con eso, `importar mates.vectores` carga `vectores.rau` de la carpeta de `mates`, y `importar utiles.cadenas`, el archivo `cadenas.rau` del repositorio. Una carpeta propia con el mismo nombre que la dependencia tiene prioridad. Las dependencias por git se descargan con `rau instalar` en `.rau/paquetes/<nombre>` (añade `.rau/` a tu `.gitignore`); las que ya están descargadas no se tocan, y para actualizar una basta con borrar su carpeta. Un ejecutable hecho con `rau compilar` lleva dentro los módulos de sus dependencias.
 
 No hay registro central ni versiones: cada dependencia es una carpeta con archivos `.rau`. Dentro de un paquete, importa a sus hermanos con el nombre completo de la dependencia (`importar mates.otro`). El editor (`rau lsp`) también encuentra las dependencias.
+
+## Pruebas
+
+Una prueba es una función sin parámetros cuyo nombre empieza por `prueba_`. Dentro, `afirmar(condición, mensaje)` comprueba lo que tiene que cumplirse:
+
+```rau
+func mitad(n: entero) -> entero:
+    si n % 2 != 0:
+        fallar("{n} no es par")
+    devolver n // 2
+
+func prueba_mitad_de_un_par():
+    afirmar(mitad(10) == 5, "la mitad de 10 es 5")
+    afirmar(mitad(0) == 0, "la mitad de 0 es 0")
+```
+
+`rau probar programa.rau` ejecuta las pruebas una a una y dice cuáles pasan:
+
+```text
+✔ prueba_mitad_de_un_par
+
+1 prueba, y pasa
+```
+
+Si una falla, se ve su error (el mensaje de `afirmar`, o cualquier otro error de ejecución, con su línea) y las demás siguen: cada prueba se ejecuta por separado. La orden acaba con el código 1 si alguna falla, así que sirve en un script o en la integración continua. El código suelto del archivo se ejecuta antes de cada prueba, así que lo habitual es tener las pruebas en un archivo aparte que importa lo que prueba. Hay un ejemplo en [`ejemplos/pruebas.rau`](../ejemplos/pruebas.rau).
 
 ## Formato del código
 

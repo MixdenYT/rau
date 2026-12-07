@@ -123,8 +123,8 @@ func lexico_nuevo(fuente: texto, err: Diagnostico) -> Lexico:
     }
     devolver Lexico(bytes(fuente), reservadas, err)
 
-# Anota un error (si es el primero) y devuelve `falso`, para escribir `devolver fallar(…)`.
-func fallar(d: Diagnostico, mensaje: texto, ini: entero, fin: entero, etiqueta: texto, nota: texto) -> booleano:
+# Anota un error (si es el primero) y devuelve `falso`, para escribir `devolver fallo_lexico(…)`.
+func fallo_lexico(d: Diagnostico, mensaje: texto, ini: entero, fin: entero, etiqueta: texto, nota: texto) -> booleano:
     si no d.hay:
         d.hay = verdadero
         d.mensaje = mensaje
@@ -231,7 +231,7 @@ func numero(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
         x = decimal(texto_de_bytes(limpio, 0, largo(limpio)))
         # Un infinito por cero no da cero.
         si x * 0.0 != 0.0:
-            fallar(lx.err, "número demasiado grande", ini, i, "no cabe en un decimal de 64 bits", "")
+            fallo_lexico(lx.err, "número demasiado grande", ini, i, "no cabe en un decimal de 64 bits", "")
             devolver -1
         agregar(toks.decimales, x)
         meter(toks, Tok.t_decimal, ini, i, largo(toks.decimales) - 1, 0)
@@ -241,7 +241,7 @@ func numero(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
         si cs[k] != 95:
             cifra = cs[k] - 48
             si valor > (9223372036854775807 - cifra) // 10:
-                fallar(lx.err, "número demasiado grande", ini, i, "no cabe en un entero de 64 bits", "")
+                fallo_lexico(lx.err, "número demasiado grande", ini, i, "no cabe en un entero de 64 bits", "")
                 devolver -1
             valor = valor * 10 + cifra
     meter(toks, Tok.t_entero, ini, i, valor, 0)
@@ -254,7 +254,7 @@ func tokenizar_interpolacion(lx: Lexico, a: entero, b: entero, llave_ini: entero
     mientras i < b y es_espacio(codigo_en(cs, i)):
         i += ancho_de(cs[i])
     si i >= b:
-        devolver fallar(lx.err, "expresión vacía dentro del texto", llave_ini, llave_fin, "aquí falta una expresión", "para escribir una llave literal usa `{{{{` o `}}}}`")
+        devolver fallo_lexico(lx.err, "expresión vacía dentro del texto", llave_ini, llave_fin, "aquí falta una expresión", "para escribir una llave literal usa `{{{{` o `}}}}`")
     devolver tokenizar(lx, i, b, sub)
 
 # Un texto que empieza (con su comilla) en `ini`: devuelve dónde acaba, o -1 si hay un error.
@@ -266,7 +266,7 @@ func cadena(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
     primera = largo(toks.partes_expr)
     mientras verdadero:
         si i >= hasta o cs[i] == 10:
-            fallar(lx.err, "texto sin cerrar", ini, minimo(i, hasta), "falta la comilla de cierre " + texto_de_bytes([comilla], 0, 1), "")
+            fallo_lexico(lx.err, "texto sin cerrar", ini, minimo(i, hasta), "falta la comilla de cierre " + texto_de_bytes([comilla], 0, 1), "")
             devolver -1
         ch = cs[i]
         si ch == comilla:
@@ -281,7 +281,7 @@ func cadena(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
             i += 2
             continuar
         si ch == 125:
-            fallar(lx.err, "llave `}}` sin pareja", i, i + 1, "no hay ninguna `{{` abierta", "para escribir una llave literal usa `}}}}`")
+            fallo_lexico(lx.err, "llave `}}` sin pareja", i, i + 1, "no hay ninguna `{{` abierta", "para escribir una llave literal usa `}}}}`")
             devolver -1
         si ch == 123:
             abre = i
@@ -291,7 +291,7 @@ func cadena(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
             dentro = 0
             mientras profundidad > 0:
                 si i >= hasta o cs[i] == 10:
-                    fallar(lx.err, "falta cerrar la llave `{{` del texto", abre, abre + 1, "esta llave no se cierra", "para escribir una llave literal usa `{{{{`")
+                    fallo_lexico(lx.err, "falta cerrar la llave `{{` del texto", abre, abre + 1, "esta llave no se cierra", "para escribir una llave literal usa `{{{{`")
                     devolver -1
                 x = cs[i]
                 si dentro != 0:
@@ -333,7 +333,7 @@ func cadena(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
                 valor = 0
             si valor < 0:
                 fin_esc = i + 1 + ancho_de(esc)
-                fallar(lx.err, "secuencia de escape desconocida `\\" + texto_de_bytes(cs, i + 1, fin_esc) + "`", i, fin_esc, "no es una secuencia válida", "las secuencias válidas son \\n \\t \\r \\\\ \\\" \\' \\0")
+                fallo_lexico(lx.err, "secuencia de escape desconocida `\\" + texto_de_bytes(cs, i + 1, fin_esc) + "`", i, fin_esc, "no es una secuencia válida", "las secuencias válidas son \\n \\t \\r \\\\ \\\" \\' \\0")
                 devolver -1
             agregar(s, valor)
             i += 2
@@ -459,7 +459,7 @@ func tokenizar(lx: Lexico, desde: entero, hasta: entero, toks: Tokens) -> boolea
                     sacar(pila)
                     meter(toks, Tok.t_desangria, ini_linea, i, 0, 0)
                 si ancho != pila[largo(pila) - 1]:
-                    devolver fallar(lx.err, "sangría inconsistente", ini_linea, i, "este nivel de sangría no coincide con ningún bloque anterior", "usa siempre la misma cantidad de espacios por nivel (se recomiendan 4)")
+                    devolver fallo_lexico(lx.err, "sangría inconsistente", ini_linea, i, "este nivel de sangría no coincide con ningún bloque anterior", "usa siempre la misma cantidad de espacios por nivel (se recomiendan 4)")
             inicio_linea = falso
 
         c = cs[i]
@@ -504,7 +504,7 @@ func tokenizar(lx: Lexico, desde: entero, hasta: entero, toks: Tokens) -> boolea
                 n = simbolo(cs, i, hasta, toks)
                 si n == 0:
                     fin_c = i + ancho_de(c)
-                    devolver fallar(lx.err, "carácter inesperado `" + texto_de_bytes(cs, i, fin_c) + "`", i, fin_c, "Rau no reconoce este símbolo", "")
+                    devolver fallo_lexico(lx.err, "carácter inesperado `" + texto_de_bytes(cs, i, fin_c) + "`", i, fin_c, "Rau no reconoce este símbolo", "")
                 si c == 40 o c == 91 o c == 123:
                     parens += 1
                 sino si (c == 41 o c == 93 o c == 125) y parens > 0:

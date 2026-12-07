@@ -84,7 +84,7 @@ func fallo(ctx: entero) -> entero:
     devolver ctx + CTX_MENSAJE
 
 # Deja en `ctx` el error cuyo mensaje es el dato fijo `d`.
-func fallar(ctx: entero, d: entero):
+func error_fijo(ctx: entero, d: entero):
     tira_dato(fallo(ctx), d)
 
 func desbordamiento() -> entero:

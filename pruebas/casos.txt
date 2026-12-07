@@ -6049,3 +6049,31 @@ imprimir(sin_cuerpo())
 === error
 el programa pide `sin_cuerpo` al anfitrión
 impleméntala en Rau
+=== caso 464
+func mitad(n: entero) -> entero:
+    si n % 2 != 0:
+        fallar("{n} no es par")
+    devolver n // 2
+afirmar(mitad(4) == 2, "la mitad de 4")
+imprimir(mitad(10))
+l = [1, 2]
+afirmar(largo(l) == 2, "dos")
+imprimir("bien")
+=== salida
+5
+bien
+=== caso 465
+func mitad(n: entero) -> entero:
+    si n % 2 != 0:
+        fallar("{n} no es par")
+    devolver n // 2
+nombres = ["a", "b"]
+imprimir(mitad(6))
+imprimir(mitad(7))
+=== error
+7 no es par
+=== caso 466
+x = [1, 2, 3]
+afirmar(suma(x) == 7, "suman {suma(x)}, no 7")
+=== error
+suman 6, no 7

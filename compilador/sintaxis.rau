@@ -168,7 +168,7 @@ func describir(t: Tokens, i: entero) -> texto:
 # ---------- Errores ----------
 
 func error(p: Analizador, mensaje: texto, ini: entero, fin: entero, etiqueta: texto, nota: texto):
-    fallar(p.err, mensaje, ini, fin, etiqueta, nota)
+    fallo_lexico(p.err, mensaje, ini, fin, etiqueta, nota)
 
 # El error en el token actual, que es donde está el analizador.
 func error_aqui(p: Analizador, mensaje: texto, etiqueta: texto, nota: texto):

@@ -4910,6 +4910,7 @@ error: `dividir` espera 2 argumentos, pero recibe 1
   |
 1 | x = dividir("a")
   |     ^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `dividir(texto, texto)`
 1 error encontrado
 === caso 424
 x = unir([1], ",")
@@ -4964,6 +4965,7 @@ error: `aleatorio` espera 0 argumentos, pero recibe 1
   |
 1 | x = aleatorio(1)
   |     ^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: `aleatorio` no recibe nada: se llama `aleatorio()`
 1 error encontrado
 === caso 429
 x = reemplazar(q, 1, "a")
@@ -8526,7 +8528,7 @@ error: la función `saltar` no existe
    |
 21 |         saltar()
    |         ^^^^^^ nombre desconocido
-   = ayuda: ¿quisiste decir `sacar`?
+   = ayuda: ¿quisiste decir `fallar`?
 1 error encontrado
 === caso 537
 externa tipo Nodo
@@ -9377,4 +9379,14 @@ error: `raiz` es un nombre integrado
   |
 1 | global raiz = ""
   |        ^^^^ elige otro nombre
+1 error encontrado
+=== caso 553
+afirmar(verdadero)
+=== diagnostico
+error: `afirmar` espera 2 argumentos, pero recibe 1
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | afirmar(verdadero)
+  | ^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `afirmar(booleano, texto)`
 1 error encontrado

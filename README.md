@@ -168,6 +168,7 @@ Cada etiqueta `vX.Y.Z` del repositorio publica `rau` para Linux y Windows x86-64
 ```bash
 rau ejemplos/hola.rau              # compilar a código máquina y ejecutar (en Linux)
 rau comprobar ejemplos/primos.rau  # solo comprobar sintaxis y tipos
+rau probar ejemplos/pruebas.rau    # ejecuta sus pruebas (las funciones `prueba_...`)
 rau compilar ejemplos/hola.rau     # genera ./hola, que no necesita `rau` instalado
 rau wasm ejemplos/hola.rau         # compila a WebAssembly (node hola/rau.mjs hola/programa.wasm)
 rau formato programa.rau           # da formato al código (--comprobar solo avisa, --stdout lo muestra)
@@ -299,8 +300,8 @@ sh herramientas/probar-todo.sh    # pasa todas las pruebas y dice al final cuál
 Las pruebas están escritas en Rau y las ejecuta la propia `rau`:
 
 - `herramientas/probar-ejemplos.sh`: los ejemplos y los benchmarks contra sus salidas guardadas, en código máquina y en WebAssembly, el formato y el punto fijo (93 comprobaciones);
-- `pruebas/probar.rau`: 463 casos del lenguaje (`pruebas/casos.txt`) y 552 diagnósticos exactos (`pruebas/diagnosticos.txt`);
-- `pruebas/red.rau` (TCP y HTTP), `pruebas/orden.rau` (la orden `rau` desde fuera), `pruebas/lsp.rau` (368 respuestas del servidor de lenguaje) y `pruebas/documentacion.rau` (las 88 funciones integradas están documentadas);
+- `pruebas/probar.rau`: 466 casos del lenguaje (`pruebas/casos.txt`) y 553 diagnósticos exactos (`pruebas/diagnosticos.txt`);
+- `pruebas/red.rau` (TCP y HTTP), `pruebas/orden.rau` (la orden `rau` desde fuera), `pruebas/lsp.rau` (368 respuestas del servidor de lenguaje) y `pruebas/documentacion.rau` (las 90 funciones integradas están documentadas);
 - `web/construir.rau`, que falla si la web tiene un enlace interno roto;
 - con Node: `herramientas/probar-navegador.mjs` (31 programas en Chromium, con Playwright) , `probar-compilador-web.mjs` (el compilador para JavaScript) y `probar-juegos.mjs` (las clases de juego, con un motor de juguete).
 

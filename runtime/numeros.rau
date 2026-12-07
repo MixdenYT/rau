@@ -7,7 +7,7 @@ const ENTERO_MAXIMO = 9223372036854775807
 
 func rau_abs_entero(ctx: entero, n: entero) -> entero:
     si n == ENTERO_MINIMO:
-        fallar(ctx, desbordamiento())
+        error_fijo(ctx, desbordamiento())
         devolver 0
     si n < 0:
         devolver 0 - n
@@ -26,10 +26,10 @@ func cabe_producto(a: entero, b: entero) -> booleano:
 
 func rau_pot_entero(ctx: entero, a: entero, b: entero) -> entero:
     si b < 0:
-        fallar(ctx, dato("la potencia de enteros necesita un exponente que no sea negativo; usa decimales, por ejemplo `potencia(2.0, -1)`"))
+        error_fijo(ctx, dato("la potencia de enteros necesita un exponente que no sea negativo; usa decimales, por ejemplo `potencia(2.0, -1)`"))
         devolver 0
     si b > 4294967295:
-        fallar(ctx, desbordamiento())
+        error_fijo(ctx, desbordamiento())
         devolver 0
     # Elevando al cuadrado: la base solo se vuelve a multiplicar si todavía hace falta.
     base = a
@@ -38,13 +38,13 @@ func rau_pot_entero(ctx: entero, a: entero, b: entero) -> entero:
     mientras exponente > 0:
         si bits_y(exponente, 1) == 1:
             si no cabe_producto(resultado, base):
-                fallar(ctx, desbordamiento())
+                error_fijo(ctx, desbordamiento())
                 devolver 0
             resultado = resultado * base
         exponente = bits_der(exponente, 1)
         si exponente > 0:
             si no cabe_producto(base, base):
-                fallar(ctx, desbordamiento())
+                error_fijo(ctx, desbordamiento())
                 devolver 0
             base = base * base
     devolver resultado
