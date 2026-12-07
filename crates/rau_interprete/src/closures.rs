@@ -236,7 +236,7 @@ impl<'h> Compilador<'h> {
             Expr::Texto(_) | Expr::ATexto(_) | Expr::Leer(..) => Tipo::Texto,
             Expr::Mat(m, ..) => m.resultado(),
             Expr::Lib(
-                Lib::Dividir | Lib::Letras | Lib::Unir | Lib::Ordenar | Lib::Invertir | Lib::ContieneLista | Lib::Sacar | Lib::SacarEn | Lib::Insertar | Lib::Sublista | Lib::Suma | Lib::Claves | Lib::Valores | Lib::Tiene | Lib::Quitar
+                Lib::Dividir | Lib::Letras | Lib::Unir | Lib::Ordenar | Lib::Invertir | Lib::ContieneLista | Lib::Sacar | Lib::SacarEn | Lib::Insertar | Lib::Sublista | Lib::Suma | Lib::MinimoLista | Lib::MaximoLista | Lib::Claves | Lib::Valores | Lib::Tiene | Lib::Quitar
                 | Lib::Bytes | Lib::TextoDeBytes | Lib::LeerBytes | Lib::LeerEntrada | Lib::EscribirBytes | Lib::Argumentos | Lib::EjecutarPrograma,
                 ..,
             ) => sin_listas(),

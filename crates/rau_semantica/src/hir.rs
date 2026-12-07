@@ -256,6 +256,8 @@ pub enum Lib {
     Repetir,
     /// `suma(lista)`: la suma de una lista de enteros o de decimales (0 si está vacía).
     Suma,
+    /// `minimo(lista)` y `maximo(lista)`: el menor y el mayor de una lista de números (error si está vacía).
+    MinimoLista, MaximoLista,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

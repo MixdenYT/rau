@@ -53,13 +53,13 @@ function expr(tipo, hondo, vars) {
         () => `(${x('e')} ${uno(['+', '-', '*', '//', '%'])} ${x('e')})`,
         () => `abs(${x('e')})`, () => `minimo(${x('e')}, ${x('e')})`, () => `maximo(${x('e')}, ${x('e')})`,
         () => `potencia(${x('e')}, ${uno(['0', '1', '2', '3', '10', '62', '63', '64', '-1'])})`,
-        () => `entero(${x('t')})`, () => `suma(${x('E')})`, () => `posicion(${x('t')}, ${x('t')})`, () => `entero(empieza_con(${x('t')}, ${x('t')}))`, () => `entero(termina_con(${x('t')}, ${x('t')}))`, () => `entero(${x('d')})`, () => `entero(${x('b')})`,
+        () => `entero(${x('t')})`, () => `suma(${x('E')})`, () => `minimo(${x('E')})`, () => `maximo(${x('E')})`, () => `posicion(${x('t')}, ${x('t')})`, () => `entero(empieza_con(${x('t')}, ${x('t')}))`, () => `entero(termina_con(${x('t')}, ${x('t')}))`, () => `entero(${x('d')})`, () => `entero(${x('b')})`,
         () => `piso(${x('d')})`, () => `techo(${x('d')})`, () => `redondear(${x('d')})`,
         () => `largo(${x(uno(['t', 'E', 'T', 'M', 'D']))})`,
         () => `${x('E')}[${x('e')}]`, () => `${x('M')}[${x('t')}]`, () => `sacar(${x('E')})`,
         () => `crear_fecha(${uno(['2024', '1970', '1969', '1', '9999', '2023', '-1', '0'])}, ${uno(['1', '2', '12', '13', '0'])}, ${uno(['1', '28', '29', '30', '31', '32', '0'])}, ${uno(['0', '23', '24', '-1'])}, ${uno(['0', '59', '60'])}, ${uno(['0', '59', '60'])})`,
         () => `(-${x('e')})`,
-        () => `doble(${x('e')})`, () => `suma(${x('E')})`, () => `${x('P')}.x`, () => `${x('P')}.otros[${x('e')}]`, () => `largo(${x('P')}.otros)`,
+        () => `doble(${x('e')})`, () => `sumar_lista(${x('E')})`, () => `${x('P')}.x`, () => `${x('P')}.otros[${x('e')}]`, () => `largo(${x('P')}.otros)`,
         () => `entero(color(${x('e')}))`, () => `${x('L')}[${x('e')}][${x('e')}]`, () => `largo(${x(uno(['L', 'N', 'Q']))})`, () => `${x('Q')}[${x('e')}].x`, () => `${x('C')}.punto.x`, () => `entero(${x('C')}.color)`, () => `suma(${x('L')}[${x('e')}])`, () => `hondo(${uno(['0', '5', '100', '9000', '11000', '-1'])})`, () => `mover(${x('P')}, ${x('e')}).x`,
       ])();
     case 'd':
@@ -247,7 +247,7 @@ func mezcla(a: texto, n: entero) -> texto:
         devolver a
     devolver mezcla(a + texto(n), n - 1)
 
-func suma(xs: lista[entero]) -> entero:
+func sumar_lista(xs: lista[entero]) -> entero:
     total = 0
     para x en xs:
         total += x

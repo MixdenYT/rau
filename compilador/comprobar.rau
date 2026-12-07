@@ -529,6 +529,20 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             devolver c_error(c)
         c.t = elem
         devolver hp(c.h, H.h_lib, LIB_SUMA, h_lista(c.h, [h]), elem, 0, ar.ini[e], ar.fin[e])
+    si (nombre == "minimo" o nombre == "maximo") y n_args == 1:
+        h = un_argumento(c, nombre, e, amb)
+        t = c.t
+        si t == T_ERROR:
+            devolver c_error(c)
+        elem = c.tipos.elemento[t]
+        si elem != T_ENTERO y elem != T_DECIMAL:
+            informar_en(c, "`{nombre}` espera 2 números o una lista de números", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            devolver c_error(c)
+        cual = LIB_MINIMO_LISTA
+        si nombre == "maximo":
+            cual = LIB_MAXIMO_LISTA
+        c.t = elem
+        devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), elem, 0, ar.ini[e], ar.fin[e])
     si nombre == "sublista":
         si n_args != 3:
             informar_en(c, "`sublista` espera 3 argumentos (la lista, desde dónde y hasta dónde), pero recibe {n_args}", e, "número de argumentos incorrecto", "")

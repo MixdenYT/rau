@@ -470,6 +470,36 @@ func rau_lib_suma(ctx: entero, l: entero) -> entero:
         s = r
     devolver s
 
+# El menor (`mayor` falso) o el mayor elemento de una lista de enteros o de decimales, como ranura.
+func extremo_de_lista(ctx: entero, l: entero, mayor: booleano) -> entero:
+    n = leer32(l + L_LARGO)
+    si n == 0:
+        si mayor:
+            fallar(ctx, dato("no se puede calcular el máximo de una lista vacía"))
+        sino:
+            fallar(ctx, dato("no se puede calcular el mínimo de una lista vacía"))
+        devolver 0
+    decimales = leer32(l + L_ELEM) == ELEM_DECIMAL
+    r = elemento(l, 0)
+    para i en rango(1, n):
+        x = elemento(l, i)
+        gana = x < r
+        si decimales:
+            gana = decimal_de_bits(x) < decimal_de_bits(r)
+            si mayor:
+                gana = decimal_de_bits(x) > decimal_de_bits(r)
+        sino si mayor:
+            gana = x > r
+        si gana:
+            r = x
+    devolver r
+
+func rau_lib_minimo_lista(ctx: entero, l: entero) -> entero:
+    devolver extremo_de_lista(ctx, l, falso)
+
+func rau_lib_maximo_lista(ctx: entero, l: entero) -> entero:
+    devolver extremo_de_lista(ctx, l, verdadero)
+
 # ---------- Azar y tiempo ----------
 
 # El estado del generador de números aleatorios (SplitMix64). Sin `semilla`, arranca con la hora.

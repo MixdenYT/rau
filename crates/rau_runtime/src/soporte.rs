@@ -1991,6 +1991,38 @@ pub extern "C" fn rau_lib_suma(ctx: PCtx, l: *mut Lista) -> u64 {
     }
 }
 
+/// El menor (`mayor` falso) o el mayor elemento de una lista de enteros o de decimales, como ranura.
+fn extremo_de_lista(ctx: PCtx, l: *mut Lista, mayor: bool) -> u64 {
+    let l = unsafe { &*l };
+    let xs = l.elementos();
+    let Some(&primero) = xs.first() else {
+        let cual = if mayor { "máximo" } else { "mínimo" };
+        unsafe { (*ctx).fallar(format!("no se puede calcular el {cual} de una lista vacía")) };
+        return 0;
+    };
+    xs.iter().fold(primero, |r, &x| {
+        let gana = if l.elem == ELEM_DECIMAL {
+            let (a, b) = (f64::from_bits(x), f64::from_bits(r));
+            if mayor { a > b } else { a < b }
+        } else if mayor {
+            (x as i64) > (r as i64)
+        } else {
+            (x as i64) < (r as i64)
+        };
+        if gana { x } else { r }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_minimo_lista(ctx: PCtx, l: *mut Lista) -> u64 {
+    extremo_de_lista(ctx, l, false)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_maximo_lista(ctx: PCtx, l: *mut Lista) -> u64 {
+    extremo_de_lista(ctx, l, true)
+}
+
 /// `leer(mensaje)`: consume el mensaje y devuelve la línea leída.
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_leer(ctx: PCtx, mensaje: *mut Texto) -> *mut Texto {

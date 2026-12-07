@@ -1359,6 +1359,9 @@ imprimir(s, m, sublista([P(\"x\"), P(\"y\")], 1, 2))
     let vacia = "v: lista[entero] = []\nimprimir(suma([1, 2, 3]), suma([1.5, 2.25]), suma(v), suma([9223372036854775807, -1, -5]))\n";
     assert_eq!(ok_jit(vacia), "6 3.75 0 9223372036854775801\n");
     error_jit("imprimir(suma([9223372036854775807, 1]))\n", "desbordamiento");
+    assert_eq!(ok_jit("imprimir(minimo([3, -1, 2]), maximo([3, -1, 2]), minimo([2.5, 1.5]), maximo([2.5, 1.5, 9.0]), maximo([7]), minimo(4, 2))\n"), "-1 3 1.5 9.0 7 2\n");
+    error_jit("v: lista[entero] = []\nimprimir(maximo(v))\n", "no se puede calcular el máximo de una lista vacía");
+    error_contiene("imprimir(minimo(5))\n", "`minimo` espera 2 números o una lista de números");
     error_contiene("imprimir(suma([\"a\"]))\n", "`suma` necesita una lista de números");
 }
 

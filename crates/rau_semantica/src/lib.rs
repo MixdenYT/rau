@@ -1699,6 +1699,16 @@ impl Comprobador {
                     };
                     (Expr::Leer(Box::new(mensaje), Pos::de(&e.span)), Tipo::Texto)
                 }
+                "minimo" | "maximo" if args.len() == 1 => {
+                    let (h, t) = self.un_argumento(nombre, args, &e.span, amb);
+                    if t == Tipo::Error { return error; }
+                    let Some(elem @ (Tipo::Entero | Tipo::Decimal)) = t.elemento() else {
+                        self.error(Diagnostico::new(format!("`{nombre}` espera 2 números o una lista de números"), args[0].span.clone(), format!("esto es {t}")));
+                        return error;
+                    };
+                    let lib = if nombre == "minimo" { Lib::MinimoLista } else { Lib::MaximoLista };
+                    (Expr::Lib(lib, vec![h], elem, Pos::de(&e.span)), elem)
+                }
                 "abs" | "raiz" | "piso" | "techo" | "redondear" | "potencia" | "minimo" | "maximo"
                 | "sen" | "cos" | "tan" | "asen" | "acos" | "atan" | "atan2" => {
                     let n = if matches!(nombre.as_str(), "potencia" | "minimo" | "maximo" | "atan2") { 2 } else { 1 };
