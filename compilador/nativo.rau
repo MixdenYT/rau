@@ -777,6 +777,11 @@ func x_marco(c: lista[entero], w: entero, op: entero, reg: entero, d: entero):
     si rex != 64:
         agregar(c, rex)
     x_op(c, op)
+    # (Si el desplazamiento cabe en un byte, la forma corta.)
+    si d >= -128 y d <= 127:
+        agregar(c, 69 + reg % 8 * 8)
+        agregar(c, (d + 256) % 256)
+        devolver
     agregar(c, 133 + reg % 8 * 8)
     n32(c, d)
 
@@ -787,12 +792,21 @@ func x_memoria(c: lista[entero], w: entero, op: entero, reg: entero, indice: ent
         rex += 2
     agregar(c, rex)
     x_op(c, op)
+    # (Sin desplazamiento, o de un byte si cabe: las formas cortas.)
+    modo = 128
+    si d == 0:
+        modo = 0
+    sino si d >= -128 y d <= 127:
+        modo = 64
     si indice >= 0:
-        agregar(c, 132 + reg % 8 * 8)
+        agregar(c, modo + 4 + reg % 8 * 8)
         agregar(c, indice % 8 * 8 + 7)
     sino:
-        agregar(c, 135 + reg % 8 * 8)
-    n32(c, d)
+        agregar(c, modo + 7 + reg % 8 * 8)
+    si modo == 64:
+        agregar(c, (d + 256) % 256)
+    sino si modo == 128:
+        n32(c, d)
 
 # Instrucciones de decimales (SSE): el prefijo (`pref`: 102, 242, 243 o 0 si no lleva), 0F y `op`. `w` 1 para mover
 # 64 bits entre un registro entero y uno de decimales. Entre registros (`rm` es un registro, de decimales o entero):
@@ -881,6 +895,12 @@ func x_ri(c: lista[entero], w: entero, grupo: entero, reg: entero, n: entero):
     rex = 64 + w * 8 + reg // 8
     si rex != 64:
         agregar(c, rex)
+    # (Con un número de un byte, la forma corta: 83 /grupo ib.)
+    si n >= -128 y n <= 127:
+        agregar(c, 131)
+        agregar(c, 192 + grupo * 8 + reg % 8)
+        agregar(c, (n + 256) % 256)
+        devolver
     agregar(c, 129)
     agregar(c, 192 + grupo * 8 + reg % 8)
     n32(c, n)
@@ -1680,6 +1700,18 @@ func constante_a_la_derecha(t: Traduccion):
 # Una comparación de enteros: deja un 1 o un 0 en un registro nuevo.
 func comparar(t: Traduccion, w: entero, cc: entero):
     k = largo(t.v_que) - 1
+    # Una constante a la izquierda: se compara al revés (`3 < x` es `x > 3`), sin pasarla a un registro.
+    vi = t.v_dato[k - 1]
+    si t.v_que[k - 1] == EN_CONST y t.v_que[k] != EN_CONST y ((w == 1 y cabe32(vi)) o (w == 0 y vi >= 0 y vi <= 4294967295)):
+        ry = leer_registro(t, k, -1)
+        si vi == 0:
+            x_rr(t.c, w, 133, ry, ry)
+        sino:
+            x_ri(t.c, w, 7, ry, vi)
+        soltar(t)
+        soltar(t)
+        empujar(t, EN_BANDERAS, [0, 1, 7, 6, 4, 5, 3, 2, 8, 9, 10, 11, 15, 14, 13, 12][cc])
+        devolver
     rx = leer_registro(t, k - 1, -1)
     v = t.v_dato[k]
     si t.v_que[k] == EN_CONST y v == 0:
@@ -2181,7 +2213,7 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
         llamada_push(t, a)
         devolver
     si n_args == 2 y n_res == 1 y es_del_runtime(t, a, "rau_lib_largo_texto"):
-        llamada_largo_texto(t, a)
+        llamada_largo_texto(t, a, falso)
         devolver
     soltar_alias_de_r10_r11(t)
     para k en rango(base, largo(t.v_que)):
@@ -2439,7 +2471,9 @@ func llamada_push(t: Traduccion, a: entero):
 #     sub dword [t], 1; jz devolver_y_llamar; jmp fin; cero: xor r, r; jmp fin;
 #     devolver_y_llamar: mov dword [t], 1; llamar: (ctx, t); call; mov r, rax; fin:
 # Antes, todo como para una llamada (lo que cambia en ella tiene que estar igual por los dos caminos).
-func llamada_largo_texto(t: Traduccion, a: entero):
+# Con `prestado`, el texto no se suelta (ni lo contó nadie antes: ver `largo_de_prestado`): por el camino corto no se
+# toca su cuenta; por el de la llamada, que sí lo suelta, se cuenta justo antes.
+func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
     c = t.c
     base = largo(t.v_que) - 2
     soltar_alias_de_r10_r11(t)
@@ -2486,10 +2520,12 @@ func llamada_largo_texto(t: Traduccion, a: entero):
     c += [15, 133, 0, 0, 0, 0]
     a_llamar_2 = largo(c) - 4
     # sub dword [t], 1; jz devolver_y_llamar; jmp fin
-    x_memoria(c, 0, 131, 5, rt, 0)
-    agregar(c, 1)
-    c += [15, 132, 0, 0, 0, 0]
-    a_devolver = largo(c) - 4
+    a_devolver = -1
+    si no prestado:
+        x_memoria(c, 0, 131, 5, rt, 0)
+        agregar(c, 1)
+        c += [15, 132, 0, 0, 0, 0]
+        a_devolver = largo(c) - 4
     c += [233, 0, 0, 0, 0]
     a_fin = largo(c) - 4
     # cero: xor r, r; jmp fin
@@ -2498,12 +2534,17 @@ func llamada_largo_texto(t: Traduccion, a: entero):
     c += [233, 0, 0, 0, 0]
     a_fin_2 = largo(c) - 4
     # devolver_y_llamar: mov dword [t], 1
-    parchear(c, a_devolver, largo(c))
-    x_memoria(c, 0, 199, 0, rt, 0)
-    n32(c, 1)
+    si no prestado:
+        parchear(c, a_devolver, largo(c))
+        x_memoria(c, 0, 199, 0, rt, 0)
+        n32(c, 1)
     # llamar:
     parchear(c, a_llamar, largo(c))
     parchear(c, a_llamar_2, largo(c))
+    si prestado:
+        # add dword [t], 1
+        x_memoria(c, 0, 131, 0, rt, 0)
+        agregar(c, 1)
     si usa_registros(t.nat, a):
         # ctx a rsi y t a rdi, sin pisar uno con otro.
         si rc == 7 y rt == 6:
@@ -2594,17 +2635,42 @@ func saltar_a(t: Traduccion, profundidad: entero, cc: entero):
     si marco.que[k] != 3 y marco.resultados[k] > 0:
         agregar(t.nat.errores, "un salto que lleva un valor")
     volcar(t, SIEMPRE)
+    si marco.que[k] == 3:
+        salto_atras(c, cc, marco.inicio[k], -1)
+        devolver
     si cc < 0:
         alinear_salto(c, 5)
         agregar(c, 233)
     sino:
         alinear_salto(c, 6)
         c += [15, 128 + cc]
-    si marco.que[k] == 3:
-        n32(c, marco.inicio[k] - largo(c) - 4)
+    agregar(marco.salidas[k], largo(c))
+    c += [0, 0, 0, 0]
+
+# Un salto hacia atrás, a `destino` (con la condición `cc`, o sin ella si es -1): si está cerca, en su forma corta de
+# dos bytes. `ini_par`: dónde empieza la comparación que se funde con él (ver `alinear_par`), o -1.
+func salto_atras(c: lista[entero], cc: entero, destino: entero, ini_par: entero):
+    # (Con sitio para lo que la alineación pueda añadir delante.)
+    corto = destino - (largo(c) + 34) >= -128
+    n = 2
+    si no corto:
+        n = 5 + entero(cc >= 0)
+    si ini_par >= 0:
+        alinear_par(c, ini_par, n)
     sino:
-        agregar(marco.salidas[k], largo(c))
-        c += [0, 0, 0, 0]
+        alinear_salto(c, n)
+    si corto:
+        si cc < 0:
+            agregar(c, 235)
+        sino:
+            agregar(c, 112 + cc)
+        agregar(c, (destino - largo(c) - 1 + 256) % 256)
+    sino:
+        si cc < 0:
+            agregar(c, 233)
+        sino:
+            c += [15, 128 + cc]
+        n32(c, destino - largo(c) - 4)
 
 # Deja el resultado de la función (la entrada de arriba) en `rax` y vuelve: leave; ret 8 × parámetros.
 func volver(t: Traduccion, vivo: booleano):
@@ -5239,6 +5305,15 @@ func indice_de_lista(t: Traduccion, l: Lector) -> booleano:
         empujar_variable(t, a)
         empujar_variable(t, vars[1])
         arriba = largo(t.v_que) - 1
+        si t.v_que[arriba - 1] == EN_CONST y cabe32(t.v_dato[arriba - 1]) y t.v_que[arriba] != EN_CONST:
+            # Un índice que es una constante: cmp n, k, y fuera si n no es mayor («below or equal»).
+            x_ri(t.c, 1, 7, leer_registro(t, arriba, -1), t.v_dato[arriba - 1])
+            soltar(t)
+            soltar(t)
+            t.cc_reg = -1
+            empujar(t, EN_BANDERAS, 6)
+            l.pos = fin - 2
+            devolver verdadero
         ra = leer_registro(t, arriba - 1, -1)
         x_rr(t.c, 1, 59, ra, leer_registro(t, arriba, ra))
         soltar(t)
@@ -5471,6 +5546,18 @@ func direccion_de_elemento(t: Traduccion, l: Lector) -> booleano:
     empujar_variable(t, vars[1])
     arriba = largo(t.v_que) - 1
     ra = leer_registro(t, arriba - 1, -1)
+    si t.v_que[arriba] == EN_CONST y t.v_dato[arriba] >= 0 y t.v_dato[arriba] < 16777216:
+        # Un índice que es una constante: `lea r32, [datos + i × 8]`, con la cuenta ya hecha.
+        r = tomar(t, ra, -1)
+        desplazamiento = t.v_dato[arriba]
+        si escala == 3:
+            desplazamiento = desplazamiento * 8
+        x_lea32(t.c, r, ra, -1, 0, desplazamiento)
+        soltar(t)
+        soltar(t)
+        empujar(t, EN_REG, r)
+        l.pos = fin
+        devolver verdadero
     ri = leer_registro(t, arriba, ra)
     r = tomar(t, ra, ri)
     x_lea32(t.c, r, ra, ri, escala, 0)
@@ -5478,6 +5565,37 @@ func direccion_de_elemento(t: Traduccion, l: Lector) -> booleano:
     soltar(t)
     empujar(t, EN_REG, r)
     l.pos = fin
+    devolver verdadero
+
+# El largo de un texto prestado: contarlo (si no es nulo) para pasárselo a `rau_lib_largo_texto`, que lo suelta,
+#     local.get x; i64.eqz; i32.eqz; if; (contar x); end; local.get 0; local.get x; i32.wrap_i64; call largo
+# es mirar su largo sin tocar su cuenta (ver `llamada_largo_texto`). Deja `l` detrás del `call`.
+func largo_de_prestado(t: Traduccion, l: Lector) -> booleano:
+    si t.m.b[tras_numero(t.m, l.pos)] != 80:
+        devolver falso
+    patron = [-1, 80, 69, 4, 64, 32, -1, 167, 32, -1, 167, 40, 2, 0, 65, 1, 106, 54, 2, 0, 11, 32, 0, 32, -1, 167, 16]
+    vars = [-1]
+    fin = coincide(t.m, l.pos, patron, vars)
+    si fin < 0:
+        devolver falso
+    x = vars[0]
+    lf = Lector(t.m.b, fin)
+    indice = l_u(lf)
+    si indice >= largo(t.m.imp_tipo) o t.es_constante[x] o t.es_constante[0] o t.copia_de[0] >= 0:
+        devolver falso
+    a = resolver(t.nat, t.m, indice)
+    si no es_del_runtime(t, a, "rau_lib_largo_texto"):
+        devolver falso
+    si t.copia_de[x] >= 0:
+        t.lecturas[t.copia_de[x]] -= 4
+    sino:
+        t.lecturas[x] -= 4
+    t.lecturas[0] -= 1
+    materializar_todas(t)
+    empujar_variable(t, 0)
+    empujar_variable(t, x)
+    llamada_largo_texto(t, a, verdadero)
+    l.pos = lf.pos
     devolver verdadero
 
 # Contar una referencia más: `local.get p; i32.wrap; local.get p; i32.wrap; i32.load k; i32.const 1; i32.add;
@@ -6820,7 +6938,9 @@ func releer_cerca(ops: lista[entero], var: lista[entero], saltos: lista[entero],
                 agregar(pendientes[largo(pendientes) - 1], v)
     # La última lectura de un campo que vale (j de su `local.set T`), o -1; y dónde empezó lo que se va viendo.
     para j en rango(3, ni):
-        si ops[j] != 41 o ops[j - 1] != 167 o ops[j - 2] != 32 o que[j - 2] != -1:
+        # (También los campos de 32 bits, `i32.load d; i64.extend_i32_u`: el largo y los datos de una lista.)
+        corta = ops[j] == 40 y ops[j + 1] == 173 y que[j + 1] == -1
+        si (ops[j] != 41 y no corta) o ops[j - 1] != 167 o ops[j - 2] != 32 o que[j - 2] != -1:
             continuar
         base = raiz_de(var[j - 2], j - 2, copia_x, copia_en, copia_hasta)
         d = var[j]
@@ -6832,7 +6952,12 @@ func releer_cerca(ops: lista[entero], var: lista[entero], saltos: lista[entero],
         mientras q >= 3 y pasos <= CERCA:
             pasos += 1
             op = ops[q]
-            si op == 33 y ops[q - 1] == 41 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y var[q - 1] == d y que[q - 3] == -1 y que[q - 1] == -1:
+            si no corta y op == 33 y ops[q - 1] == 41 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y var[q - 1] == d y que[q - 3] == -1 y que[q - 1] == -1:
+                t = var[q]
+                si escritas[t] == 1 y t >= np y t != base:
+                    hallada = t
+                romper
+            si corta y q >= 4 y op == 33 y ops[q - 1] == 173 y ops[q - 2] == 40 y ops[q - 3] == 167 y ops[q - 4] == 32 y raiz_de(var[q - 4], q - 4, copia_x, copia_en, copia_hasta) == base y var[q - 2] == d y que[q - 4] == -1 y que[q - 2] == -1 y que[q - 1] == -1:
                 t = var[q]
                 si escritas[t] == 1 y t >= np y t != base:
                     hallada = t
@@ -6842,7 +6967,7 @@ func releer_cerca(ops: lista[entero], var: lista[entero], saltos: lista[entero],
             si op == 55 y ops[q - 1] == 32 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y que[q - 3] == -1 y que[q - 1] == -1:
                 si var[q] == d:
                     t = var[q - 1]
-                    si t != base:
+                    si t != base y no corta:
                         hallada = t
                     romper
                 si var[q] >= d + 8 o var[q] + 8 <= d:
@@ -6906,6 +7031,8 @@ func releer_cerca(ops: lista[entero], var: lista[entero], saltos: lista[entero],
         que[j - 2] = -10 - hallada
         que[j - 1] = -2
         que[j] = -2
+        si corta:
+            que[j + 1] = -2
         leidas[var[j - 2]] -= 1
         leidas[hallada] += 1
         cambio = verdadero
@@ -7605,6 +7732,35 @@ func comprobacion_tras_llamar(b: lista[entero], pos: entero) -> lista[entero]:
         devolver sin_bytes()
     devolver [k, p, p + 13]
 
+# Lo mismo, con lo que sea dentro del `si` (apuntar la posición, soltar algo): tras la llamada en `pos`,
+# `[local.set x | drop] local.get 0; i64.load 0; i64.const 0; i64.ne; if … end`. Devuelve [dónde empieza la
+# comprobación, dónde acaba] o nada.
+func comprobacion_de_error(b: lista[entero], pos: entero) -> lista[entero]:
+    p = pos
+    si b[p] == 33:
+        l = Lector(b, p + 1)
+        l_u(l)
+        p = l.pos
+    sino si b[p] == 26:
+        p += 1
+    si no sigue_con(b, p, [32, 0, 41, 3, 0, 66, 0, 82, 4, 64]):
+        devolver sin_bytes()
+    l = Lector(b, p + 10)
+    abiertos = 1
+    mientras abiertos > 0 y l.pos < largo(b):
+        op = b[l.pos]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            abiertos += 1
+            l.pos += 1
+        sino si op == 11:
+            abiertos -= 1
+        sino si op == 5:
+            devolver sin_bytes()
+        sino:
+            saltar_instruccion(l, op)
+    devolver [p, l.pos]
+
 # Un cero del tipo `tipo`.
 func cero_de(tipo: entero) -> lista[entero]:
     si tipo == 124:
@@ -8163,6 +8319,13 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             continuar
         si op == 32 y restar_cuenta(t, l):
             continuar
+        si op == 32 y largo_de_prestado(t, l):
+            # (Mirar el largo de un texto no da errores: la comprobación de detrás sobra.)
+            sobra = comprobacion_de_error(m.b, l.pos)
+            si largo(sobra) > 0:
+                sobra_ini = sobra[0]
+                sobra_fin = sobra[1]
+            continuar
         si op == 32 y (contar_referencia(t, l) o soltar_cuenta(t, l)):
             continuar
         # `local.set x; local.get x` con una temporal que no se vuelve a leer: el valor se queda en la pila tal cual.
@@ -8385,9 +8548,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 x_marco(c, 1, 59, p, d_local(t, info[2]))
             sino:
                 x_rr(c, 1, 59, p, t.local_reg[info[2]])
-            alinear_par(c, ini_par, 6)
-            c += [15, 128 + contraria(condiciones[info[3] - 81])]
-            n32(c, info[4] - largo(c) - 4)
+            salto_atras(c, contraria(condiciones[info[3] - 81]), info[4], ini_par)
             t.cc_reg = -1
             saltar_a(t, 1, -1)
             vivo = falso
