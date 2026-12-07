@@ -183,6 +183,12 @@ func rau_lib_existe_archivo(ctx: entero, ruta: entero) -> entero:
     rau_soltar(ruta)
     devolver entero(r == 1)
 
+# `es_carpeta(ruta)`: si en esa ruta hay una carpeta (lo que el sistema dice que existe y no es un archivo).
+func rau_lib_es_carpeta(ctx: entero, ruta: entero) -> entero:
+    r = pedir_al_sistema(8, ruta + TX_BYTES, largo_de_texto(ruta), 0, 0)
+    rau_soltar(ruta)
+    devolver entero(r == -2)
+
 # El tamaño y la fecha de un archivo (`op` 8). -1: el anfitrión no sabe darlos; -3: no existe; -2: no es un archivo.
 func estado_de_archivo(ctx: entero, ruta: entero, cual: entero) -> entero:
     r = pedir_al_sistema(8, ruta + TX_BYTES, largo_de_texto(ruta), 0, cual)
