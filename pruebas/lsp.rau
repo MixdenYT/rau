@@ -1,0 +1,135 @@
+# Prueba el servidor de lenguaje (`rau lsp`) con una sesión completa: abrir, cambiar, errores en vivo, formato,
+# completar e ir a la definición desde cada sitio de un programa. Lo que contesta tiene que ser lo apuntado en
+# `pruebas/esperado/lsp.txt` (una respuesta por línea, con `BASE` en lugar de la carpeta de la prueba).
+#
+#     rau pruebas/lsp.rau [rau] [--guardar]     (por defecto, target/rau-propio/rau; desde la raíz del repositorio)
+#
+# Necesita `sh` para darle la sesión por la entrada y guardar lo que escribe.
+
+const C = "target/pruebas_lsp"
+const ESPERADO = "pruebas/esperado/lsp.txt"
+
+# Un texto como literal de JSON.
+func json(t: texto) -> texto:
+    r = reemplazar(t, "\\", "\\\\")
+    r = reemplazar(r, "\"", "\\\"")
+    r = reemplazar(r, "\n", "\\n")
+    r = reemplazar(r, "\t", "\\t")
+    devolver "\"" + r + "\""
+
+func cambio(uri: texto, version: entero, contenido: texto) -> texto:
+    devolver "{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didChange\",\"params\":{{\"textDocument\":{{\"uri\":{json(uri)},\"version\":{version}}},\"contentChanges\":[{{\"text\":{json(contenido)}}}]}}}}"
+
+func abrir(uri: texto, contenido: texto) -> texto:
+    devolver "{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{{\"textDocument\":{{\"uri\":{json(uri)},\"languageId\":\"rau\",\"version\":1,\"text\":{json(contenido)}}}}}}}"
+
+func pedir(id: entero, metodo: texto, uri: texto, linea: entero, columna: entero) -> texto:
+    devolver "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":{json(metodo)},\"params\":{{\"textDocument\":{{\"uri\":{json(uri)}}},\"position\":{{\"line\":{linea},\"character\":{columna}}},\"options\":{{\"tabSize\":4,\"insertSpaces\":true}}}}}}"
+
+# Cuántas unidades UTF-16 ocupa una línea (las columnas del protocolo se cuentan así).
+func unidades(linea: texto) -> entero:
+    n = 0
+    para letra en letras(linea):
+        si largo(bytes(letra)) == 4:
+            n += 2
+        sino:
+            n += 1
+    devolver n
+
+args = argumentos_del_programa()
+rau = "target/rau-propio/rau"
+guardar = falso
+para a en args:
+    si a == "--guardar":
+        guardar = verdadero
+    sino:
+        rau = a
+ejecutar_programa("sh", ["-c", "rm -rf {C} && mkdir -p {C} && pwd > {C}/raiz.txt"])
+base = "{recortar(leer_archivo("{C}/raiz.txt"))}/{C}"
+escribir_archivo("{C}/mod.rau", "func f() -> entero:\n    devolver \"a\"\n")
+escribir_archivo("{C}/bien.rau", "func doble(n: entero) -> entero:\n    devolver n * 2\n")
+uri = "file://{base}/programa.rau"
+otro = "file://{base}/con%20espacio.rau"
+grande = "const MAX = 3\nglobal total = 0\nenumeracion Color:\n    rojo\n    verde\nestructura Punto:\n    px: entero\n    func mover(este, dx: entero):\n        este.px += dx\nfunc doble(n: entero) -> entero:\n    y2 = n + 1\n    devolver n * 2 + y2\np = Punto(1)\nc = Color.verde\nañadir = 3\nimprimir(\"valor {{añadir}} {{doble(MAX)}}\", p.px)\np.mover(2)\n"
+
+mensajes = [
+    "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{{\"capabilities\":{{}}}}}}",
+    "{{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{{}}}}",
+    abrir(uri, "x = 1\nt = x + \"a\"\n"),
+    cambio(uri, 2, "x = 1   \nt = x + 2\n\n\n\n\n"),
+    pedir(2, "textDocument/formatting", uri, 0, 0),
+    pedir(3, "textDocument/completion", uri, 1, 0),
+    # A medias (no se puede ni tokenizar): se siguen sugiriendo los nombres de antes.
+    cambio(uri, 3, "x = 1\nnueva = \"sin cerrar\nsi 1 +:\n"),
+    pedir(4, "textDocument/completion", uri, 1, 0),
+    # Las columnas cuentan unidades UTF-16; los errores de un módulo salen al principio.
+    cambio(uri, 4, "x = \"ñ😀\" + 1\n"),
+    cambio(uri, 5, "importar mod\nimprimir(f())\n"),
+    cambio(uri, 6, "importar bien\nimprimir(doble(2), bien.doble(3))\nimprimir(nada)\n"),
+    cambio(uri, 7, "importar no_esta\n"),
+    cambio(uri, 8, "si 1 +:\n    pasar\n"),
+    # Un aviso (una función con nombre de integrada) junto a un error.
+    cambio(uri, 80, "func largo(x: lista[entero]) -> entero:\n    devolver 1\nimprimir(largo([1]) + \"a\")\n"),
+    cambio(uri, 9, grande),
+    "{{\"jsonrpc\":\"2.0\",\"id\":\"con texto\",\"method\":\"textDocument/completion\",\"params\":{{\"textDocument\":{{\"uri\":{json(uri)}}},\"position\":{{\"line\":0,\"character\":0}}}}}}",
+    pedir(5, "textDocument/formatting", uri, 0, 0),
+    abrir(otro, "a = [1, 2\n\tb = 2\n"),
+    pedir(6, "textDocument/formatting", otro, 0, 0),
+    pedir(7, "textDocument/formatting", "file:///no/abierto.rau", 0, 0),
+    pedir(8, "textDocument/hover", uri, 0, 0),
+    pedir(9, "textDocument/completion", "file:///no/abierto.rau", 0, 0),
+]
+# Ir a la definición desde cada sitio del programa.
+id = 100
+lineas = dividir(grande, "\n")
+sacar(lineas)
+para n en rango(largo(lineas)):
+    para columna en rango(unidades(lineas[n]) + 2):
+        agregar(mensajes, pedir(id, "textDocument/definition", uri, n, columna))
+        id += 1
+agregar(mensajes, pedir(id, "textDocument/definition", uri, 99, 0))
+agregar(mensajes, "{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didClose\",\"params\":{{\"textDocument\":{{\"uri\":{json(uri)}}}}}}}")
+agregar(mensajes, "{{\"jsonrpc\":\"2.0\",\"id\":98,\"method\":\"shutdown\",\"params\":null}}")
+agregar(mensajes, "{{\"jsonrpc\":\"2.0\",\"method\":\"exit\",\"params\":null}}")
+
+entrada = ""
+para m en mensajes:
+    entrada += "Content-Length: {largo(bytes(m))}\r\n\r\n{m}"
+escribir_archivo("{C}/entrada.txt", entrada)
+codigo = ejecutar_programa("sh", ["-c", "'{rau}' lsp < {C}/entrada.txt > {C}/salida.txt 2> {C}/errores.txt"])
+si codigo != 0:
+    imprimir("FALLA: el servidor de lenguaje acaba con el código {codigo}:\n{leer_archivo("{C}/errores.txt")}")
+    salir(1)
+
+# Cada respuesta lleva delante su tamaño en bytes: se comprueba y se quita.
+respuestas: lista[texto] = []
+trozos = dividir(leer_archivo("{C}/salida.txt"), "Content-Length: ")
+para k en rango(1, largo(trozos)):
+    corte = posicion(trozos[k], "\r\n\r\n")
+    si corte < 0:
+        imprimir("FALLA: la respuesta {k} no tiene la línea en blanco tras la cabecera")
+        salir(1)
+    cuerpo = subtexto(trozos[k], corte + 4, largo(trozos[k]))
+    si entero(subtexto(trozos[k], 0, corte)) != largo(bytes(cuerpo)):
+        imprimir("FALLA: la respuesta {k} dice medir {subtexto(trozos[k], 0, corte)} bytes y mide {largo(bytes(cuerpo))}")
+        salir(1)
+    agregar(respuestas, recortar(reemplazar(cuerpo, base, "BASE")))
+# Todo menos `initialized` y `exit` tiene respuesta (o publica los errores).
+si largo(respuestas) != largo(mensajes) - 2:
+    imprimir("FALLA: {largo(mensajes)} mensajes y {largo(respuestas)} respuestas (se esperaban {largo(mensajes) - 2})")
+    salir(1)
+obtenido = unir(respuestas, "\n") + "\n"
+si guardar:
+    escribir_archivo(ESPERADO, obtenido)
+    imprimir("guardadas {largo(respuestas)} respuestas en {ESPERADO}")
+    salir(0)
+esperadas = dividir(leer_archivo(ESPERADO), "\n")
+mal = 0
+para k en rango(largo(respuestas)):
+    si k >= largo(esperadas) o respuestas[k] != esperadas[k]:
+        mal += 1
+        si mal <= 3:
+            imprimir("FALLA la respuesta {k + 1}: {respuestas[k]}")
+imprimir("{largo(respuestas) - mal} respuestas del servidor de lenguaje bien, {mal} mal")
+si mal > 0:
+    salir(1)
