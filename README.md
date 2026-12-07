@@ -216,6 +216,16 @@ func area(base: decimal, altura: decimal) -> decimal:
 
 imprimir("Área:", area(3, 4))       # los enteros se convierten a decimal solos
 imprimir(sen(PI / 6), atan2(1, 1))  # trigonometría en radianes
+
+# Textos y listas
+para letra en letras("año"):          # "a", "ñ", "o"
+    imprimir(letra)
+imprimir(subtexto("informe.txt", 0, 7), termina_con("informe.txt", ".txt"))
+
+cola = ["Ana", "Luis"]
+insertar(cola, 0, "Zoe")              # ["Zoe", "Ana", "Luis"]
+primero = sacar(cola, 0)              # "Zoe"; quedan Ana y Luis
+imprimir(primero, cola, suma([1, 2, 3]), maximo([4, 9, 2]))
 ```
 
 También hay listas, diccionarios, estructuras con métodos, enumeraciones con datos y `segun`, módulos, constantes, globales, archivos, fechas, TCP y HTTP. Hasta una web: [`sitio_mixden/`](sitio_mixden/) es un servidor HTTP escrito en Rau.
