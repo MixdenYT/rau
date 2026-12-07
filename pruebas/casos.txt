@@ -5384,3 +5384,44 @@ no se puede sacar un elemento de una lista vacía
 x: texto = liberar_ciclos()
 === error
 tipos incompatibles
+=== caso 408
+imprimir(tcp_leer(99))
+=== error
+no existe
+=== caso 409
+tcp_enviar(-1, "x")
+=== error
+no existe
+=== caso 410
+tcp_cerrar(7)
+=== error
+no existe
+=== caso 411
+imprimir(tcp_aceptar(3))
+=== error
+no es un servidor
+=== caso 412
+imprimir(tcp_escuchar(70000))
+=== error
+no es válido
+=== caso 413
+imprimir(tcp_escuchar(-1))
+=== error
+no es válido
+=== caso 414
+s = tcp_escuchar(0)
+p = tcp_puerto(s)
+imprimir(p > 0)
+otro = tcp_escuchar(p)
+=== error
+no se pudo escuchar
+=== caso 415
+s = tcp_escuchar(0)
+tcp_cerrar(s)
+imprimir(tcp_puerto(s))
+=== error
+no es un servidor
+=== caso 416
+imprimir(largo(entorno("PATH")) > 0, entorno("RAU_ESTA_NO_EXISTE") == "")
+=== salida
+verdadero verdadero

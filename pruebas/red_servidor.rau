@@ -1,0 +1,38 @@
+# El servidor de `pruebas/red.rau`: atiende peticiones hasta que le piden `/fin`. Publica su puerto en un archivo.
+const CARPETA = "target/pruebas_red"
+
+func responder(c: entero, cuerpo: texto):
+    tcp_enviar(c, "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " + texto(largo(bytes(cuerpo))) + "\r\nConnection: close\r\n\r\n" + cuerpo)
+
+servidor = tcp_escuchar(0)
+escribir_archivo(CARPETA + "/puerto.txt", texto(tcp_puerto(servidor)))
+atendidas = 0
+seguir = verdadero
+mientras seguir:
+    c = tcp_esperar(servidor, 200)
+    si c < 0:
+        continuar
+    peticion = tcp_leer(c)
+    atendidas += 1
+    linea = dividir(peticion, "\r\n")[0]
+    si contiene(linea, " /fin "):
+        responder(c, "adiós")
+        seguir = falso
+    sino si contiene(linea, " /archivo "):
+        tcp_enviar(c, "HTTP/1.1 200 OK\r\nContent-Length: " + texto(tamano_archivo(CARPETA + "/datos.txt")) + "\r\nConnection: close\r\n\r\n")
+        tcp_enviar_archivo(c, CARPETA + "/datos.txt")
+    sino si contiene(linea, " /gzip "):
+        tcp_enviar(c, "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nConnection: close\r\n\r\n")
+        tcp_enviar_archivo_gzip(c, CARPETA + "/datos.txt")
+    sino si contiene(linea, " /no "):
+        tcp_enviar(c, "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\nConnection: close\r\n\r\nno")
+    sino si contiene(linea, " /cabeceras "):
+        marca = "no"
+        si contiene(minusculas(peticion), "x-prueba: rau"):
+            marca = "sí"
+        responder(c, linea + " | cabecera: " + marca)
+    sino:
+        responder(c, "eco: " + linea + " ñ")
+    tcp_cerrar(c)
+tcp_cerrar(servidor)
+imprimir(atendidas)
