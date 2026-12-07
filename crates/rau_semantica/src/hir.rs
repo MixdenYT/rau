@@ -246,6 +246,8 @@ pub enum Lib {
     EmpiezaCon, TerminaCon, Posicion,
     /// `subtexto(texto, desde, hasta)`: las letras desde `desde` hasta justo antes de `hasta`.
     Subtexto,
+    /// `sacar(lista, indice)`: quita el elemento de esa posición y lo devuelve.
+    SacarEn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

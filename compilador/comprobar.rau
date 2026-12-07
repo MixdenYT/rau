@@ -535,6 +535,22 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         valor = ajustar(c, valor, c.t, elem)
         c.t = T_NADA
         devolver hn(c.h, H.h_agregar, h, valor, 0, 0)
+    si nombre == "sacar" y n_args == 2:
+        h = c_expr(c, ar.listas[args + 1], amb)
+        t = c.t
+        hi = c_expr(c, ar.listas[args + 2], amb)
+        ti = c.t
+        si t == T_ERROR o ti == T_ERROR:
+            devolver c_error(c)
+        elem = c.tipos.elemento[t]
+        si elem < 0:
+            informar_en(c, "`sacar` necesita una lista", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            devolver c_error(c)
+        si ti != T_ENTERO:
+            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, ti)}", "")
+            devolver c_error(c)
+        c.t = elem
+        devolver hp(c.h, H.h_lib, LIB_SACAR_EN, h_lista(c.h, [h, hi]), c.t, 0, ar.ini[e], ar.fin[e])
     si nombre == "ordenar" o nombre == "invertir" o nombre == "sacar":
         h = un_argumento(c, nombre, e, amb)
         t = c.t
@@ -607,7 +623,10 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         esperado = c.tipos.clave[t]
         si esperado < 0:
             si t != T_ERROR:
-                informar_en(c, "`{nombre}` necesita un diccionario como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                nota_de_quitar = ""
+                si nombre == "quitar" y es_lista(c.tipos, t):
+                    nota_de_quitar = "para quitar un elemento de una lista: `sacar(lista, indice)`"
+                informar_en(c, "`{nombre}` necesita un diccionario como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", nota_de_quitar)
             devolver c_error(c)
         valor = c_expr_esperado(c, ar.listas[args + 2], amb, esperado)
         si no encaja(c.tipos, c.t, esperado):

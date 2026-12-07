@@ -292,6 +292,7 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 - **Conversión:** `texto`, `entero`, `decimal`.
 - **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
 - **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
+  `sacar(lista)` quita y devuelve el último elemento; `sacar(lista, indice)`, el de esa posición.
 - **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`, `letras`, `empieza_con`, `termina_con`, `posicion`.
   `posicion(texto, trozo)` dice en qué letra empieza `trozo` por primera vez (la primera es la 0), o -1 si no está.
   `subtexto(texto, desde, hasta)` da las letras desde `desde` hasta justo antes de `hasta`: `subtexto("hola", 1, 3)` es `"ol"`.

@@ -1769,7 +1769,8 @@ impl Comprobador {
                     let (hd, td) = self.expr(&args[0], amb);
                     let Some((tk, _)) = td.dic_tipos() else {
                         if td != Tipo::Error {
-                            self.error(Diagnostico::new(format!("`{nombre}` necesita un diccionario como primer argumento"), args[0].span.clone(), format!("esto es {td}")));
+                            let error = Diagnostico::new(format!("`{nombre}` necesita un diccionario como primer argumento"), args[0].span.clone(), format!("esto es {td}"));
+                            self.error(if nombre == "quitar" && td.es_lista() { error.con_nota("para quitar un elemento de una lista: `sacar(lista, indice)`") } else { error });
                         }
                         return error;
                     };
@@ -1779,6 +1780,20 @@ impl Comprobador {
                     (Expr::Lib(lib, vec![hd, hk], resultado, Pos::de(&e.span)), resultado)
                 }
                 "ordenar" | "invertir" | "sacar" => {
+                    if nombre == "sacar" && args.len() == 2 {
+                        let (h, t) = self.expr(&args[0], amb);
+                        let (hi, ti) = self.expr(&args[1], amb);
+                        if t == Tipo::Error || ti == Tipo::Error { return error; }
+                        let Some(elem) = t.elemento() else {
+                            self.error(Diagnostico::new("`sacar` necesita una lista", args[0].span.clone(), format!("esto es {t}")));
+                            return error;
+                        };
+                        if ti != Tipo::Entero {
+                            self.error(Diagnostico::new("el índice de una lista debe ser entero", args[1].span.clone(), format!("esto es {ti}")));
+                            return error;
+                        }
+                        return (Expr::Lib(Lib::SacarEn, vec![h, hi], elem, Pos::de(&e.span)), elem);
+                    }
                     let (h, t) = self.un_argumento(nombre, args, &e.span, amb);
                     if t == Tipo::Error { return error; }
                     let Some(elem) = t.elemento() else {

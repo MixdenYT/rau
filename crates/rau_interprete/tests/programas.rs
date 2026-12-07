@@ -1279,6 +1279,26 @@ imprimir(subtexto(\"hola\", 1, 3) + \"|\" + subtexto(\"año €😀\", 1, 5) + \
 }
 
 #[test]
+fn sacar_con_indice_quita_de_cualquier_posicion() {
+    let src = "\
+l = [10, 20, 30, 40]
+imprimir(sacar(l, 1), sacar(l, 0), sacar(l, -1), l)
+t = [\"a\", \"b\", \"c\"]
+imprimir(sacar(t, 1) + \"!\", t)
+b = [verdadero, falso, verdadero]
+imprimir(sacar(b, 1), b)
+d = [1.5, 2.5]
+imprimir(sacar(d, 0), d)
+m = [[1], [2, 3], [4]]
+imprimir(sacar(m, 1), m)
+";
+    assert_eq!(ok_jit(src), "20 10 40 [30]\nb! ['a', 'c']\nfalso [verdadero, verdadero]\n1.5 [2.5]\n[2, 3] [[1], [4]]\n");
+    error_jit("l = [1, 2]\nimprimir(sacar(l, 2))\n", "índice 2 fuera de rango: la lista tiene 2 elementos");
+    error_jit("l = [1, 2]\nimprimir(sacar(l, -3))\n", "fuera de rango");
+    error_contiene("l = [1]\nimprimir(sacar(l, \"a\"))\n", "el índice de una lista debe ser entero");
+}
+
+#[test]
 fn letras_da_cada_caracter_de_un_texto() {
     let src = "\
 l = letras(\"año ñ€😀\")

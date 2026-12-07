@@ -1891,6 +1891,33 @@ pub extern "C" fn rau_lib_sacar(ctx: PCtx, l: *mut Lista) -> u64 {
     unsafe { *l.datos.add(l.len) }
 }
 
+/// `sacar(lista, indice)`: quita el elemento de esa posición (desde el final si es negativa) y lo devuelve.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_sacar_en(ctx: PCtx, l: *mut Lista, i: i64) -> u64 {
+    let l = unsafe { &mut *l };
+    let n = l.len as i64;
+    let p = if i < 0 { i + n } else { i };
+    if p < 0 || p >= n {
+        rau_error_indice(ctx, i, n);
+        return 0;
+    }
+    let p = p as usize;
+    l.len -= 1;
+    // SAFETY: `p` está dentro de los elementos iniciados, y los que le siguen se corren un sitio.
+    unsafe {
+        if l.compacta() {
+            let d = l.datos as *mut u8;
+            let x = *d.add(p);
+            std::ptr::copy(d.add(p + 1), d.add(p), l.len - p);
+            return x as u64;
+        }
+        let d = l.datos;
+        let x = *d.add(p);
+        std::ptr::copy(d.add(p + 1), d.add(p), l.len - p);
+        x
+    }
+}
+
 /// `leer(mensaje)`: consume el mensaje y devuelve la línea leída.
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_leer(ctx: PCtx, mensaje: *mut Texto) -> *mut Texto {

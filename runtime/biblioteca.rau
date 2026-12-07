@@ -369,6 +369,28 @@ func rau_lib_sacar(ctx: entero, l: entero) -> entero:
     poner32(l + L_LARGO, n - 1)
     devolver elemento(l, n - 1)
 
+# `sacar(lista, indice)`: quita el elemento de esa posición (desde el final si es negativa) y lo devuelve.
+func rau_lib_sacar_en(ctx: entero, l: entero, i: entero) -> entero:
+    n = leer32(l + L_LARGO)
+    p = i
+    si p < 0:
+        p += n
+    si p < 0 o p >= n:
+        rau_error_indice(ctx, i, n)
+        devolver 0
+    x = elemento(l, p)
+    datos = leer32(l + L_DATOS)
+    si leer32(l + L_ELEM) == ELEM_BOOLEANO:
+        mientras p < n - 1:
+            poner8(datos + p, leer8(datos + p + 1))
+            p += 1
+    sino:
+        mientras p < n - 1:
+            poner64(datos + p * 8, leer64(datos + (p + 1) * 8))
+            p += 1
+    poner32(l + L_LARGO, n - 1)
+    devolver x
+
 # ---------- Azar y tiempo ----------
 
 # El estado del generador de números aleatorios (SplitMix64). Sin `semilla`, arranca con la hora.

@@ -371,6 +371,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `letras(t)` | Las letras del texto, una a una, en una `lista[texto]`: `letras("año")` es `["a", "ñ", "o"]`. Sirve para `letras(t)[i]` y `para letra en letras(t):` |
 | `ordenar(lista)`, `invertir(lista)` | Modifican la lista (`ordenar` solo con números, textos o booleanos) |
 | `sacar(lista)` | Quita el último elemento y lo devuelve; error si la lista está vacía |
+| `sacar(lista, indice)` | Quita el elemento de esa posición y lo devuelve; los siguientes se corren un sitio. `sacar(l, 0)` quita el primero y `sacar(l, -1)` el último |
 | `claves(d)`, `valores(d)` | Una lista nueva con las claves o los valores del diccionario |
 | `tiene(d, clave)`, `quitar(d, clave)` | ¿Existe la clave? / la quita (error si no existe) |
 | `leer_archivo(ruta)` | Todo el contenido del archivo como `texto` |
