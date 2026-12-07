@@ -76,7 +76,7 @@ function expr(tipo, hondo, vars) {
       if (hoja) return uno(TEXTOS);
       return uno([
         () => `texto(${x(uno(['e', 'd', 'b', 't', 'E', 'D', 'T', 'M']))})`,
-        () => `(${x('t')} + ${x('t')})`, () => `mayusculas(${x('t')})`, () => `subtexto(${x('t')}, ${x('e')}, ${x('e')})`, () => `minusculas(${x('t')})`, () => `recortar(${x('t')})`,
+        () => `(${x('t')} + ${x('t')})`, () => `mayusculas(${x('t')})`, () => `subtexto(${x('t')}, ${x('e')}, ${x('e')})`, () => `repetir(${x('t')}, ${uno([0, 1, 2, 3, -1])})`, () => `minusculas(${x('t')})`, () => `recortar(${x('t')})`,
         () => `reemplazar(${x('t')}, ${x('t')}, ${x('t')})`, () => `unir(${x('T')}, ${x('t')})`, () => `${x('T')}[${x('e')}]`,
         () => `"<{${x(uno(['e', 'd', 'b', 't', 'E']))}}|{${x(uno(['e', 'd', 't', 'T', 'D']))}}>"`,
         () => `texto_de_bytes(${x('E')}, ${x('e')}, ${x('e')})`, () => `texto_de_bytes(bytes(${x('t')}), ${uno(['0', '1', '2', '3'])}, ${uno(['0', '1', '2', '3', '4', '5', '6', '8'])})`,

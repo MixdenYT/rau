@@ -252,6 +252,8 @@ pub enum Lib {
     Insertar,
     /// `sublista(lista, desde, hasta)`: una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`.
     Sublista,
+    /// `repetir(texto, veces)`: el texto repetido esas veces, seguido.
+    Repetir,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

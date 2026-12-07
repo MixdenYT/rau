@@ -110,7 +110,7 @@ pub const FUNCIONES_COMUNES: &[&str] = &[
     "imprimir", "texto", "entero", "decimal", "rango", "largo", "agregar", "leer", "abs", "raiz", "potencia", "minimo", "maximo", "piso",
     "techo", "redondear", "sen", "cos", "tan", "leer_archivo", "escribir_archivo", "agregar_archivo", "existe_archivo", "mayusculas",
     "minusculas", "recortar", "contiene", "reemplazar", "dividir", "unir", "ordenar", "invertir", "sacar", "claves", "valores", "tiene",
-    "quitar", "aleatorio", "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion", "subtexto", "insertar", "sublista",
+    "quitar", "aleatorio", "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion", "subtexto", "insertar", "sublista", "repetir",
 ];
 
 /// La palabra (letras ASCII) que empieza en `i`.

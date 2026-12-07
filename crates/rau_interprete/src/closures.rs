@@ -697,6 +697,10 @@ impl<'h> Compilador<'h> {
                 Box::new(move |c| { llamar(c)?; Ok(c.ret_t.clone()) })
             }
             Expr::ATexto(x) => { let f = self.formatear(x); Box::new(move |c| Ok(f(c)?.into())) }
+            Expr::Lib(Lib::Repetir, args, ..) => {
+                let (a, n) = (self.txt(&args[0]), self.ent(&args[1]));
+                Box::new(move |c| { let (t, n) = (a(c)?, n.ev(c)?); Ok(t.repeat(n.max(0) as usize).into()) })
+            }
             Expr::Lib(Lib::Subtexto, args, ..) => {
                 let (a, d, h) = (self.txt(&args[0]), self.ent(&args[1]), self.ent(&args[2]));
                 Box::new(move |c| { let (t, d, h) = (a(c)?, d.ev(c)?, h.ev(c)?); Ok(biblioteca::subtexto(&t, d, h).into()) })

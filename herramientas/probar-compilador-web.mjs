@@ -101,6 +101,7 @@ comprobar('un módulo que no está', falta.errores[0]?.mensaje === 'no se encont
 
 // Las pistas: cada error común explica qué hacer, con las mismas palabras en los dos compiladores.
 const PISTAS = [
+  ['func f():\n    imprimir("ab" * 3)\n', 'no se puede usar `*` entre texto y entero', 'para repetir un texto usa `repetir(texto, veces)`'],
   ['func f():\n    l = [1, 2]\n    quitar(l, 0)\n', '`quitar` necesita un diccionario como primer argumento', 'para quitar un elemento de una lista: `sacar(lista, indice)`'],
   ['func f():\n    l = [1, 2]\n    imprimir(sacar(l, "a"))\n', 'el índice de una lista debe ser entero', null],
   ['func f():\n    l = [1, 2, 3]\n    imprimir(l[1:2])\n', null, 'Rau no tiene rebanadas `[a:b]`: usa `sublista(lista, a, b)` o, con un texto, `subtexto(texto, a, b)`'],

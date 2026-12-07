@@ -74,6 +74,7 @@ rau_lib_posicion(i32, i32, i32) -> i64
 rau_lib_quitar(i32, i32, i64) -> i64
 rau_lib_recortar(i32, i32) -> i32
 rau_lib_reemplazar(i32, i32, i32, i32) -> i32
+rau_lib_repetir(i32, i32, i64) -> i32
 rau_lib_sacar(i32, i32) -> i64
 rau_lib_sacar_en(i32, i32, i64) -> i64
 rau_lib_salir(i32, i64) -> i64

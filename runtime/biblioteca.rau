@@ -126,6 +126,17 @@ func rau_lib_posicion(ctx: entero, t: entero, sub: entero) -> entero:
     rau_soltar(sub)
     devolver r
 
+# `repetir(texto, veces)`: el texto repetido esas veces, seguido (vacío si `veces` no es positivo).
+func rau_lib_repetir(ctx: entero, t: entero, veces: entero) -> entero:
+    r = tira_temporal
+    tira_vaciar(r)
+    k = 0
+    mientras k < veces:
+        tira_texto(r, t)
+        k += 1
+    rau_soltar(t)
+    devolver texto_de_tira(r)
+
 # `subtexto(texto, desde, hasta)`: las letras desde `desde` hasta justo antes de `hasta`; lo que se salga se recorta.
 func rau_lib_subtexto(ctx: entero, t: entero, desde: entero, hasta: entero) -> entero:
     p = t + TX_BYTES

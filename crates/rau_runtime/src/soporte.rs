@@ -1778,6 +1778,13 @@ pub extern "C" fn rau_lib_posicion(_ctx: PCtx, t: *mut Texto, sub: *mut Texto) -
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_repetir(_ctx: PCtx, t: *mut Texto, veces: i64) -> *mut Texto {
+    let r = nuevo(unsafe { leer(t) }.repeat(veces.max(0) as usize));
+    rau_soltar(t);
+    r
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_subtexto(_ctx: PCtx, t: *mut Texto, desde: i64, hasta: i64) -> *mut Texto {
     let r = nuevo(biblioteca::subtexto(unsafe { leer(t) }, desde, hasta));
     rau_soltar(t);

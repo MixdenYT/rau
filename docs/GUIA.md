@@ -367,6 +367,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `dividir(t, separador)`, `unir(lista, separador)` | De un texto a una `lista[texto]` y al revés |
 | `empieza_con(t, principio)`, `termina_con(t, final)` | `verdadero` si el texto empieza o termina así |
 | `posicion(t, trozo)` | En qué letra empieza `trozo` por primera vez (la primera es la 0); -1 si no está |
+| `repetir(t, veces)` | El texto repetido esas veces: `repetir("ab", 3)` es `"ababab"` |
 | `subtexto(t, desde, hasta)` | Un trozo del texto: las letras desde `desde` hasta justo antes de `hasta`. `subtexto("hola", 1, 3)` es `"ol"` |
 | `letras(t)` | Las letras del texto, una a una, en una `lista[texto]`: `letras("año")` es `["a", "ñ", "o"]`. Sirve para `letras(t)[i]` y `para letra en letras(t):` |
 | `ordenar(lista)`, `invertir(lista)` | Modifican la lista (`ordenar` solo con números, textos o booleanos) |

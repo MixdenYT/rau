@@ -2970,5 +2970,6 @@ fn nombre_lib(l: Lib) -> &'static str {
         Lib::SacarEn => "rau_lib_sacar_en",
         Lib::Insertar => "rau_lib_insertar",
         Lib::Sublista => "rau_lib_sublista",
+        Lib::Repetir => "rau_lib_repetir",
     }
 }

@@ -1276,6 +1276,7 @@ imprimir(subtexto(\"hola\", 1, 3) + \"|\" + subtexto(\"año €😀\", 1, 5) + \
     let esperado = "verdadero falso verdadero verdadero falso\n4 -1 0 2\nol|ño €|€😀||hola||\n";
     assert_eq!(ok_jit(src), esperado);
     error_contiene("imprimir(empieza_con(\"a\", 1))\n", "tipos incompatibles");
+    assert_eq!(ok_jit("imprimir(repetir(\"añ\", 3) + \"|\" + repetir(\"x\", 0) + \"|\" + repetir(\"x\", -2) + \"|\" + repetir(\"\", 5))\n"), "añañañ|||\n");
 }
 
 #[test]
