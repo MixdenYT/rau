@@ -378,6 +378,24 @@ func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
     n = 1
     si nombre == "potencia" o nombre == "minimo" o nombre == "maximo" o nombre == "atan2":
         n = 2
+    si nombre == "redondear" y ar.listas[args] == 2:
+        # `redondear(x, decimales)`: un decimal con esas cifras detrás del punto.
+        hx = c_expr(c, ar.listas[args + 1], amb)
+        tx = c.t
+        hd = c_expr(c, ar.listas[args + 2], amb)
+        td = c.t
+        si no es_numero(tx) y tx != T_ERROR:
+            informar_en(c, "`redondear` solo funciona con números", ar.listas[args + 1], "esto es {nombre_tipo(c, tx)}", "")
+            devolver c_error(c)
+        si td != T_ENTERO y td != T_ERROR:
+            informar_en(c, "el número de decimales de `redondear` debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, td)}", "por ejemplo: `redondear(3.14159, 2)` es 3.14")
+            devolver c_error(c)
+        si tx == T_ERROR o td == T_ERROR:
+            devolver c_error(c)
+        si tx == T_ENTERO:
+            hx = a_decimal(c, hx)
+        c.t = T_DECIMAL
+        devolver hp(c.h, H.h_lib, LIB_REDONDEAR_A, h_lista(c.h, [hx, hd]), T_DECIMAL, 0, ar.ini[e], ar.fin[e])
     si ar.listas[args] != n:
         informar_en(c, "`{nombre}` espera {cuantos_de(n, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
         devolver c_error(c)
@@ -474,7 +492,14 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         para k en rango(args + 1, args + 1 + n_args):
             h = c_expr(c, ar.listas[k], amb)
             si c.t == T_NADA:
-                informar_en(c, "no se puede imprimir `nada`", ar.listas[k], "esta expresión no produce ningún valor", "")
+                nota_nada = ""
+                si ar.tipo[ar.listas[k]] == Nodo.n_llamada:
+                    llamada = texto_de_nodo(ar, ar.a[ar.listas[k]])
+                    si llamada == "ordenar" o llamada == "invertir":
+                        nota_nada = "`{llamada}` cambia la lista y no devuelve nada: llámala antes, en su propia línea, y después imprime la lista"
+                    sino:
+                        nota_nada = "`{llamada}` no devuelve nada: llámala en su propia línea"
+                informar_en(c, "no se puede imprimir `nada`", ar.listas[k], "esta expresión no produce ningún valor", nota_nada)
             comprobar_imprimible(c, c.t, ar.listas[k])
             agregar(hs, a_texto_si_enum(c, h, c.t))
         c.t = T_NADA

@@ -489,6 +489,23 @@ func rau_lib_rango_paso(ctx: entero, desde: entero, hasta: entero, paso: entero)
         k += paso
     devolver nueva
 
+# `redondear(x, decimales)`: el decimal más cercano a `x` con esas cifras detrás del punto (los empates, al par, como
+# `redondear(x)`). Con más de 15 cifras, o si `x` ya no tiene parte decimal, queda como está.
+func rau_lib_redondear_a(ctx: entero, patron: entero, decimales: entero) -> entero:
+    si decimales < 0:
+        error_fijo(ctx, dato("el número de decimales de `redondear` no puede ser negativo"))
+        devolver 0
+    x = decimal_de_bits(patron)
+    si decimales > 15 o x != x:
+        devolver patron
+    f = 1.0
+    para i en rango(decimales):
+        f = f * 10.0
+    escalado = x * f
+    si escalado >= 4503599627370496.0 o escalado <= -4503599627370496.0:
+        devolver patron
+    devolver bits_de_decimal(cercano_decimal(escalado) / f)
+
 # `suma(lista)`: la suma de una lista de enteros o de decimales, como ranura.
 func rau_lib_suma(ctx: entero, l: entero) -> entero:
     n = leer32(l + L_LARGO)

@@ -6133,3 +6133,18 @@ a
 ñ
 €
 2
+=== caso 471
+# `redondear(x, decimales)` da un decimal con esas cifras.
+imprimir(redondear(3.14159, 2), redondear(2.5, 0), redondear(-1.005, 2), redondear(10, 2), redondear(1234.5678, 1))
+imprimir(redondear(0.1 + 0.2, 10), redondear(1e300, 3), redondear(2.5), redondear(7))
+precio: decimal = redondear(19.999, 2)
+imprimir(precio)
+=== salida
+3.14 2.0 -1.0 10.0 1234.6
+0.3 1e+300 2 7
+20.0
+=== caso 472
+n = -1
+imprimir(redondear(1.5, n))
+=== error
+el número de decimales de `redondear` no puede ser negativo

@@ -44,7 +44,27 @@ R=runtime/wasm
 printf '%s\n' \
     "firmas runtime/firmas.txt" "nucleo runtime/runtime_sistema.rau $R/rau_runtime_sistema.wasm" \
     "nucleo runtime/runtime.rau $R/rau_runtime.wasm" |
-    "$destino/compilador$ext" | grep -v '^=== fin$'
+    "$destino/compilador$ext" > "$destino/runtime.txt"
+# Un error en el runtime llega como `error ini..fin [bytes del mensaje] [bytes de la etiqueta] [bytes de la nota]`:
+# se enseña como texto y se para aquí (si no, la `rau` saldría con el runtime anterior).
+if grep -q '^error ' "$destino/runtime.txt"; then
+    echo "error: el runtime (runtime/*.rau) no compila:" >&2
+    grep '^error ' "$destino/runtime.txt" | LC_ALL=C awk '{
+        printf "  bytes %s: ", $2
+        linea = $0; sub(/^error [^ ]+ /, "", linea)
+        n = split(linea, grupos, "\\] \\[")
+        for (g = 1; g <= n; g++) {
+            gsub(/[\[\]]/, "", grupos[g])
+            m = split(grupos[g], b, ", ")
+            if (g > 1 && m > 0 && b[1] != "") printf " — "
+            for (i = 1; i <= m; i++) if (b[i] != "") printf "%c", b[i] + 0
+        }
+        printf "\n"
+    }' >&2
+    exit 1
+fi
+grep -v '^=== fin$' "$destino/runtime.txt" || true
+rm -f "$destino/runtime.txt"
 "$partida" compilar herramientas/incrustar_runtime.rau -o "$destino/incrustar$ext" > /dev/null
 "$destino/incrustar$ext"
 "$partida" compilar compilador/orden.rau -o "$destino/etapa1$ext" > /dev/null

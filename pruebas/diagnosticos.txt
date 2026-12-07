@@ -3399,6 +3399,7 @@ error: no se puede imprimir `nada`
   |
 1 | imprimir(imprimir(1))
   |          ^^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: `imprimir` no devuelve nada: llámala en su propia línea
 1 error encontrado
 === caso 284
 x = texto()
@@ -9418,4 +9419,25 @@ error: no se puede usar `>` entre texto y entero
 2 | si x > 3:
   |    ^^^^^ tipos incompatibles
   = ayuda: un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`
+1 error encontrado
+=== caso 557
+l = [2, 1]
+imprimir(ordenar(l))
+=== diagnostico
+error: no se puede imprimir `nada`
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(ordenar(l))
+  |          ^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: `ordenar` cambia la lista y no devuelve nada: llámala antes, en su propia línea, y después imprime la lista
+1 error encontrado
+=== caso 558
+imprimir(redondear(1.5, 1.0))
+=== diagnostico
+error: el número de decimales de `redondear` debe ser entero
+  --> target/pruebas_casos/caso.rau:1:25
+  |
+1 | imprimir(redondear(1.5, 1.0))
+  |                         ^^^ esto es decimal
+  = ayuda: por ejemplo: `redondear(3.14159, 2)` es 3.14
 1 error encontrado
