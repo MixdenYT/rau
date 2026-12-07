@@ -39,6 +39,29 @@ pub fn salir(codigo: i64) -> ! {
     std::process::exit((codigo & 255) as i32)
 }
 
+/// `ejecutar_programa(programa, argumentos)`: ejecuta otro programa (se busca en `PATH` si no lleva carpeta) con esos
+/// argumentos, espera a que termine y devuelve su código de salida (128 + la señal si lo paró una). Escribe y lee
+/// donde este programa.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn ejecutar_programa(programa: &str, argumentos: &[&str]) -> Result<i64, String> {
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    let estado = std::process::Command::new(programa).args(argumentos).status().map_err(|_| format!("no se pudo ejecutar \"{programa}\""))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(s) = estado.signal() {
+            return Ok(128 + s as i64);
+        }
+    }
+    Ok(estado.code().unwrap_or(1) as u32 as i64)
+}
+
+/// En WebAssembly no se puede ejecutar otro programa.
+#[cfg(target_arch = "wasm32")]
+pub fn ejecutar_programa(programa: &str, _argumentos: &[&str]) -> Result<i64, String> {
+    Err(format!("no se pudo ejecutar \"{programa}\""))
+}
+
 /// Fija la semilla: a partir de ahí la secuencia de números aleatorios es siempre la misma.
 pub fn semilla(n: i64) {
     ESTADO.with(|e| e.set(n as u64));

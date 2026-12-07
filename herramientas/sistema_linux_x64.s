@@ -28,6 +28,12 @@ sistema:
   je existe
   cmp rax, 4
   je leer_linea
+  cmp rax, 7
+  je esperar
+  cmp rax, 8
+  je estado
+  cmp rax, 9
+  je ejecutar
 fallo:
   mov rax, -1
 fin:
@@ -223,6 +229,125 @@ linea:
   mov rax, r13
   shl r14, 32
   or rax, r14
+  jmp fin
+# op 7: espera [rbp+24] segundos y [rbp+16] nanosegundos: nanosleep({segundos, nanosegundos}, lo que falta), otra vez si lo corta una señal.
+esperar:
+  mov eax, [rbp+24]
+  mov [rbp-288], rax
+  mov eax, [rbp+16]
+  mov [rbp-280], rax
+sigue_esperando:
+  lea rdi, [rbp-288]
+  mov rsi, rdi
+  mov eax, 35
+  syscall
+  cmp rax, -4
+  je sigue_esperando
+  xor eax, eax
+  jmp fin
+# op 8: stat(ruta): el tamaño ([rbp+16] = 0; -2 si no es un archivo) o los segundos de la última modificación (1);
+# -3 si no existe.
+estado:
+  lea rdi, [rbp-4392]
+  lea rsi, [rbp-288]
+  mov eax, 4
+  syscall
+  test rax, rax
+  jnz sin_estado
+  mov rax, [rbp-288+88]
+  cmp dword ptr [rbp+16], 1
+  je fin
+  mov eax, [rbp-288+24]
+  and eax, 0xF000
+  cmp eax, 0x8000
+  jne no_es_archivo
+  mov rax, [rbp-288+48]
+  jmp fin
+sin_estado:
+  mov rax, -3
+  jmp fin
+no_es_archivo:
+  mov rax, -2
+  jmp fin
+# op 9: fork(); el hijo monta argv y envp en la pila con lo que hay en `datos` (cuántos de cada, y los textos
+# terminados en 0) y hace execve(ruta, argv, envp), o sale con 127; el padre espera (wait4) y devuelve el código
+# de salida, o 128 + la señal.
+ejecutar:
+  mov eax, 57
+  syscall
+  test rax, rax
+  js fallo
+  jnz padre
+  mov r12, [rbp+24]
+  add r12, r15
+  mov r13d, [r12]
+  mov r14d, [r12+4]
+  lea rsi, [r12+8]
+  lea rax, [r13+r14+2]
+  shl rax, 3
+  sub rsp, rax
+  and rsp, -16
+  mov rdi, rsp
+  mov rbx, rsp
+h_args:
+  test r13, r13
+  jz h_fin_args
+  mov [rdi], rsi
+  add rdi, 8
+h_salta:
+  lodsb
+  test al, al
+  jnz h_salta
+  dec r13
+  jmp h_args
+h_fin_args:
+  mov qword ptr [rdi], 0
+  add rdi, 8
+  mov rdx, rdi
+h_env:
+  test r14, r14
+  jz h_fin_env
+  mov [rdi], rsi
+  add rdi, 8
+h_salta2:
+  lodsb
+  test al, al
+  jnz h_salta2
+  dec r14
+  jmp h_env
+h_fin_env:
+  mov qword ptr [rdi], 0
+  lea rdi, [rbp-4392]
+  mov rsi, rbx
+  mov eax, 59
+  syscall
+  mov edi, 127
+  mov eax, 60
+  syscall
+padre:
+  mov rbx, rax
+p_espera:
+  mov rdi, rbx
+  lea rsi, [rbp-288]
+  xor edx, edx
+  push r10
+  xor r10d, r10d
+  mov eax, 61
+  syscall
+  pop r10
+  cmp rax, -4
+  je p_espera
+  test rax, rax
+  js fallo
+  mov eax, [rbp-288]
+  mov ecx, eax
+  and ecx, 0x7f
+  jnz p_senal
+  shr eax, 8
+  and eax, 0xff
+  jmp fin
+p_senal:
+  lea eax, [rcx+128]
   jmp fin
 # Pide r13 bytes al runtime (rau_wasm_reservar, con la convención de este generador: el argumento en la pila).
 pedir:

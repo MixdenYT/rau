@@ -163,6 +163,7 @@ pub fn integradas_del_sistema(p: &Programa) -> Vec<&'static str> {
                     Lib::EscribirBytes => "escribir_bytes",
                     Lib::Esperar => "esperar",
                     Lib::Entorno => "entorno",
+                    Lib::EjecutarPrograma => "ejecutar_programa",
                     Lib::HttpObtener => "http_obtener",
                     Lib::HttpPedir => "http_pedir",
                     Lib::TcpEscuchar | Lib::TcpPuerto | Lib::TcpAceptar | Lib::TcpEsperar | Lib::TcpLeer | Lib::TcpEnviar
@@ -2952,5 +2953,6 @@ fn nombre_lib(l: Lib) -> &'static str {
         Lib::EsAlfanumerico => "rau_lib_es_alfanumerico",
         Lib::Argumentos => "rau_lib_argumentos",
         Lib::Salir => "rau_lib_salir",
+        Lib::EjecutarPrograma => "rau_lib_ejecutar_programa",
     }
 }

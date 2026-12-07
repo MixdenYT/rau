@@ -228,6 +228,8 @@ pub enum Lib {
     Argumentos,
     /// `salir(código)`: termina el programa ya, con ese código de salida (0 a 255).
     Salir,
+    /// `ejecutar_programa(programa, argumentos)`: ejecuta otro programa, espera a que termine y devuelve su código de salida.
+    EjecutarPrograma,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

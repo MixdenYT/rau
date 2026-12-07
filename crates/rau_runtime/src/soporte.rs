@@ -1271,6 +1271,18 @@ pub extern "C" fn rau_lib_salir(ctx: PCtx, codigo: i64) -> u64 {
     }
 }
 
+/// `ejecutar_programa(programa, argumentos)`: lo ejecuta, espera a que termine y devuelve su código de salida.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_ejecutar_programa(ctx: PCtx, programa: *mut Texto, l: *mut Lista) -> i64 {
+    let argumentos: Vec<&str> = unsafe { &*l }.elementos().iter().map(|&p| unsafe { leer(p as *mut Texto) }).collect();
+    // Lo que el programa lleva escrito sale antes que lo del otro.
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = unsafe { &mut *ctx }.salida.flush();
+    let r = biblioteca::ejecutar_programa(unsafe { leer(programa) }, &argumentos);
+    rau_soltar(programa);
+    o_fallar(ctx, r)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_argumentos(_ctx: PCtx) -> *mut Lista {
     let argumentos = biblioteca::argumentos();

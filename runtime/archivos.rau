@@ -9,6 +9,13 @@
 #   - `op` 3: 1 si `ruta` es un archivo que existe, 0 si no;
 #   - `op` 4: lee una línea de la entrada, con su salto de línea si lo tiene; se devuelve como en `op` 0;
 #   - `op` 5: los argumentos del programa (ver `rau_lib_argumentos`); se devuelven como en `op` 0.
+#   - `op` 6: las variables de entorno, cada una como `NOMBRE=valor` y terminada en un 0; como en `op` 0;
+#   - `op` 7: espera `datos` segundos y `largo_datos` nanosegundos. Devuelve 0;
+#   - `op` 8: de `ruta`, su tamaño en bytes (`largo_datos` 0) o los segundos de su última modificación desde 1970
+#     (`largo_datos` 1). Si no existe, -3; si se pide el tamaño y no es un archivo, -2.
+#   - `op` 9: ejecuta el programa `ruta` y espera a que termine. `datos` lleva cuántos argumentos hay (4 bytes,
+#     contando el nombre del programa, que es el primero), cuántas variables de entorno (4 bytes) y unos y otras,
+#     cada uno terminado en un 0. Devuelve su código de salida (128 + la señal si lo paró una).
 #
 # Si no se puede (el archivo no existe, se acabó la entrada...), devuelve -1.
 importar memoria
@@ -116,16 +123,56 @@ func rau_lib_existe_archivo(ctx: entero, ruta: entero) -> entero:
     rau_soltar(ruta)
     devolver entero(r == 1)
 
-# El tamaño y la fecha de un archivo no se le pueden pedir al anfitrión.
-func rau_lib_tamano_archivo(ctx: entero, ruta: entero) -> entero:
-    no_se_pudo_leer(ctx, ruta, sin_archivos())
+# El tamaño y la fecha de un archivo (`op` 8). -1: el anfitrión no sabe darlos; -3: no existe; -2: no es un archivo.
+func estado_de_archivo(ctx: entero, ruta: entero, cual: entero) -> entero:
+    r = pedir_al_sistema(8, ruta + TX_BYTES, largo_de_texto(ruta), 0, cual)
+    si r == -1:
+        no_se_pudo_leer(ctx, ruta, sin_archivos())
+        r = 0
+    sino si r == -3:
+        no_se_pudo_leer(ctx, ruta, dato("no existe"))
+        r = 0
+    sino si r == -2:
+        m = fallo(ctx)
+        tira_byte(m, 34)
+        tira_texto(m, ruta)
+        tira_dato(m, dato("\" no es un archivo"))
+        r = 0
     rau_soltar(ruta)
-    devolver 0
+    devolver r
+
+func rau_lib_tamano_archivo(ctx: entero, ruta: entero) -> entero:
+    devolver estado_de_archivo(ctx, ruta, 0)
 
 func rau_lib_modificado_archivo(ctx: entero, ruta: entero) -> entero:
-    no_se_pudo_leer(ctx, ruta, sin_archivos())
-    rau_soltar(ruta)
-    devolver 0
+    devolver estado_de_archivo(ctx, ruta, 1)
+
+# `entorno(nombre)`: el valor de una variable de entorno, o el texto vacío si no existe. Se piden al anfitrión
+# (`op` 6); si no las da (un ejecutable de Linux), se leen de `/proc/self/environ`.
+func rau_lib_entorno(ctx: entero, nombre: entero) -> entero:
+    r = pedir_entorno()
+    t = 0
+    si r != -1:
+        n = largo_de_texto(nombre)
+        i = bits_der(r, 32)
+        fin = i + bits_y(r, TROZO)
+        mientras i < fin y n > 0:
+            j = i
+            mientras j < fin y leer8(j) != 0:
+                j += 1
+            si j - i > n y leer8(i + n) == 61:
+                igual = verdadero
+                para k en rango(n):
+                    si leer8(i + k) != leer8(nombre + TX_BYTES + k):
+                        igual = falso
+                        romper
+                si igual:
+                    t = texto_copiado(i + n + 1, j - i - n - 1)
+                    romper
+            i = j + 1
+        liberar_entrega(r)
+    rau_soltar(nombre)
+    devolver t
 
 # `argumentos_del_programa()`: lo que se le pasó al programa, sin su nombre. Se piden al anfitrión (`op` 5); si no los da (un
 # ejecutable de Linux), se leen de `/proc/self/cmdline`, y si tampoco, no hay. Llegan cada uno terminado en un 0
@@ -155,6 +202,91 @@ func rau_lib_argumentos(ctx: entero) -> entero:
             i = j + 1
     liberar_entrega(r)
     devolver l
+
+# Las variables de entorno como las entrega el anfitrión (cada una `NOMBRE=valor` y un 0), o -1.
+func pedir_entorno() -> entero:
+    r = pedir_al_sistema(6, 0, 0, 0, 0)
+    si r == -1:
+        ruta = dato("/proc/self/environ")
+        r = pedir_al_sistema(0, ruta + 4, leer32(ruta), 0, 0)
+    devolver r
+
+global tira_orden = 0
+
+# Deja en `tira_temporal` la ruta del programa: tal cual si lleva una barra; si no, la primera carpeta de `PATH`
+# donde hay un archivo con ese nombre (o tal cual si no está en ninguna).
+func buscar_programa(ctx: entero, programa: entero):
+    t = tira_temporal
+    n = largo_de_texto(programa)
+    con_barra = falso
+    para k en rango(n):
+        c = leer8(programa + TX_BYTES + k)
+        si c == 47 o c == 92:
+            con_barra = verdadero
+    si no con_barra:
+        nombre = dato("PATH")
+        carpetas = rau_lib_entorno(ctx, texto_copiado(nombre + 4, leer32(nombre)))
+        total = largo_de_texto(carpetas)
+        i = 0
+        mientras i < total:
+            j = i
+            mientras j < total y leer8(carpetas + TX_BYTES + j) != 58:
+                j += 1
+            si j > i:
+                tira_vaciar(t)
+                tira_bytes(t, carpetas + TX_BYTES + i, j - i)
+                tira_byte(t, 47)
+                tira_texto(t, programa)
+                si pedir_al_sistema(3, leer32(t), leer32(t + 4), 0, 0) == 1:
+                    rau_soltar(carpetas)
+                    devolver
+            i = j + 1
+        rau_soltar(carpetas)
+    tira_vaciar(t)
+    tira_texto(t, programa)
+
+# `ejecutar_programa(programa, argumentos)`: ejecuta otro programa con esos argumentos, espera a que termine y
+# devuelve su código de salida. Escribe y lee donde este. Falla si no se puede ejecutar.
+func rau_lib_ejecutar_programa(ctx: entero, programa: entero, args: entero) -> entero:
+    si tira_orden == 0:
+        tira_orden = tira_nueva()
+    orden = tira_orden
+    tira_vaciar(orden)
+    tira_hueco(orden, 8)
+    tira_texto(orden, programa)
+    tira_byte(orden, 0)
+    n = leer32(args + L_LARGO)
+    para i en rango(n):
+        tira_texto(orden, leer64(leer32(args + L_DATOS) + i * 8))
+        tira_byte(orden, 0)
+    variables = 0
+    e = pedir_entorno()
+    si e != -1:
+        ini = bits_der(e, 32)
+        fin = ini + bits_y(e, TROZO)
+        tira_bytes(orden, ini, fin - ini)
+        para i en rango(ini, fin):
+            si leer8(i) == 0:
+                variables += 1
+        si fin > ini y leer8(fin - 1) != 0:
+            tira_byte(orden, 0)
+            variables += 1
+        liberar_entrega(e)
+    poner32(leer32(orden), n + 1)
+    poner32(leer32(orden) + 4, variables)
+    buscar_programa(ctx, programa)
+    t = tira_temporal
+    r = -1
+    si pedir_al_sistema(3, leer32(t), leer32(t + 4), 0, 0) == 1:
+        r = pedir_al_sistema(9, leer32(t), leer32(t + 4), leer32(orden), leer32(orden + 4))
+    si r == -1:
+        m = fallo(ctx)
+        tira_dato(m, dato("no se pudo ejecutar \""))
+        tira_texto(m, programa)
+        tira_byte(m, 34)
+        r = 0
+    rau_soltar(programa)
+    devolver r
 
 func es_blanco(c: entero) -> booleano:
     devolver c == 32 o c == 9

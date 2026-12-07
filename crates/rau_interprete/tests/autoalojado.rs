@@ -695,6 +695,7 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "semilla(1)\nx = aleatorio() + ahora()\nn = aleatorio_entre(1, 6)\nesperar(0)\nimprimir(existe_archivo(\"x\"), entorno(\"HOME\"), crear_fecha(2026, 1, 2, 3, 4, 5), formatear_fecha(0, \"%Y\"), formatear_fecha_en(0, \"%Y\", 60))\n",
     "a = argumentos_del_programa()\nimprimir(largo(a), a)\npara x en argumentos_del_programa():\n    imprimir(x)\n",
     "func f(n: entero) -> entero:\n    si n > 2:\n        salir(n)\n    devolver n\n\nimprimir(f(1))\nsalir(f(3))\n",
+    "c = ejecutar_programa(\"x\", [\"a\", \"b\"])\nimprimir(c + ejecutar_programa(\"y\", argumentos_del_programa()))\n",
     "escribir_archivo(\"a\", \"b\")\nagregar_archivo(\"a\", \"c\")\nimprimir(leer_archivo(\"a\"), tamano_archivo(\"a\"), modificado_archivo(\"a\"), unir([], \",\"))\nescribir_bytes(\"a\", [])\nimprimir(leer_bytes(\"a\"))\n",
     // Enumeraciones y `segun`.
     "enumeracion Color:\n    rojo\n    verde\n    azul\n\nc = Color.verde\nimprimir(c, texto(c), \"{c}\", entero(c), c == Color.rojo, c != Color.azul)\ncs = [Color.rojo, c]\nimprimir(cs, contiene(cs, Color.azul))\nconst FAVORITO = Color.azul\nimprimir(FAVORITO)\n",
@@ -1377,9 +1378,9 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
     let ordenes: Vec<String> = compilados.iter().map(|&i| format!("nativo {} {} {}", en(i, ".wasm").display(), runtime.display(), en(i, exe).display())).collect();
     let respuestas = compilador_en_rau(&ordenes);
     let nombre = |i: usize| fuentes[i].strip_prefix(raiz()).unwrap().to_string_lossy().replace('\\', "/");
-    // Lo único que no se traduce: un programa que usa `esperar`, que es del anfitrión.
+    // Todos se traducen: también el que usa `esperar`, que en un ejecutable hace el runtime.
     let sin_traducir: Vec<String> = compilados.iter().zip(&respuestas).filter(|(_, r)| r.trim() != "hecho").map(|(&i, _)| nombre(i)).collect();
-    assert_eq!(sin_traducir, ["ejemplos/biblioteca.rau"], "programas que no se pudieron traducir a código máquina");
+    assert_eq!(sin_traducir, Vec::<String>::new(), "programas que no se pudieron traducir a código máquina");
 
     for (&i, _) in compilados.iter().zip(&respuestas).filter(|(_, r)| r.trim() == "hecho") {
         #[cfg(unix)]
@@ -1773,7 +1774,7 @@ fn el_codigo_arm64_hace_lo_mismo_que_webassembly() {
     let ordenes: Vec<String> = compilados.iter().map(|&i| format!("arm64 {} {} {}", en(i, ".wasm").display(), runtime.display(), en(i, exe).display())).collect();
     let respuestas = compilador_en_rau(&ordenes);
     let nombre = |i: usize| fuentes[i].strip_prefix(raiz()).unwrap().to_string_lossy().replace('\\', "/");
-    // Lo único que no se traduce: un programa que usa `esperar`, que es del anfitrión.
+    // Todos se traducen: también el que usa `esperar`, que en un ejecutable hace el runtime.
     let sin_traducir: Vec<String> = compilados.iter().zip(&respuestas).filter(|(_, r)| r.trim() != "hecho").map(|(&i, _)| nombre(i)).collect();
     assert_eq!(sin_traducir, ["ejemplos/biblioteca.rau"], "programas que no se pudieron traducir a código máquina");
 

@@ -237,7 +237,7 @@ impl<'h> Compilador<'h> {
             Expr::Mat(m, ..) => m.resultado(),
             Expr::Lib(
                 Lib::Dividir | Lib::Unir | Lib::Ordenar | Lib::Invertir | Lib::ContieneLista | Lib::Sacar | Lib::Claves | Lib::Valores | Lib::Tiene | Lib::Quitar
-                | Lib::Bytes | Lib::TextoDeBytes | Lib::LeerBytes | Lib::EscribirBytes | Lib::Argumentos,
+                | Lib::Bytes | Lib::TextoDeBytes | Lib::LeerBytes | Lib::EscribirBytes | Lib::Argumentos | Lib::EjecutarPrograma,
                 ..,
             ) => sin_listas(),
             Expr::Lib(_, _, t, _) | Expr::Externa(_, _, t, _) => *t,
