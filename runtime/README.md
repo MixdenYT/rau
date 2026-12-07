@@ -44,6 +44,7 @@ línea. Si a este le faltara alguna, quedaría como una función que para el pro
 | `red.rau`, `red_linux.rau` | La red (`tcp_*`): donde no la hay, y la de verdad (servidores TCP con llamadas al sistema de Linux, y gzip), que va en el runtime de consola y funciona en los ejecutables de Linux |
 | `unicode.rau`, `unicode_tablas.rau` | Letras, números, mayúsculas y minúsculas de Unicode (las tablas son generadas) |
 | `http_linux.rau` | `http_obtener` y `http_pedir` en Linux: lanzan el `curl` del sistema con un archivo de opciones privado |
+| `lugar.rau` | Dónde falló el programa: archivo, línea y columna, con la tabla que deja el compilador en el ejecutable |
 | `ciclos.rau` | El recolector de ciclos: libera los datos que se apuntan en círculo |
 | `sin_sistema.rau`, `con_sistema.rau` | De dónde salen los archivos y la entrada |
 | `pruebas/` | Programas de Rau (normales) que ejercitan el runtime |

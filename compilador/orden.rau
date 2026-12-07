@@ -115,10 +115,11 @@ func mostrar_como(que: texto, d: Diagnostico, fs: Fuentes):
 estructura Comprobado:
     bien: booleano
     c: Comprobador
+    fs: Fuentes
 
 # Los errores y los avisos van por la salida de errores.
 func comprobar_archivo(ruta: texto) -> Comprobado:
-    vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()))
+    vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()), fuentes_nuevas())
     si no existe_archivo(ruta):
         imprimir_error("error: no existe el archivo `{ruta}`")
         devolver vacio
@@ -141,7 +142,7 @@ func comprobar_archivo(ruta: texto) -> Comprobado:
             mostrar_error(e, fs)
         imprimir_error("{largo(c.errores)} error(es) encontrados")
         devolver vacio
-    devolver Comprobado(verdadero, c)
+    devolver Comprobado(verdadero, c, fs)
 
 # `programa.rau` → `programa` (o `programa.exe` en Windows).
 func salida_por_defecto(ruta: texto) -> texto:
@@ -154,6 +155,36 @@ func salida_por_defecto(ruta: texto) -> texto:
         devolver base + ".exe"
     devolver base
 
+# La tabla que va dentro de los ejecutables para decir dónde falla el programa (ver `runtime/lugar.rau`): de cada
+# archivo, dónde empieza, su ruta y lo que mide cada línea.
+func tabla_de_fuentes(fs: Fuentes) -> lista[entero]:
+    t: lista[entero] = []
+    n32(t, largo(fs.rutas))
+    para i en rango(largo(fs.rutas)):
+        letras = bytes(fs.textos[i])
+        lineas: lista[entero] = []
+        cuantas = 0
+        inicio = 0
+        para k en rango(largo(letras) + 1):
+            si k == largo(letras) o letras[k] == 10:
+                mide = minimo(k + 1, largo(letras)) - inicio
+                si mide > 0:
+                    mientras mide >= 128:
+                        agregar(lineas, mide % 128 + 128)
+                        mide = mide // 128
+                    agregar(lineas, mide)
+                    cuantas += 1
+                inicio = k + 1
+        ruta = bytes(fs.rutas[i])
+        n32(t, fs.bases[i])
+        n32(t, largo(ruta))
+        n32(t, cuantas)
+        n32(t, largo(lineas))
+        n32(t, largo(letras))
+        t += ruta
+        t += lineas
+    devolver t
+
 # Devuelve si salió bien.
 func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano:
     r = comprobar_archivo(ruta)
@@ -161,7 +192,7 @@ func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano
         devolver falso
     optimizar(r.c)
     runtime = runtime_sistema_incrustado()
-    modulo = compilar_wasm(r.c, leer_runtime(runtime))
+    modulo = compilar_wasm_con_fuentes(r.c, leer_runtime(runtime), tabla_de_fuentes(r.fs))
     destino = bytes(salida)
     windows = largo(destino) >= 4 y minusculas(texto_de_bytes(destino, largo(destino) - 4, largo(destino))) == ".exe"
     no_traducido: lista[texto] = []

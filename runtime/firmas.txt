@@ -120,6 +120,7 @@ rau_wasm_descriptor_campo(i32, i32, i32, i64)
 rau_wasm_descriptor_variante(i32, i32, i32, i32, i32)
 rau_wasm_disposicion() -> i32
 rau_wasm_fallar(i32, i32, i32)
+rau_wasm_fuentes(i32, i32)
 rau_wasm_liberar(i32, i32)
 rau_wasm_limpiar_error(i32)
 rau_wasm_literal(i32, i32) -> i32

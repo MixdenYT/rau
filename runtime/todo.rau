@@ -15,6 +15,7 @@ importar unicode
 importar fechas
 importar red
 importar archivos
+importar lugar
 
 # Un contexto nuevo para ejecutar un programa. Vive hasta el final (cada ejecución crea el suyo).
 func rau_wasm_ctx() -> entero:

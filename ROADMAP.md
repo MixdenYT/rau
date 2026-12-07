@@ -114,6 +114,7 @@ Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/b
 - [ ] Reutilizar en el sitio el bloque de un objeto que se suelta con la cuenta a 1 cuando justo después se crea otro del mismo tamaño (Perceus de Koka)
 - [ ] Reserva por páginas, con las listas de libres de cada página (como mimalloc): mejor localidad y montones por hilo; base de los hilos de verdad
 - [ ] Conteo sesgado para varios hilos (biased reference counting, como CPython sin GIL): el hilo dueño cuenta sin instrucciones atómicas
+- [x] Los errores de ejecución de los ejecutables sin Rust dicen dónde ocurrieron (archivo, línea, columna y el código), con una tabla de líneas dentro del ejecutable
 - [x] Recolector de ciclos, solo para los datos que pueden formarlos (como ORC de Nim, con el algoritmo de CPython): un registro de las listas, diccionarios y objetos que guardan otros, y borrado de prueba cada cierto número de objetos nuevos, con `liberar_ciclos()` y al terminar. En el JIT, en WebAssembly y en los ejecutables
 - [ ] Arenas por fotograma: objetos sin contador que se liberan juntos al acabar el fotograma
 

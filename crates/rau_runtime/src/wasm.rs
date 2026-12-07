@@ -199,6 +199,11 @@ pub extern "C" fn rau_wasm_descriptor_variante(d: *mut Descriptor, puntero: *con
     unsafe { (*d).variantes.push((texto_de(puntero, largo), usados)) }
 }
 
+/// La tabla de los archivos del programa y sus líneas, con la que el runtime escrito en Rau dice dónde falló un
+/// ejecutable (`runtime/lugar.rau`). Este runtime, el de referencia, no la usa: aquí la posición la da el cargador.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_wasm_fuentes(_puntero: *const u8, _largo: usize) {}
+
 thread_local! {
     static MENSAJE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }

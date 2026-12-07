@@ -264,7 +264,7 @@ Se detectan antes de ejecutar nada y se muestran todos los de la fase semántica
 
 ### 6.2 Errores de ejecución
 
-Detienen el programa con código de salida distinto de cero y muestran línea, columna y el código subrayado. Son:
+Detienen el programa con código de salida distinto de cero y muestran línea, columna y el código subrayado. También en un ejecutable hecho con `rau compilar`: lleva dentro una tabla con sus archivos y sus líneas (un byte por línea de código, más o menos), y enseña el código si el archivo sigue donde estaba al compilar y no ha cambiado; si no, solo `archivo:línea:columna`. Son:
 
 | Error | Causa |
 |---|---|

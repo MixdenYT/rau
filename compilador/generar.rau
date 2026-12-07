@@ -1562,7 +1562,7 @@ func ini_descriptor(e: Emisor, c: lista[entero], nombre: texto, g: entero):
 
 # `iniciar(ctx)`: crea los descriptores (primero los de las enumeraciones, que son la clase de sus campos) y los
 # literales de texto. Variables: 0 = ctx, 1 = puntero temporal, 2 = descriptor en construcción, 3 = índices.
-func g_iniciar(e: Emisor) -> lista[entero]:
+func g_iniciar(e: Emisor, fuentes: lista[entero]) -> lista[entero]:
     c = sin_bytes()
     w_op(c, I_LOCAL_GET, 0)
     w_op(c, I_GLOBAL_SET, e.ctx)
@@ -1613,6 +1613,12 @@ func g_iniciar(e: Emisor) -> lista[entero]:
         agregar(c, I_I64_EXTEND_I32_U)
         w_op(c, I_GLOBAL_SET, e.lit_global[k])
         fin_bytes(e, c, e.lit_largo[k])
+    # La tabla de los archivos y sus líneas, para decir dónde falla el programa: se queda en manos del runtime.
+    si largo(fuentes) > 0 y tiene(e.rt_indice, "rau_wasm_fuentes"):
+        ini_bytes(e, c, e_segmento(e, fuentes), largo(fuentes))
+        w_op(c, I_LOCAL_GET, 1)
+        w_i32(c, largo(fuentes))
+        w_op(c, I_CALL, e.rt_indice["rau_wasm_fuentes"])
     agregar(c, I_END)
     devolver w_cuerpo([V_I32, V_I32, V_I32], 0, c)
 
@@ -2177,6 +2183,11 @@ func descripcion(cp: Comprobador, esperan: lista[booleano]) -> texto:
 # Compila el programa comprobado en `cp` (sin errores). Devuelve los bytes del módulo; se ejecuta junto al
 # runtime `rt`.
 func compilar_wasm(cp: Comprobador, rt: Runtime) -> lista[entero]:
+    devolver compilar_wasm_con_fuentes(cp, rt, sin_bytes())
+
+# Como `compilar_wasm`, con la tabla de los archivos del programa y sus líneas (`tabla_de_fuentes`; ver
+# `runtime/lugar.rau`) dentro del módulo: con ella, un error de ejecución dice dónde ocurrió.
+func compilar_wasm_con_fuentes(cp: Comprobador, rt: Runtime, fuentes: lista[entero]) -> lista[entero]:
     h = cp.h
     e = Emisor(cp, h, cp.tipos, rt, {}, dividir(NOMBRES_LIB, " "), 0, [], 0, {}, [], {}, [], [], [], [], [], [], [], -1, 0, funciones_que_quitan(h, cp.tipos), parametros_prestados(cp), funciones_que_cambian(h, cp.tipos))
     importaciones = sin_bytes()
@@ -2241,7 +2252,7 @@ func compilar_wasm(cp: Comprobador, rt: Runtime) -> lista[entero]:
         codigo += g_funcion(e, h.funciones[k], k)
     # `iniciar(ctx)` se genera al final, porque ya se conocen todos los literales.
     w_u(funciones, e_firma(e, [V_I32], 0))
-    codigo += g_iniciar(e)
+    codigo += g_iniciar(e, fuentes)
     # Lo que el anfitrión llama de cada clase, con los tipos de la frontera.
     exportadas: lista[texto] = []
     para cl en cp.juego.clases:

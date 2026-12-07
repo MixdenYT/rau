@@ -286,6 +286,36 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
         assert!(de_rau.iter().any(|m| m["result"]["range"]["start"] == json!({"line": 9, "character": 5})), "salta a `doble`");
     }
 
+    // Un error de ejecución dice dónde ocurrió (archivo, línea y columna, también en un módulo) y enseña el código;
+    // si el archivo ya no está o cambió, solo el sitio.
+    #[cfg(target_os = "linux")]
+    {
+        let app = c.join("falla");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("main.rau"), "importar util\nimprimir(parte(10))\nñ = \"añó\"\nimprimir(ñ, \"→\", parte(largo(ñ) - 3))\n").unwrap();
+        std::fs::write(app.join("util.rau"), "# utilidades\nfunc parte(n: entero) -> entero:\n    devolver 100 // n\n").unwrap();
+        let exe = app.join("falla");
+        ejecutar(Command::new(&etapa3).arg("compilar").arg("main.rau").arg("-o").arg(&exe).current_dir(&app));
+        let correr = |orden: &mut Command| {
+            let s = orden.output().unwrap();
+            assert_eq!(s.status.code(), Some(1));
+            assert_eq!(String::from_utf8_lossy(&s.stdout), "10\n");
+            String::from_utf8_lossy(&s.stderr).to_string()
+        };
+        let completo = "error en ejecución: división entre cero\n  --> util.rau:3:14\n  |\n3 |     devolver 100 // n\n  |              ^^^^^^^^ falló aquí\n";
+        assert_eq!(correr(Command::new(&exe).current_dir(&app)), completo);
+        assert_eq!(correr(Command::new(&etapa3).arg("main.rau").current_dir(&app)), completo);
+        let solo_sitio = "error en ejecución: división entre cero\n  --> util.rau:3:14\n";
+        assert_eq!(correr(Command::new(&exe).current_dir(&c)), solo_sitio);
+        std::fs::write(app.join("util.rau"), "# utilidades, cambiadas\nfunc parte(n: entero) -> entero:\n    devolver 100 // n\n").unwrap();
+        assert_eq!(correr(Command::new(&exe).current_dir(&app)), solo_sitio);
+        // Con letras de varios bytes delante, la columna cuenta caracteres.
+        std::fs::write(app.join("ñ.rau"), "año = [1, 2]\nimprimir(10)\nimprimir(\"ñandú\", año[5])\n").unwrap();
+        ejecutar(Command::new(&etapa3).arg("compilar").arg("ñ.rau").arg("-o").arg(&exe).current_dir(&app));
+        let error = correr(Command::new(&exe).current_dir(&app));
+        assert!(error.contains("\n  --> ñ.rau:3:19\n  |\n3 | imprimir(\"ñandú\", año[5])\n  |                   ^"), "{error}");
+    }
+
     // El cliente HTTP de los ejecutables de Linux (lanza el `curl` del sistema) hace lo mismo que el del JIT.
     #[cfg(target_os = "linux")]
     if Command::new("curl").arg("--version").output().is_ok_and(|s| s.status.success()) {

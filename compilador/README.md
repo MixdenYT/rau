@@ -24,7 +24,7 @@ Esa `rau` no necesita Rust ni nada más para hacer casi todo lo que hace la de R
 
 | | |
 |---|---|
-| `rau programa.rau [argumentos]`, `rau ejecutar …` | lo compila a un ejecutable temporal, lo lanza y sale con su código (en Linux) |
+| `rau programa.rau [argumentos]`, `rau ejecutar …` | lo compila a un ejecutable temporal, lo lanza y sale con su código (en Linux). Si falla al ejecutarse, dice en qué archivo, línea y columna, y enseña el código (`runtime/lugar.rau`), igual que cualquier ejecutable de `rau compilar` |
 | `rau comprobar`, `rau compilar [-o]`, `rau wasm [-o]` | errores y avisos con su línea (por la salida de errores), ejecutables de código máquina propio y WebAssembly con su runtime y su cargador |
 | `rau formato [--comprobar \| --stdout]` | el mismo formato que el de Rust (`formato.rau`) |
 | `rau instalar` | descarga con `git` las dependencias de `rau.toml` (`paquetes.rau`); los módulos de las dependencias se cargan igual que con la orden de Rust |
