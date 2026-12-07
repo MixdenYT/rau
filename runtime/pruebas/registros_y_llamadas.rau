@@ -1,0 +1,42 @@
+# Variables que viven en registros que las llamadas cambian: tienen que sobrevivir a una llamada hecha dentro de un
+# `si` que luego sigue en el bucle (`continuar`), a un bucle con llamadas dentro de un `si` así, y a la llamada que
+# viene después de copiar el resultado de una función copiada en el sitio.
+func negativos(xs: lista[entero]) -> entero:
+    s = 0
+    para i en rango(largo(xs)):
+        si xs[i] < 0:
+            imprimir("negativo", i)
+            continuar
+        s += xs[i] * i
+    devolver s
+
+func avisos(xs: lista[entero], limite: entero) -> entero:
+    s = 0
+    para i en rango(largo(xs)):
+        si xs[i] > limite:
+            veces = xs[i] - limite
+            para k en rango(veces):
+                imprimir("de más", i, k)
+            romper
+        s += xs[i]
+    devolver s
+
+func elegir(a: entero, b: entero) -> entero:
+    si a > b:
+        devolver a - b
+    devolver b - a
+
+func doble(x: entero) -> entero:
+    devolver x * 2
+
+func mezcla(xs: lista[entero]) -> entero:
+    total = 0
+    para i en rango(largo(xs)):
+        d = elegir(xs[i], i)
+        e = doble(d)
+        total += d + e
+    devolver total
+
+imprimir(negativos([1, -2, 3, -4, 5, 6]))
+imprimir(avisos([1, 2, 3, 7, 5], 4))
+imprimir(mezcla([9, 4, 7, 1, 0, 8]))

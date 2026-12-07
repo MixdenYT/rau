@@ -2183,6 +2183,7 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
     si n_args == 2 y n_res == 1 y es_del_runtime(t, a, "rau_lib_largo_texto"):
         llamada_largo_texto(t, a)
         devolver
+    soltar_alias_de_r10_r11(t)
     para k en rango(base, largo(t.v_que)):
         si xmm_de_entrada(t, k) >= 0:
             local_a_entero(t, k, -1, -1)
@@ -2256,6 +2257,15 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
     si n_res > 0:
         t.reg_de[0] = DE_PILA
         empujar(t, EN_REG, 0)
+
+# Antes de llamar a algo: las temporales que de momento son una variable que vive en r10 o r11 (`alias_de`) dejan de
+# serlo y pasan a su propio sitio. La llamada cambia esos registros, y la temporal puede leerse después aunque la
+# variable ya no.
+func soltar_alias_de_r10_r11(t: Traduccion):
+    para i en rango(largo(t.alias_de)):
+        f = t.alias_de[i]
+        si f >= 0 y es_fija(t, f) y (t.local_reg[f] == 10 o t.local_reg[f] == 11):
+            romper_alias(t, f)
 
 # ¿Es la entrada `k` una lectura pendiente de una variable que vive en r10 o r11? Esos registros fijos no se guardan
 # (ver `repartir_fijos`) y la llamada los cambia: aunque la variable ya no se lea después, la lectura pendiente sí.
@@ -2345,6 +2355,7 @@ func es_del_runtime(t: Traduccion, a: entero, nombre: texto) -> booleano:
 func llamada_push(t: Traduccion, a: entero):
     c = t.c
     base = largo(t.v_que) - 2
+    soltar_alias_de_r10_r11(t)
     para k en rango(largo(t.v_que)):
         si xmm_de_entrada(t, k) >= 0 y k >= base:
             local_a_entero(t, k, -1, -1)
@@ -2431,6 +2442,7 @@ func llamada_push(t: Traduccion, a: entero):
 func llamada_largo_texto(t: Traduccion, a: entero):
     c = t.c
     base = largo(t.v_que) - 2
+    soltar_alias_de_r10_r11(t)
     para k en rango(largo(t.v_que)):
         si xmm_de_entrada(t, k) >= 0 y k >= base:
             local_a_entero(t, k, -1, -1)
@@ -2651,7 +2663,7 @@ func variables_fijas(m: ModuloW, ini: entero, fin: entero, n: entero, es_constan
 # tramo de una va de su primer uso a su último (desde el principio, si es un parámetro o empieza a cero), y si toca
 # un bucle lo cubre entero (en la vuelta siguiente se vuelve a usar desde su principio). Devuelve, de cada
 # variable, el número de su registro fijo (o -1).
-func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero, a_cero: lista[booleano], es_constante: lista[booleano], copia_de: lista[entero], temporal: lista[booleano], decimal: lista[booleano], cuantos: entero, gratis: entero, frios: diccionario[entero, booleano], sin: entero) -> lista[entero]:
+func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero, a_cero: lista[booleano], es_constante: lista[booleano], copia_de: lista[entero], temporal: lista[booleano], decimal: lista[booleano], cuantos: entero, gratis: entero, frios: diccionario[entero, booleano], sin: entero, fin_fatal: diccionario[entero, booleano]) -> lista[entero]:
     peso = sin_bytes()
     primera = sin_bytes()
     ultima = sin_bytes()
@@ -2669,6 +2681,12 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
     bucle_ini = sin_bytes()
     bucle_fin = sin_bytes()
     fin_de_bucle: diccionario[entero, entero] = {}
+    fin_de_bloque: diccionario[entero, entero] = {}
+    # Las que se escriben en algún bucle (fuera de los `si` fríos), y las que cada bucle lleva de una vuelta a otra.
+    escrita_en_bucle: lista[booleano] = []
+    para k en rango(n):
+        agregar(escrita_en_bucle, falso)
+    vivas = vivas_en_bucles(m, ini, fin, n, es_constante, copia_de)
     # Las llamadas (fuera de los `si` fríos), y las variables que un `si` frío lee después de llamar a algo.
     llamadas = sin_bytes()
     tras_llamar: lista[booleano] = []
@@ -2676,6 +2694,17 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         agregar(tras_llamar, falso)
     frios_abiertos = 0
     llamo_en_frio = falso
+    # Los `si` fríos que llaman a algo y luego siguen en la función (no acaban el programa): dónde empiezan y a qué
+    # bloque saltan (dónde se abre, y si es un bucle). Lo que siga vivo donde caen no puede estar en un registro que
+    # las llamadas cambian. (`saltos_frios`: los del `si` frío que se está mirando.)
+    frio_ini = sin_bytes()
+    frio_bloque = sin_bytes()
+    frio_a_bucle: lista[booleano] = []
+    saltos_frios = sin_bytes()
+    # Del `si` frío que se está mirando: dónde llama a algo, y qué variables usa y dónde (de 2 en 2). Un bucle suyo
+    # que llama a algo vuelve a pasar por lo que usa: es como si lo usara después de llamar.
+    llamadas_frias = sin_bytes()
+    usos_frios = sin_bytes()
     sin_fijo: diccionario[entero, booleano] = {}
     si sin >= 0:
         sin_fijo[sin] = verdadero
@@ -2688,6 +2717,10 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         si op == 2 o op == 3 o op == 4:
             agregar(bucles, entero(op == 3) + 2 * entero(op == 4 y tiene(frios, l.pos)))
             si op == 4 y tiene(frios, l.pos):
+                si frios_abiertos == 0:
+                    saltos_frios = sin_bytes()
+                    llamadas_frias = sin_bytes()
+                    usos_frios = sin_bytes()
                 frios_abiertos += 1
             agregar(abiertos, pos)
             si op == 3 y vale < 4096:
@@ -2696,16 +2729,29 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         sino si op == 16 o op == 17:
             si frios_abiertos > 0:
                 llamo_en_frio = verdadero
+                agregar(llamadas_frias, pos)
             sino:
                 agregar(llamadas, pos)
             saltar_instruccion(l, op)
         sino si op == 11:
             empieza = sacar(abiertos)
             que = sacar(bucles)
+            fin_de_bloque[empieza] = pos
             si que == 2:
                 frios_abiertos -= 1
                 si frios_abiertos == 0:
+                    si llamo_en_frio y no tiene(fin_fatal, pos):
+                        para k en saltos_frios:
+                            # (Los que saltan dentro del propio `si` no salen de él.)
+                            si k < largo(abiertos):
+                                agregar(frio_ini, empieza)
+                                agregar(frio_bloque, abiertos[maximo(k, 0)])
+                                agregar(frio_a_bucle, bucles[maximo(k, 0)] == 1)
                     llamo_en_frio = falso
+            si que == 1 y frios_abiertos > 0 y largo(llamadas_frias) > 0 y llamadas_frias[largo(llamadas_frias) - 1] > empieza:
+                para k en rango(largo(usos_frios) // 2):
+                    si usos_frios[2 * k + 1] > empieza:
+                        tras_llamar[usos_frios[2 * k]] = verdadero
             si que == 1:
                 agregar(bucle_ini, empieza)
                 agregar(bucle_fin, pos)
@@ -2721,6 +2767,8 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
                 peso[i] += 1
             sino:
                 peso[i] += vale
+            si op != 32 y vale > 1 y frios_abiertos == 0:
+                escrita_en_bucle[i] = verdadero
             si primera[i] < 0:
                 primera[i] = pos
                 primero_escribe[i] = op != 32
@@ -2728,6 +2776,15 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
             ultima[i] = pos
             si llamo_en_frio:
                 tras_llamar[i] = verdadero
+            si frios_abiertos > 0:
+                usos_frios += [i, pos]
+        sino si (op == 12 o op == 13 o op == 14) y frios_abiertos > 0:
+            si op == 14:
+                para k en rango(largo(abiertos)):
+                    agregar(saltos_frios, k)
+                saltar_instruccion(l, op)
+            sino:
+                agregar(saltos_frios, largo(abiertos) - 1 - l_u(l))
         sino si op == 126:
             # El producto que pasa a ser temporal (ver `operacion_comprobada`) no necesita registro fijo, ni la
             # variable de si desbordó.
@@ -2739,26 +2796,44 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         sino:
             saltar_instruccion(l, op)
     para i en rango(n):
-        si primera[i] >= 0 y (i < np o a_cero[i - np]):
+        # Los bucles que toca, enteros; salvo el que tiene dentro todos sus usos y no la lleva de una vuelta a otra
+        # (en cada vuelta se escribe antes de leerla: ver `vivas_en_bucles`): así las variables de paso de un bucle
+        # comparten registros. Si hay alguno así, es de cada vuelta.
+        de_cada_vuelta = falso
+        llevada = falso
+        si primera[i] >= 0:
+            para b en rango(largo(bucle_ini)):
+                si tiene(vivas, bucle_ini[b] * 65536 + i):
+                    llevada = verdadero
+                sino si i >= np y bucle_ini[b] <= primera[i] y bucle_fin[b] >= ultima[i]:
+                    de_cada_vuelta = verdadero
+        # Y los que tienen dentro el bloque de su primer uso (los que empiezan en `dentro` o antes), si no hay que
+        # ponerla a cero: se escribe antes de leerla cada vez que se entra en él, y no sale.
+        dentro = -1
+        si de_cada_vuelta:
+            # Las de cada vuelta viven poco: cuentan menos que las que pasan de una vuelta a otra. (Y no hay que
+            # ponerlas a cero al entrar: nunca se leen antes de escribirlas, y ponerlas a cero cambiaría el registro
+            # que comparten con otras.)
+            peso[i] = peso[i] // 2
+            a_cero[i - np] = falso
+        sino si primera[i] >= 0 y (i < np o a_cero[i - np]):
             primera[i] = ini
-        # Los bucles que toca, enteros; salvo si es de cada vuelta: todos sus usos están en un bucle, y lo primero es
-        # escribirla, en el cuerpo del bucle mismo (no dentro de un `si`): en cada vuelta se escribe antes de leerla,
-        # y fuera no se usa. Así las variables de paso de un bucle comparten registros.
-        # (Si su primer uso está en el cuerpo de un bucle que tiene todos los demás, no hay otro bucle más de dentro
-        # que los tenga todos.)
+        sino si primera[i] >= 0 y primero_escribe[i] y tiene(fin_de_bloque, primer_bloque[i]):
+            si ultima[i] <= fin_de_bloque[primer_bloque[i]]:
+                dentro = primer_bloque[i]
+        # La que pasa de una vuelta a otra y cambia en el bucle (un contador, una suma) pesa el doble: en la memoria,
+        # cada vuelta tendría que esperar a que se escribiera la anterior.
+        si llevada y escrita_en_bucle[i]:
+            peso[i] = peso[i] * 2
         cambio = primera[i] >= 0
-        si cambio y primero_escribe[i] y tiene(fin_de_bucle, primer_bloque[i]):
-            cambio = ultima[i] > fin_de_bucle[primer_bloque[i]]
-            si no cambio:
-                # Las de cada vuelta viven poco: cuentan menos que las que pasan de una vuelta a otra.
-                peso[i] = peso[i] // 2
         mientras cambio:
             cambio = falso
             para b en rango(largo(bucle_ini)):
-                si bucle_ini[b] <= ultima[i] y bucle_fin[b] >= primera[i] y (bucle_ini[b] < primera[i] o bucle_fin[b] > ultima[i]):
-                    primera[i] = minimo(primera[i], bucle_ini[b])
-                    ultima[i] = maximo(ultima[i], bucle_fin[b])
-                    cambio = verdadero
+                si bucle_ini[b] > dentro y bucle_ini[b] <= ultima[i] y bucle_fin[b] >= primera[i] y (bucle_ini[b] < primera[i] o bucle_fin[b] > ultima[i]):
+                    si tiene(vivas, bucle_ini[b] * 65536 + i) o bucle_ini[b] > primera[i] o bucle_fin[b] < ultima[i]:
+                        primera[i] = minimo(primera[i], bucle_ini[b])
+                        ultima[i] = maximo(ultima[i], bucle_fin[b])
+                        cambio = verdadero
     registro = sin_bytes()
     para k en rango(n):
         agregar(registro, -1)
@@ -2782,6 +2857,15 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         desde = 0
         si tras_llamar[mejor] o llamadas_entre(llamadas, primera[mejor], ultima[mejor]):
             desde = gratis
+        para k en rango(largo(frio_ini)):
+            si desde == 0 y frio_ini[k] >= primera[mejor] y frio_ini[k] <= ultima[mejor]:
+                cae = frio_bloque[k]
+                si no frio_a_bucle[k]:
+                    cae = fin
+                    si tiene(fin_de_bloque, frio_bloque[k]):
+                        cae = fin_de_bloque[frio_bloque[k]]
+                si cae >= primera[mejor] y cae <= ultima[mejor]:
+                    desde = gratis
         hasta = cuantos
         si peso[mejor] < 6:
             hasta = gratis
@@ -2796,6 +2880,163 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
                     agregar(tramos_ini[r], primera[mejor])
                     agregar(tramos_fin[r], ultima[mejor])
     devolver registro
+
+# Lo que lleva la cuenta de `vivas_en_bucles`.
+estructura Vivas:
+    # De cada variable: en qué apunte de la bitácora se dio por escrita (-1 si en ninguno). Está escrita desde que
+    # empezó la vuelta del bucle más interior si ese apunte es posterior al principio del bucle.
+    marca: lista[entero]
+    # La bitácora: las variables que se han ido dando por escritas, y la marca que tenía cada una antes.
+    bit_var: lista[entero]
+    bit_antes: lista[entero]
+    # Para no contar dos veces una variable en la misma llegada al final de un bloque.
+    sello: lista[entero]
+    llegada: entero
+    # Los bloques abiertos: qué son, por dónde iba la bitácora al abrirlos, cuántas llegadas a su final hay
+    # apuntadas y las variables escritas en cada una (todas seguidas), si están dentro de algún bucle, si ya no se
+    # llegaba a ellos y si tienen `sino`.
+    b_op: lista[entero]
+    b_marca: lista[entero]
+    b_llegadas: lista[entero]
+    b_escritas: lista[lista[entero]]
+    b_en_bucle: lista[booleano]
+    b_muerto: lista[booleano]
+    b_sino: lista[booleano]
+    # Los bucles abiertos: por dónde iba la bitácora al abrirlos, y dónde empiezan.
+    bases: lista[entero]
+    bucles: lista[entero]
+
+# Da por escrita la variable `v` desde aquí (si se está en algún bucle, y no lo estaba ya en esta vuelta).
+func vivas_escribir(a: Vivas, v: entero):
+    si largo(a.bases) > 0 y a.marca[v] < a.bases[largo(a.bases) - 1]:
+        agregar(a.bit_var, v)
+        agregar(a.bit_antes, a.marca[v])
+        a.marca[v] = largo(a.bit_var) - 1
+
+# Deshace la bitácora hasta dejarla con `hasta` apuntes.
+func vivas_deshacer(a: Vivas, hasta: entero):
+    mientras largo(a.bit_var) > hasta:
+        v = sacar(a.bit_var)
+        a.marca[v] = sacar(a.bit_antes)
+
+# Apunta una llegada desde aquí al final del bloque abierto número `k`: con lo escrito desde que se abrió.
+func vivas_llegar(a: Vivas, k: entero):
+    si k < 0 o a.b_op[k] == 3 o no a.b_en_bucle[k]:
+        devolver
+    a.llegada += 1
+    a.b_llegadas[k] += 1
+    para j en rango(a.b_marca[k], largo(a.bit_var)):
+        v = a.bit_var[j]
+        si a.sello[v] != a.llegada:
+            a.sello[v] = a.llegada
+            agregar(a.b_escritas[k], v)
+
+# De cada bucle del código (de `ini` a `fin`), las variables que lleva de una vuelta a otra: las que pueden leerse en
+# una vuelta sin haberlas escrito antes en ella. Devuelve las parejas (dónde empieza el bucle) * 65536 + variable.
+# Las demás, si no se usan fuera del bucle, son de cada vuelta: su valor no pasa de una a otra.
+#
+# Recorre el código una vez llevando qué variables se han escrito seguro desde que empezó la vuelta de cada bucle
+# abierto (por cualquier camino): tras un `si` sin `sino`, las de antes; tras un bloque al que se llega saltando, las
+# que estaban escritas en todas las llegadas. Leer una copia es leer la otra, y las constantes no cuentan.
+func vivas_en_bucles(m: ModuloW, ini: entero, fin: entero, n: entero, es_constante: lista[booleano], copia_de: lista[entero]) -> diccionario[entero, booleano]:
+    vivas: diccionario[entero, booleano] = {}
+    a = Vivas([], [], [], [], 0, [2], [0], [0], [[]], [falso], [falso], [falso], [], [])
+    cuenta = sin_bytes()
+    para k en rango(n):
+        agregar(a.marca, -1)
+        agregar(a.sello, 0)
+        agregar(cuenta, 0)
+    # ¿Se llega aquí? (Tras un salto, `return` o `unreachable`, no, hasta el final del bloque.)
+    llega = verdadero
+    l = Lector(m.b, ini)
+    mientras l.pos < fin:
+        pos = l.pos
+        op = m.b[l.pos]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            agregar(a.b_op, op)
+            agregar(a.b_marca, largo(a.bit_var))
+            agregar(a.b_llegadas, 0)
+            agregar(a.b_escritas, sin_bytes())
+            agregar(a.b_en_bucle, largo(a.bases) > 0)
+            agregar(a.b_muerto, no llega)
+            agregar(a.b_sino, falso)
+            si op == 3:
+                agregar(a.bases, largo(a.bit_var))
+                agregar(a.bucles, pos)
+            l.pos += 1
+        sino si op == 5:
+            k = largo(a.b_op) - 1
+            si llega:
+                vivas_llegar(a, k)
+            vivas_deshacer(a, a.b_marca[k])
+            a.b_sino[k] = verdadero
+            llega = no a.b_muerto[k]
+        sino si op == 11:
+            k = largo(a.b_op) - 1
+            si k == 0:
+                romper
+            si a.b_op[k] == 3:
+                sacar(a.bases)
+                sacar(a.bucles)
+            sino si no a.b_en_bucle[k] o (a.b_op[k] == 4 y no a.b_sino[k]):
+                # Fuera de los bucles no importa; y tras un `si` sin `sino`, lo de antes.
+                vivas_deshacer(a, a.b_marca[k])
+                llega = no a.b_muerto[k]
+            sino:
+                si llega:
+                    vivas_llegar(a, k)
+                # Las escritas en todas las llegadas.
+                todas = sin_bytes()
+                para v en a.b_escritas[k]:
+                    cuenta[v] += 1
+                    si cuenta[v] == a.b_llegadas[k]:
+                        agregar(todas, v)
+                para v en a.b_escritas[k]:
+                    cuenta[v] = 0
+                vivas_deshacer(a, a.b_marca[k])
+                llega = a.b_llegadas[k] > 0
+                si llega:
+                    para v en todas:
+                        vivas_escribir(a, v)
+            sacar(a.b_op)
+            sacar(a.b_marca)
+            sacar(a.b_llegadas)
+            sacar(a.b_escritas)
+            sacar(a.b_en_bucle)
+            sacar(a.b_muerto)
+            sacar(a.b_sino)
+        sino si op == 12 o op == 13:
+            k = largo(a.b_op) - 1 - l_u(l)
+            si llega:
+                vivas_llegar(a, k)
+            si op == 12:
+                llega = falso
+        sino si op == 14:
+            cuantos = l_u(l)
+            para j en rango(cuantos + 1):
+                k = largo(a.b_op) - 1 - l_u(l)
+                si llega:
+                    vivas_llegar(a, k)
+            llega = falso
+        sino si op >= 32 y op <= 34:
+            i = l_u(l)
+            si llega y no es_constante[i] y no (copia_de[i] >= 0 y op != 32):
+                si copia_de[i] >= 0:
+                    i = copia_de[i]
+                si op == 32:
+                    # Leída: la llevan los bucles en cuya vuelta aún no se ha escrito (de dentro afuera).
+                    j = largo(a.bases) - 1
+                    mientras j >= 0 y a.marca[i] < a.bases[j]:
+                        vivas[a.bucles[j] * 65536 + i] = verdadero
+                        j -= 1
+                sino:
+                    vivas_escribir(a, i)
+        sino:
+            saltar_instruccion(l, op)
+            si op == 0 o op == 15:
+                llega = falso
+    devolver vivas
 
 # ¿Hay alguna llamada (sus posiciones, en orden) entre `a` y `b`?
 func llamadas_entre(llamadas: lista[entero], a: entero, b: entero) -> booleano:
@@ -7590,7 +7831,13 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         si no (con_contexto y r == CONTEXTO):
             agregar(fijos, r)
     gratis = 2
-    registro_fijo = repartir_fijos(m, l.pos, fin, np + nl, np, a_cero, es_constante, copia_de, temporal, decimales, largo(fijos), gratis, frios, sin)
+    # (Los `si` de los errores que acaban el programa desde aquí: de esos no se vuelve. Ver `salidas_fatales`.)
+    fin_fatal: diccionario[entero, booleano] = {}
+    si m.numero == 1 y tiene(nat.dir_funcion, A_FATAL):
+        acaban = salidas_fatales(m, l.pos, fin, [0])
+        para k en claves(acaban):
+            fin_fatal[acaban[k]] = verdadero
+    registro_fijo = repartir_fijos(m, l.pos, fin, np + nl, np, a_cero, es_constante, copia_de, temporal, decimales, largo(fijos), gratis, frios, sin, fin_fatal)
     # Si no se queda en r14 pero le toca un registro fijo de los que se guardan, que sea r14: ni se mueve ni se guarda.
     contexto_fijo = llega_en_r14 y no con_contexto y registro_fijo[0] >= gratis
     si contexto_fijo:
