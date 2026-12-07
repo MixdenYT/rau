@@ -55,6 +55,15 @@ abrir_escribir:
   mov r12, [rbp+24]
   add r12, r15
   mov r13, [rbp+16]
+# Un ejecutable (empieza por 0x7F "ELF") se deja con permiso de ejecución: fchmod(fd, 0755).
+  cmp r13, 4
+  jb bucle_w
+  cmp dword ptr [r12], 0x464c457f
+  jne bucle_w
+  mov rdi, rbx
+  mov esi, 493
+  mov eax, 91
+  syscall
 bucle_w:
   test r13, r13
   jz cerrar_bien
@@ -110,13 +119,41 @@ leer_archivo:
   mov eax, 8
   syscall
   test rax, rax
-  js cerrar_mal
+  jg con_tamano
+# Sin tamaño (los archivos de /proc dicen 0, y una tubería no deja moverse): se cuenta leyéndolo entero y se
+# vuelve a abrir.
+  xor r13d, r13d
+contar:
+  mov rdi, rbx
+  lea rsi, [rbp-288]
+  mov edx, 240
+  xor eax, eax
+  syscall
+  test rax, rax
+  jle contado
+  add r13, rax
+  jmp contar
+contado:
+  mov rdi, rbx
+  mov eax, 3
+  syscall
+  lea rdi, [rbp-4392]
+  xor esi, esi
+  xor edx, edx
+  mov eax, 2
+  syscall
+  test rax, rax
+  js fallo
+  mov rbx, rax
+  jmp medido
+con_tamano:
   mov r13, rax
   mov rdi, rbx
   xor esi, esi
   xor edx, edx
   mov eax, 8
   syscall
+medido:
   test r13, r13
   jz cerrar_vacio
   call pedir

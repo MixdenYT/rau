@@ -221,7 +221,15 @@ mod archivos {
         if al_final {
             std::fs::OpenOptions::new().append(true).create(true).open(ruta).and_then(|mut f| f.write_all(datos))
         } else {
-            std::fs::write(ruta, datos)
+            std::fs::write(ruta, datos)?;
+            // Un ejecutable (empieza por 0x7F "ELF") se deja con permiso de ejecución, como hace el runtime de
+            // los ejecutables de código máquina propio (`herramientas/sistema_linux_x64.s`).
+            #[cfg(unix)]
+            if datos.starts_with(b"\x7fELF") {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(ruta, std::fs::Permissions::from_mode(0o755))?;
+            }
+            Ok(())
         }
     }
 

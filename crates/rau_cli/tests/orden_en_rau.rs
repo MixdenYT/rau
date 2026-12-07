@@ -42,6 +42,10 @@ fn el_runtime_incrustado_esta_al_dia() {
     assert!(decodificar_base64(b64) == runtime, "el runtime incrustado está viejo: ejecuta `node herramientas/incrustar-runtime.mjs`");
 }
 
+/// Con `.exe` el compilador en Rau hace un ejecutable de Windows; sin él, de Linux.
+#[allow(dead_code)]
+const EXT: &str = if cfg!(windows) { ".exe" } else { "" };
+
 fn ejecutar(c: &mut Command) -> String {
     let s = c.output().unwrap();
     assert!(s.status.success(), "{}", String::from_utf8_lossy(&s.stderr));
@@ -51,13 +55,13 @@ fn ejecutar(c: &mut Command) -> String {
 /// Lo que hace `herramientas/rau-propio.sh`: la semilla (el compilador en Rau bajo el JIT de Rust) hace `etapa1`;
 /// `etapa1` se compila a sí misma (`etapa2`) y `etapa2` otra vez (`etapa3`), que tiene que salir igual.
 #[test]
-#[cfg(all(windows, target_arch = "x86_64"))]
+#[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
 fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
     let c = std::env::temp_dir().join(format!("rau_orden_en_rau_{}", std::process::id()));
     std::fs::create_dir_all(&c).unwrap();
     let runtime = raiz().join("crates/rau_wasm/runtime/rau_runtime_sistema.wasm");
     let orden = raiz().join("compilador/orden.rau");
-    let (wasm, etapa1, etapa2, etapa3) = (c.join("orden.wasm"), c.join("etapa1.exe"), c.join("etapa2.exe"), c.join("etapa3.exe"));
+    let (wasm, etapa1, etapa2, etapa3) = (c.join("orden.wasm"), c.join(format!("etapa1{EXT}")), c.join(format!("etapa2{EXT}")), c.join(format!("etapa3{EXT}")));
     let ordenes = format!(
         "runtime {r}\nwasm {o} {w}\nnativo {w} {r} {e}\n",
         r = runtime.display(),
@@ -77,7 +81,7 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
     // Compila programas que dan lo mismo que con el JIT.
     for nombre in ["hola", "primos", "importar", "constantes"] {
         let programa = raiz().join(format!("ejemplos/{nombre}.rau"));
-        let exe = c.join(format!("{nombre}.exe"));
+        let exe = c.join(format!("{nombre}{EXT}"));
         ejecutar(Command::new(&etapa3).arg("compilar").arg(&programa).arg("-o").arg(&exe));
         let jit = ejecutar(Command::new(env!("CARGO_BIN_EXE_rau")).arg(&programa));
         assert_eq!(ejecutar(&mut Command::new(&exe)), jit, "{nombre}");
@@ -96,7 +100,7 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
     // `salir(código)` en un ejecutable de código máquina propio y con el JIT: lo escrito antes sale y el código llega.
     let programa = c.join("salir.rau");
     std::fs::write(&programa, "imprimir(\"antes\")\nsalir(entero(argumentos_del_programa()[0]))\nimprimir(\"después\")\n").unwrap();
-    let exe = c.join("salir.exe");
+    let exe = c.join(format!("salir{EXT}"));
     ejecutar(Command::new(&etapa3).arg("compilar").arg(&programa).arg("-o").arg(&exe));
     for (dado, sale) in [("7", 7), ("0", 0), ("300", 44)] {
         for s in [Command::new(&exe).arg(dado).output().unwrap(), Command::new(env!("CARGO_BIN_EXE_rau")).arg(&programa).arg(dado).output().unwrap()] {
