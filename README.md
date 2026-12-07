@@ -281,7 +281,7 @@ Detalles en [`ROADMAP.md`](ROADMAP.md).
 ## Contribuir
 
 ```bash
-cargo test --release   # 238 pruebas
+cargo test --release   # 239 pruebas
 ```
 
 Las pruebas cubren:

@@ -70,6 +70,8 @@ clase Jugador extiende Personaje2D:
   4. métodos y propiedades externos del tipo base (sobre `yo`);
   5. lo global.
 
+  Las `global` de los scripts (un marcador, una lista de enemigos) reciben su valor inicial al cargar el juego (`cargar` de `rau.mjs` lo hace solo), antes de que se cree ningún objeto, y duran lo que dure el juego: las ven todas las clases.
+
   Así `mover(...)`, `en_el_suelo()`, `x += 1` y `monedas` funcionan como en Águila. Asignar a un nombre que es un campo o una propiedad cambia el campo o la propiedad: no crea una variable local.
 - **Campos:** `nombre = valor` o `nombre: tipo = valor`, con `exportar` delante si el Inspector lo puede cambiar. El valor inicial se calcula al crear el objeto y ya puede usar `yo`.
 - **Eventos:** `cuando evento(params):` responde a un evento declarado con `externa evento`. Los parámetros toman los tipos de la declaración. Si el primero es un literal (`cuando se_pulsa("saltar"):`), el caso solo se ejecuta cuando el evento llega con ese valor. Varios `cuando` del mismo evento se ejecutan en orden.

@@ -479,12 +479,21 @@ export async function cargar(programa, opciones = {}) {
     else throw e;
     return undefined;
   };
-  rau.principal = async () => { await rau.llamar('principal', ctx); };
+  // El código suelto del programa, que empieza por dar su valor inicial a las `global`. Solo se ejecuta una vez.
+  let principalHecho = Boolean(foto && foto !== true);
+  rau.principal = async () => {
+    if (principalHecho) return;
+    principalHecho = true;
+    await rau.llamar('principal', ctx);
+  };
+  // Los scripts de un juego no tienen código suelto que el anfitrión vaya a ejecutar, pero sí pueden tener `global`:
+  // se inician ya, antes de que el anfitrión cree ningún objeto. Si alguna falla, queda en `rau.error()`.
+  if (rau.juego.clases.length > 0) await rau.principal();
   /**
    * Ejecuta el código del programa en el acto, sin promesa: para un programa que no usa `esperar` y que se ejecuta
    * varias veces sobre la misma memoria (cada vez atiende un pedido), como el compilador de `compilador.mjs`.
    */
-  rau.principalYa = () => { rau.llamar('principal', ctx); };
+  rau.principalYa = () => { principalHecho = true; rau.llamar('principal', ctx); };
   return rau;
 }
 

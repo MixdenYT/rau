@@ -240,6 +240,31 @@ clase Enemigo extiende Nodo:
     assert_eq!(r, "bala malo 70\nvivo 1 mitad 35\nbomba malo 0\nvivo 0\nvivos 0\n");
 }
 
+/// Las `global` de los scripts tienen su valor inicial desde que se carga el juego, sin que el anfitrión haga nada.
+#[test]
+fn las_globales_de_un_juego_se_inician_al_cargarlo() {
+    let src = "\
+global record = 10
+global nombres: lista[texto] = [\"nadie\"]
+global titulo = \"Partida \" + texto(record)
+
+clase Marcador extiende Nodo:
+    mejor = record * 2
+
+    cuando empieza():
+        agregar(nombres, nombre)
+        record += 1
+        imprimir(titulo, record, mejor, nombres)
+";
+    let escenario = "\
+        crear('uno', 'Marcador');
+        crear('dos', 'Marcador');
+        evento('empieza');
+    ";
+    let Some(r) = jugar(src, escenario) else { return };
+    assert!(r.starts_with("Partida 10 11 20 ['nadie', 'uno']\nPartida 10 12 20 ['nadie', 'uno', 'dos']\n"), "{r}");
+}
+
 /// La foto de la memoria: guarda el estado entero del juego (campos, listas, diccionarios y globales) y lo
 /// restaura, en el mismo juego o en uno recién cargado que arranca de ella.
 #[test]

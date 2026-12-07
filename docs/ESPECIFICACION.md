@@ -184,6 +184,8 @@ Una lista o diccionario vacío (`[]`, `{}`) no tiene tipo propio: necesita una a
 3. Se ejecutan las sentencias del nivel superior en orden.
 4. Al terminar, se liberan las globales.
 
+En un juego (un programa con clases, [`JUEGOS.md`](JUEGOS.md)) no hay sentencias del nivel superior: las `global` se evalúan al cargar el juego, antes de que el anfitrión cree ningún objeto, y duran lo que dure el juego.
+
 Una función con valor de retorno debe terminar en `devolver` en todas sus rutas; un `segun` sobre una enumeración que cubre todas las variantes y devuelve en cada caso cuenta como terminación. `romper` y `continuar` solo son válidos dentro de un bucle.
 
 ### 4.2 Aritmética

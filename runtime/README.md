@@ -63,6 +63,8 @@ línea. Si a este le faltara alguna, quedaría como una función que para el pro
 
 A mano: `node --stack-size=7800 herramientas/comparar_runtimes.mjs referencia.wasm otro.wasm programa.wasm...`
 
+Y al azar: `node herramientas/comparar-ejecuciones.mjs [casos] [semilla]` estropea los programas de `ejemplos/` (un número por otro, una línea que falta, un índice movido…), se queda con los que aún compilan y los ejecuta con los dos runtimes: tienen que escribir lo mismo, acabar con el mismo error en el mismo sitio y dejar los mismos objetos vivos. Así se ejercitan los caminos de error, que los programas correctos no pisan.
+
 Además de las funciones `rau_*`, exporta `rt_limpiar_libres`, que pone a cero la memoria ya liberada: el cargador
 la llama antes de hacer una foto de la memoria (`docs/WASM.md`), para que no ocupe sitio en ella.
 

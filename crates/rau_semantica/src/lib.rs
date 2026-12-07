@@ -372,7 +372,11 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
     funciones.extend(con_constructor.iter().map(|(nombre, pos)| c.constructor(nombre, *pos)));
     funciones.extend(de_clases);
     cuerpo.extend(c.bloque(&prog.sentencias, &mut amb));
-    cuerpo.extend(c.tipos_globales.iter().enumerate().filter(|(_, t)| t.es_contado()).map(|(i, t)| Sent::SoltarGlobal(i as u32, *t)));
+    // Al acabar el programa se sueltan las globales. En un juego (un programa con clases) no: el código principal
+    // solo las inicia, y los objetos que el anfitrión crea después las siguen usando.
+    if prog.clases.is_empty() {
+        cuerpo.extend(c.tipos_globales.iter().enumerate().filter(|(_, t)| t.es_contado()).map(|(i, t)| Sent::SoltarGlobal(i as u32, *t)));
+    }
     funciones.extend(c.funciones_de_avisos());
     funciones.push(hir::Funcion { nombre: "<principal>".into(), pos: Pos::NINGUNA, n_params: 0, tipos_locales: amb.tipos, retorno: Tipo::Nada, cuerpo });
 
