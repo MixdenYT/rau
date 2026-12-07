@@ -38,6 +38,8 @@ sistema:
   je crear_carpeta
   cmp rax, 11
   je borrar
+  cmp rax, 12
+  je leer_trozo
 fallo:
   mov rax, -1
 fin:
@@ -234,6 +236,23 @@ linea:
   shl r14, 32
   or rax, r14
   jmp fin
+# op 12: hasta [rbp+16] bytes de la entrada (4095 como mucho de una vez), con un solo read: los que haya.
+leer_trozo:
+  mov rdx, [rbp+16]
+  cmp rdx, 4095
+  jbe trozo_medido
+  mov edx, 4095
+trozo_medido:
+  xor edi, edi
+  lea rsi, [rbp-4392]
+  xor eax, eax
+  syscall
+  cmp rax, -4
+  je leer_trozo
+  test rax, rax
+  jle fallo
+  mov r13, rax
+  jmp linea
 # op 7: espera [rbp+24] segundos y [rbp+16] nanosegundos: nanosleep({segundos, nanosegundos}, lo que falta), otra vez si lo corta una señal.
 esperar:
   mov eax, [rbp+24]

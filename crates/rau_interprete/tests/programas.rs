@@ -1152,6 +1152,18 @@ resto = leer(\"fin\")
 }
 
 #[test]
+fn leer_la_entrada_por_bytes() {
+    // Hasta `n` bytes, tal cual (también medio carácter o un salto de línea); vacía cuando se acaba o si `n` no es positivo.
+    let src = "a = leer_entrada(3)\nb = leer_entrada(0)\nlinea = leer()\nc = leer_entrada(100)\nimprimir(a, b, linea, c, leer_entrada(5), leer_entrada(-1))\n";
+    // (Solo con el JIT: el motor de referencia no tiene listas.)
+    let hir = rau_semantica::comprobar(&rau_sintaxis::analizar(src).unwrap()).unwrap();
+    let mut salida = Vec::new();
+    rau_interprete::ejecutar_con(&hir, &mut salida, &mut "añb\nc\r\n".as_bytes()).unwrap();
+    assert_eq!(rau_interprete::objetos_vivos(), 0);
+    assert_eq!(String::from_utf8(salida).unwrap(), "[97, 195, 177] [] b [99, 13, 10] [] []\n");
+}
+
+#[test]
 fn leer_errores() {
     error_contiene("x = leer(5)\n", "debe ser un texto");
     error_contiene("x = leer(\"a\", \"b\")\n", "como máximo 1 argumento");

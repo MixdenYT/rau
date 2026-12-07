@@ -18,6 +18,8 @@
 #     cada uno terminado en un 0. Devuelve su código de salida (128 + la señal si lo paró una).
 #   - `op` 10: crea la carpeta `ruta` (solo esa: las de encima tienen que existir). 0 también si ya existía;
 #   - `op` 11: borra el archivo `ruta`. Devuelve 0.
+#   - `op` 12: lee de la entrada hasta `largo_datos` bytes (los que haya ya, o los primeros que lleguen); se
+#     devuelven como en `op` 0.
 #
 # Si no se puede (el archivo no existe, se acabó la entrada...), devuelve -1.
 importar memoria
@@ -77,6 +79,24 @@ func rau_lib_leer_bytes(ctx: entero, ruta: entero) -> entero:
     para i en rango(n):
         poner64(leer32(l + L_DATOS) + i * 8, leer8(bits_der(r, 32) + i))
     poner32(l + L_LARGO, n)
+    liberar_entrega(r)
+    devolver l
+
+# `leer_entrada(n)`: hasta `n` bytes de la entrada, tal cual (los que haya ya, o los primeros que lleguen). Una
+# lista vacía si la entrada se acabó (o si aquí no hay entrada).
+func rau_lib_leer_entrada(ctx: entero, n: entero) -> entero:
+    r = -1
+    si n > 1048576:
+        n = 1048576
+    si n > 0:
+        r = pedir_al_sistema(12, 0, 0, 0, n)
+    si r == -1:
+        devolver rau_lista_nueva(ELEM_ENTERO, 0)
+    k = bits_y(r, TROZO)
+    l = rau_lista_nueva(ELEM_ENTERO, k)
+    para i en rango(k):
+        poner64(leer32(l + L_DATOS) + i * 8, leer8(bits_der(r, 32) + i))
+    poner32(l + L_LARGO, k)
     liberar_entrega(r)
     devolver l
 

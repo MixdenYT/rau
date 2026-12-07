@@ -7,11 +7,10 @@
 #     rau compilar programa.rau [-o x]    genera un ejecutable de código máquina propio
 #     rau wasm programa.rau [-o carpeta]  compila a WebAssembly, con su runtime y su cargador
 #     rau formato programa.rau            da formato al código
+#     rau lsp                             servidor de lenguaje para editores
 #     rau version | rau ayuda
 #
 # Sale con 1 si el programa tiene errores y con 2 si los argumentos no valen.
-#
-# Aún no sabe `lsp`: eso sigue en la orden de Rust.
 importar lexico
 importar arbol
 importar sintaxis
@@ -25,6 +24,7 @@ importar nativo
 importar runtime_incrustado
 importar formato
 importar paquetes
+importar lsp
 
 const VERSION = "0.4.0"
 
@@ -42,6 +42,8 @@ func mostrar_ayuda():
     imprimir("    rau wasm <archivo.rau> [-o carpeta]      Compila a WebAssembly (para el navegador, Node o Falcon Engine)")
     imprimir("    rau formato <archivo.rau> [--comprobar | --stdout]")
     imprimir("                                             Da formato al código (con --comprobar solo avisa si hace falta)")
+    imprimir("    rau lsp                                  Servidor de lenguaje (errores en vivo, formato, completar e ir")
+    imprimir("                                             a la definición) para editores")
     imprimir("    rau version                              Muestra la versión")
     imprimir("    rau ayuda                                Muestra esta ayuda")
 
@@ -299,9 +301,8 @@ sino si orden == "instalar" y largo(args) == 1:
         salir(1)
     si no instalar_dependencias(manifiesto):
         salir(1)
-sino si orden == "lsp":
-    imprimir("error: `rau lsp` todavía no está en esta orden escrita en Rau: usa la de Rust")
-    salir(2)
+sino si orden == "lsp" y largo(args) == 1:
+    salir(servir_lsp())
 sino:
     imprimir("argumentos no válidos\n")
     mostrar_ayuda()

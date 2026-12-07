@@ -234,6 +234,8 @@ pub enum Lib {
     CrearCarpeta,
     /// `borrar_archivo(ruta)`: borra el archivo.
     BorrarArchivo,
+    /// `leer_entrada(n)`: hasta `n` bytes de la entrada estándar (los que haya; ninguno si se acabó).
+    LeerEntrada,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

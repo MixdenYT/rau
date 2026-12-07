@@ -519,6 +519,7 @@ dependencies = [
  "rau_semantica",
  "rau_sintaxis",
  "rau_wasm",
+ "serde_json",
 ]
 
 [[package]]

@@ -101,6 +101,11 @@ func cargar(ruta: texto, ar: Arbol, err: Diagnostico) -> Programa:
 
 # Como `cargar`, y apunta en `fs` cada archivo que carga.
 func cargar_con_fuentes(ruta: texto, ar: Arbol, err: Diagnostico, fs: Fuentes) -> Programa:
+    devolver cargar_texto(ruta, leer_archivo(ruta), ar, err, fs)
+
+# Como `cargar_con_fuentes`, pero el texto del programa principal es `fuente` (el que hay abierto en un editor,
+# quizá sin guardar) y no el del disco. Los módulos sí se leen del disco.
+func cargar_texto(ruta: texto, fuente: texto, ar: Arbol, err: Diagnostico, fs: Fuentes) -> Programa:
     # En Windows la carpeta también puede venir separada con `\`.
     partes = dividir(reemplazar(ruta, "\\", "/"), "/")
     nombre = sacar(partes)
@@ -112,4 +117,4 @@ func cargar_con_fuentes(ruta: texto, ar: Arbol, err: Diagnostico, fs: Fuentes) -
         fallar(err, manifiesto.error, 0, 0, "", "revisa el `rau.toml` del proyecto")
         devolver programa_nuevo()
     cg = Cargador(ar, err, carpeta, {nombre: verdadero}, 0, fs, manifiesto)
-    devolver cargar_archivo(cg, ruta, leer_archivo(ruta), verdadero)
+    devolver cargar_archivo(cg, ruta, fuente, verdadero)

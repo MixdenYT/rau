@@ -1,0 +1,801 @@
+# El servidor de lenguaje (LSP) de Rau, escrito en Rau: lo mismo que `crates/rau_lsp` (el de Rust). Publica los
+# errores de compilación mientras se escribe, da formato al documento, sugiere nombres y salta a la definición.
+# Habla por la entrada y la salida estándar (`rau lsp`), con mensajes JSON-RPC precedidos de su `Content-Length`.
+#
+# «Ir a la definición» trabaja con los tokens del documento (así funciona aunque el programa tenga errores de
+# tipos) y sabe de funciones, estructuras, enumeraciones, constantes, globales, parámetros, variables locales y
+# bucles `para`, y de `Enum.variante`, campos y métodos. Solo busca en el propio documento, y para `objeto.campo`
+# no conoce el tipo de `objeto`: salta al primer campo o método con ese nombre de cualquier estructura.
+importar lexico
+importar arbol
+importar sintaxis
+importar modulos
+importar comprobar
+importar formato
+
+# ---------- JSON ----------
+
+const J_NULO = 0
+const J_BOOLEANO = 1
+const J_NUMERO = 2
+const J_TEXTO = 3
+const J_LISTA = 4
+const J_OBJETO = 5
+
+# Un valor de JSON ya leído. `valor` es el texto (sin comillas ni escapes), el número tal como venía escrito o
+# `true`/`false`; los de una lista o un objeto van en `hijos` (y los nombres de los campos, en `claves`).
+estructura Json:
+    especie: entero
+    valor: texto
+    claves: lista[texto]
+    hijos: lista[Json]
+
+# Por dónde se va leyendo: los bytes de `pos` a `fin` de `cs`. `mal` queda en verdadero si no es JSON válido.
+estructura LectorJson:
+    cs: lista[entero]
+    pos: entero
+    fin: entero
+    mal: booleano
+
+func json_nulo() -> Json:
+    devolver Json(J_NULO, "", [], [])
+
+func json_espacios(lx: LectorJson):
+    mientras lx.pos < lx.fin y (lx.cs[lx.pos] == 32 o lx.cs[lx.pos] == 9 o lx.cs[lx.pos] == 10 o lx.cs[lx.pos] == 13):
+        lx.pos += 1
+
+# El valor de las cuatro cifras hexadecimales que empiezan en `i`, o -1.
+func json_hex4(cs: lista[entero], i: entero, fin: entero) -> entero:
+    si i + 4 > fin:
+        devolver -1
+    v = 0
+    para k en rango(i, i + 4):
+        b = cs[k]
+        si b >= 48 y b <= 57:
+            v = v * 16 + b - 48
+        sino si b >= 97 y b <= 102:
+            v = v * 16 + b - 87
+        sino si b >= 65 y b <= 70:
+            v = v * 16 + b - 55
+        sino:
+            devolver -1
+    devolver v
+
+# Añade a `s` el carácter de código `u` en UTF-8.
+func json_utf8(s: lista[entero], u: entero):
+    si u < 128:
+        agregar(s, u)
+    sino si u < 2048:
+        agregar(s, 192 + u // 64)
+        agregar(s, 128 + u % 64)
+    sino si u < 65536:
+        agregar(s, 224 + u // 4096)
+        agregar(s, 128 + (u // 64) % 64)
+        agregar(s, 128 + u % 64)
+    sino:
+        agregar(s, 240 + u // 262144)
+        agregar(s, 128 + (u // 4096) % 64)
+        agregar(s, 128 + (u // 64) % 64)
+        agregar(s, 128 + u % 64)
+
+# El texto que empieza (con su comilla) en `lx.pos`, con los escapes ya resueltos.
+func json_leer_texto(lx: LectorJson) -> texto:
+    cs = lx.cs
+    s: lista[entero] = []
+    i = lx.pos + 1
+    mientras verdadero:
+        si i >= lx.fin:
+            lx.mal = verdadero
+            romper
+        b = cs[i]
+        si b == 34:
+            i += 1
+            romper
+        si b != 92:
+            agregar(s, b)
+            i += 1
+            continuar
+        si i + 1 >= lx.fin:
+            lx.mal = verdadero
+            romper
+        esc = cs[i + 1]
+        i += 2
+        si esc == 110:
+            agregar(s, 10)
+        sino si esc == 116:
+            agregar(s, 9)
+        sino si esc == 114:
+            agregar(s, 13)
+        sino si esc == 98:
+            agregar(s, 8)
+        sino si esc == 102:
+            agregar(s, 12)
+        sino si esc == 117:
+            u = json_hex4(cs, i, lx.fin)
+            si u < 0:
+                lx.mal = verdadero
+                romper
+            i += 4
+            # Los caracteres de fuera del plano básico llegan en dos mitades (`\uD83D\uDE00`).
+            si u >= 55296 y u < 56320 y i + 6 <= lx.fin y cs[i] == 92 y cs[i + 1] == 117:
+                bajo = json_hex4(cs, i + 2, lx.fin)
+                si bajo >= 56320 y bajo < 57344:
+                    u = 65536 + (u - 55296) * 1024 + (bajo - 56320)
+                    i += 6
+            si u >= 55296 y u < 57344:
+                u = 65533
+            json_utf8(s, u)
+        sino:
+            agregar(s, esc)
+    lx.pos = i
+    devolver texto_de_bytes(s, 0, largo(s))
+
+func json_valor(lx: LectorJson) -> Json:
+    json_espacios(lx)
+    si lx.pos >= lx.fin:
+        lx.mal = verdadero
+        devolver json_nulo()
+    b = lx.cs[lx.pos]
+    si b == 34:
+        devolver Json(J_TEXTO, json_leer_texto(lx), [], [])
+    si b == 123 o b == 91:
+        r = Json(J_LISTA, "", [], [])
+        cierre = 93
+        si b == 123:
+            r.especie = J_OBJETO
+            cierre = 125
+        lx.pos += 1
+        json_espacios(lx)
+        si lx.pos < lx.fin y lx.cs[lx.pos] == cierre:
+            lx.pos += 1
+            devolver r
+        mientras no lx.mal:
+            si b == 123:
+                json_espacios(lx)
+                si lx.pos >= lx.fin o lx.cs[lx.pos] != 34:
+                    lx.mal = verdadero
+                    romper
+                agregar(r.claves, json_leer_texto(lx))
+                json_espacios(lx)
+                si lx.pos >= lx.fin o lx.cs[lx.pos] != 58:
+                    lx.mal = verdadero
+                    romper
+                lx.pos += 1
+            agregar(r.hijos, json_valor(lx))
+            json_espacios(lx)
+            si lx.pos < lx.fin y lx.cs[lx.pos] == 44:
+                lx.pos += 1
+                continuar
+            si lx.pos < lx.fin y lx.cs[lx.pos] == cierre:
+                lx.pos += 1
+            sino:
+                lx.mal = verdadero
+            romper
+        devolver r
+    # Un número, `true`, `false` o `null`: hasta el siguiente separador.
+    ini = lx.pos
+    mientras lx.pos < lx.fin:
+        x = lx.cs[lx.pos]
+        si x == 44 o x == 93 o x == 125 o x == 32 o x == 9 o x == 10 o x == 13:
+            romper
+        si x >= 128:
+            lx.mal = verdadero
+            devolver json_nulo()
+        lx.pos += 1
+    palabra = texto_de_bytes(lx.cs, ini, lx.pos)
+    si palabra == "null":
+        devolver json_nulo()
+    si palabra == "true" o palabra == "false":
+        devolver Json(J_BOOLEANO, palabra, [], [])
+    si palabra == "":
+        lx.mal = verdadero
+        devolver json_nulo()
+    devolver Json(J_NUMERO, palabra, [], [])
+
+# El campo `clave` del objeto `j`, o un nulo si no lo tiene (o si `j` no es un objeto).
+func json_campo(j: Json, clave: texto) -> Json:
+    para i en rango(largo(j.claves)):
+        si j.claves[i] == clave:
+            devolver j.hijos[i]
+    devolver json_nulo()
+
+# El entero que hay escrito al principio de `t` (0 si no hay ninguno).
+func json_numero(t: texto) -> entero:
+    cs = bytes(t)
+    v = 0
+    i = 0
+    negativo = largo(cs) > 0 y cs[0] == 45
+    si negativo:
+        i = 1
+    mientras i < largo(cs) y cs[i] >= 48 y cs[i] <= 57 y v < 100000000000:
+        v = v * 10 + cs[i] - 48
+        i += 1
+    si negativo:
+        devolver 0 - v
+    devolver v
+
+func json_entero(j: Json) -> entero:
+    si j.especie != J_NUMERO:
+        devolver 0
+    devolver json_numero(j.valor)
+
+func json_cifra_hex(v: entero) -> entero:
+    si v < 10:
+        devolver 48 + v
+    devolver 87 + v
+
+# `s` como un texto de JSON: entre comillas y con sus escapes.
+func json_citar(s: texto) -> texto:
+    sal: lista[entero] = [34]
+    para b en bytes(s):
+        si b == 34 o b == 92:
+            agregar(sal, 92)
+            agregar(sal, b)
+        sino si b == 10:
+            sal += [92, 110]
+        sino si b == 13:
+            sal += [92, 114]
+        sino si b == 9:
+            sal += [92, 116]
+        sino si b < 32:
+            sal += [92, 117, 48, 48, json_cifra_hex(b // 16), json_cifra_hex(b % 16)]
+        sino:
+            agregar(sal, b)
+    agregar(sal, 34)
+    devolver texto_de_bytes(sal, 0, largo(sal))
+
+# Un objeto de JSON: `pares` lleva cada nombre seguido de su valor, ya escrito en JSON.
+func json_objeto(pares: lista[texto]) -> texto:
+    partes: lista[texto] = []
+    i = 0
+    mientras i + 1 < largo(pares):
+        agregar(partes, json_citar(pares[i]) + ":" + pares[i + 1])
+        i += 2
+    devolver "{{" + unir(partes, ",") + "}}"
+
+func json_lista(elementos: lista[texto]) -> texto:
+    devolver "[" + unir(elementos, ",") + "]"
+
+# ---------- Posiciones ----------
+
+# La posición LSP (línea y columna, en unidades UTF-16) del byte `desplazamiento` de `cs`.
+func lsp_posicion(cs: lista[entero], desplazamiento: entero) -> lista[entero]:
+    fin = maximo(minimo(desplazamiento, largo(cs)), 0)
+    mientras fin > 0 y fin < largo(cs) y cs[fin] >= 128 y cs[fin] < 192:
+        fin -= 1
+    linea = 0
+    inicio = 0
+    para i en rango(fin):
+        si cs[i] == 10:
+            linea += 1
+            inicio = i + 1
+    columna = 0
+    para i en rango(inicio, fin):
+        si cs[i] < 128 o cs[i] >= 192:
+            columna += 1
+        si cs[i] >= 240:
+            columna += 1
+    devolver [linea, columna]
+
+# El byte de `cs` que está en esa posición LSP; el final de la línea si la columna se pasa.
+func lsp_desplazamiento(cs: lista[entero], linea: entero, columna: entero) -> entero:
+    n = largo(cs)
+    i = 0
+    lineas = 0
+    mientras lineas < linea y i < n:
+        si cs[i] == 10:
+            lineas += 1
+        i += 1
+    unidades = 0
+    mientras i < n y cs[i] != 10:
+        si unidades >= columna:
+            devolver i
+        b = cs[i]
+        unidades += 1
+        si b >= 240:
+            unidades += 1
+        i += 1
+        mientras i < n y cs[i] >= 128 y cs[i] < 192:
+            i += 1
+    devolver i
+
+func lsp_rango_de(l1: entero, c1: entero, l2: entero, c2: entero) -> texto:
+    desde = json_objeto(["line", texto(l1), "character", texto(c1)])
+    hasta = json_objeto(["line", texto(l2), "character", texto(c2)])
+    devolver json_objeto(["start", desde, "end", hasta])
+
+func lsp_rango(cs: lista[entero], ini: entero, fin: entero) -> texto:
+    a = lsp_posicion(cs, ini)
+    b = lsp_posicion(cs, fin)
+    devolver lsp_rango_de(a[0], a[1], b[0], b[1])
+
+# ---------- Errores ----------
+
+# La ruta del disco de un `file:///…` (con los `%xx` decodificados), o el texto vacío si no es un archivo.
+func lsp_ruta_de_uri(uri: texto) -> texto:
+    cs = bytes(uri)
+    si largo(cs) < 7 o texto_de_bytes(cs, 0, 7) != "file://":
+        devolver ""
+    s: lista[entero] = []
+    i = 7
+    mientras i < largo(cs):
+        v = -1
+        si cs[i] == 37 y i + 2 < largo(cs):
+            v = json_hex4([48, 48, cs[i + 1], cs[i + 2]], 0, 4)
+        si v >= 0:
+            agregar(s, v)
+            i += 3
+        sino:
+            agregar(s, cs[i])
+            i += 1
+    # `/C:/carpeta` → `C:/carpeta` en Windows.
+    desde = 0
+    si largo(s) > 2 y s[0] == 47 y s[2] == 58:
+        desde = 1
+    devolver texto_de_bytes(s, desde, largo(s))
+
+# El aviso de LSP del error `d`. Uno de otro archivo (un módulo importado) se muestra al principio de este.
+func lsp_aviso(d: Diagnostico, fs: Fuentes, cs: lista[entero]) -> texto:
+    mensaje = d.mensaje
+    si d.etiqueta != "" y d.etiqueta != d.mensaje:
+        mensaje = "{mensaje} ({d.etiqueta})"
+    si d.nota != "":
+        mensaje = "{mensaje}\n{d.nota}"
+    archivo = -1
+    para i en rango(largo(fs.bases)):
+        si fs.bases[i] <= d.ini:
+            archivo = i
+    donde = lsp_rango_de(0, 0, 0, 0)
+    si archivo == 0:
+        donde = lsp_rango(cs, d.ini - fs.bases[0], d.fin - fs.bases[0])
+    sino si archivo > 0:
+        mensaje = "en `{fs.rutas[archivo]}`: {mensaje}"
+    devolver json_objeto(["range", donde, "severity", "1", "source", json_citar("rau"), "message", json_citar(mensaje)])
+
+# Los errores del documento abierto en `uri` (con su texto actual), como una lista de JSON. Los módulos que
+# importe se buscan junto a su archivo.
+func lsp_diagnosticar(uri: texto, fuente: texto) -> texto:
+    ruta = lsp_ruta_de_uri(uri)
+    si ruta == "":
+        ruta = "documento.rau"
+    ar = arbol_nuevo()
+    err = diagnostico_nuevo()
+    fs = fuentes_nuevas()
+    prog = cargar_texto(ruta, fuente, ar, err, fs)
+    cs = bytes(fuente)
+    avisos: lista[texto] = []
+    si err.hay:
+        agregar(avisos, lsp_aviso(err, fs, cs))
+    sino:
+        c = comprobador_nuevo(ar)
+        comprobar(c, prog)
+        para e en c.errores:
+            agregar(avisos, lsp_aviso(e, fs, cs))
+    devolver json_lista(avisos)
+
+# ---------- Nombres del documento ----------
+
+# Las clases de sugerencia de LSP (`CompletionItemKind`).
+const LSP_FUNCION = 3
+const LSP_VARIABLE = 6
+const LSP_CLASE = 7
+const LSP_INTERFAZ = 8
+const LSP_ENUMERACION = 13
+const LSP_PALABRA = 14
+const LSP_CONSTANTE = 21
+const LSP_ESTRUCTURA = 22
+
+const LSP_PALABRAS = "const global importar func estructura enumeracion segun caso devolver si sino mientras para en romper continuar pasar verdadero falso y o no externa clase extiende cuando exportar"
+const LSP_TIPOS = "entero decimal texto booleano lista diccionario"
+
+# Un documento abierto: su texto y los nombres que definía la última vez que se pudo tokenizar (mientras se
+# escribe, el texto suele estar a medias).
+estructura LspDocumento:
+    fuente: texto
+    nombres: lista[texto]
+    especies: lista[entero]
+
+func lsp_asigna(t: Tok) -> booleano:
+    devolver t == Tok.t_igual o t == Tok.t_mas_igual o t == Tok.t_menos_igual o t == Tok.t_por_igual o t == Tok.t_entre_igual o t == Tok.t_dos_puntos
+
+# Los nombres que define el documento: funciones, estructuras, enumeraciones, constantes, globales y variables
+# (también parámetros y campos), cada uno con su clase. Devuelve falso si el texto no se puede ni tokenizar.
+func lsp_simbolos(fuente: texto, nombres: lista[texto], especies: lista[entero]) -> booleano:
+    err = diagnostico_nuevo()
+    lx = lexico_nuevo(fuente, err)
+    toks = tokens_nuevos()
+    si no tokenizar(lx, 0, largo(lx.cs), toks) o err.hay:
+        devolver falso
+    vistos: diccionario[texto, booleano] = {}
+    n = largo(toks.tipo)
+    para i en rango(n):
+        si toks.tipo[i] != Tok.t_ident:
+            continuar
+        nombre = toks.textos[toks.a[i]]
+        previo = Tok.t_fin
+        si i > 0:
+            previo = toks.tipo[i - 1]
+        sigue = Tok.t_fin
+        si i + 1 < n:
+            sigue = toks.tipo[i + 1]
+        especie = 0
+        si previo == Tok.t_func:
+            especie = LSP_FUNCION
+        sino si previo == Tok.t_estructura o previo == Tok.t_clase:
+            especie = LSP_ESTRUCTURA
+        sino si previo == Tok.t_ident y i >= 2 y toks.tipo[i - 2] == Tok.t_externa y toks.textos[toks.a[i - 1]] == "tipo":
+            # `externa tipo T`: lo da el anfitrión.
+            especie = LSP_INTERFAZ
+        sino si previo == Tok.t_extiende:
+            especie = LSP_INTERFAZ
+        sino si previo == Tok.t_enumeracion:
+            especie = LSP_ENUMERACION
+        sino si previo == Tok.t_const:
+            especie = LSP_CONSTANTE
+        sino si previo == Tok.t_punto:
+            # Un `.` delante indica un campo o método de otro objeto, no un nombre propio.
+            continuar
+        sino si lsp_asigna(sigue) o previo == Tok.t_global:
+            # `nombre =`, `nombre += …` o `nombre: tipo`: una variable, un parámetro o un campo.
+            especie = LSP_VARIABLE
+        si especie == 0 o tiene(vistos, nombre):
+            continuar
+        vistos[nombre] = verdadero
+        agregar(nombres, nombre)
+        agregar(especies, especie)
+    devolver verdadero
+
+func lsp_fijos(items: lista[texto], propios: diccionario[texto, booleano], nombres: texto, especie: entero):
+    para n en dividir(nombres, " "):
+        si no tiene(propios, n):
+            agregar(items, json_objeto(["label", json_citar(n), "kind", texto(especie)]))
+
+# Lo que se sugiere al completar: los nombres del documento y lo que trae el lenguaje.
+func lsp_sugerencias(nombres: lista[texto], especies: lista[entero]) -> texto:
+    propios: diccionario[texto, booleano] = {}
+    items: lista[texto] = []
+    para i en rango(largo(nombres)):
+        propios[nombres[i]] = verdadero
+        agregar(items, json_objeto(["label", json_citar(nombres[i]), "kind", texto(especies[i])]))
+    lsp_fijos(items, propios, LSP_PALABRAS, LSP_PALABRA)
+    lsp_fijos(items, propios, LSP_TIPOS, LSP_CLASE)
+    lsp_fijos(items, propios, NOMBRES_INTEGRADAS, LSP_FUNCION)
+    lsp_fijos(items, propios, "PI E", LSP_CONSTANTE)
+    devolver json_lista(items)
+
+# Las ediciones que dan formato al documento: una que lo cambia entero, o ninguna si ya lo tiene o tiene errores.
+func lsp_formatear(fuente: texto) -> texto:
+    err = diagnostico_nuevo()
+    nuevo = formatear(fuente, err)
+    si err.hay o nuevo == fuente:
+        devolver "[]"
+    cs = bytes(fuente)
+    devolver json_lista([json_objeto(["range", lsp_rango(cs, 0, largo(cs)), "newText", json_citar(nuevo)])])
+
+# ---------- Ir a la definición ----------
+
+# Los tokens del documento en fila, con los de las expresiones de los textos interpolados (`"{{x}}"`) incluidos.
+# `nombre` es el del identificador, o vacío si el token no lo es. `nivel` es cuántas sangrías lo envuelven.
+estructura LspTokens:
+    tipo: lista[Tok]
+    ini: lista[entero]
+    fin: lista[entero]
+    nombre: lista[texto]
+    nivel: lista[entero]
+
+# Los bloques con nombre (`func`, `estructura` o `enumeracion`): el token de su nombre, los de su cuerpo (de
+# `ini` a `fin`, desde la sangría hasta su cierre), qué son y a qué nivel está su cabecera.
+estructura LspBloques:
+    nombre: lista[entero]
+    ini: lista[entero]
+    fin: lista[entero]
+    es_funcion: lista[booleano]
+    es_enumeracion: lista[booleano]
+    nivel: lista[entero]
+
+func lsp_aplanar(t: Tokens, pl: LspTokens, dentro: booleano):
+    para i en rango(largo(t.tipo)):
+        tp = t.tipo[i]
+        si tp == Tok.t_interpolado:
+            para k en rango(t.a[i], t.a[i] + t.b[i]):
+                si t.partes_expr[k]:
+                    lsp_aplanar(t.subs[t.partes_valor[k]], pl, verdadero)
+        sino si no (dentro y (tp == Tok.t_nueva_linea o tp == Tok.t_fin)):
+            agregar(pl.tipo, tp)
+            agregar(pl.ini, t.ini[i])
+            agregar(pl.fin, t.fin[i])
+            si tp == Tok.t_ident:
+                agregar(pl.nombre, t.textos[t.a[i]])
+            sino:
+                agregar(pl.nombre, "")
+
+func lsp_bloques(pl: LspTokens) -> LspBloques:
+    bl = LspBloques([], [], [], [], [], [])
+    profundidad = 0
+    pendiente = -1
+    # Los bloques abiertos: su cabecera, dónde empieza su cuerpo y a qué profundidad está.
+    cabeceras: lista[entero] = []
+    inicios: lista[entero] = []
+    fondos: lista[entero] = []
+    para i en rango(largo(pl.tipo)):
+        tp = pl.tipo[i]
+        si tp == Tok.t_func o tp == Tok.t_estructura o tp == Tok.t_enumeracion:
+            pendiente = i
+        sino si tp == Tok.t_sangria:
+            profundidad += 1
+            si pendiente >= 0:
+                agregar(cabeceras, pendiente)
+                agregar(inicios, i)
+                agregar(fondos, profundidad)
+                pendiente = -1
+        agregar(pl.nivel, profundidad)
+        si tp == Tok.t_desangria:
+            si largo(fondos) > 0 y fondos[largo(fondos) - 1] == profundidad:
+                c = sacar(cabeceras)
+                sacar(fondos)
+                agregar(bl.nombre, c + 1)
+                agregar(bl.ini, sacar(inicios))
+                agregar(bl.fin, i + 1)
+                agregar(bl.es_funcion, pl.tipo[c] == Tok.t_func)
+                agregar(bl.es_enumeracion, pl.tipo[c] == Tok.t_enumeracion)
+                agregar(bl.nivel, pl.nivel[c])
+            si profundidad > 0:
+                profundidad -= 1
+    devolver bl
+
+func lsp_previo(pl: LspTokens, j: entero) -> Tok:
+    si j > 0:
+        devolver pl.tipo[j - 1]
+    devolver Tok.t_fin
+
+func lsp_sigue(pl: LspTokens, j: entero) -> Tok:
+    si j + 1 < largo(pl.tipo):
+        devolver pl.tipo[j + 1]
+    devolver Tok.t_fin
+
+func lsp_declara(t: Tok) -> booleano:
+    devolver t == Tok.t_func o t == Tok.t_estructura o t == Tok.t_enumeracion o t == Tok.t_const o t == Tok.t_global
+
+# ¿Es `j` un parámetro? Los nombres de la cabecera de una función, tras `(` o `,`.
+func lsp_es_parametro(pl: LspTokens, j: entero) -> booleano:
+    p = lsp_previo(pl, j)
+    si p != Tok.t_paren_izq y p != Tok.t_coma:
+        devolver falso
+    # Retrocede hasta el `(` que abre la lista: debe ser el de un `func nombre(`.
+    k = j
+    mientras k > 0 y pl.tipo[k] != Tok.t_paren_izq:
+        k -= 1
+    devolver k >= 2 y pl.tipo[k - 2] == Tok.t_func
+
+# ¿Es `j` el nombre que se está definiendo en esa posición?
+func lsp_define(pl: LspTokens, j: entero) -> booleano:
+    si pl.nombre[j] == "":
+        devolver falso
+    p = lsp_previo(pl, j)
+    si lsp_declara(p) o p == Tok.t_para o lsp_es_parametro(pl, j):
+        devolver verdadero
+    devolver p != Tok.t_punto y lsp_asigna(lsp_sigue(pl, j))
+
+# Dónde se define el nombre que hay en el byte `desplazamiento` de `fuente`: `[inicio, fin]`, o `[]` si no se sabe.
+func lsp_definicion(fuente: texto, desplazamiento: entero) -> lista[entero]:
+    nada: lista[entero] = []
+    err = diagnostico_nuevo()
+    lx = lexico_nuevo(fuente, err)
+    toks = tokens_nuevos()
+    si no tokenizar(lx, 0, largo(lx.cs), toks) o err.hay:
+        devolver nada
+    pl = LspTokens([], [], [], [], [])
+    lsp_aplanar(toks, pl, falso)
+    n = largo(pl.tipo)
+    i = -1
+    para j en rango(n):
+        si pl.nombre[j] != "" y pl.ini[j] <= desplazamiento y desplazamiento <= pl.fin[j]:
+            i = j
+            romper
+    si i < 0:
+        devolver nada
+    buscado = pl.nombre[i]
+    bl = lsp_bloques(pl)
+    nb = largo(bl.nombre)
+
+    # `algo.nombre`: variante de una enumeración, o campo o método de alguna estructura.
+    si lsp_previo(pl, i) == Tok.t_punto:
+        si i >= 2 y pl.nombre[i - 2] != "":
+            para e en rango(nb):
+                si bl.es_enumeracion[e] y pl.nombre[bl.nombre[e]] == pl.nombre[i - 2]:
+                    para j en rango(bl.ini[e], bl.fin[e]):
+                        si pl.nivel[j] == bl.nivel[e] + 1 y pl.nombre[j] == buscado:
+                            devolver [pl.ini[j], pl.fin[j]]
+                    romper
+        para e en rango(nb):
+            si bl.es_funcion[e] o bl.es_enumeracion[e]:
+                continuar
+            para j en rango(bl.ini[e], bl.fin[e]):
+                si pl.nombre[j] != buscado o pl.nivel[j] != bl.nivel[e] + 1:
+                    continuar
+                si lsp_previo(pl, j) == Tok.t_func o (lsp_sigue(pl, j) == Tok.t_dos_puntos y lsp_previo(pl, j) != Tok.t_punto):
+                    devolver [pl.ini[j], pl.fin[j]]
+        devolver nada
+
+    # Dentro de una función: sus parámetros y variables primero. En la cabecera (entre `func` y la sangría)
+    # también cuentan los parámetros.
+    funcion = -1
+    para e en rango(nb):
+        si bl.es_funcion[e] y bl.ini[e] <= i y i < bl.fin[e]:
+            funcion = e
+            romper
+    si funcion < 0:
+        para e en rango(nb):
+            si bl.es_funcion[e] y bl.nombre[e] <= i y i < bl.ini[e]:
+                funcion = e
+                romper
+    si funcion >= 0:
+        para j en rango(bl.nombre[funcion] + 1, bl.fin[funcion]):
+            si pl.nombre[j] == buscado y lsp_define(pl, j):
+                devolver [pl.ini[j], pl.fin[j]]
+
+    # Declaraciones de todo el programa (se pueden usar antes de definirse); al nivel superior, también las
+    # variables del programa.
+    para j en rango(n):
+        si pl.nombre[j] != buscado o pl.nivel[j] != 0 o no lsp_define(pl, j):
+            continuar
+        si funcion >= 0 y no lsp_declara(lsp_previo(pl, j)):
+            continuar
+        en_funcion = falso
+        para e en rango(nb):
+            si bl.es_funcion[e] y bl.nombre[e] + 1 <= j y j < bl.fin[e]:
+                en_funcion = verdadero
+        si no en_funcion:
+            devolver [pl.ini[j], pl.fin[j]]
+    devolver nada
+
+# ---------- El protocolo ----------
+
+# Lo que ha llegado por la entrada y aún no se ha atendido: los bytes de `pend` desde `pos`.
+estructura LspEntrada:
+    pend: lista[entero]
+    pos: entero
+
+func lsp_llenar(e: LspEntrada) -> booleano:
+    trozo = leer_entrada(65536)
+    si largo(trozo) == 0:
+        devolver falso
+    e.pend += trozo
+    devolver verdadero
+
+# Espera el siguiente mensaje y deja en `cuerpo` entre qué bytes de `e.pend` está. Devuelve falso si la entrada
+# se acabó.
+func lsp_siguiente(e: LspEntrada, cuerpo: lista[entero]) -> booleano:
+    si e.pos > 0:
+        queda: lista[entero] = []
+        para i en rango(e.pos, largo(e.pend)):
+            agregar(queda, e.pend[i])
+        e.pend = queda
+        e.pos = 0
+    # La cabecera acaba en una línea vacía.
+    corte = -1
+    visto = 0
+    mientras corte < 0:
+        i = visto
+        mientras i + 3 < largo(e.pend):
+            si e.pend[i] == 13 y e.pend[i + 1] == 10 y e.pend[i + 2] == 13 y e.pend[i + 3] == 10:
+                corte = i
+                romper
+            i += 1
+        si corte < 0:
+            visto = maximo(largo(e.pend) - 3, 0)
+            si no lsp_llenar(e):
+                devolver falso
+    n = 0
+    para linea en dividir(minusculas(texto_de_bytes(e.pend, 0, corte)), "\r\n"):
+        partes = dividir(linea, ":")
+        si largo(partes) == 2 y recortar(partes[0]) == "content-length":
+            n = json_numero(recortar(partes[1]))
+    si n < 0:
+        n = 0
+    mientras largo(e.pend) < corte + 4 + n:
+        si no lsp_llenar(e):
+            devolver falso
+    cuerpo[0] = corte + 4
+    cuerpo[1] = corte + 4 + n
+    e.pos = corte + 4 + n
+    devolver verdadero
+
+# Envía un mensaje. El salto de línea con el que acaba cuenta como parte del mensaje (en JSON es un espacio).
+func lsp_enviar(campos: lista[texto]):
+    mensaje = json_objeto(["jsonrpc", json_citar("2.0")] + campos)
+    imprimir("Content-Length: {largo(bytes(mensaje)) + 1}\r\n\r\n{mensaje}")
+
+func lsp_publicar(uri: texto, avisos: texto):
+    params = json_objeto(["uri", json_citar(uri), "diagnostics", avisos])
+    lsp_enviar(["method", json_citar("textDocument/publishDiagnostics"), "params", params])
+
+# Guarda el texto del documento. Si no se puede tokenizar (está a medias), se queda con los nombres de antes.
+func lsp_guardar(docs: diccionario[texto, LspDocumento], uri: texto, fuente: texto):
+    d = LspDocumento(fuente, [], [])
+    si no lsp_simbolos(fuente, d.nombres, d.especies) y tiene(docs, uri):
+        d.nombres = docs[uri].nombres
+        d.especies = docs[uri].especies
+    docs[uri] = d
+
+func lsp_notificacion(docs: diccionario[texto, LspDocumento], metodo: texto, params: Json):
+    documento = json_campo(params, "textDocument")
+    uri = json_campo(documento, "uri").valor
+    si metodo == "textDocument/didOpen":
+        fuente = json_campo(documento, "text").valor
+        lsp_publicar(uri, lsp_diagnosticar(uri, fuente))
+        lsp_guardar(docs, uri, fuente)
+    sino si metodo == "textDocument/didChange":
+        # Sincronización completa: el último cambio trae el texto entero.
+        cambios = json_campo(params, "contentChanges")
+        si largo(cambios.hijos) > 0:
+            fuente = json_campo(cambios.hijos[largo(cambios.hijos) - 1], "text").valor
+            lsp_publicar(uri, lsp_diagnosticar(uri, fuente))
+            lsp_guardar(docs, uri, fuente)
+    sino si metodo == "textDocument/didClose":
+        si tiene(docs, uri):
+            quitar(docs, uri)
+        lsp_publicar(uri, "[]")
+
+func lsp_solicitud(docs: diccionario[texto, LspDocumento], metodo: texto, id: texto, params: Json):
+    uri = json_campo(json_campo(params, "textDocument"), "uri").valor
+    resultado = "null"
+    si metodo == "initialize":
+        capacidades = ["textDocumentSync", "1", "documentFormattingProvider", "true", "completionProvider", "{{}}", "definitionProvider", "true"]
+        resultado = json_objeto(["capabilities", json_objeto(capacidades)])
+    sino si metodo == "shutdown":
+        resultado = "null"
+    sino si metodo == "textDocument/formatting":
+        resultado = "[]"
+        si tiene(docs, uri):
+            resultado = lsp_formatear(docs[uri].fuente)
+    sino si metodo == "textDocument/definition":
+        si tiene(docs, uri):
+            fuente = docs[uri].fuente
+            cs = bytes(fuente)
+            pos = json_campo(params, "position")
+            donde = lsp_definicion(fuente, lsp_desplazamiento(cs, json_entero(json_campo(pos, "line")), json_entero(json_campo(pos, "character"))))
+            si largo(donde) == 2:
+                resultado = json_objeto(["uri", json_citar(uri), "range", lsp_rango(cs, donde[0], donde[1])])
+    sino si metodo == "textDocument/completion":
+        sin_nombres: lista[texto] = []
+        sin_especies: lista[entero] = []
+        resultado = lsp_sugerencias(sin_nombres, sin_especies)
+        si tiene(docs, uri):
+            resultado = lsp_sugerencias(docs[uri].nombres, docs[uri].especies)
+    sino:
+        fallo = json_objeto(["code", "-32601", "message", json_citar("`{metodo}` no está soportado")])
+        lsp_enviar(["id", id, "error", fallo])
+        devolver
+    lsp_enviar(["id", id, "result", resultado])
+
+# Atiende a un editor por la entrada y la salida estándar hasta que pida cerrar. Devuelve el código de salida.
+func servir_lsp() -> entero:
+    e = LspEntrada([], 0)
+    docs: diccionario[texto, LspDocumento] = {}
+    cuerpo = [0, 0]
+    cerrando = falso
+    mientras lsp_siguiente(e, cuerpo):
+        lx = LectorJson(e.pend, cuerpo[0], cuerpo[1], falso)
+        m = json_valor(lx)
+        si lx.mal o m.especie != J_OBJETO:
+            continuar
+        metodo = json_campo(m, "method")
+        id = json_campo(m, "id")
+        si metodo.especie != J_TEXTO:
+            # Una respuesta a algo que no hemos pedido.
+            continuar
+        si id.especie == J_NULO:
+            si metodo.valor == "exit":
+                si cerrando:
+                    devolver 0
+                devolver 1
+            lsp_notificacion(docs, metodo.valor, json_campo(m, "params"))
+        sino:
+            si metodo.valor == "shutdown":
+                cerrando = verdadero
+            si id.especie == J_TEXTO:
+                lsp_solicitud(docs, metodo.valor, json_citar(id.valor), json_campo(m, "params"))
+            sino:
+                lsp_solicitud(docs, metodo.valor, id.valor, json_campo(m, "params"))
+    devolver 0

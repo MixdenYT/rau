@@ -220,6 +220,18 @@ pub fn leer_linea(mensaje: &str, salida: &mut dyn Write, entrada: &mut dyn BufRe
     Ok(linea)
 }
 
+/// `leer_entrada(n)`: hasta `n` bytes de la entrada (los que haya ya, o los primeros que lleguen); ninguno si se acabó.
+pub fn leer_entrada(n: i64, entrada: &mut dyn BufRead) -> Result<Vec<u8>, String> {
+    if n <= 0 {
+        return Ok(Vec::new());
+    }
+    let hay = entrada.fill_buf().map_err(|e| format!("no se pudo leer la entrada: {e}"))?;
+    let cuantos = hay.len().min(n as usize);
+    let bytes = hay[..cuantos].to_vec();
+    entrada.consume(cuantos);
+    Ok(bytes)
+}
+
 // ---------- Archivos ----------
 
 fn motivo(e: &std::io::Error) -> String {

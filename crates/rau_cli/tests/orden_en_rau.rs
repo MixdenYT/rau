@@ -56,6 +56,28 @@ fn ejecutar(c: &mut Command) -> String {
     String::from_utf8(s.stdout).unwrap().replace("\r\n", "\n")
 }
 
+/// Una sesión con un servidor de lenguaje: le manda los mensajes y devuelve todo lo que contesta.
+#[allow(dead_code)]
+fn sesion_lsp(c: &mut Command, mensajes: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let mut p = c.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut entrada = p.stdin.take().unwrap();
+    for m in mensajes {
+        let cuerpo = m.to_string();
+        std::io::Write::write_all(&mut entrada, format!("Content-Length: {}\r\n\r\n{cuerpo}", cuerpo.len()).as_bytes()).unwrap();
+    }
+    drop(entrada);
+    let s = p.wait_with_output().unwrap();
+    assert_eq!(s.status.code(), Some(0), "el servidor de lenguaje acabó mal");
+    let (mut resto, mut respuestas) = (&s.stdout[..], Vec::new());
+    while let Some(corte) = resto.windows(4).position(|w| w == b"\r\n\r\n") {
+        let cabecera = String::from_utf8_lossy(&resto[..corte]).to_ascii_lowercase();
+        let n: usize = cabecera.lines().find_map(|l| l.strip_prefix("content-length:")).expect("falta Content-Length").trim().parse().unwrap();
+        respuestas.push(serde_json::from_slice(&resto[corte + 4..corte + 4 + n]).unwrap());
+        resto = &resto[corte + 4 + n..];
+    }
+    respuestas
+}
+
 /// Lo que hace `herramientas/rau-propio.sh`: la semilla (el compilador en Rau bajo el JIT de Rust) hace `etapa1`;
 /// `etapa1` se compila a sí misma (`etapa2`) y `etapa2` otra vez (`etapa3`), que tiene que salir igual.
 #[test]
@@ -170,6 +192,66 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
         std::fs::write(app.join("rau.toml"), "[dependencias]\nmates = 3\n").unwrap();
         let s = Command::new(&etapa3).arg("main.rau").current_dir(&app).output().unwrap();
         assert!(s.status.code() == Some(1) && String::from_utf8_lossy(&s.stdout).contains("la dependencia `mates` debe ser"), "un rau.toml mal escrito");
+    }
+    // `rau lsp` (en Linux): la misma sesión con el servidor de Rust y con el escrito en Rau; contestan lo mismo.
+    #[cfg(target_os = "linux")]
+    {
+        use serde_json::json;
+        let carpeta = c.join("lsp");
+        std::fs::create_dir_all(&carpeta).unwrap();
+        std::fs::write(carpeta.join("mod.rau"), "func f() -> entero:\n    devolver \"a\"\n").unwrap();
+        std::fs::write(carpeta.join("bien.rau"), "func doble(n: entero) -> entero:\n    devolver n * 2\n").unwrap();
+        let uri = format!("file://{}/programa.rau", carpeta.display());
+        let otro = format!("file://{}/con%20espacio.rau", carpeta.display());
+        let grande = "const MAX = 3\nglobal total = 0\nenumeracion Color:\n    rojo\n    verde\nestructura Punto:\n    px: entero\n    func mover(este, dx: entero):\n        este.px += dx\nfunc doble(n: entero) -> entero:\n    y2 = n + 1\n    devolver n * 2 + y2\np = Punto(1)\nc = Color.verde\nañadir = 3\nimprimir(\"valor {añadir} {doble(MAX)}\", p.px)\np.mover(2)\n";
+        let cambio = |version: i32, texto: &str| json!({"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {"textDocument": {"uri": uri, "version": version}, "contentChanges": [{"text": texto}]}});
+        let pedir = |id: i32, metodo: &str, de: &str, linea: i32, columna: i32| json!({"jsonrpc": "2.0", "id": id, "method": metodo, "params": {"textDocument": {"uri": de}, "position": {"line": linea, "character": columna}, "options": {"tabSize": 4, "insertSpaces": true}}});
+        let mut mensajes = vec![
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {}}}),
+            json!({"jsonrpc": "2.0", "method": "initialized", "params": {}}),
+            json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "languageId": "rau", "version": 1, "text": "x = 1\nt = x + \"a\"\n"}}}),
+            cambio(2, "x = 1   \nt = x + 2\n\n\n\n\n"),
+            pedir(2, "textDocument/formatting", &uri, 0, 0),
+            pedir(3, "textDocument/completion", &uri, 1, 0),
+            // A medias (no se puede ni tokenizar): se siguen sugiriendo los nombres de antes.
+            cambio(3, "x = 1\nnueva = \"sin cerrar\nsi 1 +:\n"),
+            pedir(4, "textDocument/completion", &uri, 1, 0),
+            // Las columnas cuentan unidades UTF-16; los errores de un módulo salen al principio.
+            cambio(4, "x = \"ñ😀\" + 1\n"),
+            cambio(5, "importar mod\nimprimir(f())\n"),
+            cambio(6, "importar bien\nimprimir(doble(2), bien.doble(3))\nimprimir(nada)\n"),
+            cambio(7, "importar no_esta\n"),
+            cambio(8, "si 1 +:\n    pasar\n"),
+            cambio(9, grande),
+            json!({"jsonrpc": "2.0", "id": "con texto", "method": "textDocument/completion", "params": {"textDocument": {"uri": uri}, "position": {"line": 0, "character": 0}}}),
+            pedir(5, "textDocument/formatting", &uri, 0, 0),
+            json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": otro, "languageId": "rau", "version": 1, "text": "a = [1, 2\n\tb = 2\n"}}}),
+            pedir(6, "textDocument/formatting", &otro, 0, 0),
+            pedir(7, "textDocument/formatting", "file:///no/abierto.rau", 0, 0),
+            pedir(8, "textDocument/hover", &uri, 0, 0),
+            pedir(9, "textDocument/completion", "file:///no/abierto.rau", 0, 0),
+        ];
+        // Ir a la definición desde cada sitio del programa.
+        let mut id = 100;
+        for (linea, texto) in grande.lines().enumerate() {
+            for columna in 0..texto.encode_utf16().count() + 2 {
+                mensajes.push(pedir(id, "textDocument/definition", &uri, linea as i32, columna as i32));
+                id += 1;
+            }
+        }
+        mensajes.push(pedir(id, "textDocument/definition", &uri, 99, 0));
+        mensajes.push(json!({"jsonrpc": "2.0", "method": "textDocument/didClose", "params": {"textDocument": {"uri": uri}}}));
+        mensajes.push(json!({"jsonrpc": "2.0", "id": 98, "method": "shutdown", "params": null}));
+        mensajes.push(json!({"jsonrpc": "2.0", "method": "exit", "params": null}));
+        let de_rust = sesion_lsp(Command::new(env!("CARGO_BIN_EXE_rau")).arg("lsp"), &mensajes);
+        let de_rau = sesion_lsp(Command::new(&etapa3).arg("lsp"), &mensajes);
+        // Todo menos `initialized` y `exit` tiene respuesta (o publica los errores).
+        assert_eq!(de_rust.len(), mensajes.len() - 2);
+        assert_eq!(de_rust.len(), de_rau.len());
+        for (i, (a, b)) in de_rust.iter().zip(&de_rau).enumerate() {
+            assert_eq!(a, b, "respuesta {i}");
+        }
+        assert!(de_rau.iter().any(|m| m["result"]["range"]["start"] == json!({"line": 9, "character": 5})), "salta a `doble`");
     }
     let _ = std::fs::remove_dir_all(c);
 }

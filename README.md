@@ -138,7 +138,7 @@ La orden `rau` también está escrita en Rau ([`compilador/orden.rau`](compilado
 rau-propio compilar compilador/orden.rau -o rau
 ```
 
-Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. Lo único que sigue solo en la orden de Rust es el servidor para editores (`rau lsp`) y el intérprete con JIT.
+Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. El servidor para editores (`rau lsp`) también está escrito en Rau ([`compilador/lsp.rau`](compilador/lsp.rau)); lo único que sigue solo en la orden de Rust es el intérprete con JIT (y `rau lsp` en Windows).
 
 ### Binarios y editor
 

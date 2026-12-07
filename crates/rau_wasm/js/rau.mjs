@@ -112,7 +112,8 @@ const globalesDe = (exportaciones) => {
  *   - `esperar(segundos)`: promesa que se resuelve cuando hay que seguir. Por defecto, tiempo real.
  *   - `sistema`: archivos y entrada, para el runtime de consola (`rau_runtime_sistema.wasm`): `leerArchivo(ruta)`
  *     (sus bytes, o null si no existe), `escribirArchivo(ruta, bytes, alFinal)`, `existeArchivo(ruta)` y
- *     `leerLinea()` (una línea de la entrada con su salto, como texto o bytes, o null si se acabó) y `argumentos`
+ *     `leerLinea()` (una línea de la entrada con su salto, como texto o bytes, o null si se acabó), `leerEntrada(n)`
+ *     (hasta `n` bytes de la entrada, o null si se acabó) y `argumentos`
  *     (la lista de textos que recibe el programa con `argumentos_del_programa()`; si no está, ninguno). Y, si se
  *     quiere, `entorno()` (un objeto con las variables de entorno), `esperar(segundos)` (para el programa ese
  *     tiempo) y `estadoDeArchivo(ruta)` (`{ tamano, modificado, esArchivo }`, o null si no existe) y
@@ -183,6 +184,7 @@ export async function cargar(programa, opciones = {}) {
       }
       if (op === 3) return sistema.existeArchivo?.(ruta) ? 1n : 0n;
       if (op === 4) return devolver(sistema.leerLinea?.());
+      if (op === 12) return devolver(sistema.leerEntrada?.(nDatos >>> 0));
       // Cada argumento terminado en un 0 y, delante, el programa (vacío), como `/proc/self/cmdline`.
       if (op === 5) return devolver(['', ...(sistema.argumentos ?? [])].map((a) => a + '\0').join(''));
       if (op === 6) return sistema.entorno ? devolver(Object.entries(sistema.entorno()).map(([k, v]) => `${k}=${v}\0`).join('')) : NO_SE_PUEDE;
@@ -514,23 +516,36 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
         entrada = entrada.subarray(linea.length);
         return linea;
       }
-      const trozo = Buffer.alloc(65536);
-      let n = 0;
-      try {
-        n = fs.readSync(0, trozo, 0, trozo.length, null);
-      } catch (e) {
-        if (e.code === 'EAGAIN') continue;
-        if (e.code !== 'EOF') throw e;
-      }
-      if (n === 0) acabada = true;
-      else entrada = Buffer.concat([entrada, trozo.subarray(0, n)]);
+      llenar();
     }
+  };
+  // Pide más entrada al sistema (lo que haya, esperando si aún no hay nada).
+  const llenar = () => {
+    const trozo = Buffer.alloc(65536);
+    let n = 0;
+    try {
+      n = fs.readSync(0, trozo, 0, trozo.length, null);
+    } catch (e) {
+      if (e.code === 'EAGAIN') return;
+      if (e.code !== 'EOF') throw e;
+    }
+    if (n === 0) acabada = true;
+    else entrada = Buffer.concat([entrada, trozo.subarray(0, n)]);
+  };
+  // Hasta `n` bytes de la entrada: los que haya ya, o los primeros que lleguen; null si se acabó.
+  const leerEntrada = (n) => {
+    while (entrada.length === 0 && !acabada) llenar();
+    if (entrada.length === 0) return null;
+    const trozo = entrada.subarray(0, Math.min(n, entrada.length));
+    entrada = entrada.subarray(trozo.length);
+    return trozo;
   };
   const sistema = {
     leerArchivo: (ruta) => fs.readFileSync(ruta),
     escribirArchivo: (ruta, bytes, alFinal) => (alFinal ? fs.appendFileSync : fs.writeFileSync)(ruta, bytes),
     existeArchivo: (ruta) => fs.statSync(ruta, { throwIfNoEntry: false })?.isFile() ?? false,
     leerLinea,
+    leerEntrada,
     argumentos,
     entorno: () => process.env,
     crearCarpeta: (ruta) => fs.mkdirSync(ruta, { recursive: true }),

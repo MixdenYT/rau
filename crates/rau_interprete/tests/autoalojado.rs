@@ -670,6 +670,7 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "imprimir(texto(1) + texto(2.5) + texto(verdadero) + texto(\"a\"))\nimprimir(entero(\"12\") + entero(2.9) + entero(3), decimal(\"1.5\") + decimal(2) + decimal(0.5))\n",
     "imprimir(largo(\"hola\"), largo(\"ñ\" + \"u\"))\n",
     "nombre = leer(\"¿nombre? \")\notro = leer()\nimprimir(nombre + otro)\n",
+    "b = leer_entrada(4)\nimprimir(b, largo(leer_entrada(0)))\n",
     "imprimir(abs(-3), abs(-2.5), raiz(16), raiz(2.0), potencia(2, 10), potencia(2.0, 3), potencia(2, 0.5))\n",
     "imprimir(minimo(1, 2), maximo(1, 2), minimo(1.5, 2), maximo(1, 2.5), piso(2.7), techo(2.1), redondear(2.5), piso(3), techo(3), redondear(3))\n",
     "x = 2\nimprimir(sen(1), cos(x), tan(3.5), asen(0.5), acos(1), atan(x), atan2(1, -2), atan2(x, 0.5), sen(PI / 6) + cos(0.5))\n",

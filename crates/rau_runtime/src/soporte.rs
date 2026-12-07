@@ -1120,6 +1120,12 @@ pub extern "C" fn rau_lib_leer_bytes(ctx: PCtx, ruta: *mut Texto) -> *mut Lista 
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_leer_entrada(ctx: PCtx, n: i64) -> *mut Lista {
+    let r = biblioteca::leer_entrada(n, unsafe { &mut *(*ctx).entrada });
+    lista_de_bytes(&o_fallar(ctx, r))
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_escribir_bytes(ctx: PCtx, ruta: *mut Texto, l: *mut Lista) -> u64 {
     let r = bytes_de_lista(&unsafe { &*l }.elementos()).and_then(|b| biblioteca::escribir_bytes(unsafe { leer(ruta) }, &b));
     rau_soltar(ruta);
