@@ -50,7 +50,7 @@ textos = [
     seccion(leer_archivo("docs/ESPECIFICACION.md"), "## 7.", "## 8."),
     leer_archivo("docs/GUIA.md"),
     leer_archivo("editores/vscode/syntaxes/rau.tmLanguage.json"),
-    leer_archivo("web/construir.py"),
+    leer_archivo("web/construir.rau"),
 ]
 faltan = 0
 para n en nombres:

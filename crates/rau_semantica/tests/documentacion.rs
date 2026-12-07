@@ -29,7 +29,7 @@ fn cada_funcion_integrada_esta_documentada_y_resaltada() {
         ("la especificación (§7)", seccion(&espec, "## 7.", "## 8.").to_string()),
         ("la guía", leer("docs/GUIA.md")),
         ("el resaltado de VS Code", leer("editores/vscode/syntaxes/rau.tmLanguage.json")),
-        ("el resaltado de la web", leer("web/construir.py")),
+        ("el resaltado de la web", leer("web/construir.rau")),
     ];
     let faltan: Vec<String> = rau_semantica::INTEGRADAS
         .iter()
