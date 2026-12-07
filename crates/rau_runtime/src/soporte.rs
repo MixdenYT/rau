@@ -1975,6 +1975,22 @@ pub extern "C" fn rau_lib_sublista(_ctx: PCtx, l: *mut Lista, desde: i64, hasta:
     nueva
 }
 
+/// `suma(lista)`: la suma de una lista de enteros (error si no cabe) o de decimales, como ranura.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_suma(ctx: PCtx, l: *mut Lista) -> u64 {
+    let l = unsafe { &*l };
+    if l.elem == ELEM_DECIMAL {
+        return l.elementos().iter().fold(0.0, |s, &x| s + f64::from_bits(x)).to_bits();
+    }
+    match l.elementos().iter().try_fold(0i64, |s, &x| s.checked_add(x as i64)) {
+        Some(s) => s as u64,
+        None => {
+            unsafe { (*ctx).fallar("desbordamiento: el resultado no cabe en un entero de 64 bits".into()) };
+            0
+        }
+    }
+}
+
 /// `leer(mensaje)`: consume el mensaje y devuelve la línea leída.
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_leer(ctx: PCtx, mensaje: *mut Texto) -> *mut Texto {

@@ -254,6 +254,8 @@ pub enum Lib {
     Sublista,
     /// `repetir(texto, veces)`: el texto repetido esas veces, seguido.
     Repetir,
+    /// `suma(lista)`: la suma de una lista de enteros o de decimales (0 si está vacía).
+    Suma,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

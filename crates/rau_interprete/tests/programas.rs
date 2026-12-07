@@ -1356,6 +1356,10 @@ imprimir(s, m, sublista([P(\"x\"), P(\"y\")], 1, 2))
     );
     error_contiene("imprimir(sublista(\"hola\", 0, 1))\n", "`sublista` necesita una lista como primer argumento");
     error_contiene("imprimir(sublista([1], 0))\n", "`sublista` espera 3 argumentos");
+    let vacia = "v: lista[entero] = []\nimprimir(suma([1, 2, 3]), suma([1.5, 2.25]), suma(v), suma([9223372036854775807, -1, -5]))\n";
+    assert_eq!(ok_jit(vacia), "6 3.75 0 9223372036854775801\n");
+    error_jit("imprimir(suma([9223372036854775807, 1]))\n", "desbordamiento");
+    error_contiene("imprimir(suma([\"a\"]))\n", "`suma` necesita una lista de números");
 }
 
 #[test]

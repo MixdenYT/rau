@@ -23,7 +23,7 @@ pub const INTEGRADAS: &[&str] = &[
     "sen", "cos", "tan", "asen", "acos", "atan", "atan2",
     "leer_archivo", "escribir_archivo", "agregar_archivo", "existe_archivo",
     "mayusculas", "minusculas", "recortar", "contiene", "reemplazar", "dividir", "unir",
-    "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar", "insertar", "sublista",
+    "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar", "insertar", "sublista", "suma",
     "aleatorio", "aleatorio_entre", "semilla", "ahora", "esperar",
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
@@ -1630,6 +1630,15 @@ impl Comprobador {
                     let hv = self.coaccionar(hv, tv, elem, &args[1].span, || format!("la lista guarda valores de tipo {elem}"));
                     (Expr::Agregar(Box::new(hl), Box::new(hv)), Tipo::Nada)
                 }
+                "suma" => {
+                    let (h, t) = self.un_argumento("suma", args, &e.span, amb);
+                    if t == Tipo::Error { return error; }
+                    let Some(elem @ (Tipo::Entero | Tipo::Decimal)) = t.elemento() else {
+                        self.error(Diagnostico::new("`suma` necesita una lista de números", args[0].span.clone(), format!("esto es {t}")));
+                        return error;
+                    };
+                    (Expr::Lib(Lib::Suma, vec![h], elem, Pos::de(&e.span)), elem)
+                }
                 "sublista" => {
                     if args.len() != 3 {
                         self.error(Diagnostico::new(format!("`sublista` espera 3 argumentos (la lista, desde dónde y hasta dónde), pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
@@ -1940,7 +1949,9 @@ impl Comprobador {
                     let Some(firma) = self.firmas.get(nombre).cloned() else {
                         let mut d = Diagnostico::new(format!("la función `{nombre}` no existe"), nombre_span.clone(), "nombre desconocido");
                         let nota = pistas::nota_de_traduccion(nombre).or_else(|| {
-                            pistas::nota_de_parecido(nombre, self.firmas.keys().map(String::as_str).chain(pistas::FUNCIONES_COMUNES.iter().copied()))
+                            // Primero las funciones del programa: si una se parece, es más probable que una integrada.
+                            pistas::nota_de_parecido(nombre, self.firmas.keys().map(String::as_str))
+                                .or_else(|| pistas::nota_de_parecido(nombre, pistas::FUNCIONES_COMUNES.iter().copied()))
                         });
                         if let Some(nota) = nota {
                             d = d.con_nota(nota);

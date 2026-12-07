@@ -291,7 +291,7 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 - **Entrada y salida:** `imprimir`, `leer`.
 - **Conversión:** `texto`, `entero`, `decimal`.
 - **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
-- **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `insertar`, `sublista`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
+- **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `insertar`, `sublista`, `suma`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
   `sacar(lista)` quita y devuelve el último elemento; `sacar(lista, indice)`, el de esa posición.
   `insertar(lista, indice, valor)` mete el valor en esa posición y corre los siguientes.
   `sublista(lista, desde, hasta)` da una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`.

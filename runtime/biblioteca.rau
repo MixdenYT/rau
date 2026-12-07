@@ -451,6 +451,25 @@ func rau_lib_sublista(ctx: entero, l: entero, desde: entero, hasta: entero) -> e
         k += 1
     devolver nueva
 
+# `suma(lista)`: la suma de una lista de enteros o de decimales, como ranura.
+func rau_lib_suma(ctx: entero, l: entero) -> entero:
+    n = leer32(l + L_LARGO)
+    si leer32(l + L_ELEM) == ELEM_DECIMAL:
+        total = 0.0
+        para i en rango(n):
+            total += decimal_de_bits(elemento(l, i))
+        devolver bits_de_decimal(total)
+    s = 0
+    para i en rango(n):
+        x = elemento(l, i)
+        r = s + x
+        # Se desborda si los dos sumandos tienen el mismo signo y el resultado, el contrario.
+        si bits_y(bits_xor(s, r), bits_xor(x, r)) < 0:
+            fallar(ctx, dato("desbordamiento: el resultado no cabe en un entero de 64 bits"))
+            devolver 0
+        s = r
+    devolver s
+
 # ---------- Azar y tiempo ----------
 
 # El estado del generador de números aleatorios (SplitMix64). Sin `semilla`, arranca con la hora.
