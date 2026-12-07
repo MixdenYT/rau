@@ -11,7 +11,7 @@
 #
 # Sale con 1 si el programa tiene errores y con 2 si los argumentos no valen.
 #
-# Aún no sabe `instalar` ni `lsp`: eso sigue en la orden de Rust.
+# Aún no sabe `lsp`: eso sigue en la orden de Rust.
 importar lexico
 importar arbol
 importar sintaxis
@@ -24,6 +24,7 @@ importar nucleo
 importar nativo
 importar runtime_incrustado
 importar formato
+importar paquetes
 
 const VERSION = "0.4.0"
 
@@ -288,8 +289,18 @@ sino si orden == "formato" y largo(args) == 2:
 sino si orden == "formato" y largo(args) == 3 y (args[2] == "--comprobar" o args[2] == "--stdout"):
     si no formato_archivo(args[1], args[2]):
         salir(1)
-sino si orden == "instalar" o orden == "lsp":
-    imprimir("error: `rau {orden}` todavía no está en esta orden escrita en Rau: usa la de Rust")
+sino si orden == "instalar" y largo(args) == 1:
+    manifiesto = buscar_manifiesto("")
+    si no manifiesto.hay:
+        imprimir("error: no hay ningún rau.toml en esta carpeta ni en las superiores")
+        salir(1)
+    si manifiesto.error != "":
+        imprimir("error: {manifiesto.error}")
+        salir(1)
+    si no instalar_dependencias(manifiesto):
+        salir(1)
+sino si orden == "lsp":
+    imprimir("error: `rau lsp` todavía no está en esta orden escrita en Rau: usa la de Rust")
     salir(2)
 sino:
     imprimir("argumentos no válidos\n")

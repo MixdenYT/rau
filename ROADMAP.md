@@ -77,7 +77,7 @@ Hecha; sin probar en real: el cliente de VS Code, la publicación de la web en G
 - [x] Extensión de VS Code con resaltado de sintaxis (gramática TextMate en `editores/vscode`)
 - [x] Gramática de tree-sitter (`editores/tree-sitter-rau`: escáner de sangría, resaltado y pruebas; falta publicarla)
 - [x] Formateador `rau formato` (sangría, espacios, comas, comentarios y líneas en blanco; no reescribe operadores)
-- [x] Gestor de paquetes mínimo: `rau.toml` con dependencias por ruta o git y `rau instalar` (crate `rau_paquetes`; sin registro central ni versiones)
+- [x] Gestor de paquetes mínimo: `rau.toml` con dependencias por ruta o git y `rau instalar` (crate `rau_paquetes`; sin registro central ni versiones); también en la orden escrita en Rau (`compilador/paquetes.rau`)
 - [x] Web y documentación: sitio estático generado desde los documentos (`web/construir.py`, tema claro/oscuro, enlaces comprobados) y flujo de GitHub Pages (`.github/workflows/web.yml`; sin ejecutar de verdad ni activar Pages)
 
 ## ✅ Pendiente de la fase 4

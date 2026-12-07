@@ -145,5 +145,31 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
         let s = Command::new(&etapa3).args(&orden).arg(&programa).arg("9").output().unwrap();
         assert_eq!((s.status.code(), String::from_utf8_lossy(&s.stdout).trim()), (Some(9), "antes"));
     }
+    // Las dependencias de `rau.toml` (en Linux, donde la orden en Rau sabe lanzar programas): una carpeta y un
+    // repositorio de git, que `rau instalar` descarga; y el programa da lo mismo que con la orden de Rust.
+    #[cfg(target_os = "linux")]
+    if Command::new("git").arg("--version").output().is_ok_and(|s| s.status.success()) {
+        let (app, mates, remoto) = (c.join("p/app"), c.join("p/mates"), c.join("p/remoto"));
+        for carpeta in [&app, &mates, &remoto] {
+            std::fs::create_dir_all(carpeta).unwrap();
+        }
+        std::fs::write(mates.join("vectores.rau"), "func suma(a: entero, b: entero) -> entero:\n    devolver a + b\n").unwrap();
+        std::fs::write(remoto.join("saludo.rau"), "func hola(n: texto) -> texto:\n    devolver \"hola, {n}\"\n").unwrap();
+        for args in [vec!["init", "-q"], vec!["add", "."], vec!["-c", "user.email=a@b.c", "-c", "user.name=Rau", "commit", "-q", "-m", "i"]] {
+            ejecutar(Command::new("git").args(&args).current_dir(&remoto));
+        }
+        std::fs::write(app.join("rau.toml"), format!("# Un proyecto\n[dependencias]\nmates = {{ ruta = \"../mates\" }}\nutiles = {{ git = \"file://{}\" }}\n", remoto.display())).unwrap();
+        std::fs::write(app.join("main.rau"), "importar mates.vectores\nimportar utiles.saludo\nimprimir(vectores.suma(2, 3), saludo.hola(\"Rau\"))\n").unwrap();
+        let s = Command::new(&etapa3).arg("main.rau").current_dir(&app).output().unwrap();
+        assert_eq!(s.status.code(), Some(1), "sin instalar, falta `utiles`");
+        let instalado = ejecutar(Command::new(&etapa3).arg("instalar").current_dir(&app));
+        assert!(instalado.contains("✔ mates (ruta ../mates)") && instalado.contains("✔ utiles descargada"), "{instalado}");
+        assert!(ejecutar(Command::new(&etapa3).arg("instalar").current_dir(&app)).contains("• utiles ya está instalada"));
+        assert_eq!(ejecutar(Command::new(&etapa3).arg("main.rau").current_dir(&app)), "5 hola, Rau\n");
+        assert_eq!(ejecutar(Command::new(env!("CARGO_BIN_EXE_rau")).arg("main.rau").current_dir(&app)), "5 hola, Rau\n");
+        std::fs::write(app.join("rau.toml"), "[dependencias]\nmates = 3\n").unwrap();
+        let s = Command::new(&etapa3).arg("main.rau").current_dir(&app).output().unwrap();
+        assert!(s.status.code() == Some(1) && String::from_utf8_lossy(&s.stdout).contains("la dependencia `mates` debe ser"), "un rau.toml mal escrito");
+    }
     let _ = std::fs::remove_dir_all(c);
 }

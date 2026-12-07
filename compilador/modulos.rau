@@ -4,6 +4,7 @@
 importar lexico
 importar arbol
 importar sintaxis
+importar paquetes
 
 estructura Cargador:
     ar: Arbol
@@ -16,6 +17,8 @@ estructura Cargador:
     base: entero
     # Cada archivo cargado: su ruta, su texto y dónde empiezan sus posiciones (para mostrar los errores).
     fuentes: Fuentes
+    # Las dependencias del proyecto (su `rau.toml`): donde se buscan los módulos que no están junto al programa.
+    manifiesto: Manifiesto
 
 estructura Fuentes:
     rutas: lista[texto]
@@ -50,7 +53,7 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
     ar = cg.ar
     base = cg.base
     cg.base = base + largo(bytes(fuente)) + 1
-    agregar(cg.fuentes.rutas, cg.carpeta + ruta)
+    agregar(cg.fuentes.rutas, ruta)
     agregar(cg.fuentes.textos, fuente)
     agregar(cg.fuentes.bases, base)
     prog = analizar_desde(fuente, base, ar, cg.err)
@@ -73,10 +76,14 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
         si tiene(cg.vistos, importado):
             continuar
         cg.vistos[importado] = verdadero
-        si no existe_archivo(cg.carpeta + importado):
-            fallar(cg.err, "no se encontró el módulo `{ar.textos[ar.a[imp]]}`", ar.ini[imp], ar.fin[imp], "no existe", "se busca el archivo `{importado}` junto al programa principal")
-            devolver unido
-        modulo = cargar_archivo(cg, importado, leer_archivo(cg.carpeta + importado), falso)
+        donde = cg.carpeta + importado
+        si no existe_archivo(donde):
+            # Si no está junto al programa, en una dependencia.
+            donde = resolver_modulo(cg.manifiesto, importado)
+            si donde == "" o no existe_archivo(donde):
+                fallar(cg.err, "no se encontró el módulo `{ar.textos[ar.a[imp]]}`", ar.ini[imp], ar.fin[imp], "no existe", "se busca el archivo `{importado}` junto al programa principal")
+                devolver unido
+        modulo = cargar_archivo(cg, donde, leer_archivo(donde), falso)
         si cg.err.hay:
             devolver unido
         juntar(unido, modulo)
@@ -100,5 +107,9 @@ func cargar_con_fuentes(ruta: texto, ar: Arbol, err: Diagnostico, fs: Fuentes) -
     carpeta = ""
     si largo(partes) > 0:
         carpeta = unir(partes, "/") + "/"
-    cg = Cargador(ar, err, carpeta, {nombre: verdadero}, 0, fs)
-    devolver cargar_archivo(cg, nombre, leer_archivo(ruta), verdadero)
+    manifiesto = buscar_manifiesto(carpeta)
+    si manifiesto.error != "":
+        fallar(err, manifiesto.error, 0, 0, "", "revisa el `rau.toml` del proyecto")
+        devolver programa_nuevo()
+    cg = Cargador(ar, err, carpeta, {nombre: verdadero}, 0, fs, manifiesto)
+    devolver cargar_archivo(cg, ruta, leer_archivo(ruta), verdadero)

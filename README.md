@@ -97,7 +97,7 @@ Todas las salidas coinciden con las de Python hasta el último decimal. Para rep
 
 ### Frente a Rust
 
-[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (17 nov 2026, callgrind), Rau ejecuta de media geométrica **1,32× las instrucciones de Rust**, y 1,23× frente a Rust con comprobación de desbordamiento, que es lo que Rau hace siempre. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust. Donde más se aleja es donde Rust guarda estructuras por valor, algo que Rau todavía no tiene. Detalle por programa en [`bench/README.md`](bench/README.md).
+[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (7 dic 2026, el mejor de 15, 17 programas), de media geométrica Rau tarda **0,96× lo que Rust con comprobación de desbordamiento** (`-C overflow-checks=on`), que es lo que Rau hace siempre: un 4 % más rápido. Frente a Rust tal cual, que no comprueba las cuentas, tarda 1,07× (ejecuta 1,29× sus instrucciones). Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust; donde más se aleja es donde Rust guarda estructuras por valor o desenrolla y vectoriza bucles. Detalle por programa en [`bench/README.md`](bench/README.md).
 
 Cómo se eligió el motor: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md). Por qué no hay backend LLVM: [`docs/LLVM.md`](docs/LLVM.md).
 
@@ -129,6 +129,16 @@ cargo install --path crates/rau_cli
 ```
 
 En Windows ARM64, compila con `--target x86_64-pc-windows-msvc`: una dependencia necesita clang para ARM64. El binario x64 corre emulado.
+
+### Sin Rust
+
+La orden `rau` también está escrita en Rau ([`compilador/orden.rau`](compilador/README.md#rau-sin-rust)) y se compila a sí misma a código máquina: ese ejecutable (unos 3 MB, sin dependencias) comprueba, compila, da formato, instala dependencias y (en Linux) ejecuta programas sin Rust ni ninguna otra herramienta. Las publicaciones lo llevan como `rau-propio` (Linux y Windows x64), y con él se rehace desde las fuentes:
+
+```bash
+rau-propio compilar compilador/orden.rau -o rau
+```
+
+Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. Lo único que sigue solo en la orden de Rust es el servidor para editores (`rau lsp`) y el intérprete con JIT.
 
 ### Binarios y editor
 

@@ -41,6 +41,41 @@ Medido el 17 nov 2026 (Linux x86-64, rustc 1.97, el mejor de 15). La máquina ti
 
 Media geométrica de las instrucciones: Rau ejecuta 1,32× las de Rust (1,23× contra Rust con comprobaciones de desbordamiento); al hacer la primera comparación eran 3,0×. Con las variables prestadas de campos, `objetos` pasó de 6,6× a 2,6×; sacando de los bucles las cuentas de decimales que no cambian y desenrollando los bucles cortos de vueltas fijas, `vectores` de 7,5× a 1,0×: x e y van juntas en un registro y se suman con una instrucción (`addpd`, como Rust), y el bucle hace 16 vueltas en cada una (en tiempo ya iban parejos: la suma de decimales tarda 4 ciclos y cada vuelta espera a la anterior). Donde más se aleja es donde Rust no reserva memoria (estructuras por valor en `juego`, `vectores`), en las comprobaciones que Rau hace siempre (desbordamiento, profundidad de las llamadas y errores en `fib`) y en las listas con comprobación de índice (`criba`). Con textos, diccionarios, divisiones y objetos que se crean y se sueltan, Rau va igual o mejor.
 
+### En tiempo (7 dic 2026)
+
+Medido el 7 dic 2026 en Linux x86-64 (Xeon, rustc 1.100, el mejor de 15, en ms), con el arranque incluido (un ejecutable de Rau arranca en unos 0,5 ms; uno de Rust, en 1,6):
+
+| | Rau | Rust | Rust con comprobaciones | Rau / Rust | Rau / Rust con comprobaciones |
+|---|---:|---:|---:|---:|---:|
+| `bandada` | 16,4 | 13,8 | 11,6 | 1,19× | 1,41× |
+| `criba` | 41,0 | 28,1 | 30,1 | 1,46× | 1,36× |
+| `fib` | 11,7 | 8,2 | 13,2 | 1,44× | 0,89× |
+| `inline` | 72,8 | 47,4 | 77,7 | 1,54× | 0,94× |
+| `juego` | 8,2 | 4,2 | 6,5 | 1,95× | 1,26× |
+| `objetos` | 4,0 | 4,5 | 4,5 | 0,89× | 0,89× |
+| `pi` | 7,3 | 8,2 | 8,1 | 0,89× | 0,90× |
+| `primos` | 15,3 | 15,8 | 15,8 | 0,97× | 0,97× |
+| `textos` | 24,1 | 23,8 | 23,5 | 1,01× | 1,03× |
+| `memoria/campos` | 9,5 | 7,0 | 10,8 | 1,36× | 0,88× |
+| `memoria/dic` | 82,1 | 77,4 | 75,6 | 1,06× | 1,09× |
+| `memoria/listas_cortas` | 2,4 | 4,6 | 5,1 | 0,53× | 0,47× |
+| `memoria/locales` | 15,6 | 16,8 | 16,6 | 0,93× | 0,94× |
+| `memoria/marcador` | 82,0 | 67,0 | 70,0 | 1,22× | 1,17× |
+| `memoria/oleadas` | 37,0 | 55,4 | 54,0 | 0,67× | 0,69× |
+| `memoria/paralelo` | 218,6 | 203,4 | 219,7 | 1,07× | 0,99× |
+| `memoria/vectores` | 4,6 | 5,1 | 5,1 | 0,90× | 0,90× |
+
+Media geométrica del tiempo: **0,96× frente a Rust con las mismas comprobaciones** que hace Rau (desbordamiento de cada suma y cada producto): Rau va un 4 % más rápido. Frente a Rust tal cual, que deja que las cuentas den la vuelta sin avisar, 1,07× (un 7 % más lento); a mediados de noviembre eran 1,20×. En instrucciones, 1,29×.
+
+Lo que lo movió desde 1,20×:
+
+- **Los errores salen del camino.** El código de cada error (desbordamiento, índice fuera, sin valor) se escribe al final de la función, no en medio: el camino normal va seguido.
+- **Saltos alineados.** En los Intel con el arreglo del «JCC erratum», un salto que cruza una frontera de 32 bytes va casi el doble de lento: se rellenan con `nop` (`inline` pasó de 137 ms a 73).
+- **Los errores acaban el programa desde donde están.** Como no se pueden capturar, una función del programa salta del error al final del programa; tras llamar a una función ya no se mira si dejó un error.
+- **La salida temprana va antes de montar el marco.** `si n < 2: devolver n` compara y vuelve sin guardar registros ni reservar pila (`fib`: de 17 ms a 12).
+
+Donde Rust sigue por delante: guarda las estructuras por valor (`juego`), desenrolla y vectoriza bucles (`inline`, `criba`) y convierte la segunda llamada recursiva en un bucle (`fib`).
+
 ### En Windows
 
 `bench/contra-rust.sh` también va en Git Bash, con ejecutables `.exe` (`RAU` es el `rau` que se usa y

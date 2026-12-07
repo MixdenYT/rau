@@ -65,6 +65,7 @@ instrucciones() {
 ms() { awk -v t="$1" 'BEGIN { printf "%.1f", t / 1000 }'; }
 printf '%-24s %9s %9s %12s %8s\n' "" "Rau (ms)" "Rust" "Rust+compr." "Rau/Rust"
 razones=""
+razones_c=""
 razones_i=""
 for n in $nombres; do
     chmod +x "$T/rau_$n$EXE"
@@ -80,6 +81,7 @@ for n in $nombres; do
     trc=$(mejor "$T/rustc_$n$EXE")
     printf '%-24s %9s %9s %12s %8s\n' "$n" "$(ms "$ta")" "$(ms "$tr_")" "$(ms "$trc")" "$(awk -v a="$ta" -v b="$tr_" 'BEGIN { printf "%.2f×", a / b }')"
     razones="$razones $ta/$tr_"
+    razones_c="$razones_c $ta/$trc"
     if [ "$1" = "--instrucciones" ]; then
         ia=$(instrucciones "$T/rau_$n"); ir=$(instrucciones "$T/rust_$n"); irc=$(instrucciones "$T/rustc_$n")
         printf '%-24s %9s %9s %12s   (millones de instrucciones)\n' "" "$ia" "$ir" "$irc"
@@ -90,4 +92,6 @@ echo "los tres escriben lo mismo en todos"
 # La media geométrica de Rau / Rust: por debajo de 1, Rau va más rápido.
 media() { echo "$1" | tr ' ' '\n' | awk -F/ 'NF == 2 && $2 > 0 && $1 > 0 { s += log($1 / $2); n++ } END { if (n) printf "%.3f", exp(s / n) }'; }
 echo "media geométrica del tiempo, Rau / Rust: $(media "$razones")×"
+# (Rust con `overflow-checks=on` hace lo mismo que Rau: comprobar cada suma y cada producto.)
+echo "media geométrica del tiempo, Rau / Rust con las mismas comprobaciones: $(media "$razones_c")×"
 [ -z "$razones_i" ] || echo "media geométrica de las instrucciones, Rau / Rust: $(media "$razones_i")×"

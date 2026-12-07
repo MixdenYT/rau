@@ -20,6 +20,17 @@ target/rau-propio/rau.exe comprobar ejemplos/errores.rau
 target/rau-propio/rau.exe compilar ejemplos/hola.rau -o hola.exe
 ```
 
+Esa `rau` no necesita Rust ni nada más para hacer casi todo lo que hace la de Rust:
+
+| | |
+|---|---|
+| `rau programa.rau [argumentos]`, `rau ejecutar …` | lo compila a un ejecutable temporal, lo lanza y sale con su código (en Linux) |
+| `rau comprobar`, `rau compilar [-o]`, `rau wasm [-o]` | errores con su línea, ejecutables de código máquina propio y WebAssembly con su runtime y su cargador |
+| `rau formato [--comprobar \| --stdout]` | el mismo formato que el de Rust (`formato.rau`) |
+| `rau instalar` | descarga con `git` las dependencias de `rau.toml` (`paquetes.rau`); los módulos de las dependencias se cargan igual que con la orden de Rust |
+
+Queda en la orden de Rust `rau lsp` (el servidor para editores). Las publicaciones del repositorio llevan esta orden ya compilada para Linux y Windows x64 (`rau-propio`), y con ella se rehace a sí misma: `rau-propio compilar compilador/orden.rau -o rau`.
+
 La semilla (este compilador ejecutado una vez con la orden de Rust) hace la primera `rau`; esa se compila a sí misma, y la siguiente vez sale el mismo ejecutable byte a byte (`crates/rau_cli/tests/orden_en_rau.rs`). Para leer lo que se escribe detrás de la orden, Rau tiene `argumentos_del_programa()`.
 
 ## Qué hay
@@ -28,6 +39,7 @@ La semilla (este compilador ejecutado una vez con la orden de Rust) hace la prim
 - `arbol.rau`: el árbol de sintaxis, también en listas paralelas: un nodo es un número.
 - `sintaxis.rau`: tokens → árbol, por descenso recursivo, con los mismos mensajes de error que el de Rust.
 - `modulos.rau`: carga los módulos que se importan y los junta en un solo programa, cada archivo con su tramo de posiciones.
+- `paquetes.rau`: las dependencias de `rau.toml` (por ruta o por git) y `rau instalar`.
 - `tipos.rau`: los tipos, cada uno un número; las listas, los diccionarios, las estructuras y las enumeraciones se añaden a la tabla según aparecen.
 - `hir.rau`: el programa ya comprobado (la HIR), en listas paralelas como el árbol: los nombres son ranuras y cada operación está especializada por tipo. Es lo que recibirán los generadores de código.
 - `comprobar.rau`: árbol → HIR. Comprueba los tipos e informa de todos los errores, con los mismos mensajes que el de Rust. 

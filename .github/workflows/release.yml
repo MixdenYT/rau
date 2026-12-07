@@ -21,10 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nombre: linux-x86_64, os: ubuntu-latest, exe: rau, ext: tar.gz }
+          - { nombre: linux-x86_64, os: ubuntu-latest, exe: rau, ext: tar.gz, propio: rau }
           - { nombre: macos-arm64, os: macos-15, exe: rau, ext: tar.gz }
           - { nombre: macos-x86_64, os: macos-15-intel, exe: rau, ext: tar.gz }
-          - { nombre: windows-x86_64, os: windows-latest, exe: rau.exe, ext: zip }
+          - { nombre: windows-x86_64, os: windows-latest, exe: rau.exe, ext: zip, propio: rau.exe }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -32,12 +32,20 @@ jobs:
       - run: cargo build --release --locked
       - name: Probar
         run: cargo test --release --locked
+      # La orden `rau` escrita en Rau y compilada por sí misma a código máquina: no necesita Rust.
+      - name: Rau sin Rust
+        if: matrix.propio
+        shell: bash
+        run: sh herramientas/rau-propio.sh
       - name: Empaquetar
         shell: bash
         run: |
           version="${GITHUB_REF_NAME:-dev}"
           carpeta="rau-${version}-${{ matrix.nombre }}"
           mkdir "$carpeta"
+          if [ -n "${{ matrix.propio }}" ]; then
+            cp "target/rau-propio/${{ matrix.propio }}" "$carpeta/rau-propio${{ matrix.propio == 'rau.exe' && '.exe' || '' }}"
+          fi
           cp "target/release/${{ matrix.exe }}" README.md LICENSE "$carpeta"/
           cp -r docs ejemplos "$carpeta"/
           if [ "${{ matrix.ext }}" = "zip" ]; then

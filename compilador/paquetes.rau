@@ -1,0 +1,251 @@
+# Dependencias de un proyecto: el `rau.toml` que hay junto al programa principal (o en una carpeta superior).
+#
+#     [dependencias]
+#     mates  = { ruta = "../mates" }
+#     utiles = { git = "https://github.com/usuario/utiles", rev = "v1.0" }
+#
+# Con eso, `importar mates.vectores` carga `vectores.rau` de la carpeta de `mates`. Las dependencias por git se
+# descargan con `rau instalar` en `.rau/paquetes/<nombre>`. No hay registro central: cada dependencia es una carpeta
+# con archivos `.rau`. (Lo mismo que hace `crates/rau_paquetes` en la orden de Rust.)
+
+estructura Manifiesto:
+    # ¿Se encontró un `rau.toml`? Y si no se pudo entender, por qué.
+    hay: booleano
+    error: texto
+    # La carpeta del `rau.toml`, acabada en `/` (o vacía: la carpeta actual).
+    raiz: texto
+    # De cada dependencia: su nombre, su carpeta (`ruta`) o su repositorio (`git`) y, si la tiene, su rama o etiqueta.
+    nombres: lista[texto]
+    rutas: lista[texto]
+    gits: lista[texto]
+    revs: lista[texto]
+
+func sin_manifiesto() -> Manifiesto:
+    devolver Manifiesto(falso, "", "", [], [], [], [])
+
+# Busca un `rau.toml` en `carpeta` (acabada en `/`, o vacía) y en las de encima.
+func buscar_manifiesto(carpeta: texto) -> Manifiesto:
+    donde = carpeta
+    para nivel en rango(32):
+        para nombre en ["rau.toml", "ara.toml"]:
+            si existe_archivo(donde + nombre):
+                m = leer_manifiesto(donde, leer_archivo(donde + nombre))
+                si m.error != "":
+                    m.error = "{donde}{nombre}: {m.error}"
+                devolver m
+        donde = donde + "../"
+    devolver sin_manifiesto()
+
+func nombre_valido(n: texto) -> booleano:
+    letras = bytes(n)
+    si largo(letras) == 0 o (letras[0] >= 48 y letras[0] <= 57):
+        devolver falso
+    para c en letras:
+        si no (es_alfanumerico(c) o c == 95 o c >= 128):
+            devolver falso
+    devolver verdadero
+
+# Lee un texto de TOML ("…" con sus escapes, o '…' tal cual) que empieza en `letras[p[0]]`; deja `p[0]` detrás.
+# Si no hay un texto ahí, deja `p[0]` en -1.
+func texto_toml(letras: lista[entero], p: lista[entero]) -> texto:
+    i = p[0]
+    si i >= largo(letras) o (letras[i] != 34 y letras[i] != 39):
+        p[0] = -1
+        devolver ""
+    comilla = letras[i]
+    i += 1
+    sale: lista[entero] = []
+    mientras i < largo(letras) y letras[i] != comilla:
+        c = letras[i]
+        si comilla == 34 y c == 92 y i + 1 < largo(letras):
+            i += 1
+            c = letras[i]
+            si c == 110:
+                c = 10
+            sino si c == 116:
+                c = 9
+        agregar(sale, c)
+        i += 1
+    si i >= largo(letras):
+        p[0] = -1
+        devolver ""
+    p[0] = i + 1
+    devolver texto_de_bytes(sale, 0, largo(sale))
+
+func saltar_espacios(letras: lista[entero], p: lista[entero]):
+    mientras p[0] < largo(letras) y (letras[p[0]] == 32 o letras[p[0]] == 9 o letras[p[0]] == 13):
+        p[0] += 1
+
+# Lee `clave` (un nombre o un texto entre comillas) en `letras[p[0]]`; vacía si no hay.
+func clave_toml(letras: lista[entero], p: lista[entero]) -> texto:
+    si p[0] < largo(letras) y (letras[p[0]] == 34 o letras[p[0]] == 39):
+        t = texto_toml(letras, p)
+        si p[0] < 0:
+            p[0] = largo(letras)
+            devolver ""
+        devolver t
+    ini = p[0]
+    mientras p[0] < largo(letras) y (es_alfanumerico(letras[p[0]]) o letras[p[0]] == 95 o letras[p[0]] == 45 o letras[p[0]] >= 128):
+        p[0] += 1
+    devolver texto_de_bytes(letras, ini, p[0])
+
+# Apunta `clave = valor` de la dependencia `k` de `m`. Devuelve falso si la clave no es un texto.
+func poner_dato(m: Manifiesto, k: entero, clave: texto, valor: texto):
+    si clave == "ruta":
+        m.rutas[k] = valor
+    sino si clave == "git":
+        m.gits[k] = valor
+    sino si clave == "rev":
+        m.revs[k] = valor
+
+func nueva_dependencia(m: Manifiesto, nombre: texto) -> entero:
+    si no nombre_valido(nombre):
+        m.error = "`{nombre}` no es un nombre válido de dependencia (letras, números y `_`)"
+    agregar(m.nombres, nombre)
+    agregar(m.rutas, "")
+    agregar(m.gits, "")
+    agregar(m.revs, "")
+    devolver largo(m.nombres) - 1
+
+# Interpreta el texto de un `rau.toml` que está en la carpeta `raiz`: solo lo que hace falta de TOML (la tabla
+# `[dependencias]`, con cada dependencia en una línea `nombre = { … }` o en su tabla `[dependencias.nombre]`).
+func leer_manifiesto(raiz: texto, fuente: texto) -> Manifiesto:
+    m = Manifiesto(verdadero, "", raiz, [], [], [], [])
+    seccion = ""
+    actual = -1
+    para linea en dividir(fuente, "\n"):
+        si m.error != "":
+            devolver m
+        letras = bytes(linea)
+        p = [0]
+        saltar_espacios(letras, p)
+        si p[0] >= largo(letras) o letras[p[0]] == 35:
+            continuar
+        si letras[p[0]] == 91:
+            fin = p[0] + 1
+            mientras fin < largo(letras) y letras[fin] != 93:
+                fin += 1
+            seccion = recortar(texto_de_bytes(letras, p[0] + 1, fin))
+            actual = -1
+            si largo(bytes(seccion)) > 13 y texto_de_bytes(bytes(seccion), 0, 13) == "dependencias.":
+                actual = nueva_dependencia(m, texto_de_bytes(bytes(seccion), 13, largo(bytes(seccion))))
+            continuar
+        si seccion != "dependencias" y actual < 0:
+            continuar
+        clave = clave_toml(letras, p)
+        saltar_espacios(letras, p)
+        si clave == "" o p[0] >= largo(letras) o letras[p[0]] != 61:
+            m.error = "no es un TOML válido: `{recortar(linea)}`"
+            devolver m
+        p[0] += 1
+        saltar_espacios(letras, p)
+        si actual >= 0:
+            # Dentro de `[dependencias.nombre]`: clave = "texto"
+            valor = texto_toml(letras, p)
+            si p[0] < 0:
+                m.error = "`{clave}` de `{m.nombres[actual]}` debe ser un texto"
+                devolver m
+            poner_dato(m, actual, clave, valor)
+            continuar
+        # nombre = { clave = "texto", … }
+        si p[0] >= largo(letras) o letras[p[0]] != 123:
+            m.error = "la dependencia `{clave}` debe ser `{{ ruta = \"…\" }}` o `{{ git = \"…\" }}`"
+            devolver m
+        k = nueva_dependencia(m, clave)
+        p[0] += 1
+        saltar_espacios(letras, p)
+        mientras m.error == "" y p[0] < largo(letras) y letras[p[0]] != 125:
+            dato = clave_toml(letras, p)
+            saltar_espacios(letras, p)
+            si dato == "" o p[0] >= largo(letras) o letras[p[0]] != 61:
+                m.error = "no es un TOML válido: `{recortar(linea)}`"
+                devolver m
+            p[0] += 1
+            saltar_espacios(letras, p)
+            valor = texto_toml(letras, p)
+            si p[0] < 0:
+                m.error = "`{dato}` de `{clave}` debe ser un texto"
+                devolver m
+            poner_dato(m, k, dato, valor)
+            saltar_espacios(letras, p)
+            si p[0] < largo(letras) y letras[p[0]] == 44:
+                p[0] += 1
+                saltar_espacios(letras, p)
+        si p[0] >= largo(letras):
+            m.error = "no es un TOML válido: falta `}}` en `{recortar(linea)}`"
+            devolver m
+    para k en rango(largo(m.nombres)):
+        si m.error == "":
+            comprobar_dependencia(m, k)
+    devolver m
+
+func empieza_por_guion(t: texto) -> booleano:
+    letras = bytes(t)
+    devolver largo(letras) > 0 y letras[0] == 45
+
+func comprobar_dependencia(m: Manifiesto, k: entero):
+    nombre = m.nombres[k]
+    si (m.rutas[k] == "") == (m.gits[k] == ""):
+        m.error = "la dependencia `{nombre}` necesita `ruta` o `git` (solo una de las dos)"
+    sino si empieza_por_guion(m.gits[k]) o empieza_por_guion(m.revs[k]):
+        # Que ni la dirección ni la rev puedan pasar por una opción de git.
+        m.error = "la dependencia `{nombre}` tiene una dirección o `rev` no válida"
+
+# La carpeta de la dependencia `k`, acabada en `/`.
+func carpeta_de(m: Manifiesto, k: entero) -> texto:
+    si m.rutas[k] != "":
+        ruta = reemplazar(m.rutas[k], "\\", "/")
+        letras = bytes(ruta)
+        absoluta = largo(letras) > 0 y (letras[0] == 47 o (largo(letras) > 1 y letras[1] == 58))
+        si no absoluta:
+            ruta = m.raiz + ruta
+        si largo(letras) > 0 y letras[largo(letras) - 1] != 47:
+            ruta = ruta + "/"
+        devolver ruta
+    devolver "{m.raiz}.rau/paquetes/{m.nombres[k]}/"
+
+# El archivo que hay que leer para el módulo `clave` (`mates/vectores.rau`), si su primera parte es una dependencia:
+# `mates` es la carpeta de la dependencia y el resto, la ruta dentro de ella. Vacío si no es de ninguna.
+func resolver_modulo(m: Manifiesto, clave: texto) -> texto:
+    si no m.hay:
+        devolver ""
+    partes = dividir(clave, "/")
+    si largo(partes) < 2:
+        devolver ""
+    para k en rango(largo(m.nombres)):
+        si m.nombres[k] == partes[0]:
+            # La clave sale de nombres de identificadores, pero por si acaso: nada de salir de la carpeta.
+            para j en rango(1, largo(partes)):
+                si partes[j] == "" o partes[j] == "." o partes[j] == "..":
+                    devolver ""
+            resto: lista[texto] = []
+            para j en rango(1, largo(partes)):
+                agregar(resto, partes[j])
+            devolver carpeta_de(m, k) + unir(resto, "/")
+    devolver ""
+
+# Descarga las dependencias por git que falten (con `git`, que tiene que estar instalado). Las que ya están se dejan
+# como están (para actualizar una, borra su carpeta de `.rau/paquetes`). Devuelve si todo fue bien.
+func instalar_dependencias(m: Manifiesto) -> booleano:
+    si largo(m.nombres) == 0:
+        imprimir("No hay dependencias en rau.toml.")
+    para k en rango(largo(m.nombres)):
+        nombre = m.nombres[k]
+        destino = carpeta_de(m, k)
+        si m.rutas[k] != "":
+            imprimir("✔ {nombre} (ruta {m.rutas[k]})")
+            continuar
+        si existe_archivo(destino + ".git/HEAD"):
+            imprimir("• {nombre} ya está instalada en {destino}")
+            continuar
+        crear_carpeta("{m.raiz}.rau/paquetes")
+        args = ["clone", "--quiet", "--depth", "1"]
+        si m.revs[k] != "":
+            args += ["--branch", m.revs[k]]
+        args += ["--", m.gits[k], destino]
+        codigo = ejecutar_programa("git", args)
+        si codigo != 0:
+            imprimir("error: no se pudo descargar `{nombre}` de {m.gits[k]} (git acabó con {codigo})")
+            devolver falso
+        imprimir("✔ {nombre} descargada en {destino}")
+    devolver verdadero
