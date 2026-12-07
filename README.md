@@ -138,7 +138,7 @@ La orden `rau` también está escrita en Rau ([`compilador/orden.rau`](compilado
 rau-propio compilar compilador/orden.rau -o rau
 ```
 
-Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. El servidor para editores (`rau lsp`) también está escrito en Rau ([`compilador/lsp.rau`](compilador/lsp.rau)); lo único que sigue solo en la orden de Rust es el intérprete con JIT (y `rau lsp` en Windows).
+Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. Los servidores TCP (`tcp_*`) funcionan en esos ejecutables en Linux: [`sitio_mixden/servidor.rau`](sitio_mixden/servidor.rau) compilado con `rau-propio` sirve la web sin nada de Rust. El servidor para editores (`rau lsp`) también está escrito en Rau ([`compilador/lsp.rau`](compilador/lsp.rau)); lo único que sigue solo en la orden de Rust es el intérprete con JIT (y `rau lsp` en Windows).
 
 ### Binarios y editor
 

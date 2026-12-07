@@ -1,4 +1,5 @@
 # El runtime de consola: los archivos y la entrada los da el anfitrión (`anfitrion.__rau_sistema`).
+importar red_linux
 
 func hay_sistema() -> booleano:
     devolver verdadero

@@ -1,0 +1,812 @@
+# La red (`tcp_*`) de verdad, para los ejecutables de Linux: servidores TCP hechos con llamadas al sistema (la
+# `op` 13 de `pedir_al_sistema`). Hace lo mismo que el runtime de Rust (`crates/rau_runtime/src/biblioteca.rs`).
+# Donde el anfitrión no tiene esa `op` (Node, Windows) no hay red y todo falla como en `red.rau`.
+#
+# Un servidor o una conexión se maneja con un número entero: su puesto en una tabla. Con `tcp_aceptar` +
+# `tcp_leer` se atiende de uno en uno y una conexión lenta se corta a los 2 segundos. Con `tcp_esperar` el servidor
+# no se bloquea con ningún cliente: recibe las peticiones de varias conexiones a la vez (entrega primero la que
+# termina antes de llegar) y, en esas conexiones, lo que se envía y el cliente aún no ha leído espera en una cola
+# que `tcp_esperar` va vaciando, también tras `tcp_cerrar`.
+importar memoria
+importar textos
+importar contexto
+importar biblioteca
+importar archivos
+importar red
+
+# Las llamadas al sistema de Linux x86-64 que se usan.
+const SIS_LEER = 0
+const SIS_CERRAR = 3
+const SIS_PROCESO = 39
+const SIS_ENCHUFE = 41
+const SIS_ACEPTAR = 43
+const SIS_ENVIAR = 44
+const SIS_APAGAR = 48
+const SIS_ATAR = 49
+const SIS_ESCUCHAR = 50
+const SIS_NOMBRE = 51
+const SIS_OPCION = 54
+const SIS_CONTROL = 72
+# Errores del sistema: llamada interrumpida, «ahora no» (sin bloquearse), conexión abortada y plazo vencido.
+const E_INTERRUMPIDA = -4
+const E_AHORA_NO = -11
+const E_ABORTADA = -103
+const E_PLAZO = -110
+# Al enviar: sin señal si el otro lado cerró, y eso mismo sin bloquearse.
+const ENVIAR_SIN_SENAL = 16384
+const ENVIAR_SIN_ESPERAR = 16448
+
+const MILISEGUNDOS_MAXIMOS = 2000
+# Lo máximo que se lee de una petición (la línea y las cabeceras) y de su cuerpo (según su `Content-Length`).
+const MAXIMO_PETICION = 16384
+const MAXIMO_CUERPO = 1048576
+# Lo máximo que puede esperar en la cola de envío de una conexión. Si se llena, se espera al cliente.
+const MAXIMO_COLA = 4194304
+const TROZO_DE_RED = 2048
+
+# Un servidor: su clase (1), su descriptor, las conexiones que ya aceptó `tcp_esperar` pero cuya petición aún no ha
+# llegado entera (pendientes) y las ya cerradas por el programa a las que aún les queda respuesta por enviar
+# (salientes). Las dos son tiras de direcciones (4 bytes cada una).
+const RED_CLASE = 0
+const RED_FD = 4
+const SV_PENDIENTES = 8
+const SV_SALIENTES = 12
+# Una conexión (clase 2): la petición que ya leyó `tcp_esperar` (una tira, o 0), el número de su servidor más 1 si
+# es de `tcp_esperar` (0 si no), su cola de envío (una tira) y si está rota (el cliente dejó de leer o se fue).
+const CX_LEIDO = 8
+const CX_SERVIDOR = 12
+const CX_COLA = 16
+const CX_ROTA = 20
+# Una pendiente o una saliente: su descriptor, su tira (lo leído o lo que falta por enviar) y cuándo empezó a
+# esperar o avanzó por última vez (en milisegundos).
+const ES_FD = 0
+const ES_TIRA = 4
+const ES_CUANDO = 8
+
+# 0: aún no se sabe si hay red; 1: la hay; 2: no.
+global red_estado = 0
+# Sitio para los argumentos de una llamada al sistema (56 bytes) y, detrás, 64 bytes para lo que pida.
+global red_bloque = 0
+global red_trozo = 0
+# La tabla: una dirección (o 0) por cada número de servidor o conexión.
+global red_tabla = 0
+global red_cabe = 0
+global red_crc = 0
+
+func red_llamar(numero: entero, a: entero, b: entero, c: entero, d: entero, e: entero, direcciones: entero) -> entero:
+    poner64(red_bloque, numero)
+    poner64(red_bloque + 8, a)
+    poner64(red_bloque + 16, b)
+    poner64(red_bloque + 24, c)
+    poner64(red_bloque + 32, d)
+    poner64(red_bloque + 40, e)
+    poner64(red_bloque + 48, 0)
+    devolver pedir_al_sistema(13, 0, 0, red_bloque, direcciones)
+
+func hay_red() -> booleano:
+    si red_estado == 0:
+        red_bloque = reservar(128)
+        llenar_memoria(red_bloque, 0, 128)
+        red_trozo = reservar(TROZO_DE_RED)
+        red_estado = 2
+        si red_llamar(SIS_PROCESO, 0, 0, 0, 0, 0, 0) > 0:
+            red_estado = 1
+    devolver red_estado == 1
+
+func red_ahora() -> entero:
+    devolver entero(anfitrion_ahora() * 1000.0)
+
+func red_cerrar_fd(fd: entero):
+    red_llamar(SIS_CERRAR, fd, 0, 0, 0, 0, 0)
+
+# Apaga la conexión (los dos sentidos) y la cierra.
+func red_colgar(fd: entero):
+    red_llamar(SIS_APAGAR, fd, 2, 0, 0, 0, 0)
+    red_cerrar_fd(fd)
+
+# Pone o quita el modo en que leer, enviar y aceptar no se bloquean. Devuelve si se pudo.
+func red_sin_bloqueo(fd: entero, poner: booleano) -> booleano:
+    banderas = red_llamar(SIS_CONTROL, fd, 3, 0, 0, 0, 0)
+    si banderas < 0:
+        devolver falso
+    nuevas = bits_y(banderas, -2049)
+    si poner:
+        nuevas = bits_o(banderas, 2048)
+    devolver red_llamar(SIS_CONTROL, fd, 4, nuevas, 0, 0, 0) >= 0
+
+# Deja la conexión en modo bloqueante con los plazos de lectura y escritura (2 s); falso si no se pudo.
+func red_plazos(fd: entero) -> booleano:
+    si no red_sin_bloqueo(fd, falso):
+        devolver falso
+    s = red_bloque + 64
+    poner64(s, 2)
+    poner64(s + 8, 0)
+    si red_llamar(SIS_OPCION, fd, 1, 20, s, 16, 8) != 0:
+        devolver falso
+    devolver red_llamar(SIS_OPCION, fd, 1, 21, s, 16, 8) == 0
+
+# Por qué falló una llamada al sistema.
+func red_motivo(t: entero, error: entero):
+    si error == -13 o error == -1:
+        tira_dato(t, dato("no hay permiso"))
+    sino si error == -98:
+        tira_dato(t, dato("Address already in use (os error 98)"))
+    sino si error == -24:
+        tira_dato(t, dato("Too many open files (os error 24)"))
+    sino:
+        tira_dato(t, dato("error del sistema (os error "))
+        tira_entero(t, 0 - error)
+        tira_byte(t, 41)
+
+# ---------- Tiras ----------
+
+func red_tira_liberar(t: entero):
+    si t == 0:
+        devolver
+    si leer32(t + 8) > 0:
+        liberar(leer32(t), leer32(t + 8))
+    liberar(t, 12)
+
+# Quita los `n` primeros bytes de la tira.
+func red_tira_quitar(t: entero, n: entero):
+    queda = leer32(t + 4) - n
+    si n > 0 y queda > 0:
+        copiar_memoria(leer32(t), leer32(t) + n, queda)
+    poner32(t + 4, queda)
+
+func red_cuantos(t: entero) -> entero:
+    devolver leer32(t + 4) // 4
+
+func red_elemento(t: entero, i: entero) -> entero:
+    devolver leer32(leer32(t) + i * 4)
+
+func red_agregar(t: entero, p: entero):
+    poner32(tira_hueco(t, 4), p)
+
+# ---------- La tabla ----------
+
+func red_registrar(p: entero) -> entero:
+    para i en rango(red_cabe):
+        si leer32(red_tabla + i * 4) == 0:
+            poner32(red_tabla + i * 4, p)
+            devolver i
+    nueva = maximo(red_cabe * 2, 16)
+    tabla = reservar(nueva * 4)
+    llenar_memoria(tabla, 0, nueva * 4)
+    si red_cabe > 0:
+        copiar_memoria(tabla, red_tabla, red_cabe * 4)
+        liberar(red_tabla, red_cabe * 4)
+    red_tabla = tabla
+    poner32(red_tabla + red_cabe * 4, p)
+    red_cabe = nueva
+    devolver red_cabe // 2 * entero(red_cabe > 16)
+
+# Lo que hay en el puesto `h` si es de la clase `especie` (1: servidor; 2: conexión); si no, 0.
+func red_de(h: entero, especie: entero) -> entero:
+    si h < 0 o h >= red_cabe:
+        devolver 0
+    p = leer32(red_tabla + h * 4)
+    si p != 0 y leer32(p + RED_CLASE) != especie:
+        devolver 0
+    devolver p
+
+func red_conexion(fd: entero, leido: entero, servidor_mas_1: entero) -> entero:
+    c = reservar(24)
+    poner32(c + RED_CLASE, 2)
+    poner32(c + RED_FD, fd)
+    poner32(c + CX_LEIDO, leido)
+    poner32(c + CX_SERVIDOR, servidor_mas_1)
+    poner32(c + CX_COLA, tira_nueva())
+    poner32(c + CX_ROTA, 0)
+    devolver c
+
+func red_espera_nueva(fd: entero, tira: entero) -> entero:
+    p = reservar(16)
+    poner32(p + ES_FD, fd)
+    poner32(p + ES_TIRA, tira)
+    poner64(p + ES_CUANDO, red_ahora())
+    devolver p
+
+# ---------- Peticiones ----------
+
+func red_es_blanco(b: entero) -> booleano:
+    devolver b == 32 o (b >= 9 y b <= 13)
+
+# ¿Son los bytes `[ini, fin)` el nombre `content-length`, sin mirar mayúsculas?
+func red_es_largo(ini: entero, fin: entero) -> booleano:
+    nombre = dato("content-length")
+    si fin - ini != 14:
+        devolver falso
+    para i en rango(14):
+        b = leer8(ini + i)
+        si b >= 65 y b <= 90:
+            b += 32
+        si b != leer8(nombre + 4 + i):
+            devolver falso
+    devolver verdadero
+
+# Cuántos bytes de cuerpo anuncian las cabeceras que hay en `[dir, dir + fin)`: el `Content-Length` de la primera
+# que lo lleve (0 si no hay ninguna o no es un número), sin pasar del máximo.
+func red_cuerpo(dir: entero, fin: entero) -> entero:
+    linea = dir
+    mientras linea < dir + fin:
+        acaba = linea
+        mientras acaba < dir + fin y leer8(acaba) != 10:
+            acaba += 1
+        puntos = linea
+        mientras puntos < acaba y leer8(puntos) != 58:
+            puntos += 1
+        si puntos < acaba:
+            a = linea
+            b = puntos
+            mientras a < b y red_es_blanco(leer8(a)):
+                a += 1
+            mientras b > a y red_es_blanco(leer8(b - 1)):
+                b -= 1
+            si red_es_largo(a, b):
+                a = puntos + 1
+                b = acaba
+                mientras a < b y red_es_blanco(leer8(a)):
+                    a += 1
+                mientras b > a y red_es_blanco(leer8(b - 1)):
+                    b -= 1
+                si a < b y leer8(a) == 43:
+                    a += 1
+                si a == b o b - a > 18:
+                    devolver 0
+                v = 0
+                mientras a < b:
+                    cifra = leer8(a) - 48
+                    si cifra < 0 o cifra > 9:
+                        devolver 0
+                    v = v * 10 + cifra
+                    a += 1
+                devolver minimo(v, MAXIMO_CUERPO)
+        linea = acaba + 1
+    devolver 0
+
+# ¿Ya se puede entregar esta petición? Cuando han llegado las cabeceras (hasta la línea en blanco) y todo el
+# cuerpo que anuncian, o cuando llega al límite.
+func red_peticion_lista(t: entero) -> booleano:
+    dir = leer32(t)
+    n = leer32(t + 4)
+    i = 0
+    mientras i + 3 < n:
+        # "\r\n\r\n"
+        si leer32(dir + i) == 168626701:
+            devolver n >= i + 4 + red_cuerpo(dir, i + 4)
+        i += 1
+    devolver n >= MAXIMO_PETICION
+
+# Un texto con los `n` bytes de `dir`; lo que no sea UTF-8 válido se cambia por «�», como hace Rust.
+func red_texto(dir: entero, n: entero) -> entero:
+    si utf8_valido(dir, n):
+        devolver texto_copiado(dir, n)
+    t = tira_nueva()
+    i = 0
+    mientras i < n:
+        b = leer8(dir + i)
+        si b < 128:
+            tira_byte(t, b)
+            i += 1
+            continuar
+        # Cuántos bytes más lleva, y entre qué valores debe estar el segundo.
+        mas = 0
+        minimo_2 = 128
+        maximo_2 = 191
+        si b >= 194 y b <= 223:
+            mas = 1
+        sino si b >= 224 y b <= 239:
+            mas = 2
+            si b == 224:
+                minimo_2 = 160
+            si b == 237:
+                maximo_2 = 159
+        sino si b >= 240 y b <= 244:
+            mas = 3
+            si b == 240:
+                minimo_2 = 144
+            si b == 244:
+                maximo_2 = 143
+        validos = 1
+        bien = mas > 0
+        mientras bien y validos <= mas:
+            si i + validos >= n:
+                bien = falso
+                romper
+            x = leer8(dir + i + validos)
+            si validos == 1 y (x < minimo_2 o x > maximo_2):
+                bien = falso
+                romper
+            si x < 128 o x > 191:
+                bien = falso
+                romper
+            validos += 1
+        si bien:
+            tira_bytes(t, dir + i, mas + 1)
+            i += mas + 1
+        sino:
+            tira_byte(t, 239)
+            tira_byte(t, 191)
+            tira_byte(t, 189)
+            i += validos
+    r = texto_de_tira(t)
+    red_tira_liberar(t)
+    devolver r
+
+# ---------- Enviar ----------
+
+# Envía los `n` bytes de `dir` bloqueándose (2 s como mucho sin avanzar). Falso si el cliente se fue o no lee.
+func red_enviar_todo(fd: entero, dir: entero, n: entero) -> booleano:
+    mientras n > 0:
+        k = red_llamar(SIS_ENVIAR, fd, dir, n, ENVIAR_SIN_SENAL, 0, 2)
+        si k == E_INTERRUMPIDA:
+            continuar
+        si k <= 0:
+            devolver falso
+        dir += k
+        n -= k
+    devolver verdadero
+
+# Envía sin bloquearse lo que se pueda de la cola. 1 si avanzó, 0 si no y -1 si el cliente se fue.
+func red_vaciar(fd: entero, cola: entero) -> entero:
+    enviados = 0
+    n = leer32(cola + 4)
+    mientras enviados < n:
+        k = red_llamar(SIS_ENVIAR, fd, leer32(cola) + enviados, n - enviados, ENVIAR_SIN_ESPERAR, 0, 2)
+        si k == E_AHORA_NO:
+            romper
+        si k == E_INTERRUMPIDA:
+            continuar
+        si k <= 0:
+            devolver -1
+        enviados += k
+    red_tira_quitar(cola, enviados)
+    devolver entero(enviados > 0)
+
+# El cliente se fue o dejó de leer: lo que se envíe a partir de ahora se descarta.
+func red_romper(c: entero):
+    poner32(c + CX_ROTA, 1)
+    tira_vaciar(leer32(c + CX_COLA))
+
+# Envía por la conexión `c`. En las de `tcp_aceptar` escribe bloqueándose. En las de `tcp_esperar` escribe sin
+# bloquearse y deja en la cola lo que el cliente aún no acepta; solo si la cola pasa del máximo espera al cliente.
+# Los fallos no son errores del programa: si el cliente se va o deja de leer, la conexión queda rota.
+func red_enviar(c: entero, dir: entero, n: entero):
+    si leer32(c + CX_ROTA) != 0:
+        devolver
+    fd = leer32(c + RED_FD)
+    cola = leer32(c + CX_COLA)
+    si leer32(c + CX_SERVIDOR) == 0:
+        si no red_enviar_todo(fd, dir, n):
+            red_romper(c)
+        devolver
+    # Lo anterior va primero: solo se escribe directamente si la cola ya está vacía.
+    si red_vaciar(fd, cola) < 0:
+        red_romper(c)
+        devolver
+    directo = 0
+    si leer32(cola + 4) == 0 y n > 0:
+        k = red_llamar(SIS_ENVIAR, fd, dir, n, ENVIAR_SIN_ESPERAR, 0, 2)
+        si k > 0:
+            directo = k
+        sino si k != 0 y k != E_AHORA_NO y k != E_INTERRUMPIDA:
+            red_romper(c)
+            devolver
+    tira_bytes(cola, dir + directo, n - directo)
+    si leer32(cola + 4) > MAXIMO_COLA:
+        bien = red_enviar_todo(fd, leer32(cola), leer32(cola + 4))
+        tira_vaciar(cola)
+        si no bien:
+            red_romper(c)
+
+# Envía lo que queda bloqueándose (2 s como mucho sin avanzar) y cierra.
+func red_despachar(fd: entero, cola: entero):
+    si red_plazos(fd):
+        red_enviar_todo(fd, leer32(cola), leer32(cola + 4))
+    red_colgar(fd)
+
+# ---------- gzip ----------
+
+func red_crc_de(crc: entero, dir: entero, n: entero) -> entero:
+    si red_crc == 0:
+        red_crc = reservar(1024)
+        para i en rango(256):
+            c = i
+            para k en rango(8):
+                si bits_y(c, 1) == 1:
+                    c = bits_xor(bits_der(c, 1), 3988292384)
+                sino:
+                    c = bits_der(c, 1)
+            poner32(red_crc + i * 4, c)
+    para i en rango(n):
+        crc = bits_xor(leer32(red_crc + bits_y(bits_xor(crc, leer8(dir + i)), 255) * 4), bits_der(crc, 8))
+    devolver crc
+
+# Lo comprimido se escribe bit a bit (los primeros, en los bits bajos de cada byte).
+global gz_acumulado = 0
+global gz_bits = 0
+
+func gz_escribir(t: entero, valor: entero, n: entero):
+    gz_acumulado = bits_o(gz_acumulado, bits_izq(valor, gz_bits))
+    gz_bits += n
+    mientras gz_bits >= 8:
+        tira_byte(t, bits_y(gz_acumulado, 255))
+        gz_acumulado = bits_der(gz_acumulado, 8)
+        gz_bits -= 8
+
+# Un código de Huffman: se escribe empezando por su bit alto.
+func gz_codigo(t: entero, codigo: entero, n: entero):
+    al_reves = 0
+    para i en rango(n):
+        al_reves = bits_o(bits_izq(al_reves, 1), bits_y(bits_der(codigo, i), 1))
+    gz_escribir(t, al_reves, n)
+
+# Un símbolo (un byte, el 256 de fin o uno de largo) con los códigos fijos de deflate.
+func gz_simbolo(t: entero, s: entero):
+    si s < 144:
+        gz_codigo(t, 48 + s, 8)
+    sino si s < 256:
+        gz_codigo(t, 256 + s, 9)
+    sino si s < 280:
+        gz_codigo(t, s - 256, 7)
+    sino:
+        gz_codigo(t, s - 88, 8)
+
+# «Repite `largo` bytes (de 3 a 258) de `distancia` bytes atrás (de 1 a 32768)».
+func gz_copia(t: entero, largo_copia: entero, distancia: entero):
+    si largo_copia == 258:
+        gz_simbolo(t, 285)
+    sino si largo_copia <= 10:
+        gz_simbolo(t, 254 + largo_copia)
+    sino:
+        l = largo_copia - 3
+        extra = 61 - ceros_delante(l)
+        gz_simbolo(t, 265 + (extra - 1) * 4 + bits_y(bits_der(l, extra), 3))
+        gz_escribir(t, bits_y(l, bits_izq(1, extra) - 1), extra)
+    d = distancia - 1
+    si d < 4:
+        gz_codigo(t, d, 5)
+    sino:
+        extra = 62 - ceros_delante(d)
+        gz_codigo(t, 2 * (extra + 1) + bits_y(bits_der(d, extra), 1), 5)
+        gz_escribir(t, bits_y(d, bits_izq(1, extra) - 1), extra)
+
+# Los `n` bytes de `dir` comprimidos con deflate, en una tira nueva: un solo bloque con los códigos fijos, y las
+# repeticiones se buscan con una tabla de los últimos sitios donde apareció cada trío de bytes.
+func gz_comprimir(dir: entero, n: entero) -> entero:
+    t = tira_nueva()
+    tabla = reservar(131072)
+    llenar_memoria(tabla, 0, 131072)
+    gz_acumulado = 0
+    gz_bits = 0
+    # Último bloque, de códigos fijos.
+    gz_escribir(t, 3, 3)
+    i = 0
+    mientras i < n:
+        mejor = 0
+        distancia = 0
+        si i + 2 < n:
+            trio = bits_o(bits_o(leer8(dir + i), bits_izq(leer8(dir + i + 1), 8)), bits_izq(leer8(dir + i + 2), 16))
+            puesto = tabla + bits_y(bits_der(trio * 2654435761, 17), 32767) * 4
+            antes = leer32(puesto) - 1
+            poner32(puesto, i + 1)
+            si antes >= 0 y i - antes <= 32768:
+                tope_copia = minimo(258, n - i)
+                mientras mejor < tope_copia y leer8(dir + antes + mejor) == leer8(dir + i + mejor):
+                    mejor += 1
+                distancia = i - antes
+        si mejor >= 3:
+            gz_copia(t, mejor, distancia)
+            i += mejor
+        sino:
+            gz_simbolo(t, leer8(dir + i))
+            i += 1
+    gz_simbolo(t, 256)
+    si gz_bits > 0:
+        gz_escribir(t, 0, 8 - gz_bits)
+    liberar(tabla, 131072)
+    devolver t
+
+# Envía los `n` bytes de `dir` como un archivo gzip.
+func red_enviar_gzip(c: entero, dir: entero, n: entero):
+    s = red_bloque + 64
+    # La cabecera: deflate, sin nombre ni fecha, sistema desconocido.
+    poner64(s, 559903)
+    poner16(s + 8, 65280)
+    red_enviar(c, s, 10)
+    t = gz_comprimir(dir, n)
+    hecho = 0
+    si leer32(t + 4) <= n + 5 * (n // 32768 + 1):
+        mientras hecho < leer32(t + 4):
+            trozo = minimo(leer32(t + 4) - hecho, 8192)
+            red_enviar(c, leer32(t) + hecho, trozo)
+            hecho += trozo
+    sino:
+        # No se deja comprimir (ya lo está, o es ruido): va tal cual, en bloques sin comprimir.
+        mientras verdadero:
+            trozo = minimo(n - hecho, 32768)
+            poner8(s, entero(hecho + trozo == n))
+            poner16(s + 1, trozo)
+            poner16(s + 3, 65535 - trozo)
+            red_enviar(c, s, 5)
+            red_enviar(c, dir + hecho, trozo)
+            hecho += trozo
+            si hecho == n:
+                romper
+    red_tira_liberar(t)
+    poner32(s, bits_xor(red_crc_de(4294967295, dir, n), 4294967295))
+    poner32(s + 4, bits_y(n, 4294967295))
+    red_enviar(c, s, 8)
+
+# ---------- Las funciones de Rau ----------
+
+# Un servidor que acepta conexiones en todas las interfaces. El puerto 0 deja que el sistema elija uno.
+func rau_lib_tcp_escuchar(ctx: entero, puerto: entero) -> entero:
+    si puerto < 0 o puerto > 65535 o no hay_red():
+        devolver sin_red_escuchar(ctx, puerto)
+    s = red_bloque + 64
+    fd = red_llamar(SIS_ENCHUFE, 2, 1, 0, 0, 0, 0)
+    r = fd
+    si fd >= 0:
+        poner64(s, 1)
+        red_llamar(SIS_OPCION, fd, 1, 2, s, 4, 8)
+        # La dirección: familia 2 (IPv4), el puerto (el byte alto primero) y 0.0.0.0.
+        poner64(s, 0)
+        poner64(s + 8, 0)
+        poner16(s, 2)
+        poner8(s + 2, bits_der(puerto, 8))
+        poner8(s + 3, bits_y(puerto, 255))
+        r = red_llamar(SIS_ATAR, fd, s, 16, 0, 0, 2)
+        si r == 0:
+            r = red_llamar(SIS_ESCUCHAR, fd, 128, 0, 0, 0, 0)
+        si r < 0:
+            red_cerrar_fd(fd)
+    si r < 0:
+        t = fallo(ctx)
+        tira_dato(t, dato("no se pudo escuchar en el puerto "))
+        tira_entero(t, puerto)
+        tira_dato(t, dato(": "))
+        red_motivo(t, r)
+        devolver 0
+    sv = reservar(16)
+    poner32(sv + RED_CLASE, 1)
+    poner32(sv + RED_FD, fd)
+    poner32(sv + SV_PENDIENTES, tira_nueva())
+    poner32(sv + SV_SALIENTES, tira_nueva())
+    devolver red_registrar(sv)
+
+# El puerto en el que escucha un servidor (útil con el puerto 0).
+func rau_lib_tcp_puerto(ctx: entero, h: entero) -> entero:
+    sv = red_de(h, 1)
+    si sv == 0:
+        devolver sin_red_puerto(ctx, h)
+    s = red_bloque + 64
+    poner32(s + 16, 16)
+    si red_llamar(SIS_NOMBRE, leer32(sv + RED_FD), s, s + 16, 0, 0, 6) < 0:
+        devolver sin_red_puerto(ctx, h)
+    devolver leer8(s + 2) * 256 + leer8(s + 3)
+
+func red_no_se_acepta(ctx: entero, error: entero) -> entero:
+    t = fallo(ctx)
+    tira_dato(t, dato("no se pudo aceptar una conexión: "))
+    red_motivo(t, error)
+    devolver 0
+
+# Espera a que llegue alguien y devuelve su conexión.
+func rau_lib_tcp_aceptar(ctx: entero, h: entero) -> entero:
+    sv = red_de(h, 1)
+    si sv == 0:
+        devolver sin_red_aceptar(ctx, h)
+    mientras verdadero:
+        fd = red_llamar(SIS_ACEPTAR, leer32(sv + RED_FD), 0, 0, 0, 0, 0)
+        si fd >= 0:
+            # Si no se pueden poner los plazos, mejor descartar la conexión que arriesgar un bloqueo.
+            si red_plazos(fd):
+                devolver red_registrar(red_conexion(fd, 0, 0))
+            red_cerrar_fd(fd)
+        sino si fd != E_INTERRUMPIDA y fd != E_ABORTADA y fd != E_PLAZO:
+            devolver red_no_se_acepta(ctx, fd)
+    devolver 0
+
+# Una vuelta de `tcp_esperar`: sigue enviando las respuestas que esperaban, acepta a quien esté esperando y lee lo
+# que haya llegado. Devuelve la primera conexión cuya petición está lista (ya en modo bloqueante y con plazos), 0
+# si aún no hay ninguna o -1 si falló (con el error ya en `ctx`).
+func red_revisar(ctx: entero, sv: entero, h: entero) -> entero:
+    fd = leer32(sv + RED_FD)
+    pendientes = leer32(sv + SV_PENDIENTES)
+    salientes = leer32(sv + SV_SALIENTES)
+    ahora = red_ahora()
+    quedan = 0
+    para i en rango(red_cuantos(salientes)):
+        x = red_elemento(salientes, i)
+        cola = leer32(x + ES_TIRA)
+        avance = red_vaciar(leer32(x + ES_FD), cola)
+        sigue = falso
+        si avance >= 0:
+            si avance == 1:
+                poner64(x + ES_CUANDO, ahora)
+            si leer32(cola + 4) > 0:
+                sigue = ahora - leer64(x + ES_CUANDO) < MILISEGUNDOS_MAXIMOS
+        si sigue:
+            poner32(leer32(salientes) + quedan * 4, x)
+            quedan += 1
+        sino:
+            red_colgar(leer32(x + ES_FD))
+            red_tira_liberar(cola)
+            liberar(x, 16)
+    poner32(salientes + 4, quedan * 4)
+    si no red_sin_bloqueo(fd, verdadero):
+        red_motivo(fallo(ctx), -1)
+        devolver -1
+    mientras verdadero:
+        c = red_llamar(SIS_ACEPTAR, fd, 0, 0, 0, 0, 0)
+        si c >= 0:
+            si red_sin_bloqueo(c, verdadero):
+                red_agregar(pendientes, red_espera_nueva(c, tira_nueva()))
+            sino:
+                red_cerrar_fd(c)
+        sino si c == E_AHORA_NO:
+            romper
+        sino si c != E_INTERRUMPIDA y c != E_ABORTADA:
+            red_sin_bloqueo(fd, falso)
+            red_no_se_acepta(ctx, c)
+            devolver -1
+    # `tcp_aceptar` espera bloqueándose en el mismo servidor: se deja como estaba.
+    red_sin_bloqueo(fd, falso)
+    i = 0
+    mientras i < red_cuantos(pendientes):
+        p = red_elemento(pendientes, i)
+        datos = leer32(p + ES_TIRA)
+        lista = falso
+        mientras verdadero:
+            si red_peticion_lista(datos):
+                lista = verdadero
+                romper
+            n = red_llamar(SIS_LEER, leer32(p + ES_FD), red_trozo, TROZO_DE_RED, 0, 0, 2)
+            si n > 0:
+                tira_bytes(datos, red_trozo, n)
+            sino si n == E_AHORA_NO:
+                lista = ahora - leer64(p + ES_CUANDO) >= MILISEGUNDOS_MAXIMOS
+                romper
+            sino si n != E_INTERRUMPIDA:
+                lista = verdadero
+                romper
+        si no lista:
+            i += 1
+            continuar
+        # Sale de las pendientes: la última ocupa su sitio.
+        ultimo = red_cuantos(pendientes) - 1
+        poner32(leer32(pendientes) + i * 4, red_elemento(pendientes, ultimo))
+        poner32(pendientes + 4, ultimo * 4)
+        pfd = leer32(p + ES_FD)
+        liberar(p, 16)
+        si red_plazos(pfd):
+            devolver red_conexion(pfd, datos, h + 1)
+        red_cerrar_fd(pfd)
+        red_tira_liberar(datos)
+    devolver 0
+
+# Espera como mucho `milisegundos` a que alguna conexión del servidor tenga su petición lista y devuelve esa
+# conexión (su `tcp_leer` responde al momento), o -1 si no llegó ninguna a tiempo.
+func rau_lib_tcp_esperar(ctx: entero, h: entero, milisegundos: entero) -> entero:
+    sv = red_de(h, 1)
+    si sv == 0 o milisegundos < 0 o milisegundos > 3600000:
+        devolver sin_red_esperar(ctx, h, milisegundos)
+    limite = red_ahora() + milisegundos
+    mientras verdadero:
+        c = red_revisar(ctx, sv, h)
+        si c < 0:
+            devolver 0
+        si c > 0:
+            devolver red_registrar(c)
+        si red_ahora() >= limite:
+            devolver -1
+        pedir_al_sistema(7, 0, 0, 0, 1000000)
+    devolver -1
+
+# Lee la petición hasta la línea en blanco y, si trae `Content-Length`, también su cuerpo (hasta 1 MiB). Si el otro
+# lado se va o tarda, devuelve lo que llegó.
+func rau_lib_tcp_leer(ctx: entero, h: entero) -> entero:
+    c = red_de(h, 2)
+    si c == 0:
+        devolver sin_red_leer(ctx, h)
+    datos = leer32(c + CX_LEIDO)
+    # Si `tcp_esperar` ya la leyó, se entrega tal cual.
+    si datos != 0:
+        poner32(c + CX_LEIDO, 0)
+    sino:
+        datos = tira_nueva()
+        mientras no red_peticion_lista(datos):
+            n = red_llamar(SIS_LEER, leer32(c + RED_FD), red_trozo, TROZO_DE_RED, 0, 0, 2)
+            si n <= 0:
+                romper
+            tira_bytes(datos, red_trozo, n)
+    t = red_texto(leer32(datos), leer32(datos + 4))
+    red_tira_liberar(datos)
+    devolver t
+
+# Envía el texto (y lo consume). Si el otro lado ya se fue no es un error del programa: simplemente no llega.
+func rau_lib_tcp_enviar(ctx: entero, h: entero, contenido: entero) -> entero:
+    c = red_de(h, 2)
+    si c == 0:
+        devolver sin_red_enviar(ctx, h, contenido)
+    red_enviar(c, contenido + TX_BYTES, largo_de_texto(contenido))
+    rau_soltar(contenido)
+    devolver 0
+
+# Envía un archivo (tal cual, o en gzip) por la conexión. Como en `tcp_enviar`, si el otro lado se va no es un
+# error; pero un archivo que no se puede abrir sí lo es. Primero se comprueba la conexión y después el archivo.
+func red_enviar_archivo(ctx: entero, c: entero, ruta: entero, gzip: booleano):
+    r = pedir_archivo(ctx, ruta)
+    rau_soltar(ruta)
+    si r == -1:
+        devolver
+    dir = bits_der(r, 32)
+    n = bits_y(r, TROZO)
+    si gzip:
+        red_enviar_gzip(c, dir, n)
+    sino:
+        hecho = 0
+        mientras hecho < n:
+            trozo = minimo(n - hecho, 8192)
+            red_enviar(c, dir + hecho, trozo)
+            hecho += trozo
+    liberar_entrega(r)
+
+func rau_lib_tcp_enviar_archivo(ctx: entero, h: entero, ruta: entero) -> entero:
+    c = red_de(h, 2)
+    si c == 0:
+        devolver sin_red_enviar_archivo(ctx, h, ruta)
+    red_enviar_archivo(ctx, c, ruta, falso)
+    devolver 0
+
+func rau_lib_tcp_enviar_archivo_gzip(ctx: entero, h: entero, ruta: entero) -> entero:
+    c = red_de(h, 2)
+    si c == 0:
+        devolver sin_red_enviar_archivo_gzip(ctx, h, ruta)
+    red_enviar_archivo(ctx, c, ruta, verdadero)
+    devolver 0
+
+# Cierra un servidor o una conexión. Si a una conexión de `tcp_esperar` aún le queda respuesta por enviar, se
+# cierra en diferido: su servidor la sigue enviando en los próximos `tcp_esperar` (o al cerrarse él).
+func rau_lib_tcp_cerrar(ctx: entero, h: entero) -> entero:
+    c = red_de(h, 2)
+    sv = red_de(h, 1)
+    si c == 0 y sv == 0:
+        devolver sin_red_cerrar(ctx, h)
+    poner32(red_tabla + h * 4, 0)
+    si c != 0:
+        fd = leer32(c + RED_FD)
+        cola = leer32(c + CX_COLA)
+        red_tira_liberar(leer32(c + CX_LEIDO))
+        suyo = red_de(leer32(c + CX_SERVIDOR) - 1, 1)
+        si leer32(cola + 4) == 0 o leer32(c + CX_ROTA) != 0:
+            red_colgar(fd)
+            red_tira_liberar(cola)
+        sino si suyo != 0:
+            red_sin_bloqueo(fd, verdadero)
+            red_agregar(leer32(suyo + SV_SALIENTES), red_espera_nueva(fd, cola))
+        sino:
+            # El servidor ya no existe (o su número es ahora otra conexión): se envía lo que falte esperando.
+            red_despachar(fd, cola)
+            red_tira_liberar(cola)
+        liberar(c, 24)
+        devolver 0
+    salientes = leer32(sv + SV_SALIENTES)
+    para i en rango(red_cuantos(salientes)):
+        x = red_elemento(salientes, i)
+        red_despachar(leer32(x + ES_FD), leer32(x + ES_TIRA))
+        red_tira_liberar(leer32(x + ES_TIRA))
+        liberar(x, 16)
+    pendientes = leer32(sv + SV_PENDIENTES)
+    para i en rango(red_cuantos(pendientes)):
+        p = red_elemento(pendientes, i)
+        red_cerrar_fd(leer32(p + ES_FD))
+        red_tira_liberar(leer32(p + ES_TIRA))
+        liberar(p, 16)
+    red_tira_liberar(salientes)
+    red_tira_liberar(pendientes)
+    red_cerrar_fd(leer32(sv + RED_FD))
+    liberar(sv, 16)
+    devolver 0

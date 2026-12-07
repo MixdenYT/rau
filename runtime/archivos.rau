@@ -20,6 +20,9 @@
 #   - `op` 11: borra el archivo `ruta`. Devuelve 0.
 #   - `op` 12: lee de la entrada hasta `largo_datos` bytes (los que haya ya, o los primeros que lleguen); se
 #     devuelven como en `op` 0.
+#   - `op` 13 (solo en Linux): una llamada al sistema cualquiera. `datos` apunta a 7 números de 64 bits (el de la
+#     llamada y sus 6 argumentos) y cada bit de `largo_datos` dice si ese argumento es una dirección de esta
+#     memoria. Devuelve lo que devuelva el sistema (negativo: el error). La usa la red (`red_linux.rau`).
 #
 # Si no se puede (el archivo no existe, se acabó la entrada...), devuelve -1.
 importar memoria

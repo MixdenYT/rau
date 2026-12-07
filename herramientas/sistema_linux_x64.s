@@ -40,6 +40,8 @@ sistema:
   je borrar
   cmp rax, 12
   je leer_trozo
+  cmp rax, 13
+  je llamada_cruda
 fallo:
   mov rax, -1
 fin:
@@ -253,6 +255,52 @@ trozo_medido:
   jle fallo
   mov r13, rax
   jmp linea
+# op 13: una llamada al sistema cualquiera. [rbp+24] apunta a 7 números de 64 bits: el de la llamada y sus 6
+# argumentos; cada bit de [rbp+16] dice si ese argumento es una dirección de la memoria del programa. Devuelve lo
+# que devuelva el sistema (negativo: el error).
+llamada_cruda:
+  push r8
+  push r9
+  push r10
+  mov rbx, [rbp+24]
+  add rbx, r15
+  mov r12, [rbp+16]
+  mov rdi, [rbx+8]
+  test r12b, 1
+  jz cruda_2
+  add rdi, r15
+cruda_2:
+  mov rsi, [rbx+16]
+  test r12b, 2
+  jz cruda_3
+  add rsi, r15
+cruda_3:
+  mov rdx, [rbx+24]
+  test r12b, 4
+  jz cruda_4
+  add rdx, r15
+cruda_4:
+  mov r10, [rbx+32]
+  test r12b, 8
+  jz cruda_5
+  add r10, r15
+cruda_5:
+  mov r8, [rbx+40]
+  test r12b, 16
+  jz cruda_6
+  add r8, r15
+cruda_6:
+  mov r9, [rbx+48]
+  test r12b, 32
+  jz cruda_ya
+  add r9, r15
+cruda_ya:
+  mov rax, [rbx]
+  syscall
+  pop r10
+  pop r9
+  pop r8
+  jmp fin
 # op 7: espera [rbp+24] segundos y [rbp+16] nanosegundos: nanosleep({segundos, nanosegundos}, lo que falta), otra vez si lo corta una señal.
 esperar:
   mov eax, [rbp+24]

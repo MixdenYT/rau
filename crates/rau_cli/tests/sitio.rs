@@ -4,7 +4,9 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 
-struct Servidor(Child);
+/// El servidor en marcha y su salida (que sigue abierta: si se cerrara, al ejecutable nativo lo pararía la señal
+/// de escribir en una tubería rota).
+struct Servidor(Child, #[allow(dead_code)] BufReader<std::process::ChildStdout>);
 
 impl Drop for Servidor {
     fn drop(&mut self) {
@@ -14,18 +16,21 @@ impl Drop for Servidor {
 }
 
 fn arrancar(carpeta: &str) -> (Servidor, u16) {
-    let mut hijo = Command::new(env!("CARGO_BIN_EXE_rau"))
-        .arg("servidor.rau")
+    arrancar_con(Command::new(env!("CARGO_BIN_EXE_rau")).arg("servidor.rau"), carpeta)
+}
+
+fn arrancar_con(orden: &mut Command, carpeta: &str) -> (Servidor, u16) {
+    let mut hijo = orden
         .current_dir(carpeta)
         .env("PORT", "0")
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
         .unwrap();
-    let salida = hijo.stdout.take().unwrap();
-    let servidor = Servidor(hijo);
+    let mut salida = BufReader::new(hijo.stdout.take().unwrap());
     let mut linea = String::new();
-    BufReader::new(salida).read_line(&mut linea).unwrap();
+    salida.read_line(&mut linea).unwrap();
+    let servidor = Servidor(hijo, salida);
     let puerto = linea.trim().rsplit(' ').next().unwrap().parse().unwrap_or_else(|_| panic!("no se pudo leer el puerto de `{linea}`"));
     (servidor, puerto)
 }
@@ -48,6 +53,41 @@ fn pedir(puerto: u16, peticion: &str) -> String {
 fn el_servidor_en_rau_sirve_la_web() {
     let carpeta = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sitio_mixden");
     let (_servidor, puerto) = arrancar(carpeta);
+    comprobar_la_web(puerto);
+}
+
+/// El mismo servidor compilado a código máquina propio (con el compilador escrito en Rau): la red la hace el
+/// runtime escrito en Rau con llamadas al sistema de Linux, sin nada de Rust.
+#[test]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn el_servidor_compilado_a_codigo_maquina_sirve_la_web() {
+    let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let carpeta = raiz.join("sitio_mixden");
+    let temporal = std::env::temp_dir().join(format!("rau_sitio_nativo_{}", std::process::id()));
+    std::fs::create_dir_all(&temporal).unwrap();
+    let (wasm, exe) = (temporal.join("servidor.wasm"), temporal.join("servidor"));
+    let runtime = raiz.join("crates/rau_wasm/runtime/rau_runtime_sistema.wasm");
+    let ordenes = format!("runtime {r}\nwasm {s} {w}\nnativo {w} {r} {e}\n", r = runtime.display(), s = carpeta.join("servidor.rau").display(), w = wasm.display(), e = exe.display());
+    let mut semilla = Command::new(env!("CARGO_BIN_EXE_rau")).arg(raiz.join("compilador/rau.rau")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    semilla.stdin.take().unwrap().write_all(ordenes.as_bytes()).unwrap();
+    let respuesta = String::from_utf8(semilla.wait_with_output().unwrap().stdout).unwrap();
+    assert!(!respuesta.contains("error") && exe.is_file(), "{respuesta}");
+    {
+        let (_servidor, puerto) = arrancar_con(&mut Command::new(&exe), carpeta.to_str().unwrap());
+        comprobar_la_web(puerto);
+        // Varias conexiones a la vez, una de ellas lenta: no frena a las demás.
+        let mut lenta = TcpStream::connect(("127.0.0.1", puerto)).unwrap();
+        lenta.write_all(b"GET / HT").unwrap();
+        assert!(pedir(puerto, "GET /estilo.css HTTP/1.1\r\n\r\n").contains("Content-Type: text/css"));
+        lenta.write_all(b"TP/1.1\r\n\r\n").unwrap();
+        let mut r = String::new();
+        lenta.read_to_string(&mut r).unwrap();
+        assert!(r.starts_with("HTTP/1.1 200 OK\r\n"), "{r}");
+    }
+    let _ = std::fs::remove_dir_all(&temporal);
+}
+
+fn comprobar_la_web(puerto: u16) {
 
     let inicio = pedir(puerto, "GET / HTTP/1.1\r\nHost: x\r\n\r\n");
     assert!(inicio.starts_with("HTTP/1.1 200 OK\r\n"), "{inicio}");

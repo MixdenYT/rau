@@ -37,7 +37,8 @@ este le faltara alguna, quedaría como una función que para el programa, y `nuc
 | `listas.rau`, `objetos.rau`, `diccionarios.rau` | Las colecciones |
 | `numeros.rau`, `decimales.rau`, `potencias.rau` | Cuentas con enteros; escribir y leer decimales; la potencia de decimales |
 | `trigonometria.rau` | `sen`, `cos`, `tan`, `asen`, `acos`, `atan` y `atan2`: la de fdlibm (crate `libm`), igual bit a bit |
-| `biblioteca.rau`, `archivos.rau`, `fechas.rau`, `red.rau` | La biblioteca de Rau |
+| `biblioteca.rau`, `archivos.rau`, `fechas.rau` | La biblioteca de Rau |
+| `red.rau`, `red_linux.rau` | La red (`tcp_*`): donde no la hay, y la de verdad (servidores TCP con llamadas al sistema de Linux, y gzip), que va en el runtime de consola y funciona en los ejecutables de Linux |
 | `unicode.rau`, `unicode_tablas.rau` | Letras, números, mayúsculas y minúsculas de Unicode (las tablas son generadas) |
 | `sin_sistema.rau`, `con_sistema.rau` | De dónde salen los archivos y la entrada |
 | `pruebas/` | Programas de Rau (normales) que ejercitan el runtime |
