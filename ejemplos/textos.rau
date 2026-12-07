@@ -1,0 +1,35 @@
+# Trabajar con textos y listas: letras, trozos, buscar, insertar y quitar.
+
+func es_palindromo(frase: texto) -> booleano:
+    limpias: lista[texto] = []
+    para letra en letras(minusculas(frase)):
+        si letra != " ":
+            agregar(limpias, letra)
+    al_reves = sublista(limpias, 0, largo(limpias))
+    invertir(al_reves)
+    devolver unir(limpias, "") == unir(al_reves, "")
+
+func iniciales(nombre: texto) -> texto:
+    resultado = ""
+    para palabra en dividir(nombre, " "):
+        resultado += mayusculas(subtexto(palabra, 0, 1))
+    devolver resultado
+
+frase = "Anita lava la tina"
+imprimir("«{frase}» tiene {largo(letras(frase))} letras")
+imprimir("¿Es un palíndromo? {es_palindromo(frase)}")
+imprimir("Iniciales de «ana maría ñandú»: {iniciales("ana maría ñandú")}")
+
+archivo = "informe_final.txt"
+punto = posicion(archivo, ".")
+imprimir("Nombre: {subtexto(archivo, 0, punto)}, extensión: {subtexto(archivo, punto + 1, largo(archivo))}")
+imprimir("¿Es un .txt? {termina_con(archivo, ".txt")}  ¿Empieza por «informe»? {empieza_con(archivo, "informe")}")
+imprimir(repetir("=-", 10))
+
+cola = ["Ana", "Luis", "Eva"]
+insertar(cola, 0, "Zoe")
+insertar(cola, 2, "Iván")
+imprimir("Cola: {cola}")
+atendido = sacar(cola, 0)
+imprimir("Atiendo a {atendido}; quedan {cola}")
+imprimir("Los dos siguientes: {sublista(cola, 0, 2)}")

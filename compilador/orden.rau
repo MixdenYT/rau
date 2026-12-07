@@ -57,12 +57,6 @@ func en_windows() -> booleano:
 
 # ---------- Errores ----------
 
-func repetir(t: texto, n: entero) -> texto:
-    r = ""
-    para i en rango(n):
-        r += t
-    devolver r
-
 # Cuántos caracteres (no bytes) hay en `letras` de `desde` a `hasta`.
 func caracteres(letras: lista[entero], desde: entero, hasta: entero) -> entero:
     n = 0

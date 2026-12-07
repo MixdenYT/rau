@@ -22,13 +22,13 @@ func hasta(n: entero) -> entero:
         devolver 0
     devolver mezcla(n, 1, 2, 3, 4, 5) % 100 + hasta(n - 1)
 
-func repetir(n: entero) -> entero:
+func repetir_suma(n: entero) -> entero:
     total = 0
     para i en rango(n):
         total += hasta(i % 5) + mezcla(i, i, 1, 2, 3, 4)
     devolver total
 
-imprimir(mezcla(1, 2, 3, 4, 5, 6), hasta(6), repetir(20))
+imprimir(mezcla(1, 2, 3, 4, 5, 6), hasta(6), repetir_suma(20))
 c = Caja([1, 2, 3, 4])
 suma = 0
 para x en c.l:

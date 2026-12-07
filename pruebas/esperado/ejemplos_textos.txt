@@ -1,0 +1,9 @@
+«Anita lava la tina» tiene 18 letras
+¿Es un palíndromo? verdadero
+Iniciales de «ana maría ñandú»: AMÑ
+Nombre: informe_final, extensión: txt
+¿Es un .txt? verdadero  ¿Empieza por «informe»? verdadero
+=-=-=-=-=-=-=-=-=-=-
+Cola: ['Zoe', 'Ana', 'Iván', 'Luis', 'Eva']
+Atiendo a Zoe; quedan ['Ana', 'Iván', 'Luis', 'Eva']
+Los dos siguientes: ['Ana', 'Iván']
