@@ -53,6 +53,7 @@ Hecha, incluidos los detalles que quedaban (ver «Pendiente de la fase 4», ya c
 - [x] Cliente HTTP(S) (`http_obtener`, con TLS por rustls; el TLS real no se ha probado de extremo a extremo), archivos binarios (`tcp_enviar_archivo`), fechas con calendario (`crear_fecha`, `formatear_fecha`, en UTC)
 - [x] Compresión gzip al enviar archivos (`tcp_enviar_archivo_gzip`)
 - [x] Cliente HTTP con `POST`, `PUT`, `PATCH`, `DELETE` y cabeceras (`http_pedir`)
+- [x] `http_obtener` y `http_pedir` en los ejecutables sin Rust de Linux (con el `curl` del sistema; un TLS escrito en Rau queda para más adelante)
 - [x] Fechas con desfase horario fijo (`formatear_fecha_en`, `%z`)
 - [x] Varias conexiones a la vez en los servidores sin hilos (`tcp_esperar`: acepta, lee y envía sin bloquearse, con una cola de envío de hasta 4 MiB por conexión y cierre diferido; un cliente lento no frena a los demás). Los hilos se descartaron porque el recuento de referencias no es atómico y las tablas de la red son `thread_local`
 - [x] Constantes globales (`const`)
@@ -77,7 +78,7 @@ Hecha; sin probar en real: el cliente de VS Code, la publicación de la web en G
 - [x] Extensión de VS Code con resaltado de sintaxis (gramática TextMate en `editores/vscode`)
 - [x] Gramática de tree-sitter (`editores/tree-sitter-rau`: escáner de sangría, resaltado y pruebas; falta publicarla)
 - [x] Formateador `rau formato` (sangría, espacios, comas, comentarios y líneas en blanco; no reescribe operadores)
-- [x] Gestor de paquetes mínimo: `rau.toml` con dependencias por ruta o git y `rau instalar` (crate `rau_paquetes`; sin registro central ni versiones)
+- [x] Gestor de paquetes mínimo: `rau.toml` con dependencias por ruta o git y `rau instalar` (crate `rau_paquetes`; sin registro central ni versiones); también en la orden escrita en Rau (`compilador/paquetes.rau`)
 - [x] Web y documentación: sitio estático generado desde los documentos (`web/construir.py`, tema claro/oscuro, enlaces comprobados) y flujo de GitHub Pages (`.github/workflows/web.yml`; sin ejecutar de verdad ni activar Pages)
 
 ## ✅ Pendiente de la fase 4
@@ -113,7 +114,8 @@ Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/b
 - [ ] Reutilizar en el sitio el bloque de un objeto que se suelta con la cuenta a 1 cuando justo después se crea otro del mismo tamaño (Perceus de Koka)
 - [ ] Reserva por páginas, con las listas de libres de cada página (como mimalloc): mejor localidad y montones por hilo; base de los hilos de verdad
 - [ ] Conteo sesgado para varios hilos (biased reference counting, como CPython sin GIL): el hilo dueño cuenta sin instrucciones atómicas
-- [ ] Recolector de ciclos opcional, solo para los tipos que pueden formarlos (como ORC de Nim)
+- [x] Los errores de ejecución de los ejecutables sin Rust dicen dónde ocurrieron (archivo, línea, columna y el código), con una tabla de líneas dentro del ejecutable
+- [x] Recolector de ciclos, solo para los datos que pueden formarlos (como ORC de Nim, con el algoritmo de CPython): un registro de las listas, diccionarios y objetos que guardan otros, y borrado de prueba cada cierto número de objetos nuevos, con `liberar_ciclos()` y al terminar. En el JIT, en WebAssembly y en los ejecutables
 - [ ] Arenas por fotograma: objetos sin contador que se liberan juntos al acabar el fotograma
 
 ## 🟡 Fase 9 — Rau escrito en Rau
@@ -130,12 +132,15 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] El compilador compilado por sí mismo se ejecuta (Node, con el runtime de consola, que da archivos y entrada) y se vuelve a compilar igual, byte a byte
 - [x] `paralelo para` en el compilador en Rau
 - [x] Las clases de los juegos (`externa`, `clase`) en el compilador en Rau: mismos módulos que el de Rust
-- [ ] Usar el compilador en Rau desde Falcon (cargar un proyecto de varios archivos sin programa principal)
+- [x] El compilador en Rau para JavaScript (`compilador/web.rau`): carga un proyecto de varios archivos sin programa principal y da los errores situados, con la misma interfaz que `rau_web` (`compilador.mjs` acepta cualquiera de los dos) y los mismos módulos byte a byte; probado en Node y en Chromium
+- [x] Pruebas diferenciales al azar: programas estropeados contra los dos compiladores (`herramientas/comparar-compiladores.mjs`) y contra los dos runtimes (`herramientas/comparar-ejecuciones.mjs`), y programas generados que ejercitan la biblioteca con valores límite, también del JIT contra el código máquina propio (`herramientas/comparar-biblioteca.mjs`)
+- [ ] Cambiar Falcon al compilador en Rau (`herramientas/copiar-a-falcon.sh ruta --en-rau`) y probarlo dentro del editor
 - [x] El «núcleo»: Rau de bajo nivel (memoria, bits) para escribir el runtime, y su compilador (`compilador/nucleo.rau`)
 - [x] Runtime en Rau (`runtime/`): memoria, textos, listas, objetos, diccionarios, decimales, `imprimir`, archivos y casi toda la biblioteca. Sustituye al de Rust sin cambiar los programas ni el cargador; mismo resultado en los programas del repositorio y en sus pruebas, y el compilador compilado por sí mismo corre sobre él
 - [x] Todo lo que tenía el runtime de Rust: también la potencia de decimales, Unicode (letras, mayúsculas y minúsculas), fechas y red
 - [x] El runtime en Rau es el que va con los programas (`rau wasm`, el cargador, lo que se copia a Falcon); el de Rust queda como referencia de las pruebas
-- [ ] Probar el runtime en Rau dentro de Falcon y en el navegador, y retirar el de Rust (también del JIT)
+- [x] Probar el runtime en Rau en el navegador: `node herramientas/probar-navegador.mjs` ejecuta los programas del repositorio en Chromium (en un Worker) y compara lo que escriben
+- [ ] Probar el runtime en Rau dentro de Falcon, y retirar el de Rust (también del JIT)
 - [x] Foto de la memoria en el cargador (`foto`, `rau.foto()`, `rau.restaurar()`): guardar y cargar el estado entero de un juego, y arrancar de un nivel ya construido
 - [x] Fotos más pequeñas: sin los ceros y, con el runtime en Rau, sin la memoria libre
 - [ ] Comprimir las fotos y elegir el modo de memoria de cada juego desde Falcon
@@ -182,7 +187,7 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 
 - [x] Borrador de la especificación ([`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md)): gramática, tipos, semántica y errores según la implementación
 - [x] Borrador de especificación estable (§10: qué queda congelado para la 1.0, qué es experimental y la política de versiones) y prueba que comprueba que cada integrada y cada palabra reservada están documentadas
-- [ ] Especificación 1.0 definitiva: cerrar los puntos de §10.4 y pasar de error a aviso las funciones propias con nombre de integrada (§10.3)
+- [x] Especificación 1.0 definitiva: los puntos de §10.4 están cerrados y una función propia con nombre de integrada es un aviso, no un error (§10.3)
 - [x] Flujo de release para binarios de Windows, macOS y Linux (`.github/workflows/release.yml`; se activa al subir una etiqueta `v*`)
 - [ ] Vídeo de presentación del proceso
 

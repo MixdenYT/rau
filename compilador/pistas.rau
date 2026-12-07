@@ -1,0 +1,171 @@
+# Pistas para los errores más comunes: palabras de otros lenguajes, erratas en un nombre, símbolos que Rau no
+# usa. (Lo mismo que `crates/rau_sintaxis/src/pistas.rs`: los dos compiladores tienen que dar las mismas.)
+
+# Cómo se escribe en Rau una palabra que empieza una sentencia en otros lenguajes; vacío si no es ninguna.
+func traduccion_de_sentencia(palabra: texto) -> texto:
+    sentencias = {
+        "if": "si", "elif": "sino si", "else": "sino", "while": "mientras", "for": "para", "def": "func",
+        "function": "func", "fn": "func", "fun": "func", "funcion": "func", "función": "func",
+        "return": "devolver", "retornar": "devolver", "break": "romper", "continue": "continuar", "pass": "pasar",
+        "import": "importar", "struct": "estructura", "enum": "enumeracion", "match": "segun", "switch": "segun",
+        "case": "caso"
+    }
+    si tiene(sentencias, palabra):
+        devolver sentencias[palabra]
+    devolver ""
+
+# Cómo se escribe en Rau una palabra de otros lenguajes; vacío si no es ninguna.
+func traduccion(palabra: texto) -> texto:
+    otras = {
+        "in": "en", "and": "y", "or": "o", "not": "no", "true": "verdadero", "True": "verdadero",
+        "false": "falso", "False": "falso", "print": "imprimir", "println": "imprimir", "printf": "imprimir",
+        "echo": "imprimir", "len": "largo", "length": "largo", "longitud": "largo", "range": "rango",
+        "append": "agregar", "push": "agregar", "añadir": "agregar", "int": "entero", "float": "decimal",
+        "double": "decimal", "str": "texto", "string": "texto", "String": "texto", "bool": "booleano",
+        "list": "lista", "dict": "diccionario", "sqrt": "raiz", "input": "leer", "min": "minimo",
+        "max": "maximo", "pow": "potencia"
+    }
+    si tiene(otras, palabra):
+        devolver otras[palabra]
+    devolver traduccion_de_sentencia(palabra)
+
+# La nota para una palabra de otro lenguaje, o vacío.
+func nota_de_traduccion(palabra: texto) -> texto:
+    t = traduccion(palabra)
+    si t == "":
+        devolver ""
+    devolver "en Rau, `{palabra}` se escribe `{t}`"
+
+# La distancia de edición (cambios, letras de más o de menos) entre dos nombres, byte a byte.
+func distancia(a: lista[entero], b: lista[entero]) -> entero:
+    fila: lista[entero] = []
+    para j en rango(largo(b) + 1):
+        agregar(fila, j)
+    para i en rango(1, largo(a) + 1):
+        diagonal = fila[0]
+        fila[0] = i
+        para j en rango(1, largo(b) + 1):
+            arriba = fila[j]
+            cambio = diagonal
+            si a[i - 1] != b[j - 1]:
+                cambio += 1
+            fila[j] = minimo(cambio, minimo(arriba + 1, fila[j - 1] + 1))
+            diagonal = arriba
+    devolver fila[largo(b)]
+
+# Si `a` va antes que `b` por orden de bytes.
+func antes_por_bytes(a: lista[entero], b: lista[entero]) -> booleano:
+    n = minimo(largo(a), largo(b))
+    para i en rango(n):
+        si a[i] != b[i]:
+            devolver a[i] < b[i]
+    devolver largo(a) < largo(b)
+
+# Si todos los bytes son de un nombre (letras, cifras, `_` y letras no ASCII).
+func es_nombre_simple(cs: lista[entero]) -> booleano:
+    para b en cs:
+        si no (b == 95 o (b >= 48 y b <= 57) o (b >= 65 y b <= 90) o (b >= 97 y b <= 122) o b >= 128):
+            devolver falso
+    devolver largo(cs) > 0
+
+# El nombre de `candidatos` que más se parece a `nombre` (una errata de una letra, o de dos si es largo); si
+# empatan, el primero por orden de bytes. Vacío si ninguno se parece.
+func parecido(nombre: texto, candidatos: lista[texto]) -> texto:
+    letras = bytes(nombre)
+    n = largo(letras)
+    limite = 0
+    si n >= 6:
+        limite = 2
+    sino si n >= 3:
+        limite = 1
+    mejor = ""
+    mejor_letras: lista[entero] = []
+    mejor_d = 0
+    para c en candidatos:
+        si c == nombre:
+            continuar
+        cs = bytes(c)
+        si no es_nombre_simple(cs) o abs(largo(cs) - n) > limite:
+            continuar
+        d = distancia(letras, cs)
+        si d == 0 o d > limite:
+            continuar
+        si mejor == "" o d < mejor_d o (d == mejor_d y antes_por_bytes(cs, mejor_letras)):
+            mejor = c
+            mejor_letras = cs
+            mejor_d = d
+    devolver mejor
+
+# La nota «¿quisiste decir…?», o vacío.
+func nota_de_parecido(nombre: texto, candidatos: lista[texto]) -> texto:
+    c = parecido(nombre, candidatos)
+    si c == "":
+        devolver ""
+    devolver "¿quisiste decir `{c}`?"
+
+# Las funciones de Rau más usadas, para proponerlas ante una errata.
+func funciones_comunes() -> lista[texto]:
+    devolver [
+        "imprimir", "texto", "entero", "decimal", "rango", "largo", "agregar", "leer", "abs", "raiz", "potencia",
+        "minimo", "maximo", "piso", "techo", "redondear", "sen", "cos", "tan", "leer_archivo", "escribir_archivo",
+        "agregar_archivo", "existe_archivo", "mayusculas", "minusculas", "recortar", "contiene", "reemplazar",
+        "dividir", "unir", "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar", "aleatorio",
+        "aleatorio_entre", "ahora", "esperar", "salir"
+    ]
+
+# Dónde acaba la palabra (letras, `_` y letras no ASCII) que empieza en `i`.
+func fin_de_palabra(cs: lista[entero], i: entero) -> entero:
+    j = i
+    mientras j < largo(cs) y ((cs[j] >= 65 y cs[j] <= 90) o (cs[j] >= 97 y cs[j] <= 122) o cs[j] == 95 o cs[j] >= 128):
+        j += 1
+    devolver j
+
+# Si `t` empieza por `prefijo`.
+func empieza(t: texto, prefijo: texto) -> booleano:
+    a = bytes(t)
+    b = bytes(prefijo)
+    si largo(a) < largo(b):
+        devolver falso
+    para i en rango(largo(b)):
+        si a[i] != b[i]:
+            devolver falso
+    devolver verdadero
+
+# La pista para un error de sintaxis en `ini..fin` de `cs`, cuando el error no trae ya una nota; vacío si no hay.
+func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, mensaje: texto) -> texto:
+    ini = minimo(maximo(ini_error, 0), largo(cs))
+    fin = minimo(maximo(fin_error, ini), largo(cs))
+    si empieza(mensaje, "carácter inesperado `;`"):
+        devolver "en Rau las líneas no terminan en `;`: quítalo"
+    linea = ini
+    mientras linea > 0 y cs[linea - 1] != 10:
+        linea -= 1
+    mientras linea < largo(cs) y (cs[linea] == 32 o cs[linea] == 9):
+        linea += 1
+    primera = texto_de_bytes(cs, linea, fin_de_palabra(cs, linea))
+    t = traduccion_de_sentencia(primera)
+    si t != "":
+        devolver "en Rau, `{primera}` se escribe `{t}`"
+    trozo = texto_de_bytes(cs, ini, fin)
+    nota = nota_de_traduccion(trozo)
+    si nota != "":
+        devolver nota
+    si contiene(mensaje, "antes del bloque"):
+        si trozo == "=":
+            devolver "para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor"
+        si trozo == "{{":
+            devolver "en Rau los bloques empiezan con `:` y sangría, sin llaves"
+    si empieza(mensaje, "se esperaba `)`"):
+        devolver "revisa que cada `(` tenga su `)`"
+    si empieza(mensaje, "se esperaba `]`"):
+        devolver "revisa que cada `[` tenga su `]`"
+    devolver ""
+
+# «1 argumento», «2 argumentos», «3 valores»: un número con su nombre, en singular o en plural.
+func cuantos_de(n: entero, cosa: texto) -> texto:
+    si n == 1:
+        devolver "1 {cosa}"
+    letras = bytes(cosa)
+    si largo(letras) > 0 y letras[largo(letras) - 1] == 114:
+        devolver "{n} {cosa}es"
+    devolver "{n} {cosa}s"

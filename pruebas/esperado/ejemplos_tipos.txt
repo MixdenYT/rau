@@ -1,0 +1,5 @@
+3.5 3 -4 2
+IMC: 22.857142857142858
+Lucía tiene 25 años
+Lucía tiene 25 años
+Saldo: 99.5 | activo: verdadero

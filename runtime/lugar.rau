@@ -1,0 +1,122 @@
+# Dónde falló el programa. El compilador puede dejar en el ejecutable una tabla con los archivos del programa y lo
+# que mide cada una de sus líneas (`rau_wasm_fuentes`, que llama `iniciar`): con ella, el mensaje de un error de
+# ejecución lleva detrás el archivo, la línea y la columna y, si el archivo sigue ahí tal cual, el código subrayado:
+#
+#     división entre cero
+#       --> programa.rau:2:14
+#       |
+#     2 |     devolver l[i] // (i - 3)
+#       |              ^^^^^^^^^^^^^^ falló aquí
+#
+# La tabla: cuántos archivos hay (4 bytes) y, de cada uno, dónde empieza en el programa entero (las posiciones de
+# los errores cuentan todos los archivos seguidos), lo que mide su ruta, cuántas líneas tiene, cuántos bytes ocupan
+# aquí los largos de sus líneas y cuánto mide el archivo (4 bytes cada cosa); la ruta, y el largo de cada línea con
+# su salto, como número de largo variable (7 bits por byte, el de arriba dice si sigue).
+importar memoria
+importar textos
+importar contexto
+importar archivos
+
+const F_RUTA = 4
+const F_LINEAS = 8
+const F_BYTES = 12
+const F_TOTAL = 16
+const F_CABECERA = 20
+
+global fuentes_dir = 0
+global fuentes_n = 0
+
+# La tabla queda en manos del runtime hasta el final.
+func rau_wasm_fuentes(dir: entero, n: entero):
+    fuentes_dir = dir
+    fuentes_n = n
+
+# Cuántos caracteres (no bytes) empiezan entre `desde` y `hasta`.
+func caracteres_entre(desde: entero, hasta: entero) -> entero:
+    n = 0
+    p = desde
+    mientras p < hasta:
+        si bits_y(leer8(p), 192) != 128:
+            n += 1
+        p += 1
+    devolver n
+
+func tira_repetir(t: entero, b: entero, veces: entero):
+    para i en rango(veces):
+        tira_byte(t, b)
+
+# Añade a la tira `m` dónde está la posición `pos` (el principio × 2^32 + el final, en bytes del programa entero).
+func escribir_lugar(m: entero, pos: entero):
+    si pos == 0 o fuentes_dir == 0 o fuentes_n < 4:
+        devolver
+    ini = bits_der(pos, 32)
+    fin = bits_y(pos, 4294967295)
+    # El archivo: el último que empieza antes.
+    archivo = 0
+    p = fuentes_dir + 4
+    para i en rango(leer32(fuentes_dir)):
+        si leer32(p) <= ini:
+            archivo = p
+        p += F_CABECERA + leer32(p + F_RUTA) + leer32(p + F_BYTES)
+    si archivo == 0:
+        devolver
+    ruta = archivo + F_CABECERA
+    n_ruta = leer32(archivo + F_RUTA)
+    total = leer32(archivo + F_TOTAL)
+    desde = minimo(ini - leer32(archivo), total)
+    hasta = minimo(maximo(fin - leer32(archivo), desde), total)
+    # La línea: se van sumando largos hasta pasar de `desde`.
+    q = ruta + n_ruta
+    numero = 1
+    inicio = 0
+    para i en rango(leer32(archivo + F_LINEAS)):
+        mide = 0
+        desplazado = 0
+        b = 128
+        mientras b >= 128:
+            b = leer8(q)
+            q += 1
+            mide += bits_izq(bits_y(b, 127), desplazado)
+            desplazado += 7
+        si inicio + mide > desde:
+            romper
+        inicio += mide
+        numero += 1
+    tira_dato(m, dato("\n  --> "))
+    tira_bytes(m, ruta, n_ruta)
+    tira_byte(m, 58)
+    tira_entero(m, numero)
+    tira_byte(m, 58)
+    # El código, si el archivo sigue ahí y mide lo mismo que al compilar.
+    r = -1
+    si hay_sistema():
+        r = pedir_al_sistema(0, ruta, n_ruta, 0, 0)
+    si r == -1 o bits_y(r, TROZO) != total o total == 0:
+        tira_entero(m, desde - inicio + 1)
+        si r != -1:
+            liberar_entrega(r)
+        devolver
+    letras = bits_der(r, 32)
+    fin_linea = inicio
+    mientras fin_linea < total y leer8(letras + fin_linea) != 10 y leer8(letras + fin_linea) != 13:
+        fin_linea += 1
+    columna = caracteres_entre(letras + inicio, letras + desde) + 1
+    tira_entero(m, columna)
+    cifras_numero = 1
+    resto = numero
+    mientras resto >= 10:
+        resto = resto // 10
+        cifras_numero += 1
+    tira_byte(m, 10)
+    tira_repetir(m, 32, cifras_numero)
+    tira_dato(m, dato(" |\n"))
+    tira_entero(m, numero)
+    tira_dato(m, dato(" | "))
+    tira_bytes(m, letras + inicio, fin_linea - inicio)
+    tira_byte(m, 10)
+    tira_repetir(m, 32, cifras_numero)
+    tira_dato(m, dato(" | "))
+    tira_repetir(m, 32, columna - 1)
+    tira_repetir(m, 94, maximo(caracteres_entre(letras + desde, letras + minimo(hasta, fin_linea)), 1))
+    tira_dato(m, dato(" falló aquí"))
+    liberar_entrega(r)

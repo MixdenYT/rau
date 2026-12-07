@@ -1,5 +1,5 @@
 //! `argumentos_del_programa()`: lo que va detrás del programa en la línea de órdenes, igual con el JIT, con un
-//! ejecutable de `rau compilar` y (en Windows x64) con un ejecutable de código máquina propio (`compilador/nativo.rau`).
+//! ejecutable de `rau compilar` y (en Windows y Linux x64) con un ejecutable de código máquina propio (`compilador/nativo.rau`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -52,14 +52,15 @@ fn con_el_jit_y_con_rau_compilar() {
 }
 
 /// El ejecutable que hace el compilador escrito en Rau recibe la línea de órdenes de Windows y la separa él mismo
-/// (`runtime/archivos.rau`): tiene que dar lo mismo que la biblioteca estándar de Rust.
+/// (`runtime/archivos.rau`), o lee `/proc/self/cmdline` en Linux: tiene que dar lo mismo que la biblioteca
+/// estándar de Rust.
 #[test]
-#[cfg(all(windows, target_arch = "x86_64"))]
-fn con_codigo_maquina_propio_en_windows() {
+#[cfg(all(any(windows, target_os = "linux"), target_arch = "x86_64"))]
+fn con_codigo_maquina_propio() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let c = carpeta("nativo");
     let runtime = raiz.join("crates/rau_wasm/runtime/rau_runtime_sistema.wasm");
-    let (wasm, exe) = (c.join("args.wasm"), c.join("args.exe"));
+    let (wasm, exe) = (c.join("args.wasm"), c.join(if cfg!(windows) { "args.exe" } else { "args" }));
     let ordenes = format!(
         "runtime {}\nwasm {} {}\nnativo {} {} {}\n",
         runtime.display(),

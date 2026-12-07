@@ -1,0 +1,2 @@
+Primos menores que 100: 25
+Primos menores que 10000: 1229

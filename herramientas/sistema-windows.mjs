@@ -28,7 +28,15 @@ function buscarMl64() {
 const ml64 = process.argv[2] ?? buscarMl64();
 const tmp = mkdtempSync(join(tmpdir(), 'rau_asm_'));
 const obj = join(tmp, 'sistema.obj');
-execFileSync(ml64, ['/nologo', '/c', '/Fo' + obj, join(raiz, 'herramientas/sistema_windows_x64.asm')], { stdio: 'inherit' });
+const fuente = join(raiz, 'herramientas/sistema_windows_x64.asm');
+if (/llvm-ml/.test(ml64)) {
+  // Fuera de Windows vale `llvm-ml` (de LLVM), que entiende lo mismo salvo la etiqueta pública `sistema::`.
+  const copia = join(tmp, 'sistema.asm');
+  writeFileSync(copia, readFileSync(fuente, 'utf8').replace(/^sistema::/m, 'sistema:'));
+  execFileSync(ml64, ['-m64', '/c', '/Fo' + obj, copia], { stdio: 'inherit' });
+} else {
+  execFileSync(ml64, ['/nologo', '/c', '/Fo' + obj, fuente], { stdio: 'inherit' });
+}
 
 // El .obj (COFF): la sección de código, sin reubicaciones, y dónde empieza `sistema`.
 const b = readFileSync(obj);

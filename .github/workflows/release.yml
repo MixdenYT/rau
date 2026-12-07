@@ -21,10 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nombre: linux-x86_64, os: ubuntu-latest, exe: rau, ext: tar.gz }
+          - { nombre: linux-x86_64, os: ubuntu-latest, exe: rau, ext: tar.gz, propio: rau }
           - { nombre: macos-arm64, os: macos-15, exe: rau, ext: tar.gz }
           - { nombre: macos-x86_64, os: macos-15-intel, exe: rau, ext: tar.gz }
-          - { nombre: windows-x86_64, os: windows-latest, exe: rau.exe, ext: zip }
+          - { nombre: windows-x86_64, os: windows-latest, exe: rau.exe, ext: zip, propio: rau.exe }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -32,12 +32,26 @@ jobs:
       - run: cargo build --release --locked
       - name: Probar
         run: cargo test --release --locked
+      # La orden `rau` escrita en Rau y compilada por sí misma a código máquina: no necesita Rust.
+      - name: Rau sin Rust
+        if: matrix.propio
+        shell: bash
+        run: sh herramientas/rau-propio.sh
       - name: Empaquetar
         shell: bash
         run: |
           version="${GITHUB_REF_NAME:-dev}"
           carpeta="rau-${version}-${{ matrix.nombre }}"
           mkdir "$carpeta"
+          if [ -n "${{ matrix.propio }}" ]; then
+            cp "target/rau-propio/${{ matrix.propio }}" "$carpeta/rau-propio${{ matrix.propio == 'rau.exe' && '.exe' || '' }}"
+            # Y suelto, para descargarlo sin desempaquetar nada (`instalar.sh`, un Dockerfile).
+            cp "target/rau-propio/${{ matrix.propio }}" "rau-propio-${{ matrix.nombre }}${{ matrix.propio == 'rau.exe' && '.exe' || '' }}"
+          fi
+          # El compilador para JavaScript (un editor en el navegador o en Electron), hecho por la `rau` escrita en Rau.
+          if [ "${{ matrix.nombre }}" = linux-x86_64 ]; then
+            sh herramientas/compilador-rau.sh rau_compilador.wasm
+          fi
           cp "target/release/${{ matrix.exe }}" README.md LICENSE "$carpeta"/
           cp -r docs ejemplos "$carpeta"/
           if [ "${{ matrix.ext }}" = "zip" ]; then
@@ -49,7 +63,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.nombre }}
-          path: ${{ env.PAQUETE }}
+          path: |
+            ${{ env.PAQUETE }}
+            rau-propio-${{ matrix.nombre }}*
+            rau_compilador.wasm
 
   publicar:
     name: Publicar en GitHub

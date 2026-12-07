@@ -2,14 +2,15 @@
 # esta carpeta. Compilada a código máquina por sí misma (`herramientas/rau-propio.sh`) es un `rau` que no necesita
 # Rust ni nada más: lleva dentro el runtime (`runtime_incrustado.rau`) y escribe ejecutables sin enlazador.
 #
+#     rau programa.rau [argumentos]       ejecuta un programa (lo compila a un ejecutable temporal y lo lanza)
 #     rau comprobar programa.rau          comprueba sintaxis y tipos
 #     rau compilar programa.rau [-o x]    genera un ejecutable de código máquina propio
+#     rau wasm programa.rau [-o carpeta]  compila a WebAssembly, con su runtime y su cargador
+#     rau formato programa.rau            da formato al código
+#     rau lsp                             servidor de lenguaje para editores
 #     rau version | rau ayuda
 #
 # Sale con 1 si el programa tiene errores y con 2 si los argumentos no valen.
-#
-# Aún no sabe ejecutar un programa sin compilarlo antes (`rau programa.rau`), ni `wasm`, `formato`, `instalar` ni
-# `lsp`: eso sigue en la orden de Rust.
 importar lexico
 importar arbol
 importar sintaxis
@@ -21,6 +22,9 @@ importar generar
 importar nucleo
 importar nativo
 importar runtime_incrustado
+importar formato
+importar paquetes
+importar lsp
 
 const VERSION = "0.4.0"
 
@@ -29,11 +33,23 @@ func mostrar_ayuda():
     imprimir("Esta orden `rau` está escrita en Rau y compilada por sí misma: no necesita Rust.")
     imprimir("")
     imprimir("USO:")
+    imprimir("    rau <archivo.rau> [argumentos]           Ejecuta un programa (lo de detrás lo recibe con")
+    imprimir("                                             `argumentos_del_programa()`)")
+    imprimir("    rau ejecutar <archivo.rau> [argumentos]  Ejecuta un programa")
     imprimir("    rau comprobar <archivo.rau>              Solo comprueba sintaxis y tipos")
     imprimir("    rau compilar <archivo.rau> [-o salida]   Genera un ejecutable de código máquina (de Windows si la salida")
     imprimir("                                             acaba en .exe; si no se indica, el del sistema en el que estás)")
+    imprimir("    rau wasm <archivo.rau> [-o carpeta]      Compila a WebAssembly (para el navegador, Node o Falcon Engine)")
+    imprimir("    rau formato <archivo.rau> [--comprobar | --stdout]")
+    imprimir("                                             Da formato al código (con --comprobar solo avisa si hace falta)")
+    imprimir("    rau instalar                             Descarga las dependencias por git de rau.toml")
+    imprimir("    rau lsp                                  Servidor de lenguaje (errores en vivo, formato, completar e ir")
+    imprimir("                                             a la definición) para editores")
     imprimir("    rau version                              Muestra la versión")
     imprimir("    rau ayuda                                Muestra esta ayuda")
+    imprimir("")
+    imprimir("OPCIONES:")
+    imprimir("    --tiempo                                 Al ejecutar, muestra cuánto tardó en compilar y en ejecutarse")
 
 # ¿Estamos en Windows? Linux tiene `/proc/self/cmdline`; Windows no.
 func en_windows() -> booleano:
@@ -57,7 +73,11 @@ func caracteres(letras: lista[entero], desde: entero, hasta: entero) -> entero:
 
 # Muestra un error con su archivo, su línea y el código subrayado, como la orden de Rust.
 func mostrar_error(d: Diagnostico, fs: Fuentes):
-    imprimir("error: {d.mensaje}")
+    mostrar_como("error", d, fs)
+
+# Como `mostrar_error`, con otra palabra delante (`aviso`).
+func mostrar_como(que: texto, d: Diagnostico, fs: Fuentes):
+    imprimir_error("{que}: {d.mensaje}")
     archivo = -1
     para i en rango(largo(fs.bases)):
         si fs.bases[i] <= d.ini:
@@ -78,15 +98,15 @@ func mostrar_error(d: Diagnostico, fs: Fuentes):
         si letras[i] == 10:
             numero += 1
     columna = caracteres(letras, inicio_linea, pos) + 1
-    imprimir("  --> {fs.rutas[archivo]}:{numero}:{columna}")
+    imprimir_error("  --> {fs.rutas[archivo]}:{numero}:{columna}")
     margen = repetir(" ", largo(texto(numero)))
-    imprimir(margen + " |")
+    imprimir_error(margen + " |")
     codigo = texto_de_bytes(letras, inicio_linea, fin_linea)
-    imprimir("{numero} | {codigo}")
+    imprimir_error("{numero} | {codigo}")
     marcas = maximo(caracteres(letras, pos, minimo(fin, fin_linea)), 1)
-    imprimir(margen + " | " + repetir(" ", columna - 1) + repetir("^", marcas) + " " + d.etiqueta)
+    imprimir_error(margen + " | " + repetir(" ", columna - 1) + repetir("^", marcas) + " " + d.etiqueta)
     si d.nota != "":
-        imprimir("{margen} = ayuda: {d.nota}")
+        imprimir_error("{margen} = ayuda: {d.nota}")
 
 # ---------- Compilar ----------
 
@@ -95,11 +115,13 @@ func mostrar_error(d: Diagnostico, fs: Fuentes):
 estructura Comprobado:
     bien: booleano
     c: Comprobador
+    fs: Fuentes
 
+# Los errores y los avisos van por la salida de errores.
 func comprobar_archivo(ruta: texto) -> Comprobado:
-    vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()))
+    vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()), fuentes_nuevas())
     si no existe_archivo(ruta):
-        imprimir("error: no existe el archivo `{ruta}`")
+        imprimir_error("error: no existe el archivo `{ruta}`")
         devolver vacio
     ar = arbol_nuevo()
     err = diagnostico_nuevo()
@@ -111,14 +133,19 @@ func comprobar_archivo(ruta: texto) -> Comprobado:
     c = comprobador_nuevo(ar)
     comprobar(c, prog)
     si c.pendiente != "":
-        imprimir("error: el compilador escrito en Rau todavía no sabe compilar esto: {c.pendiente}")
+        imprimir_error("error: el compilador escrito en Rau todavía no sabe compilar esto: {c.pendiente}")
         devolver vacio
+    para e en c.avisos:
+        mostrar_como("aviso", e, fs)
     si largo(c.errores) > 0:
         para e en c.errores:
             mostrar_error(e, fs)
-        imprimir("{largo(c.errores)} error(es) encontrados")
+        si largo(c.errores) == 1:
+            imprimir_error("1 error encontrado")
+        sino:
+            imprimir_error("{largo(c.errores)} errores encontrados")
         devolver vacio
-    devolver Comprobado(verdadero, c)
+    devolver Comprobado(verdadero, c, fs)
 
 # `programa.rau` → `programa` (o `programa.exe` en Windows).
 func salida_por_defecto(ruta: texto) -> texto:
@@ -131,48 +158,222 @@ func salida_por_defecto(ruta: texto) -> texto:
         devolver base + ".exe"
     devolver base
 
+# La tabla que va dentro de los ejecutables para decir dónde falla el programa (ver `runtime/lugar.rau`): de cada
+# archivo, dónde empieza, su ruta y lo que mide cada línea.
+func tabla_de_fuentes(fs: Fuentes) -> lista[entero]:
+    t: lista[entero] = []
+    n32(t, largo(fs.rutas))
+    para i en rango(largo(fs.rutas)):
+        letras = bytes(fs.textos[i])
+        lineas: lista[entero] = []
+        cuantas = 0
+        inicio = 0
+        para k en rango(largo(letras) + 1):
+            si k == largo(letras) o letras[k] == 10:
+                mide = minimo(k + 1, largo(letras)) - inicio
+                si mide > 0:
+                    mientras mide >= 128:
+                        agregar(lineas, mide % 128 + 128)
+                        mide = mide // 128
+                    agregar(lineas, mide)
+                    cuantas += 1
+                inicio = k + 1
+        ruta = bytes(fs.rutas[i])
+        n32(t, fs.bases[i])
+        n32(t, largo(ruta))
+        n32(t, cuantas)
+        n32(t, largo(lineas))
+        n32(t, largo(letras))
+        t += ruta
+        t += lineas
+    devolver t
+
 # Devuelve si salió bien.
-func compilar_archivo(ruta: texto, salida: texto) -> booleano:
+func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano:
     r = comprobar_archivo(ruta)
     si no r.bien:
         devolver falso
     optimizar(r.c)
     runtime = runtime_sistema_incrustado()
-    modulo = compilar_wasm(r.c, leer_runtime(runtime))
+    modulo = compilar_wasm_con_fuentes(r.c, leer_runtime(runtime), tabla_de_fuentes(r.fs))
     destino = bytes(salida)
     windows = largo(destino) >= 4 y minusculas(texto_de_bytes(destino, largo(destino) - 4, largo(destino))) == ".exe"
     no_traducido: lista[texto] = []
     ejecutable = compilar_nativo(modulo, runtime, no_traducido, windows)
     si largo(no_traducido) > 0:
         para falta en no_traducido:
-            imprimir("error: el código máquina propio aún no sabe traducir {falta}")
+            imprimir_error("error: el código máquina propio aún no sabe traducir {falta}")
         devolver falso
     escribir_bytes(salida, ejecutable)
-    imprimir("✔ ejecutable: {salida}")
+    si no callado:
+        imprimir("✔ ejecutable: {salida}")
+    devolver verdadero
+
+# `programa.rau` → `programa`, o `ruta` entera si no acaba en `.rau`.
+func sin_extension(ruta: texto) -> texto:
+    letras = bytes(ruta)
+    fin = largo(letras)
+    si fin >= 4 y texto_de_bytes(letras, fin - 4, fin) == ".rau":
+        fin -= 4
+    devolver texto_de_bytes(letras, 0, fin)
+
+# Compila el programa a un ejecutable temporal, lo ejecuta con `argumentos` y lo borra. Devuelve con qué código
+# hay que salir.
+# Un tiempo en segundos, como `1.25s`, `3.40ms` o `120.00µs`.
+func duracion(s: decimal) -> texto:
+    unidad = "s"
+    si s < 0.001:
+        s = s * 1000000.0
+        unidad = "µs"
+    sino si s < 1.0:
+        s = s * 1000.0
+        unidad = "ms"
+    centesimas = entero(redondear(s * 100.0))
+    resto_c = texto(centesimas % 100)
+    si largo(resto_c) < 2:
+        resto_c = "0" + resto_c
+    devolver "{centesimas // 100}.{resto_c}{unidad}"
+
+# Con `tiempo`, dice al final cuánto tardó en compilar el programa y cuánto en ejecutarse.
+func ejecutar_archivo(ruta: texto, argumentos: lista[texto], tiempo: booleano) -> entero:
+    si en_windows():
+        imprimir_error("error: en Windows esta orden todavía no sabe ejecutar un programa directamente: usa `rau compilar {ruta}` y ejecuta el .exe")
+        devolver 2
+    carpeta = entorno("TMPDIR")
+    si carpeta == "":
+        carpeta = "/tmp"
+    temporal = "{carpeta}/rau_{entero(ahora() * 1000000.0)}_{aleatorio_entre(0, 999999999)}"
+    t0 = ahora()
+    si no compilar_archivo(ruta, temporal, verdadero):
+        devolver 1
+    t1 = ahora()
+    codigo = ejecutar_programa(temporal, argumentos)
+    si tiempo:
+        imprimir_error("[rau] compilación: {duracion(t1 - t0)} · ejecución: {duracion(ahora() - t1)}")
+    borrar_archivo(temporal)
+    devolver codigo
+
+# Compila a WebAssembly: deja en `carpeta` el módulo del programa, el runtime y el cargador de JavaScript. Se
+# ejecuta con `node rau.mjs programa.wasm`. Devuelve si salió bien.
+func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
+    r = comprobar_archivo(ruta)
+    si no r.bien:
+        devolver falso
+    optimizar(r.c)
+    runtime = runtime_web_incrustado()
+    modulo = compilar_wasm(r.c, leer_runtime(runtime))
+    crear_carpeta(carpeta)
+    escribir_bytes("{carpeta}/programa.wasm", modulo)
+    escribir_bytes("{carpeta}/rau_runtime.wasm", runtime)
+    escribir_bytes("{carpeta}/rau.mjs", cargador_incrustado())
+    imprimir("✔ `{carpeta}`: programa.wasm ({largo(modulo)} bytes), rau_runtime.wasm y rau.mjs")
+    imprimir("  ejecútalo con: node {carpeta}/rau.mjs {carpeta}/programa.wasm")
+    devolver verdadero
+
+# `rau formato`: da formato a un archivo (no a sus módulos). `modo` es "" (lo reescribe), "--comprobar" (solo
+# avisa) o "--stdout" (lo escribe en la salida). Devuelve si salió bien.
+func formato_archivo(ruta: texto, modo: texto) -> booleano:
+    si no existe_archivo(ruta):
+        imprimir_error("error: no existe el archivo `{ruta}`")
+        devolver falso
+    fuente = leer_archivo(ruta)
+    err = diagnostico_nuevo()
+    nuevo = formatear(fuente, err)
+    si err.hay:
+        fs = fuentes_nuevas()
+        agregar(fs.rutas, ruta)
+        agregar(fs.textos, fuente)
+        agregar(fs.bases, 0)
+        mostrar_error(err, fs)
+        devolver falso
+    si modo == "--stdout":
+        letras = bytes(nuevo)
+        si largo(letras) > 0:
+            imprimir(texto_de_bytes(letras, 0, largo(letras) - 1))
+        devolver verdadero
+    si modo == "--comprobar":
+        si nuevo != fuente:
+            imprimir_error("`{ruta}` necesita formato (ejecuta `rau formato {ruta}`)")
+            devolver falso
+        imprimir("✔ `{ruta}` ya tiene formato")
+        devolver verdadero
+    si nuevo == fuente:
+        imprimir("✔ `{ruta}` ya tenía formato")
+    sino:
+        escribir_archivo(ruta, nuevo)
+        imprimir("✔ `{ruta}` formateado")
     devolver verdadero
 
 # ---------- La orden ----------
 
+const ORDENES = "ejecutar comprobar compilar wasm formato lsp instalar ayuda version"
+
+# ¿Es `a` un programa que ejecutar (y no una orden ni una opción)?
+func es_programa(a: texto) -> booleano:
+    devolver a != "" y bytes(a)[0] != 45 y no contiene(dividir(ORDENES, " "), a)
+
+func resto(args: lista[texto], desde: entero) -> lista[texto]:
+    r: lista[texto] = []
+    para i en rango(desde, largo(args)):
+        agregar(r, args[i])
+    devolver r
+
 args = argumentos_del_programa()
+# `--tiempo` solo cuenta delante: detrás del programa, es un argumento suyo.
+con_tiempo = falso
+mientras largo(args) > 0 y args[0] == "--tiempo":
+    con_tiempo = verdadero
+    args = resto(args, 1)
 orden = ""
 si largo(args) > 0:
     orden = args[0]
-si orden == "" o orden == "ayuda" o orden == "--help" o orden == "-h":
+si orden == "" o (largo(args) == 1 y (orden == "ayuda" o orden == "--help" o orden == "-h")):
     mostrar_ayuda()
-sino si orden == "version" o orden == "--version" o orden == "-V":
+sino si largo(args) == 1 y (orden == "version" o orden == "--version" o orden == "-V"):
     imprimir("rau {VERSION} (escrito en Rau)")
+sino si orden == "ejecutar" y largo(args) >= 2:
+    salir(ejecutar_archivo(args[1], resto(args, 2), con_tiempo))
+sino si es_programa(orden):
+    salir(ejecutar_archivo(orden, resto(args, 1), con_tiempo))
 sino si orden == "comprobar" y largo(args) == 2:
     si comprobar_archivo(args[1]).bien:
         imprimir("✔ `{args[1]}` no tiene errores")
     sino:
         salir(1)
 sino si orden == "compilar" y largo(args) == 2:
-    si no compilar_archivo(args[1], salida_por_defecto(args[1])):
+    si salida_por_defecto(args[1]) == args[1]:
+        imprimir_error("error: la salida `{args[1]}` sobrescribiría el programa; usa `-o`")
+        salir(1)
+    si no compilar_archivo(args[1], salida_por_defecto(args[1]), falso):
         salir(1)
 sino si orden == "compilar" y largo(args) == 4 y args[2] == "-o":
-    si no compilar_archivo(args[1], args[3]):
+    si no compilar_archivo(args[1], args[3], falso):
         salir(1)
+sino si orden == "wasm" y largo(args) == 2:
+    si no wasm_archivo(args[1], sin_extension(args[1])):
+        salir(1)
+sino si orden == "wasm" y largo(args) == 4 y args[2] == "-o":
+    si no wasm_archivo(args[1], args[3]):
+        salir(1)
+sino si orden == "formato" y largo(args) == 2:
+    si no formato_archivo(args[1], ""):
+        salir(1)
+sino si orden == "formato" y largo(args) == 3 y (args[2] == "--comprobar" o args[2] == "--stdout"):
+    si no formato_archivo(args[1], args[2]):
+        salir(1)
+sino si orden == "instalar" y largo(args) == 1:
+    manifiesto = buscar_manifiesto("")
+    si no manifiesto.hay:
+        imprimir_error("error: no hay ningún rau.toml en esta carpeta ni en las superiores")
+        salir(1)
+    si manifiesto.error != "":
+        imprimir_error("error: {manifiesto.error}")
+        salir(1)
+    si no instalar_dependencias(manifiesto):
+        salir(1)
+sino si orden == "lsp" y largo(args) == 1:
+    salir(servir_lsp())
 sino:
-    imprimir("argumentos no válidos\n")
+    imprimir_error("argumentos no válidos\n")
     mostrar_ayuda()
     salir(2)

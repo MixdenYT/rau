@@ -1,0 +1,1 @@
+El número hasta 20000 con más divisores es 15120: tiene 80

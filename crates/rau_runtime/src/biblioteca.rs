@@ -39,6 +39,64 @@ pub fn salir(codigo: i64) -> ! {
     std::process::exit((codigo & 255) as i32)
 }
 
+/// `ejecutar_programa(programa, argumentos)`: ejecuta otro programa (se busca en `PATH` si no lleva carpeta) con esos
+/// argumentos, espera a que termine y devuelve su código de salida (128 + la señal si lo paró una). Escribe y lee
+/// donde este programa.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn ejecutar_programa(programa: &str, argumentos: &[&str]) -> Result<i64, String> {
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    let estado = std::process::Command::new(programa).args(argumentos).status().map_err(|_| format!("no se pudo ejecutar \"{programa}\""))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(s) = estado.signal() {
+            return Ok(128 + s as i64);
+        }
+    }
+    Ok(estado.code().unwrap_or(1) as u32 as i64)
+}
+
+/// En WebAssembly no se puede ejecutar otro programa.
+#[cfg(target_arch = "wasm32")]
+pub fn ejecutar_programa(programa: &str, _argumentos: &[&str]) -> Result<i64, String> {
+    Err(format!("no se pudo ejecutar \"{programa}\""))
+}
+
+/// `imprimir_error(mensaje)`: el texto y un salto de línea, por la salida de errores. Antes se vacía `salida`, para
+/// que lo ya impreso quede delante. En WebAssembly lo escribe el anfitrión; si no sabe, va a la salida normal.
+pub fn imprimir_error(mensaje: &str, salida: &mut dyn std::io::Write) {
+    let _ = salida.flush();
+    #[cfg(not(target_arch = "wasm32"))]
+    eprintln!("{mensaje}");
+    #[cfg(all(target_arch = "wasm32", feature = "sistema"))]
+    if crate::wasm::sistema::escribir_error(format!("{mensaje}\n").as_bytes()) {
+        return;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = writeln!(salida, "{mensaje}");
+        let _ = salida.flush();
+    }
+}
+
+/// `crear_carpeta(ruta)`: crea la carpeta y las que falten por encima; no pasa nada si ya existe.
+pub fn crear_carpeta(ruta: &str) -> Result<(), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    let r = std::fs::create_dir_all(ruta).ok();
+    #[cfg(target_arch = "wasm32")]
+    let r: Option<()> = None;
+    r.ok_or_else(|| format!("no se pudo crear la carpeta \"{ruta}\""))
+}
+
+/// `borrar_archivo(ruta)`: borra el archivo.
+pub fn borrar_archivo(ruta: &str) -> Result<(), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    let r = std::fs::remove_file(ruta).ok();
+    #[cfg(target_arch = "wasm32")]
+    let r: Option<()> = None;
+    r.ok_or_else(|| format!("no se pudo borrar el archivo \"{ruta}\""))
+}
+
 /// Fija la semilla: a partir de ahí la secuencia de números aleatorios es siempre la misma.
 pub fn semilla(n: i64) {
     ESTADO.with(|e| e.set(n as u64));
@@ -121,7 +179,9 @@ pub fn potencia_entero(a: i64, b: i64) -> Result<i64, String> {
 }
 
 pub fn potencia_decimal(a: f64, b: f64) -> Result<f64, String> {
-    let r = a.powf(b);
+    // La de fdlibm, como la trigonometría: `f64::powf` usa la del sistema, que no da lo mismo en todos (el último
+    // dígito puede cambiar de Linux a Windows, y respecto a WebAssembly y al runtime escrito en Rau).
+    let r = libm::pow(a, b);
     if r.is_nan() && !a.is_nan() && !b.is_nan() {
         return Err(format!("{} elevado a {} no es un número real", formatear_decimal(a), formatear_decimal(b)));
     }
@@ -179,6 +239,18 @@ pub fn leer_linea(mensaje: &str, salida: &mut dyn Write, entrada: &mut dyn BufRe
     Ok(linea)
 }
 
+/// `leer_entrada(n)`: hasta `n` bytes de la entrada (los que haya ya, o los primeros que lleguen); ninguno si se acabó.
+pub fn leer_entrada(n: i64, entrada: &mut dyn BufRead) -> Result<Vec<u8>, String> {
+    if n <= 0 {
+        return Ok(Vec::new());
+    }
+    let hay = entrada.fill_buf().map_err(|e| format!("no se pudo leer la entrada: {e}"))?;
+    let cuantos = hay.len().min(n as usize);
+    let bytes = hay[..cuantos].to_vec();
+    entrada.consume(cuantos);
+    Ok(bytes)
+}
+
 // ---------- Archivos ----------
 
 fn motivo(e: &std::io::Error) -> String {
@@ -221,7 +293,15 @@ mod archivos {
         if al_final {
             std::fs::OpenOptions::new().append(true).create(true).open(ruta).and_then(|mut f| f.write_all(datos))
         } else {
-            std::fs::write(ruta, datos)
+            std::fs::write(ruta, datos)?;
+            // Un ejecutable (empieza por 0x7F "ELF") se deja con permiso de ejecución, como hace el runtime de
+            // los ejecutables de código máquina propio (`herramientas/sistema_linux_x64.s`).
+            #[cfg(unix)]
+            if datos.starts_with(b"\x7fELF") {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(ruta, std::fs::Permissions::from_mode(0o755))?;
+            }
+            Ok(())
         }
     }
 
@@ -340,9 +420,43 @@ pub fn separar_argumentos(b: &[u8]) -> Vec<String> {
     r
 }
 
+/// Por qué no se pudo leer `ruta`. Se mira después de fallar, con las mismas preguntas que hace el runtime escrito
+/// en Rau (`runtime/archivos.rau`), para que el mensaje sea el mismo en todos los motores y en español.
+fn motivo_de_lectura(ruta: &str, e: &std::io::Error) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let camino = std::path::Path::new(ruta);
+        if camino.is_dir() {
+            return "es una carpeta".into();
+        }
+        if !camino.exists() {
+            return "no existe".into();
+        }
+    }
+    motivo(e)
+}
+
+/// Por qué no se pudo escribir `ruta` (como `motivo_de_lectura`).
+fn motivo_de_escritura(ruta: &str, e: &std::io::Error) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if std::path::Path::new(ruta).is_dir() {
+            return "es una carpeta".into();
+        }
+        // La carpeta en la que iría: lo de antes de la última barra (sin barra, la carpeta en la que se está).
+        if let Some(barra) = ruta.rfind('/') {
+            let carpeta = if barra == 0 { "/" } else { &ruta[..barra] };
+            if !std::path::Path::new(carpeta).is_dir() {
+                return "no existe la carpeta".into();
+            }
+        }
+    }
+    motivo(e)
+}
+
 pub fn leer_archivo(ruta: &str) -> Result<String, String> {
-    let texto = archivos::leer(ruta).and_then(|b| String::from_utf8(b).map_err(|_| std::io::Error::new(ErrorKind::InvalidData, "stream did not contain valid UTF-8")));
-    texto.map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo(&e)))
+    let bytes = archivos::leer(ruta).map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo_de_lectura(ruta, &e)))?;
+    String::from_utf8(bytes).map_err(|_| format!("no se pudo leer el archivo \"{ruta}\": no es texto UTF-8 válido"))
 }
 
 pub fn escribir_archivo(ruta: &str, contenido: &str) -> Result<(), String> {
@@ -350,15 +464,15 @@ pub fn escribir_archivo(ruta: &str, contenido: &str) -> Result<(), String> {
 }
 
 pub fn agregar_archivo(ruta: &str, contenido: &str) -> Result<(), String> {
-    archivos::escribir(ruta, contenido.as_bytes(), true).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo(&e)))
+    archivos::escribir(ruta, contenido.as_bytes(), true).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo_de_escritura(ruta, &e)))
 }
 
 pub fn leer_bytes(ruta: &str) -> Result<Vec<u8>, String> {
-    archivos::leer(ruta).map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo(&e)))
+    archivos::leer(ruta).map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo_de_lectura(ruta, &e)))
 }
 
 pub fn escribir_bytes(ruta: &str, bytes: &[u8]) -> Result<(), String> {
-    archivos::escribir(ruta, bytes, false).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo(&e)))
+    archivos::escribir(ruta, bytes, false).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo_de_escritura(ruta, &e)))
 }
 
 /// El carácter de un código Unicode, si lo es.

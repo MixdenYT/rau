@@ -13,7 +13,7 @@ import markdown
 
 RAIZ = Path(__file__).resolve().parent.parent
 SALIDA = Path(sys.argv[1]) if len(sys.argv) > 1 else RAIZ / "web" / "sitio"
-REPO = "https://github.com/MixdenYT/ara"
+REPO = "https://github.com/MixdenYT/rau"
 
 # (archivo de origen, página de salida, título, texto del menú)
 PAGINAS = [
@@ -31,7 +31,7 @@ INTEGRADAS = set(
     "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo "
     "escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar "
     "invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar "
-    "bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada avisar argumentos_del_programa salir".split()
+    "bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada avisar argumentos_del_programa salir ejecutar_programa crear_carpeta borrar_archivo leer_entrada imprimir_error liberar_ciclos".split()
 )
 TIPOS = {"booleano", "lista", "diccionario"} | {"entero", "decimal", "texto"}
 TOKEN = re.compile(
@@ -226,7 +226,7 @@ para i en rango(10):
     imprimir("fib({i}) =", fibonacci(i))
 """
 
-INSTALAR = """git clone https://github.com/MixdenYT/ara.git
+INSTALAR = """git clone https://github.com/MixdenYT/rau.git
 cd rau
 cargo install --path crates/rau_cli"""
 

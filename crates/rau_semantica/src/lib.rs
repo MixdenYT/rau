@@ -11,7 +11,7 @@ mod paralelo;
 pub mod tipos;
 
 use rau_sintaxis::ast::{self, ExprK, OpBin, OpUn, SentenciaK, Span};
-use rau_sintaxis::Diagnostico;
+use rau_sintaxis::{pistas, Diagnostico};
 use hir::{Arit, Cmp, Expr, Lib, Mat, Op, Pos, Sent};
 use std::collections::{HashMap, HashSet};
 use tipos::Tipo;
@@ -28,8 +28,23 @@ pub const INTEGRADAS: &[&str] = &[
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
     "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico", "retrollamada", "avisar",
-    "argumentos_del_programa", "salir",
+    "argumentos_del_programa", "salir", "ejecutar_programa", "crear_carpeta", "borrar_archivo", "leer_entrada", "imprimir_error", "liberar_ciclos",
 ];
+
+/// Las integradas que son parte del lenguaje (conversiones, `para … en rango`, `imprimir`, lo de los juegos): un programa
+/// no puede definir una función con su nombre. Con el de cualquier otra sí: se usa la del programa, con un aviso
+/// (así añadir una integrada no rompe los programas que ya tenían una función con ese nombre).
+pub const INTEGRADAS_FIJAS: &[&str] = &["imprimir", "texto", "entero", "decimal", "rango", "retrollamada", "avisar", "esperar"];
+
+/// Los avisos de un programa: cosas que no son errores pero conviene saber. Hoy, las funciones que se llaman como una
+/// integrada.
+pub fn avisos(prog: &ast::Programa) -> Vec<Diagnostico> {
+    prog.funciones.iter()
+        .filter(|f| INTEGRADAS.contains(&f.nombre.as_str()) && !INTEGRADAS_FIJAS.contains(&f.nombre.as_str()))
+        .map(|f| Diagnostico::new(format!("`{}` también es una función integrada", f.nombre), f.nombre_span.clone(), "aquí se usa la del programa")
+            .con_nota(format!("las llamadas a `{}` de este programa usan esta función, no la integrada", f.nombre)))
+        .collect()
+}
 
 /// Constantes de la biblioteca estándar. Un programa puede definir las suyas con el mismo nombre.
 const CONSTANTES_ESTANDAR: &[(&str, f64)] = &[("PI", std::f64::consts::PI), ("E", std::f64::consts::E)];
@@ -119,6 +134,8 @@ struct Comprobador {
     /// Cada `paralelo para` (su cabecera) con las funciones a las que llama: se comprueban al final, con todas ya bajadas.
     paralelos: Vec<(std::ops::Range<usize>, Vec<u32>)>,
     errores: Vec<Diagnostico>,
+    /// Las funciones del programa que se llaman como una integrada: se usan ellas.
+    propias: HashSet<String>,
 }
 
 /// Lo que hay detrás de `objeto.nombre`: un campo de una estructura o una propiedad de un tipo externo.
@@ -138,7 +155,7 @@ pub fn comprobar(prog: &ast::Programa) -> Result<hir::Programa, Vec<Diagnostico>
 
 /// Como `comprobar`, pero sin optimizar la HIR (para comparar en las pruebas).
 pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Vec<Diagnostico>> {
-    let mut c = Comprobador { firmas: HashMap::new(), estructuras: HashMap::new(), enums: HashMap::new(), consts: HashMap::new(), globales: HashMap::new(), tipos_globales: Vec::new(), modulos: HashMap::new(), exhaustivos: HashSet::new(), constructores: HashMap::new(), ext: Default::default(), clases_de_script: Vec::new(), clase: None, clases_hir: Vec::new(), paralelos: Vec::new(), errores: Vec::new() };
+    let mut c = Comprobador { firmas: HashMap::new(), estructuras: HashMap::new(), enums: HashMap::new(), consts: HashMap::new(), globales: HashMap::new(), tipos_globales: Vec::new(), modulos: HashMap::new(), exhaustivos: HashSet::new(), constructores: HashMap::new(), ext: Default::default(), clases_de_script: Vec::new(), clase: None, clases_hir: Vec::new(), paralelos: Vec::new(), errores: Vec::new(), propias: HashSet::new() };
 
     for m in &prog.modulos {
         c.modulos.entry(m.nombre.clone()).or_default().extend(m.miembros.iter().cloned());
@@ -297,8 +314,11 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
             continue;
         }
         if INTEGRADAS.contains(&f.nombre.as_str()) {
-            c.error(Diagnostico::new(format!("`{}` es una función integrada", f.nombre), f.nombre_span.clone(), "elige otro nombre"));
-            continue;
+            if INTEGRADAS_FIJAS.contains(&f.nombre.as_str()) || i >= prog.funciones.len() {
+                c.error(Diagnostico::new(format!("`{}` es una función integrada", f.nombre), f.nombre_span.clone(), "elige otro nombre"));
+                continue;
+            }
+            c.propias.insert(f.nombre.clone());
         }
         if c.estructuras.contains_key(&f.nombre) || c.enums.contains_key(&f.nombre) || c.consts.contains_key(&f.nombre) {
             c.error(Diagnostico::new(format!("`{}` ya es el nombre de una estructura, enumeración o constante", f.nombre), f.nombre_span.clone(), "elige otro nombre"));
@@ -352,7 +372,11 @@ pub fn comprobar_sin_optimizar(prog: &ast::Programa) -> Result<hir::Programa, Ve
     funciones.extend(con_constructor.iter().map(|(nombre, pos)| c.constructor(nombre, *pos)));
     funciones.extend(de_clases);
     cuerpo.extend(c.bloque(&prog.sentencias, &mut amb));
-    cuerpo.extend(c.tipos_globales.iter().enumerate().filter(|(_, t)| t.es_contado()).map(|(i, t)| Sent::SoltarGlobal(i as u32, *t)));
+    // Al acabar el programa se sueltan las globales. En un juego (un programa con clases) no: el código principal
+    // solo las inicia, y los objetos que el anfitrión crea después las siguen usando.
+    if prog.clases.is_empty() {
+        cuerpo.extend(c.tipos_globales.iter().enumerate().filter(|(_, t)| t.es_contado()).map(|(i, t)| Sent::SoltarGlobal(i as u32, *t)));
+    }
     funciones.extend(c.funciones_de_avisos());
     funciones.push(hir::Funcion { nombre: "<principal>".into(), pos: Pos::NINGUNA, n_params: 0, tipos_locales: amb.tipos, retorno: Tipo::Nada, cuerpo });
 
@@ -589,7 +613,7 @@ impl Comprobador {
             let d = if usados.is_empty() {
                 Diagnostico::new(format!("la variante `{}.{v}` no lleva datos", en.nombre), span.clone(), "quita los paréntesis")
             } else {
-                Diagnostico::new(format!("la variante `{}.{v}` lleva {} dato(s) ({}), pero recibe {n_args}", en.nombre, usados.len(), datos.join(", ")), span.clone(), "número de datos incorrecto")
+                Diagnostico::new(format!("la variante `{}.{v}` lleva {} ({}), pero recibe {n_args}", en.nombre, pistas::cuantos(usados.len(), "dato"), datos.join(", ")), span.clone(), "número de datos incorrecto")
                     .con_nota(format!("se crea así: `{}.{v}({})`", en.nombre, datos.join(", ")))
             };
             self.error(d);
@@ -687,8 +711,10 @@ impl Comprobador {
 
     fn tipo_anot(&mut self, t: &ast::TipoAnot) -> Tipo {
         self.buscar_tipo(&t.nombre).unwrap_or_else(|| {
-            self.error(Diagnostico::new(format!("tipo desconocido `{}`", t.nombre), t.span.clone(), "este tipo no existe")
-                .con_nota("los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)"));
+            let nota = pistas::nota_de_traduccion(&t.nombre).unwrap_or_else(|| {
+                "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)".into()
+            });
+            self.error(Diagnostico::new(format!("tipo desconocido `{}`", t.nombre), t.span.clone(), "este tipo no existe").con_nota(nota));
             Tipo::Error
         })
     }
@@ -948,7 +974,7 @@ impl Comprobador {
                     let d = if usados.is_empty() {
                         Diagnostico::new(format!("la variante `{}.{v}` no lleva datos", en.nombre), p.span.clone(), "quita los paréntesis")
                     } else {
-                        Diagnostico::new(format!("la variante `{}.{v}` lleva {} dato(s) ({}), pero el patrón nombra {}", en.nombre, usados.len(), datos.join(", "), args.len()), p.span.clone(), "número de datos incorrecto")
+                        Diagnostico::new(format!("la variante `{}.{v}` lleva {} ({}), pero el patrón nombra {}", en.nombre, pistas::cuantos(usados.len(), "dato"), datos.join(", "), args.len()), p.span.clone(), "número de datos incorrecto")
                             .con_nota("usa `_` para los datos que no necesites")
                     };
                     self.error(d);
@@ -1430,7 +1456,7 @@ impl Comprobador {
     /// Comprueba que una función matemática recibe `n` argumentos numéricos.
     fn args_numericos(&mut self, nombre: &str, args: &[ast::Expr], n: usize, span: &Span, amb: &mut Ambito) -> Option<Vec<(Expr, Tipo)>> {
         if args.len() != n {
-            self.error(Diagnostico::new(format!("`{nombre}` espera {n} argumento(s), pero recibe {}", args.len()), span.clone(), "número de argumentos incorrecto"));
+            self.error(Diagnostico::new(format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(n, "argumento"), args.len()), span.clone(), "número de argumentos incorrecto"));
             return None;
         }
         let a: Vec<_> = args.iter().map(|x| (self.expr(x, amb), &x.span)).collect();
@@ -1505,6 +1531,13 @@ impl Comprobador {
                         d = d.con_nota(format!("`{n}` es una función; para llamarla escribe `{n}(...)`"));
                     } else if self.modulos.contains_key(n) {
                         d = d.con_nota(format!("`{n}` es un módulo; para usar algo de él escribe `{n}.nombre`"));
+                    } else if let Some(nota) = pistas::nota_de_traduccion(n) {
+                        d = d.con_nota(nota);
+                    } else if let Some(nota) = pistas::nota_de_parecido(
+                        n,
+                        amb.locales.keys().chain(self.consts.keys()).chain(self.globales.keys()).map(String::as_str).chain(CONSTANTES_ESTANDAR.iter().map(|(c, _)| *c)),
+                    ) {
+                        d = d.con_nota(nota);
                     } else if !amb.es_principal {
                         d = d.con_nota("las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`");
                     }
@@ -1512,13 +1545,13 @@ impl Comprobador {
                     error
                 }
             },
-            ExprK::Llamada { nombre, nombre_span, args } => match nombre.as_str() {
+            ExprK::Llamada { nombre, nombre_span, args } => match if self.propias.contains(nombre) { "" } else { nombre.as_str() } {
                 "retrollamada" => self.retrollamada(args, &e.span),
                 "avisar" => self.avisar(args, &e.span, amb),
                 "esperar" if self.ext.esperar.is_some() => {
                     // La implementa el programa: es una función más.
                     if args.len() != 1 {
-                        self.error(Diagnostico::new(format!("`esperar` espera 1 argumento(s), pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
+                        self.error(Diagnostico::new(format!("`esperar` espera 1 argumento, pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
                         return error;
                     }
                     let (h, t) = self.expr_con_esperado(&args[0], amb, Some(Tipo::Decimal));
@@ -1638,7 +1671,7 @@ impl Comprobador {
                 "leer_archivo" | "escribir_archivo" | "agregar_archivo" | "existe_archivo" | "mayusculas" | "minusculas" | "recortar"
                 | "reemplazar" | "dividir" | "unir" | "aleatorio" | "aleatorio_entre" | "semilla" | "ahora" | "esperar"
                 | "tcp_escuchar" | "tcp_puerto" | "tcp_aceptar" | "tcp_leer" | "tcp_enviar" | "tcp_enviar_archivo" | "tcp_cerrar" | "entorno" | "tamano_archivo" | "modificado_archivo" | "http_obtener" | "crear_fecha" | "formatear_fecha" | "tcp_enviar_archivo_gzip" | "http_pedir" | "formatear_fecha_en" | "tcp_esperar"
-                | "bytes" | "texto_de_bytes" | "leer_bytes" | "escribir_bytes" | "es_letra" | "es_alfanumerico" | "argumentos_del_programa" | "salir" => {
+                | "bytes" | "texto_de_bytes" | "leer_bytes" | "escribir_bytes" | "es_letra" | "es_alfanumerico" | "argumentos_del_programa" | "salir" | "ejecutar_programa" | "crear_carpeta" | "borrar_archivo" | "leer_entrada" | "imprimir_error" | "liberar_ciclos" => {
                     let (l, params, resultado): (Lib, &[Tipo], Tipo) = match nombre.as_str() {
                         "leer_archivo" => (Lib::LeerArchivo, &[Tipo::Texto], Tipo::Texto),
                         "escribir_archivo" => (Lib::EscribirArchivo, &[Tipo::Texto, Tipo::Texto], Tipo::Nada),
@@ -1679,10 +1712,16 @@ impl Comprobador {
                         "es_alfanumerico" => (Lib::EsAlfanumerico, &[Tipo::Entero], Tipo::Booleano),
                         "argumentos_del_programa" => (Lib::Argumentos, &[], Tipo::ListaTexto),
                         "salir" => (Lib::Salir, &[Tipo::Entero], Tipo::Nada),
+                        "crear_carpeta" => (Lib::CrearCarpeta, &[Tipo::Texto], Tipo::Nada),
+                        "borrar_archivo" => (Lib::BorrarArchivo, &[Tipo::Texto], Tipo::Nada),
+                        "leer_entrada" => (Lib::LeerEntrada, &[Tipo::Entero], Tipo::ListaEntero),
+                        "imprimir_error" => (Lib::ImprimirError, &[Tipo::Texto], Tipo::Nada),
+                        "liberar_ciclos" => (Lib::LiberarCiclos, &[], Tipo::Entero),
+                        "ejecutar_programa" => (Lib::EjecutarPrograma, &[Tipo::Texto, Tipo::ListaTexto], Tipo::Entero),
                         _ => (Lib::Unir, &[Tipo::ListaTexto, Tipo::Texto], Tipo::Texto),
                     };
                     if args.len() != params.len() {
-                        self.error(Diagnostico::new(format!("`{nombre}` espera {} argumento(s), pero recibe {}", params.len(), args.len()), e.span.clone(), "número de argumentos incorrecto"));
+                        self.error(Diagnostico::new(format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(params.len(), "argumento"), args.len()), e.span.clone(), "número de argumentos incorrecto"));
                         return error;
                     }
                     let hs = args.iter().zip(params).enumerate().map(|(i, (a, &tp))| {
@@ -1795,7 +1834,7 @@ impl Comprobador {
                         let params = self.firmas[&format!("{nombre}.crear")].params[1..].to_vec();
                         if args.len() != params.len() {
                             self.error(Diagnostico::new(
-                                format!("`{nombre}` espera {} argumento(s), pero recibe {}", params.len(), args.len()),
+                                format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(params.len(), "argumento"), args.len()),
                                 e.span.clone(), "número de argumentos incorrecto")
                                 .con_nota(format!("`{nombre}` tiene constructor propio: recibe los argumentos de `crear`, sin `este`")));
                             return error;
@@ -1811,7 +1850,7 @@ impl Comprobador {
                         if args.len() != est.campos.len() {
                             let campos: Vec<&str> = est.campos.iter().map(|(n, _)| n.as_str()).collect();
                             self.error(Diagnostico::new(
-                                format!("`{nombre}` tiene {} campo(s) ({}), pero recibe {} valor(es)", est.campos.len(), campos.join(", "), args.len()),
+                                format!("`{nombre}` tiene {} ({}), pero recibe {}", pistas::cuantos(est.campos.len(), "campo"), campos.join(", "), pistas::cuantos(args.len(), "valor")),
                                 e.span.clone(), "número de valores incorrecto")
                                 .con_nota(format!("se crea con todos sus campos, en orden: `{nombre}({})`", campos.join(", "))));
                             return error;
@@ -1823,12 +1862,19 @@ impl Comprobador {
                         return (Expr::Nueva(est.indice, hs, Tipo::Estructura(est.nombre)), Tipo::Estructura(est.nombre));
                     }
                     let Some(firma) = self.firmas.get(nombre).cloned() else {
-                        self.error(Diagnostico::new(format!("la función `{nombre}` no existe"), nombre_span.clone(), "nombre desconocido"));
+                        let mut d = Diagnostico::new(format!("la función `{nombre}` no existe"), nombre_span.clone(), "nombre desconocido");
+                        let nota = pistas::nota_de_traduccion(nombre).or_else(|| {
+                            pistas::nota_de_parecido(nombre, self.firmas.keys().map(String::as_str).chain(pistas::FUNCIONES_COMUNES.iter().copied()))
+                        });
+                        if let Some(nota) = nota {
+                            d = d.con_nota(nota);
+                        }
+                        self.error(d);
                         return error;
                     };
                     if args.len() != firma.params.len() {
                         self.error(Diagnostico::new(
-                            format!("`{nombre}` espera {} argumento(s), pero recibe {}", firma.params.len(), args.len()),
+                            format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(firma.params.len(), "argumento"), args.len()),
                             e.span.clone(), "número de argumentos incorrecto"));
                         return error;
                     }
@@ -1894,7 +1940,7 @@ impl Comprobador {
                 };
                 if args.len() + 1 != firma.params.len() {
                     self.error(Diagnostico::new(
-                        format!("`{nombre}` espera {} argumento(s), pero recibe {}", firma.params.len() - 1, args.len()),
+                        format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(firma.params.len() - 1, "argumento"), args.len()),
                         e.span.clone(), "número de argumentos incorrecto"));
                     return error;
                 }

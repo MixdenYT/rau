@@ -117,7 +117,7 @@ q = p                            # las estructuras se comparten, como las listas
 
 Los campos pueden ser de cualquier tipo, incluidas otras estructuras (`l.fin.x = 10`) y listas, y puedes hacer `lista[Punto]`. Una estructura no puede contenerse a sí misma. Una variable declarada en una rama que no se ejecutó no tiene objeto: usarla es un error de ejecución con su posición.
 
-Dos objetos del mismo tipo se comparan con `==` y `!=` campo a campo, como las `dataclass` de Python: `Punto(1, 2) == Punto(1, 2)` es `verdadero` aunque sean objetos distintos. La comparación entra en las listas y estructuras que contengan (también vale `[p, q] == [r, s]`). No se pueden comparar las estructuras que tengan diccionarios. Las referencias circulares a través de listas pueden dejar memoria sin liberar, y compararlas da un error.
+Dos objetos del mismo tipo se comparan con `==` y `!=` campo a campo, como las `dataclass` de Python: `Punto(1, 2) == Punto(1, 2)` es `verdadero` aunque sean objetos distintos. La comparación entra en las listas y estructuras que contengan (también vale `[p, q] == [r, s]`). No se pueden comparar las estructuras que tengan diccionarios. Los datos que se apuntan en círculo (un nodo que está en la lista de sus propios vecinos) se liberan solos, algo más tarde que los demás, cuando pasa el recolector de ciclos (`liberar_ciclos()` lo llama en el momento); compararlos da un error.
 
 ### Constructor propio: `crear`
 
@@ -344,6 +344,8 @@ func mayor(a: entero, b: entero) -> entero:
 | Función | Descripción |
 |---|---|
 | `imprimir(a, b, …)` | Muestra los valores separados por espacios |
+| `imprimir_error(mensaje)` | Escribe el texto (y un salto de línea) por la salida de errores, no por la normal: para avisos y errores de un programa cuya salida se guarda o se pasa a otro (`programa > datos.txt`) |
+| `liberar_ciclos()` | Libera ahora los datos que solo se sostienen entre sí (los que se apuntan en círculo) y devuelve cuántos objetos eran. No hace falta llamarla: Rau lo hace solo cada cierto tiempo y al terminar; sirve para elegir el momento (al acabar un nivel de un juego, por ejemplo) |
 | `texto(x)` | Convierte cualquier valor a texto |
 | `agregar(lista, x)` | Añade `x` al final de la lista |
 | `entero(x)` | De `decimal` (trunca), `texto` (lo interpreta), `booleano` (0 o 1) o una variante de una enumeración (su posición) |
@@ -394,7 +396,11 @@ Authorization: Bearer ..."`). Pensada para APIs: espera hasta 10 minutos (10 s p
 | `modificado_archivo(ruta)` | Última modificación del archivo, en segundos desde 1970 |
 | `entorno(nombre)` | Valor de una variable de entorno, o `""` si no existe |
 | `salir(código)` | Termina el programa en ese momento con ese código de salida (de 0 a 255; 0 es «todo bien»). Es lo que mira quien lo ejecutó: la terminal, un script o la integración continua. |
-| `argumentos_del_programa()` | Lo que se escribió detrás del programa al ejecutarlo, como `lista[texto]`: con `rau programa.rau uno "dos tres"`, `["uno", "dos tres"]` (también con un ejecutable de `rau compilar`). Sin el nombre del programa. En WebAssembly lo da el anfitrión (`node rau.mjs programa.wasm rau_runtime_sistema.wasm -- uno dos`); en los ejecutables nativos de Linux y de Windows ARM64 todavía es una lista vacía |
+| `argumentos_del_programa()` | Lo que se escribió detrás del programa al ejecutarlo, como `lista[texto]`: con `rau programa.rau uno "dos tres"`, `["uno", "dos tres"]` (también con un ejecutable de `rau compilar`). Sin el nombre del programa. En WebAssembly lo da el anfitrión (`node rau.mjs programa.wasm rau_runtime_sistema.wasm -- uno dos`); en los ejecutables nativos de Windows ARM64 todavía es una lista vacía |
+| `crear_carpeta(ruta)` | Crea la carpeta y las que falten por encima: `crear_carpeta("datos/2026")`. No pasa nada si ya existe |
+| `borrar_archivo(ruta)` | Borra un archivo. Falla si no existe |
+| `leer_entrada(n)` | Hasta `n` bytes de la entrada estándar, tal cual, como `lista[entero]`: los que haya ya (o los primeros que lleguen, esperando si hace falta). Una lista vacía si la entrada se acabó. Para protocolos que no van por líneas (`rau lsp` lee así los mensajes del editor); para leer líneas, `leer()` |
+| `ejecutar_programa(programa, argumentos)` | Ejecuta otro programa con esos argumentos (`lista[texto]`), espera a que termine y devuelve su código de salida: `ejecutar_programa("git", ["status"])`. Se busca en `PATH` si no lleva carpeta; escribe y lee donde tu programa. Falla si no se puede ejecutar |
 | `PI`, `E` | Constantes matemáticas (un programa puede definir las suyas con esos nombres) |
 
 Ejemplo de entrada y matemáticas:
@@ -407,7 +413,7 @@ radio = decimal(leer("Radio: "))     # decimal("") da error: el usuario debe esc
 imprimir("Hola, {nombre}. Área: {PI * potencia(radio, 2)}")
 ```
 
-Los nombres de las funciones integradas están reservados: no se pueden usar para definir funciones propias.
+Si defines una función con el nombre de una integrada, tu programa usa la tuya y el compilador te avisa («`largo` también es una función integrada»). Solo están reservados del todo `imprimir`, `texto`, `entero`, `decimal`, `rango`, `retrollamada`, `avisar` y `esperar`.
 
 ## Paquetes y dependencias
 

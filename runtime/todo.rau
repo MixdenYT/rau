@@ -5,6 +5,7 @@ importar contexto
 importar listas
 importar objetos
 importar diccionarios
+importar ciclos
 importar numeros
 importar decimales
 importar potencias
@@ -14,6 +15,7 @@ importar unicode
 importar fechas
 importar red
 importar archivos
+importar lugar
 
 # Un contexto nuevo para ejecutar un programa. Vive hasta el final (cada ejecución crea el suyo).
 func rau_wasm_ctx() -> entero:
@@ -31,4 +33,5 @@ func iniciar():
     cifras = reservar(24)
     tira_mensaje = tira_nueva()
     tira_temporal = tira_nueva()
+    iniciar_ciclos()
     iniciar_decimales()

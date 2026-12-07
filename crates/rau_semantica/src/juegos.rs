@@ -5,7 +5,7 @@ use crate::hir::{self, Cmp, Expr, Op, Pos, Sent};
 use crate::tipos::Tipo;
 use crate::{valor_inicial, Ambito, Comprobador, Estr, Firma, INTEGRADAS, TIPOS_INTEGRADOS};
 use rau_sintaxis::ast::{self, ExprK, ExternaK, Span};
-use rau_sintaxis::Diagnostico;
+use rau_sintaxis::{pistas, Diagnostico};
 
 /// Lo registrado de las declaraciones `externa`.
 #[derive(Default)]
@@ -117,7 +117,7 @@ impl Comprobador {
                     }
                     let mismas = self.ext.funciones.entry(e.nombre.clone()).or_default();
                     if mismas.iter().any(|&i| self.ext.lista[i as usize].params.len() == tipos.len()) {
-                        self.error(Diagnostico::new(format!("`{}` ya está declarada con {} parámetro(s)", e.nombre, tipos.len()), e.nombre_span.clone(), "declaración repetida")
+                        self.error(Diagnostico::new(format!("`{}` ya está declarada con {}", e.nombre, pistas::cuantos(tipos.len(), "parámetro")), e.nombre_span.clone(), "declaración repetida")
                             .con_nota("las externas solo se pueden repetir con otro número de parámetros"));
                         continue;
                     }
@@ -189,7 +189,7 @@ impl Comprobador {
                 self.ext.funciones.get(&e.nombre).and_then(|v| v.iter().rev().find(|&&k| self.ext.lista[k as usize].params.len() == n)).map(|&k| Some(k))
             };
             let Some(i) = implementa else {
-                self.error(Diagnostico::new(format!("`{}` no está declarada con {n} parámetro(s)", e.nombre), e.nombre_span.clone(), "no hay nada que implementar")
+                self.error(Diagnostico::new(format!("`{}` no está declarada con {}", e.nombre, pistas::cuantos(n, "parámetro")), e.nombre_span.clone(), "no hay nada que implementar")
                     .con_nota(format!("un cuerpo implementa una externa del anfitrión ya declarada sin cuerpo: `externa func {}(...)` o `externa propiedad`", e.nombre)));
                 continue;
             };
@@ -309,7 +309,7 @@ impl Comprobador {
             aridades.sort();
             let aridades: Vec<String> = aridades.iter().map(usize::to_string).collect();
             let simple = nombre.rsplit('.').next().unwrap_or(nombre);
-            self.error(Diagnostico::new(format!("`{simple}` espera {} argumento(s), pero recibe {}", aridades.join(" o "), args.len()), span.clone(), "número de argumentos incorrecto"));
+            self.error(Diagnostico::new(format!("`{simple}` espera {} {}, pero recibe {}", aridades.join(" o "), if aridades.len() == 1 && aridades[0] == "1" { "argumento" } else { "argumentos" }, args.len()), span.clone(), "número de argumentos incorrecto"));
             return error;
         };
         let x = self.ext.lista[i as usize].clone();
@@ -376,7 +376,7 @@ impl Comprobador {
     fn llamar_metodo(&mut self, nombre: &str, firma: &Firma, este: Expr, args: &[ast::Expr], span: &Span, amb: &mut Ambito) -> (Expr, Tipo) {
         if args.len() + 1 != firma.params.len() {
             for a in args { self.expr(a, amb); }
-            self.error(Diagnostico::new(format!("`{nombre}` espera {} argumento(s), pero recibe {}", firma.params.len() - 1, args.len()), span.clone(), "número de argumentos incorrecto"));
+            self.error(Diagnostico::new(format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(firma.params.len() - 1, "argumento"), args.len()), span.clone(), "número de argumentos incorrecto"));
             return (Expr::Entero(0), Tipo::Error);
         }
         let mut hs = vec![este];
@@ -574,7 +574,7 @@ impl Comprobador {
                     continue;
                 };
                 if ev.params.len() > tipos.len() {
-                    self.error(Diagnostico::new(format!("el evento `{}` da {} dato(s), pero aquí se nombran {}", ev.evento, tipos.len(), ev.params.len()), ev.evento_span.clone(), "demasiados datos"));
+                    self.error(Diagnostico::new(format!("el evento `{}` da {}, pero aquí se nombran {}", ev.evento, pistas::cuantos(tipos.len(), "dato"), ev.params.len()), ev.evento_span.clone(), "demasiados datos"));
                     continue;
                 }
                 let mut amb = Ambito::nuevo(Tipo::Nada, false);
@@ -690,7 +690,7 @@ impl Comprobador {
             if clase.is_none() {
                 self.error(Diagnostico::new("`avisar` necesita un objeto de una clase de script", args[0].span.clone(), format!("esto es {t}")));
             } else if let Some(d) = datos {
-                self.error(Diagnostico::new(format!("el evento `{evento}` da {} dato(s), pero `avisar` recibe {}", d.len(), args.len() - 2), span.clone(), "número de datos incorrecto"));
+                self.error(Diagnostico::new(format!("el evento `{evento}` da {}, pero `avisar` recibe {}", pistas::cuantos(d.len(), "dato"), args.len() - 2), span.clone(), "número de datos incorrecto"));
             } else {
                 self.error(Diagnostico::new(format!("el evento `{evento}` no existe"), args[1].span.clone(), "evento desconocido"));
             }

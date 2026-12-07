@@ -228,6 +228,18 @@ pub enum Lib {
     Argumentos,
     /// `salir(código)`: termina el programa ya, con ese código de salida (0 a 255).
     Salir,
+    /// `ejecutar_programa(programa, argumentos)`: ejecuta otro programa, espera a que termine y devuelve su código de salida.
+    EjecutarPrograma,
+    /// `crear_carpeta(ruta)`: crea la carpeta y las que falten por encima.
+    CrearCarpeta,
+    /// `borrar_archivo(ruta)`: borra el archivo.
+    BorrarArchivo,
+    /// `leer_entrada(n)`: hasta `n` bytes de la entrada estándar (los que haya; ninguno si se acabó).
+    LeerEntrada,
+    /// `imprimir_error(mensaje)`: escribe el texto y un salto de línea en la salida de errores.
+    ImprimirError,
+    /// `liberar_ciclos()`: libera los datos que solo se sostienen entre sí y dice cuántos objetos eran.
+    LiberarCiclos,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

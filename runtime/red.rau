@@ -1,5 +1,7 @@
-# La red (`tcp_*`). En WebAssembly no hay: no se puede abrir ningún servidor, así que nunca existe ningún servidor
-# ni ninguna conexión, y cada función falla con el mismo mensaje que daría con un número que no es de nadie.
+# La red (`tcp_*`) donde no la hay (en WebAssembly): no se puede abrir ningún servidor, así que nunca existe ningún
+# servidor ni ninguna conexión, y cada función falla con el mismo mensaje que daría con un número que no es de
+# nadie. Las `rau_lib_tcp_*` están en `sin_sistema.rau` (que solo tiene esto) y en `red_linux.rau` (que en los
+# ejecutables de Linux abre servidores de verdad).
 importar textos
 importar contexto
 importar archivos
@@ -17,7 +19,7 @@ func no_hay_conexion(ctx: entero, h: entero) -> entero:
     tira_dato(t, dato(" no existe o ya se cerró"))
     devolver 0
 
-func rau_lib_tcp_escuchar(ctx: entero, puerto: entero) -> entero:
+func sin_red_escuchar(ctx: entero, puerto: entero) -> entero:
     t = fallo(ctx)
     si puerto < 0 o puerto > 65535:
         tira_dato(t, dato("el puerto "))
@@ -30,13 +32,13 @@ func rau_lib_tcp_escuchar(ctx: entero, puerto: entero) -> entero:
         tira_dato(t, sin_archivos())
     devolver 0
 
-func rau_lib_tcp_puerto(ctx: entero, h: entero) -> entero:
+func sin_red_puerto(ctx: entero, h: entero) -> entero:
     devolver no_es_un_servidor(ctx, h)
 
-func rau_lib_tcp_aceptar(ctx: entero, h: entero) -> entero:
+func sin_red_aceptar(ctx: entero, h: entero) -> entero:
     devolver no_es_un_servidor(ctx, h)
 
-func rau_lib_tcp_esperar(ctx: entero, h: entero, milisegundos: entero) -> entero:
+func sin_red_esperar(ctx: entero, h: entero, milisegundos: entero) -> entero:
     si milisegundos < 0 o milisegundos > 3600000:
         t = fallo(ctx)
         tira_entero(t, milisegundos)
@@ -44,21 +46,21 @@ func rau_lib_tcp_esperar(ctx: entero, h: entero, milisegundos: entero) -> entero
         devolver 0
     devolver no_es_un_servidor(ctx, h)
 
-func rau_lib_tcp_leer(ctx: entero, h: entero) -> entero:
+func sin_red_leer(ctx: entero, h: entero) -> entero:
     devolver no_hay_conexion(ctx, h)
 
 # Las tres de enviar consumen su texto.
-func rau_lib_tcp_enviar(ctx: entero, h: entero, contenido: entero) -> entero:
+func sin_red_enviar(ctx: entero, h: entero, contenido: entero) -> entero:
     rau_soltar(contenido)
     devolver no_hay_conexion(ctx, h)
 
-func rau_lib_tcp_enviar_archivo(ctx: entero, h: entero, ruta: entero) -> entero:
+func sin_red_enviar_archivo(ctx: entero, h: entero, ruta: entero) -> entero:
     rau_soltar(ruta)
     devolver no_hay_conexion(ctx, h)
 
-func rau_lib_tcp_enviar_archivo_gzip(ctx: entero, h: entero, ruta: entero) -> entero:
+func sin_red_enviar_archivo_gzip(ctx: entero, h: entero, ruta: entero) -> entero:
     rau_soltar(ruta)
     devolver no_hay_conexion(ctx, h)
 
-func rau_lib_tcp_cerrar(ctx: entero, h: entero) -> entero:
+func sin_red_cerrar(ctx: entero, h: entero) -> entero:
     devolver no_hay_conexion(ctx, h)

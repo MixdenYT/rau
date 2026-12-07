@@ -4,7 +4,7 @@
 ; `llamada` imita la instrucción `syscall` de Linux con las funciones de kernel32.dll: recibe el número en eax y los
 ; argumentos en rdi, rsi, rdx; devuelve en rax (un negativo si falla) y, como `syscall`, solo cambia rax, rcx y r11.
 ; Así el resto del código máquina es el mismo que en Linux: donde allí hay `syscall`, aquí hay `call llamada`.
-; Sabe: read (0), write (1), open (2), close (3), stat (4), lseek (8), mmap (9, solo reserva), 10 (no es mprotect:
+; Sabe: read (0), write (1), open (2), close (3), stat (4), lseek (8), mkdir (83), unlink (87), mmap (9, solo reserva), 10 (no es mprotect:
 ; confirma memoria ya reservada, que Windows no da hasta que se pide), exit (60), clock_gettime (228) y 500 (no existe
 ; en Linux: la línea de órdenes del proceso en UTF-8).
 ;
@@ -30,6 +30,7 @@ IAT_GetConsoleMode                  EQU 3F1130h
 IAT_WriteConsoleW                   EQU 3F1138h
 IAT_ReadConsoleW                    EQU 3F1140h
 IAT_GetLastError                    EQU 3F1148h
+IAT_CreateDirectoryW                EQU 3F1150h
 CONS_POS                            EQU 3F2000h
 CONS_BUF                            EQU 3F2010h
 CONS_CAP                            EQU 16384
@@ -101,6 +102,10 @@ llamada:
     je w_reloj
     cmp eax, 500
     je w_ordenes
+    cmp eax, 83
+    je w_mkdir
+    cmp eax, 87
+    je w_unlink
     mov rax, -38
 w_fin:
     movdqu xmm0, xmmword ptr [rbp-160]
@@ -430,6 +435,38 @@ w_ordenes:
     mov eax, eax
     jmp w_fin
 
+; mkdir(ruta): crea la carpeta; -17 si ya había algo con ese nombre (ERROR_ALREADY_EXISTS), como en Linux.
+w_mkdir:
+    ANCHA
+    lea rcx, [rsp+128]
+    xor edx, edx
+    LLAMAR IAT_CreateDirectoryW
+    test eax, eax
+    jnz w_cero
+    LLAMAR IAT_GetLastError
+    cmp eax, 183
+    jne w_mal
+    mov rax, -17
+    jmp w_fin
+
+; unlink(ruta): borra el archivo. Sin DeleteFileW: se abre para borrarlo al cerrarlo (DELETE y
+; FILE_FLAG_DELETE_ON_CLOSE). Una carpeta no se abre así, de modo que no se borra, como en Linux.
+w_unlink:
+    ANCHA
+    lea rcx, [rsp+128]
+    mov edx, 10000h
+    mov r8d, 7
+    xor r9d, r9d
+    mov qword ptr [rsp+32], 3
+    mov qword ptr [rsp+40], 4000000h
+    mov qword ptr [rsp+48], 0
+    LLAMAR IAT_CreateFileW
+    cmp rax, -1
+    je w_mal
+    mov rcx, rax
+    LLAMAR IAT_CloseHandle
+    jmp w_cero
+
 ; El manejador de un descriptor: 0, 1 y 2 son la entrada, la salida y la de errores; los demás ya lo son.
 manija:
     mov rax, rcx
@@ -475,6 +512,14 @@ sistema::
     je x_leer_linea
     cmp rax, 5
     je x_ordenes
+    cmp rax, 8
+    je x_estado
+    cmp rax, 10
+    je x_crear_carpeta
+    cmp rax, 11
+    je x_borrar
+    cmp rax, 14
+    je x_escribir_error
 x_fallo:
     mov rax, -1
 x_fin:
@@ -655,6 +700,77 @@ x_ordenes:
     mov rax, r13
     shl r14, 32
     or rax, r14
+    jmp x_fin
+; op 14: escribe los datos en la salida de errores.
+x_escribir_error:
+    mov rsi, [rbp+24]
+    add rsi, r15
+    mov rdx, [rbp+16]
+    mov edi, 2
+    mov eax, 1
+    call llamada
+    xor eax, eax
+    jmp x_fin
+; op 8: el tamaño del archivo ([rbp+16] = 0); -2 si no es un archivo, -3 si no existe. La fecha de la última
+; modificación ([rbp+16] = 1) aquí no se sabe dar: -1.
+x_estado:
+    lea rdi, [rbp-4392]
+    lea rsi, [rbp-288]
+    mov eax, 4
+    call llamada
+    test rax, rax
+    jnz x_sin_estado
+    cmp dword ptr [rbp+16], 1
+    je x_fallo
+    mov eax, [rbp-288+24]
+    and eax, 0F000h
+    cmp eax, 8000h
+    jne x_no_es_archivo
+    lea rdi, [rbp-4392]
+    xor esi, esi
+    xor edx, edx
+    mov eax, 2
+    call llamada
+    test rax, rax
+    js x_fallo
+    mov rbx, rax
+    mov rdi, rbx
+    xor esi, esi
+    mov edx, 2
+    mov eax, 8
+    call llamada
+    mov r13, rax
+    mov rdi, rbx
+    mov eax, 3
+    call llamada
+    mov rax, r13
+    jmp x_fin
+x_sin_estado:
+    mov rax, -3
+    jmp x_fin
+x_no_es_archivo:
+    mov rax, -2
+    jmp x_fin
+; op 10: crea la carpeta; que ya exista (-17) no es un fallo.
+x_crear_carpeta:
+    lea rdi, [rbp-4392]
+    mov esi, 493
+    mov eax, 83
+    call llamada
+    cmp rax, -17
+    je x_hecho
+    test rax, rax
+    jnz x_fallo
+x_hecho:
+    xor eax, eax
+    jmp x_fin
+; op 11: borra el archivo.
+x_borrar:
+    lea rdi, [rbp-4392]
+    mov eax, 87
+    call llamada
+    test rax, rax
+    jnz x_fallo
     jmp x_fin
 ; Pide r13 bytes al runtime: `nativo.rau` pone detrás la llamada a `rau_wasm_reservar` y el `ret`.
 x_pedir:

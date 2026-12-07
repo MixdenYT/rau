@@ -4,7 +4,6 @@ use rau_interprete::ErrorEjecucion;
 use rau_sintaxis::modulos::Fuentes;
 use rau_sintaxis::Diagnostico;
 
-use ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source};
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -35,19 +34,38 @@ OPCIONES:
 
 /// Muestra un error con el código subrayado, en el archivo (programa o módulo) donde está.
 fn mostrar(fuentes: &Fuentes, d: &Diagnostico) {
+    mostrar_como(fuentes, d, true)
+}
+
+/// Como `mostrar`; con `es_error` en falso, lo muestra como un aviso.
+fn mostrar_como(fuentes: &Fuentes, d: &Diagnostico, es_error: bool) {
     let Some((f, span)) = fuentes.localizar(&d.span).or_else(|| fuentes.0.first().map(|f| (f, 0..0))) else {
-        eprintln!("error: {}", d.mensaje);
+        eprintln!("{}: {}", if es_error { "error" } else { "aviso" }, d.mensaje);
         return;
     };
-    let nombre = f.nombre.as_str();
-    let mut r = Report::build(ReportKind::Error, (nombre, span.clone()))
-        .with_config(Config::default().with_index_type(IndexType::Byte))
-        .with_message(&d.mensaje)
-        .with_label(Label::new((nombre, span)).with_message(&d.etiqueta).with_color(Color::Red));
-    if let Some(n) = &d.nota {
-        r = r.with_help(n);
+    // El mismo aspecto que da la orden escrita en Rau (`compilador/orden.rau`): sin colores ni adornos.
+    if d.mensaje.starts_with("error en ejecución: ") {
+        eprintln!("{}", d.mensaje);
+    } else {
+        eprintln!("{}: {}", if es_error { "error" } else { "aviso" }, d.mensaje);
     }
-    let _ = r.finish().eprint((nombre, Source::from(f.texto.as_str())));
+    let letras = f.texto.as_bytes();
+    let pos = span.start.min(letras.len());
+    let fin = span.end.clamp(pos, letras.len());
+    let inicio_linea = letras[..pos].iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    let fin_linea = letras[pos..].iter().position(|&b| b == b'\n' || b == b'\r').map_or(letras.len(), |i| pos + i);
+    let numero = 1 + letras[..inicio_linea].iter().filter(|&&b| b == b'\n').count();
+    let caracteres = |a: usize, b: usize| letras[a..b].iter().filter(|&&x| !(128..192).contains(&x)).count();
+    let columna = caracteres(inicio_linea, pos) + 1;
+    eprintln!("  --> {}:{numero}:{columna}", f.nombre);
+    let margen = " ".repeat(numero.to_string().len());
+    eprintln!("{margen} |");
+    eprintln!("{numero} | {}", String::from_utf8_lossy(&letras[inicio_linea..fin_linea]));
+    let marcas = caracteres(pos, fin.min(fin_linea)).max(1);
+    eprintln!("{margen} | {}{} {}", " ".repeat(columna - 1), "^".repeat(marcas), d.etiqueta);
+    if let Some(n) = &d.nota {
+        eprintln!("{margen} = ayuda: {n}");
+    }
 }
 
 /// Marca al final de un ejecutable generado: `[archivos][longitud u64][MARCA]`.
@@ -98,17 +116,21 @@ fn incrustado() -> Option<Vec<(String, String)>> {
 }
 
 /// Carga el programa y sus módulos, y comprueba tipos; los errores se muestran aquí.
-fn cargar(clave: &str, nombre: &str, texto: String, leer: rau_sintaxis::modulos::Lector) -> (Fuentes, Option<rau_semantica::hir::Programa>) {
+/// Con `con_avisos`, también los avisos (un ejecutable ya compilado no los repite cada vez que se lanza).
+fn cargar(clave: &str, nombre: &str, texto: String, leer: rau_sintaxis::modulos::Lector, con_avisos: bool) -> (Fuentes, Option<rau_semantica::hir::Programa>) {
     let (fuentes, ast) = rau_sintaxis::modulos::cargar(clave, nombre, texto, leer);
     let ast = match ast {
         Ok(a) => a,
         Err(d) => { mostrar(&fuentes, &d); return (fuentes, None); }
     };
+    if con_avisos {
+        for d in &rau_semantica::avisos(&ast) { mostrar_como(&fuentes, d, false); }
+    }
     match rau_semantica::comprobar(&ast) {
         Ok(h) => (fuentes, Some(h)),
         Err(errores) => {
             for d in &errores { mostrar(&fuentes, d); }
-            eprintln!("{} error(es) encontrados", errores.len());
+            eprintln!("{}", if errores.len() == 1 { "1 error encontrado".to_string() } else { format!("{} errores encontrados", errores.len()) });
             (fuentes, None)
         }
     }
@@ -154,7 +176,7 @@ fn cargar_archivo(ruta: &str) -> Result<(Fuentes, Option<rau_semantica::hir::Pro
         }
         leido
     };
-    Ok(cargar(&clave, ruta, texto, &leer))
+    Ok(cargar(&clave, ruta, texto, &leer, true))
 }
 
 /// Los archivos `.ara` son de cuando el lenguaje se llamaba Ara: se siguen leyendo, con un aviso.
@@ -186,8 +208,8 @@ fn correr(fuentes: &Fuentes, hir: &rau_semantica::hir::Programa, tiempo: Option<
     }
 }
 
-/// Un programa que termina bien no deja nada en memoria: lo que quede son datos que se apuntan en círculo (a través
-/// de listas), que el conteo de referencias no libera. Se avisa, para poder encontrarlos y romper el círculo.
+/// Un programa que termina bien no deja nada en memoria (lo que se apunta en círculo lo libera el recolector de
+/// ciclos). Si queda algo, es un fallo del runtime: se avisa para poder encontrarlo.
 fn avisar_de_fugas(vivos: i64) {
     if vivos > 0 {
         eprintln!("{}", aviso_de_fugas(vivos));
@@ -195,7 +217,7 @@ fn avisar_de_fugas(vivos: i64) {
 }
 
 fn aviso_de_fugas(vivos: i64) -> String {
-    format!("aviso: al terminar quedaron {vivos} objeto(s) sin liberar: datos que se apuntan en círculo (a través de listas)")
+    format!("aviso: al terminar quedaron {vivos} objeto(s) sin liberar (es un fallo de Rau, no de tu programa: avísanos)")
 }
 
 /// Compila a WebAssembly: deja en la carpeta `salida` (por defecto, una con el nombre del programa) el módulo del
@@ -302,7 +324,7 @@ fn principal(args: Vec<String>) -> ExitCode {
     if let Some(archivos) = incrustado() {
         let Some((clave, texto)) = archivos.first().cloned() else { return ExitCode::FAILURE };
         let leer = |k: &str| archivos.iter().find(|(c, _)| c == k).map(|(c, t)| (c.clone(), t.clone()));
-        return match cargar(&clave, "<programa>", texto, &leer) {
+        return match cargar(&clave, "<programa>", texto, &leer, false) {
             (fuentes, Some(hir)) => correr(&fuentes, &hir, None),
             (_, None) => ExitCode::FAILURE,
         };

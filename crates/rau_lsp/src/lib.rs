@@ -58,7 +58,7 @@ fn desplazamiento(texto: &str, p: Position) -> usize {
     inicio + linea.len()
 }
 
-fn aviso(fuentes: &modulos::Fuentes, clave: &str, texto: &str, d: &Diagnostico) -> Diagnostic {
+fn aviso(fuentes: &modulos::Fuentes, clave: &str, texto: &str, d: &Diagnostico, gravedad: DiagnosticSeverity) -> Diagnostic {
     let mut mensaje = d.mensaje.clone();
     if !d.etiqueta.is_empty() && d.etiqueta != d.mensaje {
         mensaje = format!("{mensaje} ({})", d.etiqueta);
@@ -75,17 +75,19 @@ fn aviso(fuentes: &modulos::Fuentes, clave: &str, texto: &str, d: &Diagnostico) 
         }
         None => Range::default(),
     };
-    Diagnostic { range: rango, severity: Some(DiagnosticSeverity::ERROR), source: Some("rau".into()), message: mensaje, ..Default::default() }
+    Diagnostic { range: rango, severity: Some(gravedad), source: Some("rau".into()), message: mensaje, ..Default::default() }
 }
 
 /// Todos los errores del documento `clave` (con su texto actual); `leer` busca los módulos que importe.
 pub fn diagnosticar(clave: &str, nombre: &str, texto: &str, leer: modulos::Lector) -> Vec<Diagnostic> {
     let (fuentes, ast) = modulos::cargar(clave, nombre, texto.to_string(), leer);
-    let errores = match ast {
-        Err(d) => vec![d],
-        Ok(a) => rau_semantica::comprobar(&a).err().unwrap_or_default(),
+    let (errores, avisos) = match ast {
+        Err(d) => (vec![d], Vec::new()),
+        Ok(a) => (rau_semantica::comprobar(&a).err().unwrap_or_default(), rau_semantica::avisos(&a)),
     };
-    errores.iter().map(|d| aviso(&fuentes, clave, texto, d)).collect()
+    errores.iter().map(|d| aviso(&fuentes, clave, texto, d, DiagnosticSeverity::ERROR))
+        .chain(avisos.iter().map(|d| aviso(&fuentes, clave, texto, d, DiagnosticSeverity::WARNING)))
+        .collect()
 }
 
 /// Ruta del disco de un `file:///…` (con los `%xx` decodificados).

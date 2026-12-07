@@ -2,7 +2,7 @@
 # Rau contra Rust: cada benchmark de `bench/` en código máquina de Rau (`compilador/nativo.rau`) y su gemelo en
 # `bench/rust/` compilado con `rustc -C opt-level=3`, dos veces: tal cual (las cuentas de enteros dan la vuelta sin
 # avisar) y con `-C overflow-checks=on` (como Rau, que comprueba cada suma y cada producto). Comprueba que los tres
-# escriben lo mismo y da el mejor tiempo de N (ms) y, con `--instrucciones`, las instrucciones (callgrind).
+# escriben lo mismo y da el mejor tiempo de N (ms), la media geométrica de Rau / Rust y, con `--instrucciones`, las instrucciones (callgrind).
 #
 #     sh bench/contra-rust.sh                  # tiempos, el mejor de 7
 #     N=15 sh bench/contra-rust.sh             # el mejor de 15
@@ -44,15 +44,15 @@ ${ORDEN:-nativo} $T/w_$n/programa.wasm $R $T/rau_$n$EXE"
 done
 printf '%s\n' "$ordenes" | "$RAU" compilador/rau.rau | grep -v '^=== fin$' | grep -v '^hecho$' || true
 
-# El mejor tiempo de N, en ms.
+# El mejor tiempo de N, en microsegundos.
 mejor() {
-    m=999999
+    m=999999999
     i=0
     while [ $i -lt "$N" ]; do
         t0=$(date +%s%N)
         "$@" >/dev/null 2>&1
         t1=$(date +%s%N)
-        d=$(( (t1 - t0) / 1000000 ))
+        d=$(( (t1 - t0) / 1000 ))
         [ $d -lt $m ] && m=$d
         i=$((i + 1))
     done
@@ -62,7 +62,11 @@ instrucciones() {
     valgrind --tool=callgrind --callgrind-out-file="$T/cg" "$@" 2>&1 >/dev/null | grep 'refs:' | tr -d ',' | awk '{ printf "%d", $NF / 1000000 }'
 }
 
+ms() { awk -v t="$1" 'BEGIN { printf "%.1f", t / 1000 }'; }
 printf '%-24s %9s %9s %12s %8s\n' "" "Rau (ms)" "Rust" "Rust+compr." "Rau/Rust"
+razones=""
+razones_c=""
+razones_i=""
 for n in $nombres; do
     chmod +x "$T/rau_$n$EXE"
     a=$("$T/rau_$n$EXE")
@@ -75,9 +79,19 @@ for n in $nombres; do
     ta=$(mejor "$T/rau_$n$EXE")
     tr_=$(mejor "$T/rust_$n$EXE")
     trc=$(mejor "$T/rustc_$n$EXE")
-    printf '%-24s %9s %9s %12s %8s\n' "$n" "$ta" "$tr_" "$trc" "$(awk -v a="$ta" -v b="$tr_" 'BEGIN { if (b < 1) b = 1; printf "%.1f×", a / b }')"
+    printf '%-24s %9s %9s %12s %8s\n' "$n" "$(ms "$ta")" "$(ms "$tr_")" "$(ms "$trc")" "$(awk -v a="$ta" -v b="$tr_" 'BEGIN { printf "%.2f×", a / b }')"
+    razones="$razones $ta/$tr_"
+    razones_c="$razones_c $ta/$trc"
     if [ "$1" = "--instrucciones" ]; then
-        printf '%-24s %9s %9s %12s   (millones de instrucciones)\n' "" "$(instrucciones "$T/rau_$n")" "$(instrucciones "$T/rust_$n")" "$(instrucciones "$T/rustc_$n")"
+        ia=$(instrucciones "$T/rau_$n"); ir=$(instrucciones "$T/rust_$n"); irc=$(instrucciones "$T/rustc_$n")
+        printf '%-24s %9s %9s %12s   (millones de instrucciones)\n' "" "$ia" "$ir" "$irc"
+        razones_i="$razones_i $ia/$ir"
     fi
 done
 echo "los tres escriben lo mismo en todos"
+# La media geométrica de Rau / Rust: por debajo de 1, Rau va más rápido.
+media() { echo "$1" | tr ' ' '\n' | awk -F/ 'NF == 2 && $2 > 0 && $1 > 0 { s += log($1 / $2); n++ } END { if (n) printf "%.3f", exp(s / n) }'; }
+echo "media geométrica del tiempo, Rau / Rust: $(media "$razones")×"
+# (Rust con `overflow-checks=on` hace lo mismo que Rau: comprobar cada suma y cada producto.)
+echo "media geométrica del tiempo, Rau / Rust con las mismas comprobaciones: $(media "$razones_c")×"
+[ -z "$razones_i" ] || echo "media geométrica de las instrucciones, Rau / Rust: $(media "$razones_i")×"

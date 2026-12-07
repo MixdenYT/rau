@@ -41,6 +41,8 @@ pub fn ejecutar(p: &Programa, salida: &mut dyn Write, entrada: &mut dyn BufRead,
     // SAFETY: `principal` se generó con la firma `fn(ctx, profundidad) -> u64`, y `ctx` vive
     // durante toda la llamada.
     unsafe { (jit.principal)(&mut ctx as *mut Ctx<'_> as PCtx, 0) };
+    // Antes de soltar el código y los descriptores: lo que solo se sostiene en círculo se libera ahora.
+    soporte::terminar_ciclos(ctx.error == 0);
     if ctx.error == 0 { Ok(()) } else { Err(ErrorEjecucion(mensaje(&ctx), Pos::desempaquetar(ctx.pos))) }
 }
 
@@ -228,6 +230,12 @@ fn soporte_tabla() -> Vec<(&'static str, *const u8, Vec<Type>, Option<Type>)> {
         ("rau_lib_es_alfanumerico", rau_lib_es_alfanumerico as *const u8, vec![I64, I64], Some(I64)),
         ("rau_lib_argumentos", rau_lib_argumentos as *const u8, vec![I64], Some(I64)),
         ("rau_lib_salir", rau_lib_salir as *const u8, vec![I64, I64], Some(I64)),
+        ("rau_lib_crear_carpeta", rau_lib_crear_carpeta as *const u8, vec![I64, I64], Some(I64)),
+        ("rau_lib_borrar_archivo", rau_lib_borrar_archivo as *const u8, vec![I64, I64], Some(I64)),
+        ("rau_lib_leer_entrada", rau_lib_leer_entrada as *const u8, vec![I64, I64], Some(I64)),
+        ("rau_lib_imprimir_error", rau_lib_imprimir_error as *const u8, vec![I64, I64], Some(I64)),
+        ("rau_lib_liberar_ciclos", rau_lib_liberar_ciclos as *const u8, vec![I64], Some(I64)),
+        ("rau_lib_ejecutar_programa", rau_lib_ejecutar_programa as *const u8, vec![I64, I64, I64], Some(I64)),
     ]
 }
 
@@ -271,16 +279,12 @@ impl Jit {
             .map_err(|e| e.to_string())?;
 
         let enumeraciones: Vec<Descriptor> = p.enumeraciones.iter()
-            .map(|e| Descriptor { nombre: e.nombre.clone(), campos: e.variantes.iter().map(|v| (v.clone(), 0)).collect(), variantes: Vec::new() })
+            .map(|e| Descriptor::nuevo(e.nombre.clone(), e.variantes.iter().map(|v| (v.clone(), 0)).collect(), Vec::new()))
             .collect();
         let enums: Vec<i64> = enumeraciones.iter().map(|d| d as *const Descriptor as i64).collect();
         // El vector no cambia después de esto: las direcciones de sus elementos son estables.
         let descriptores: Vec<Descriptor> = p.estructuras.iter()
-            .map(|e| Descriptor {
-                nombre: e.nombre.clone(),
-                campos: e.campos.iter().map(|(n, t)| (n.clone(), clase(*t, p, &enums))).collect(),
-                variantes: e.variantes.clone(),
-            })
+            .map(|e| Descriptor::nuevo(e.nombre.clone(), e.campos.iter().map(|(n, t)| (n.clone(), clase(*t, p, &enums))).collect(), e.variantes.clone()))
             .collect();
         let descs: Vec<i64> = descriptores.iter().map(|d| d as *const Descriptor as i64).collect();
         let globales: Box<[Cell<u64>]> = (0..p.globales.len().max(1)).map(|_| Cell::new(0)).collect();
@@ -1087,6 +1091,12 @@ impl<'a, 'b> Traductor<'a, 'b> {
                     Lib::EsAlfanumerico => "rau_lib_es_alfanumerico",
                     Lib::Argumentos => "rau_lib_argumentos",
                     Lib::Salir => "rau_lib_salir",
+                    Lib::EjecutarPrograma => "rau_lib_ejecutar_programa",
+                    Lib::CrearCarpeta => "rau_lib_crear_carpeta",
+                    Lib::BorrarArchivo => "rau_lib_borrar_archivo",
+                    Lib::LeerEntrada => "rau_lib_leer_entrada",
+                    Lib::ImprimirError => "rau_lib_imprimir_error",
+                    Lib::LiberarCiclos => "rau_lib_liberar_ciclos",
                 };
                 // Los textos se pasan con su propia referencia (la función los consume); las listas se prestan.
                 let (mut vs, mut prestadas) = (vec![self.ctx], Vec::new());

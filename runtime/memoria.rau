@@ -2,8 +2,9 @@
 # van de 16 en 16, y los mayores son potencias de dos. Un bloque libre queda en la lista de los de su tamaño (su
 # clase), de donde sale el siguiente: reservar y liberar son unas pocas instrucciones, sin cabecera por bloque.
 #
-# shortcut: los bloques libres ni se juntan ni se devuelven al anfitrión, y uno grande ocupa hasta el doble de lo
-# pedido; hacerlo si un programa de larga vida necesita recuperar la memoria de un pico.
+# shortcut: los bloques libres ni se juntan ni se devuelven al anfitrión (solo vuelve a lo que queda sin repartir
+# uno grande que se libera siendo el último), y uno grande ocupa hasta el doble de lo pedido; hacerlo si un programa
+# de larga vida necesita recuperar la memoria de un pico.
 const PAGINA = 65536
 const PEQUENO = 256
 const CLASES = 48
@@ -62,9 +63,21 @@ func liberar(p: entero, n: entero):
     c = bits_der(n - 1, 4)
     si n > PEQUENO:
         c = 71 - ceros_delante(n - 1)
+        # Uno grande que es lo último que se repartió vuelve a lo que queda sin repartir: lo aprovecha cualquier
+        # tamaño, no solo el suyo.
+        si p + bits_izq(1, 64 - ceros_delante(n - 1)) == sin_usar:
+            sin_usar = p
+            devolver
     cabeza = libres + c * 4
     poner32(p, leer32(cabeza))
     poner32(cabeza, p)
+
+# ¿Hay un bloque libre de la clase de los de `n` bytes?
+func hay_libre(n: entero) -> booleano:
+    c = bits_der(n - 1, 4)
+    si n > PEQUENO:
+        c = 71 - ceros_delante(n - 1)
+    devolver leer32(libres + c * 4) != 0
 
 # Copia `n` bytes a otro sitio (que no se pisa con el origen). Lo corto se copia aquí: llamar a la instrucción de
 # copiar memoria cuesta más que unas pocas lecturas y escrituras.

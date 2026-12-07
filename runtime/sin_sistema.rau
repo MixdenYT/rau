@@ -5,3 +5,37 @@ func hay_sistema() -> booleano:
 
 func pedir_al_sistema(op: entero, ruta: entero, n_ruta: entero, datos: entero, n_datos: entero) -> entero:
     devolver -1
+
+# La red: aquí no hay (ver `red.rau`).
+func rau_lib_tcp_escuchar(ctx: entero, puerto: entero) -> entero:
+    devolver sin_red_escuchar(ctx, puerto)
+
+func rau_lib_tcp_puerto(ctx: entero, h: entero) -> entero:
+    devolver sin_red_puerto(ctx, h)
+
+func rau_lib_tcp_aceptar(ctx: entero, h: entero) -> entero:
+    devolver sin_red_aceptar(ctx, h)
+
+func rau_lib_tcp_esperar(ctx: entero, h: entero, milisegundos: entero) -> entero:
+    devolver sin_red_esperar(ctx, h, milisegundos)
+
+func rau_lib_tcp_leer(ctx: entero, h: entero) -> entero:
+    devolver sin_red_leer(ctx, h)
+
+func rau_lib_tcp_enviar(ctx: entero, h: entero, contenido: entero) -> entero:
+    devolver sin_red_enviar(ctx, h, contenido)
+
+func rau_lib_tcp_enviar_archivo(ctx: entero, h: entero, ruta: entero) -> entero:
+    devolver sin_red_enviar_archivo(ctx, h, ruta)
+
+func rau_lib_tcp_enviar_archivo_gzip(ctx: entero, h: entero, ruta: entero) -> entero:
+    devolver sin_red_enviar_archivo_gzip(ctx, h, ruta)
+
+func rau_lib_tcp_cerrar(ctx: entero, h: entero) -> entero:
+    devolver sin_red_cerrar(ctx, h)
+
+func rau_lib_http_pedir(ctx: entero, metodo: entero, url: entero, cuerpo: entero, cabeceras: entero) -> entero:
+    devolver sin_red_http_pedir(ctx, metodo, url, cuerpo, cabeceras)
+
+func rau_lib_http_obtener(ctx: entero, url: entero) -> entero:
+    devolver sin_red_http_obtener(ctx, url)

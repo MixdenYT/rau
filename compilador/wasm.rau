@@ -312,3 +312,82 @@ func leer_runtime(b: lista[entero]) -> Runtime:
         rt.params[nombre] = tipos_params[t]
         rt.resultado[nombre] = tipos_res[t]
     devolver rt
+
+# Las mismas firmas, en un texto que se puede leer y cambiar a mano (`runtime/firmas.txt`): una función por línea,
+# `rau_nombre(i64, i32) -> f64` (sin `->` si no devuelve nada). Las líneas vacías y las que empiezan por `#` no
+# cuentan. Con él se compila el runtime sin tener el de referencia.
+func nombre_de_tipo_wasm(t: entero) -> texto:
+    si t == 127:
+        devolver "i32"
+    si t == 126:
+        devolver "i64"
+    si t == 125:
+        devolver "f32"
+    devolver "f64"
+
+func tipo_wasm_de_nombre(n: texto) -> entero:
+    si n == "i32":
+        devolver 127
+    si n == "i64":
+        devolver 126
+    si n == "f32":
+        devolver 125
+    si n == "f64":
+        devolver 124
+    devolver 0
+
+func firmas_a_texto(rt: Runtime) -> texto:
+    lineas = [
+        "# Las funciones que un programa de Rau espera de su runtime, con sus tipos de WebAssembly: lo que tiene que",
+        "# exportar el runtime escrito en Rau (`runtime/`). Para añadirle una función, se añade aquí su línea.",
+        "# (`herramientas/runtime-wasm.sh` lo rehace a partir del runtime de referencia, el de Rust.)",
+        "",
+    ]
+    para nombre en rt.nombres:
+        params: lista[texto] = []
+        para t en rt.params[nombre]:
+            agregar(params, nombre_de_tipo_wasm(t))
+        linea = nombre + "(" + unir(params, ", ") + ")"
+        si rt.resultado[nombre] != 0:
+            linea += " -> " + nombre_de_tipo_wasm(rt.resultado[nombre])
+        agregar(lineas, linea)
+    devolver unir(lineas, "\n") + "\n"
+
+# Lee un texto de firmas. Si alguna línea no se entiende, la deja en `errores`.
+func leer_firmas(t: texto, errores: lista[texto]) -> Runtime:
+    rt = Runtime([], {}, {})
+    para cruda en dividir(reemplazar(t, "\r", ""), "\n"):
+        linea = recortar(cruda)
+        si linea == "" o texto_de_bytes(bytes(linea), 0, 1) == "#":
+            continuar
+        abre = dividir(linea, "(")
+        cierra: lista[texto] = []
+        si largo(abre) == 2:
+            cierra = dividir(abre[1], ")")
+        si largo(cierra) != 2 o recortar(abre[0]) == "" o tiene(rt.params, recortar(abre[0])):
+            agregar(errores, linea)
+            continuar
+        nombre = recortar(abre[0])
+        params = sin_bytes()
+        bien = verdadero
+        si recortar(cierra[0]) != "":
+            para p en dividir(cierra[0], ","):
+                agregar(params, tipo_wasm_de_nombre(recortar(p)))
+                si tipo_wasm_de_nombre(recortar(p)) == 0:
+                    bien = falso
+        resultado = 0
+        resto = recortar(cierra[1])
+        si resto != "":
+            flecha = bytes(resto)
+            si largo(flecha) > 2 y flecha[0] == 45 y flecha[1] == 62:
+                resultado = tipo_wasm_de_nombre(recortar(texto_de_bytes(flecha, 2, largo(flecha))))
+            si resultado == 0:
+                bien = falso
+        si no bien:
+            agregar(errores, linea)
+            continuar
+        agregar(rt.nombres, nombre)
+        rt.params[nombre] = params
+        rt.resultado[nombre] = resultado
+    ordenar(rt.nombres)
+    devolver rt

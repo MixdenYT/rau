@@ -1,0 +1,207 @@
+# El formateador de `rau formato`, escrito en Rau: deja el código con el estilo de siempre sin cambiar lo que hace.
+# Hace lo mismo que el de Rust (`crates/rau_sintaxis/src/formato.rs`).
+#
+# Trabaja sobre las líneas del texto (así conserva los comentarios, que el árbol no guarda) y se apoya en los
+# tokens para saber qué es un texto, qué es una coma y qué líneas continúan dentro de unos paréntesis. Lo que
+# arregla:
+#
+# - la sangría pasa a 4 espacios por nivel (las tabulaciones se convierten);
+# - se quitan los espacios al final de las líneas y las comas quedan como `a, b`;
+# - los comentarios al final de una línea van separados por dos espacios;
+# - nunca hay más de dos líneas en blanco seguidas, ni al principio ni al final del archivo;
+# - el archivo acaba en un solo salto de línea.
+#
+# Formatear dos veces da lo mismo que formatear una.
+importar lexico
+importar arbol
+importar sintaxis
+
+const SANGRIA = 4
+# Lo que puede ser una línea: en blanco; un comentario solo (toma la sangría de la línea de código que le sigue);
+# una línea de código; o una que sigue dentro de unos paréntesis (conserva su desplazamiento respecto a la línea
+# que los abrió).
+const L_BLANCA = 0
+const L_COMENTARIO = 1
+const L_CODIGO = 2
+const L_CONTINUACION = 3
+
+func espacios(n: entero) -> texto:
+    r = ""
+    para i en rango(n):
+        r += " "
+    devolver r
+
+func es_hueco(b: entero) -> booleano:
+    devolver b == 32 o b == 9
+
+# Los bytes de `a` a `b` sin espacios antes de cada coma y con uno detrás (`f(a,b )` → `f(a, b )`), y sin
+# espacios al final.
+func espaciar_comas(cs: lista[entero], a: entero, b: entero, comas: diccionario[entero, booleano]) -> texto:
+    r: lista[entero] = []
+    i = a
+    mientras i < b:
+        si tiene(comas, i):
+            mientras largo(r) > 0 y es_hueco(r[largo(r) - 1]):
+                sacar(r)
+            agregar(r, 44)
+            i += 1
+            mientras i < b y es_hueco(cs[i]):
+                i += 1
+            si i < b:
+                agregar(r, 32)
+        sino:
+            agregar(r, cs[i])
+            i += 1
+    mientras largo(r) > 0 y es_hueco(r[largo(r) - 1]):
+        sacar(r)
+    devolver texto_de_bytes(r, 0, largo(r))
+
+# El código de `fuente` con formato. Si el programa no es válido, el error queda en `err` y devuelve "".
+func formatear(fuente: texto, err: Diagnostico) -> texto:
+    analizar(fuente, arbol_nuevo(), err)
+    si err.hay:
+        devolver ""
+    lx = lexico_nuevo(fuente, err)
+    toks = tokens_nuevos()
+    tokenizar(lx, 0, largo(lx.cs), toks)
+    cs = lx.cs
+    comas: diccionario[entero, booleano] = {}
+    textos_ini: lista[entero] = []
+    textos_fin: lista[entero] = []
+    par_pos: lista[entero] = []
+    par_abre: lista[booleano] = []
+    para k en rango(largo(toks.tipo)):
+        tp = toks.tipo[k]
+        si tp == Tok.t_coma:
+            comas[toks.ini[k]] = verdadero
+        sino si tp == Tok.t_texto o tp == Tok.t_interpolado:
+            agregar(textos_ini, toks.ini[k])
+            agregar(textos_fin, toks.fin[k])
+        sino si tp == Tok.t_paren_izq o tp == Tok.t_corchete_izq o tp == Tok.t_llave_izq:
+            agregar(par_pos, toks.ini[k])
+            agregar(par_abre, verdadero)
+        sino si tp == Tok.t_paren_der o tp == Tok.t_corchete_der o tp == Tok.t_llave_der:
+            agregar(par_pos, toks.ini[k])
+            agregar(par_abre, falso)
+
+    # De cada línea: qué es, el ancho de su sangría original, su texto y su comentario final ("" si no tiene).
+    tipos: lista[entero] = []
+    anchos: lista[entero] = []
+    cuerpos: lista[texto] = []
+    comentarios: lista[texto] = []
+    inicio = 0
+    profundidad = 0
+    bp = 0
+    xp = 0
+    total = largo(cs)
+    mientras inicio <= total:
+        fin = inicio
+        mientras fin < total y cs[fin] != 10:
+            fin += 1
+        # La profundidad de paréntesis al empezar la línea.
+        mientras bp < largo(par_pos) y par_pos[bp] < inicio:
+            si par_abre[bp]:
+                profundidad += 1
+            sino si profundidad > 0:
+                profundidad -= 1
+            bp += 1
+        hasta = fin
+        si hasta > inicio y cs[hasta - 1] == 13:
+            hasta -= 1
+        d = inicio
+        ancho = 0
+        mientras d < hasta y es_hueco(cs[d]):
+            si cs[d] == 9:
+                ancho += 4 - ancho % 4
+            sino:
+                ancho += 1
+            d += 1
+        # El primer `#` que no está dentro de un texto empieza el comentario.
+        ci = d
+        mientras ci < hasta:
+            si cs[ci] == 35:
+                mientras xp < largo(textos_ini) y textos_fin[xp] <= ci:
+                    xp += 1
+                si no (xp < largo(textos_ini) y textos_ini[xp] <= ci):
+                    romper
+            ci += 1
+        comentario = ""
+        si ci < hasta:
+            cf = hasta
+            mientras cf > ci y es_hueco(cs[cf - 1]):
+                cf -= 1
+            comentario = texto_de_bytes(cs, ci, cf)
+        codigo = espaciar_comas(cs, d, ci, comas)
+        agregar(anchos, ancho)
+        si d == hasta:
+            agregar(tipos, L_BLANCA)
+            agregar(cuerpos, "")
+            agregar(comentarios, "")
+        sino si profundidad > 0:
+            agregar(tipos, L_CONTINUACION)
+            si codigo != "" y comentario != "":
+                agregar(cuerpos, codigo + "  " + comentario)
+            sino:
+                agregar(cuerpos, codigo + comentario)
+            agregar(comentarios, "")
+        sino si codigo == "":
+            agregar(tipos, L_COMENTARIO)
+            agregar(cuerpos, comentario)
+            agregar(comentarios, "")
+        sino:
+            agregar(tipos, L_CODIGO)
+            agregar(cuerpos, codigo)
+            agregar(comentarios, comentario)
+        inicio = fin + 1
+
+    # El nivel de cada línea de código, según los anchos originales.
+    n = largo(tipos)
+    pila = [0]
+    niveles: lista[entero] = []
+    para i en rango(n):
+        agregar(niveles, 0)
+        si tipos[i] == L_CODIGO:
+            si anchos[i] > pila[largo(pila) - 1]:
+                agregar(pila, anchos[i])
+            sino:
+                mientras largo(pila) > 1 y anchos[i] < pila[largo(pila) - 1]:
+                    sacar(pila)
+            niveles[i] = largo(pila) - 1
+    # Los comentarios sueltos toman el nivel de la siguiente línea de código.
+    siguiente = 0
+    i = n - 1
+    mientras i >= 0:
+        si tipos[i] == L_CODIGO:
+            siguiente = niveles[i]
+        sino si tipos[i] == L_COMENTARIO:
+            niveles[i] = siguiente
+        i -= 1
+
+    salida: lista[texto] = []
+    nivel_previo = 0
+    ancho_previo = 0
+    blancas = 0
+    para k en rango(n):
+        si tipos[k] == L_BLANCA:
+            blancas += 1
+            si blancas <= 2 y largo(salida) > 0:
+                agregar(salida, "")
+            continuar
+        linea = ""
+        si tipos[k] == L_COMENTARIO:
+            linea = espacios(SANGRIA * niveles[k]) + cuerpos[k]
+        sino si tipos[k] == L_CODIGO:
+            nivel_previo = niveles[k]
+            ancho_previo = anchos[k]
+            linea = espacios(SANGRIA * niveles[k]) + cuerpos[k]
+            si comentarios[k] != "":
+                linea += "  " + comentarios[k]
+        sino:
+            linea = espacios(SANGRIA * nivel_previo + maximo(anchos[k] - ancho_previo, 0)) + cuerpos[k]
+        blancas = 0
+        agregar(salida, linea)
+    mientras largo(salida) > 0 y salida[largo(salida) - 1] == "":
+        sacar(salida)
+    si largo(salida) == 0:
+        devolver ""
+    devolver unir(salida, "\n") + "\n"

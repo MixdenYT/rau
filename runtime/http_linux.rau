@@ -1,0 +1,279 @@
+# `http_obtener` y `http_pedir` en los ejecutables de Linux: la petición la hace el `curl` del sistema (como
+# `rau instalar` usa `git`), que es quien sabe de TLS, de certificados y de proxies. Devuelven lo mismo que con el
+# runtime de Rust (`crates/rau_runtime/src/biblioteca.rs`): el cuerpo de la respuesta, o el texto vacío si algo no es
+# válido o no se puede (sin red, sin `curl`, más de 1 MiB, un cuerpo que no es UTF-8…).
+#
+# A `curl` no se le pasa nada por la línea de órdenes (cualquiera la ve con `ps`, y las cabeceras suelen llevar
+# claves): todo va en un archivo de opciones que solo puede leer este usuario, igual que el cuerpo que se envía y
+# la respuesta. Los tres se borran al acabar. Solo se aceptan `http://` y `https://`, también al redirigir.
+#
+# Donde no hay llamadas al sistema (Node, Windows: ver `red_linux.rau`) no hay red: el texto vacío.
+importar memoria
+importar textos
+importar contexto
+importar biblioteca
+importar archivos
+importar red_linux
+
+const SIS_ESCRIBIR = 1
+const SIS_ABRIR = 2
+# Abrir para escribir un archivo nuevo (falla si ya existe: `O_WRONLY | O_CREAT | O_EXCL`), con permisos 0600.
+const ABRIR_NUEVO = 193
+const SOLO_MIO = 384
+const MAXIMO_RESPUESTA = 1048575
+
+# Cuántas peticiones lleva este programa: para que sus archivos no se llamen igual.
+global http_cuenta = 0
+
+# ¿Es el texto `p` igual al dato `d`?
+func http_es(p: entero, d: entero) -> booleano:
+    n = largo_de_texto(p)
+    si n != leer32(d):
+        devolver falso
+    para k en rango(n):
+        si leer8(p + TX_BYTES + k) != leer8(d + 4 + k):
+            devolver falso
+    devolver verdadero
+
+# ¿Empieza el texto `p` por el dato `d`, sin mirar mayúsculas?
+func http_empieza(dir: entero, n: entero, d: entero) -> booleano:
+    si n < leer32(d):
+        devolver falso
+    para k en rango(leer32(d)):
+        c = leer8(dir + k)
+        si c >= 65 y c <= 90:
+            c += 32
+        si c != leer8(d + 4 + k):
+            devolver falso
+    devolver verdadero
+
+# Añade a la tira los bytes entre comillas, como los lee `curl` en un archivo de opciones.
+func http_citar(t: entero, dir: entero, n: entero):
+    tira_byte(t, 34)
+    para k en rango(n):
+        c = leer8(dir + k)
+        si c == 34 o c == 92:
+            tira_byte(t, 92)
+            tira_byte(t, c)
+        sino si c == 9:
+            tira_byte(t, 92)
+            tira_byte(t, 116)
+        sino:
+            tira_byte(t, c)
+    tira_byte(t, 34)
+    tira_byte(t, 10)
+
+# ¿Hay entre esos bytes alguno de control (un salto de línea, un 0…)? El tabulador solo vale si `con_tab`.
+func http_con_control(dir: entero, n: entero, con_tab: booleano) -> booleano:
+    para k en rango(n):
+        c = leer8(dir + k)
+        si (c < 32 y no (con_tab y c == 9)) o c == 127:
+            devolver verdadero
+    devolver falso
+
+# Crea el archivo de la ruta `ruta` (una tira acabada en 0), que no puede existir, solo para este usuario, con esos
+# bytes. Devuelve si se pudo.
+func http_crear(ruta: entero, dir: entero, n: entero) -> booleano:
+    fd = red_llamar(SIS_ABRIR, leer32(ruta), ABRIR_NUEVO, SOLO_MIO, 0, 0, 1)
+    si fd < 0:
+        devolver falso
+    escrito = 0
+    mientras escrito < n:
+        r = red_llamar(SIS_ESCRIBIR, fd, dir + escrito, n - escrito, 0, 0, 2)
+        si r == E_INTERRUMPIDA:
+            continuar
+        si r <= 0:
+            red_cerrar_fd(fd)
+            devolver falso
+        escrito += r
+    red_cerrar_fd(fd)
+    devolver verdadero
+
+# Una ruta nueva para un archivo de esta petición: `base` más el dato `sufijo`, acabada en 0.
+func http_ruta(base: entero, sufijo: entero) -> entero:
+    t = tira_nueva()
+    tira_bytes(t, leer32(base), leer32(base + 4))
+    tira_dato(t, sufijo)
+    tira_byte(t, 0)
+    devolver t
+
+func http_borrar(ruta: entero):
+    pedir_al_sistema(11, leer32(ruta), leer32(ruta + 4) - 1, 0, 0)
+    red_tira_liberar(ruta)
+
+# Añade a las opciones (la tira `op`) las cabeceras del texto `cabeceras`, una por línea (`Nombre: valor`). Devuelve
+# 0 si alguna no es válida; si no, 1, o 2 si alguna es `Content-Type`.
+func http_cabeceras(op: entero, cabeceras: entero) -> entero:
+    resultado = 1
+    total = largo_de_texto(cabeceras)
+    base = cabeceras + TX_BYTES
+    i = 0
+    mientras i < total:
+        j = i
+        mientras j < total y leer8(base + j) != 10:
+            j += 1
+        # La línea, sin los espacios de los lados.
+        a = i
+        b = j
+        mientras a < b y (leer8(base + a) == 32 o leer8(base + a) == 9 o leer8(base + a) == 13):
+            a += 1
+        mientras b > a y (leer8(base + b - 1) == 32 o leer8(base + b - 1) == 9 o leer8(base + b - 1) == 13):
+            b -= 1
+        i = j + 1
+        si a == b:
+            continuar
+        dos = a
+        mientras dos < b y leer8(base + dos) != 58:
+            dos += 1
+        fin_nombre = dos
+        mientras fin_nombre > a y (leer8(base + fin_nombre - 1) == 32 o leer8(base + fin_nombre - 1) == 9):
+            fin_nombre -= 1
+        si dos == b o fin_nombre == a o http_con_control(base + a, b - a, verdadero):
+            devolver 0
+        # El nombre, sin espacios ni nada raro dentro.
+        para k en rango(a, fin_nombre):
+            c = leer8(base + k)
+            si c <= 32 o c >= 127 o c == 34 o c == 40 o c == 41 o c == 44 o c == 47 o c == 59 o c == 60 o c == 61 o c == 62 o c == 63 o c == 64 o c == 91 o c == 92 o c == 93 o c == 123 o c == 125:
+                devolver 0
+        si fin_nombre - a == 12 y http_empieza(base + a, 12, dato("content-type")):
+            resultado = 2
+        valor = dos + 1
+        mientras valor < b y (leer8(base + valor) == 32 o leer8(base + valor) == 9):
+            valor += 1
+        # Tal cual la quiere `curl`: `Nombre: valor`, o `Nombre;` si no lleva valor.
+        linea = tira_nueva()
+        tira_bytes(linea, base + a, fin_nombre - a)
+        si valor == b:
+            tira_byte(linea, 59)
+        sino:
+            tira_byte(linea, 58)
+            tira_byte(linea, 32)
+            tira_bytes(linea, base + valor, b - valor)
+        tira_dato(op, dato("header = "))
+        http_citar(op, leer32(linea), leer32(linea + 4))
+        red_tira_liberar(linea)
+    devolver resultado
+
+# El método de una petición: 0 `GET`, 1 `POST`, 2 `PUT`, 3 `PATCH`, 4 `DELETE`; -1 si no es ninguno.
+func http_metodo(metodo: entero) -> entero:
+    si http_es(metodo, dato("GET")):
+        devolver 0
+    si http_es(metodo, dato("POST")):
+        devolver 1
+    si http_es(metodo, dato("PUT")):
+        devolver 2
+    si http_es(metodo, dato("PATCH")):
+        devolver 3
+    si http_es(metodo, dato("DELETE")):
+        devolver 4
+    devolver -1
+
+# Hace la petición con el método `metodo` (ver `http_metodo`). Con `con_errores`, una respuesta 4xx o 5xx también
+# devuelve su cuerpo. No suelta sus textos.
+func http_hacer(ctx: entero, metodo: entero, url: entero, cuerpo: entero, cabeceras: entero, segundos: entero, con_errores: booleano) -> entero:
+    si metodo < 0:
+        devolver 0
+    con_cuerpo = metodo >= 1 y metodo <= 3
+    n_url = largo_de_texto(url)
+    si http_con_control(url + TX_BYTES, n_url, falso):
+        devolver 0
+    si no http_empieza(url + TX_BYTES, n_url, dato("http://")) y no http_empieza(url + TX_BYTES, n_url, dato("https://")):
+        devolver 0
+    # Los archivos de esta petición: `carpeta/rau_http_proceso_milisegundos_cuenta` y lo que es cada uno.
+    base = tira_nueva()
+    nombre = dato("TMPDIR")
+    carpeta = rau_lib_entorno(ctx, texto_copiado(nombre + 4, leer32(nombre)))
+    si largo_de_texto(carpeta) == 0:
+        tira_dato(base, dato("/tmp"))
+    sino:
+        tira_texto(base, carpeta)
+    rau_soltar(carpeta)
+    tira_dato(base, dato("/rau_http_"))
+    tira_entero(base, red_llamar(SIS_PROCESO, 0, 0, 0, 0, 0, 0))
+    tira_byte(base, 95)
+    tira_entero(base, red_ahora())
+    tira_byte(base, 95)
+    http_cuenta += 1
+    tira_entero(base, http_cuenta)
+    r_opciones = http_ruta(base, dato(".opciones"))
+    r_cuerpo = http_ruta(base, dato(".cuerpo"))
+    r_respuesta = http_ruta(base, dato(".respuesta"))
+    red_tira_liberar(base)
+    op = tira_nueva()
+    tira_dato(op, dato("silent\ngloboff\nlocation\nmax-redirs = 3\nproto = \"=http,https\"\nproto-redir = \"=http,https\"\nuser-agent = \"Mozilla/5.0 (compatible; Rau)\"\nmax-filesize = 1048575\n"))
+    tira_dato(op, dato("max-time = "))
+    tira_entero(op, segundos)
+    tira_dato(op, dato("\nconnect-timeout = "))
+    tira_entero(op, minimo(segundos, 10))
+    tira_byte(op, 10)
+    si no con_errores:
+        tira_dato(op, dato("fail\n"))
+    tira_dato(op, dato("url = "))
+    http_citar(op, url + TX_BYTES, n_url)
+    tira_dato(op, dato("output = "))
+    http_citar(op, leer32(r_respuesta), leer32(r_respuesta + 4) - 1)
+    # `GET` y `POST` los elige `curl` solo (y así, al redirigir, hace lo que manda cada respuesta).
+    si metodo == 2:
+        tira_dato(op, dato("request = \"PUT\"\n"))
+    sino si metodo == 3:
+        tira_dato(op, dato("request = \"PATCH\"\n"))
+    sino si metodo == 4:
+        tira_dato(op, dato("request = \"DELETE\"\n"))
+    que = http_cabeceras(op, cabeceras)
+    bien = que != 0
+    si bien y con_cuerpo:
+        # El cuerpo, tal cual: sin el tipo de formulario que `curl` pone por su cuenta ni esperar un «100 Continue».
+        tira_dato(op, dato("data-binary = "))
+        arroba = tira_nueva()
+        tira_byte(arroba, 64)
+        tira_bytes(arroba, leer32(r_cuerpo), leer32(r_cuerpo + 4) - 1)
+        http_citar(op, leer32(arroba), leer32(arroba + 4))
+        red_tira_liberar(arroba)
+        si que != 2:
+            tira_dato(op, dato("header = \"Content-Type:\"\n"))
+        tira_dato(op, dato("header = \"Expect:\"\n"))
+        bien = http_crear(r_cuerpo, cuerpo + TX_BYTES, largo_de_texto(cuerpo))
+    respuesta = 0
+    si bien y http_crear(r_opciones, leer32(op), leer32(op + 4)) y http_crear(r_respuesta, 0, 0):
+        # curl -q -K opciones (`-q`: sin el archivo de opciones propio del usuario).
+        d = dato("curl")
+        programa = texto_copiado(d + 4, leer32(d))
+        orden = orden_nueva(programa)
+        tira_dato(orden, dato("-q"))
+        tira_byte(orden, 0)
+        tira_dato(orden, dato("-K"))
+        tira_byte(orden, 0)
+        tira_bytes(orden, leer32(r_opciones), leer32(r_opciones + 4))
+        codigo = orden_lanzar(ctx, programa, 3)
+        rau_soltar(programa)
+        si codigo == 0:
+            r = pedir_al_sistema(0, leer32(r_respuesta), leer32(r_respuesta + 4) - 1, 0, 0)
+            si r != -1:
+                n = bits_y(r, TROZO)
+                si n <= MAXIMO_RESPUESTA y utf8_valido(bits_der(r, 32), n):
+                    respuesta = texto_copiado(bits_der(r, 32), n)
+                liberar_entrega(r)
+    red_tira_liberar(op)
+    http_borrar(r_opciones)
+    http_borrar(r_cuerpo)
+    http_borrar(r_respuesta)
+    devolver respuesta
+
+# `http_pedir(metodo, url, cuerpo, cabeceras)`: 10 minutos como mucho; los errores 4xx y 5xx devuelven su cuerpo.
+func rau_lib_http_pedir(ctx: entero, metodo: entero, url: entero, cuerpo: entero, cabeceras: entero) -> entero:
+    si no hay_red():
+        devolver sin_red_http_pedir(ctx, metodo, url, cuerpo, cabeceras)
+    r = http_hacer(ctx, http_metodo(metodo), url, cuerpo, cabeceras, 600, verdadero)
+    rau_soltar(metodo)
+    rau_soltar(url)
+    rau_soltar(cuerpo)
+    rau_soltar(cabeceras)
+    devolver r
+
+# `http_obtener(url)`: un `GET` de 5 segundos como mucho; el texto vacío si no responde 2xx.
+func rau_lib_http_obtener(ctx: entero, url: entero) -> entero:
+    si no hay_red():
+        devolver sin_red_http_obtener(ctx, url)
+    r = http_hacer(ctx, 0, url, 0, 0, 5, falso)
+    rau_soltar(url)
+    devolver r

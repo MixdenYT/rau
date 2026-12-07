@@ -670,6 +670,11 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "imprimir(texto(1) + texto(2.5) + texto(verdadero) + texto(\"a\"))\nimprimir(entero(\"12\") + entero(2.9) + entero(3), decimal(\"1.5\") + decimal(2) + decimal(0.5))\n",
     "imprimir(largo(\"hola\"), largo(\"ñ\" + \"u\"))\n",
     "nombre = leer(\"¿nombre? \")\notro = leer()\nimprimir(nombre + otro)\n",
+    "b = leer_entrada(4)\nimprimir(b, largo(leer_entrada(0)))\n",
+    "imprimir_error(\"fallo {1 + 1}\")\nt = \"x\"\nimprimir_error(t)\n",
+    "func cos(x: decimal) -> decimal:\n    devolver x\n",
+    "func largo(x: entero) -> entero:\n    devolver x\n",
+    "func largo(x: lista[entero]) -> entero:\n    devolver 42\n\nfunc abs(n: entero) -> entero:\n    devolver n * 2\n\nimprimir(largo([1, 2, 3]), abs(-4), maximo(1, 2))\n",
     "imprimir(abs(-3), abs(-2.5), raiz(16), raiz(2.0), potencia(2, 10), potencia(2.0, 3), potencia(2, 0.5))\n",
     "imprimir(minimo(1, 2), maximo(1, 2), minimo(1.5, 2), maximo(1, 2.5), piso(2.7), techo(2.1), redondear(2.5), piso(3), techo(3), redondear(3))\n",
     "x = 2\nimprimir(sen(1), cos(x), tan(3.5), asen(0.5), acos(1), atan(x), atan2(1, -2), atan2(x, 0.5), sen(PI / 6) + cos(0.5))\n",
@@ -695,6 +700,8 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "semilla(1)\nx = aleatorio() + ahora()\nn = aleatorio_entre(1, 6)\nesperar(0)\nimprimir(existe_archivo(\"x\"), entorno(\"HOME\"), crear_fecha(2026, 1, 2, 3, 4, 5), formatear_fecha(0, \"%Y\"), formatear_fecha_en(0, \"%Y\", 60))\n",
     "a = argumentos_del_programa()\nimprimir(largo(a), a)\npara x en argumentos_del_programa():\n    imprimir(x)\n",
     "func f(n: entero) -> entero:\n    si n > 2:\n        salir(n)\n    devolver n\n\nimprimir(f(1))\nsalir(f(3))\n",
+    "c = ejecutar_programa(\"x\", [\"a\", \"b\"])\nimprimir(c + ejecutar_programa(\"y\", argumentos_del_programa()))\n",
+    "crear_carpeta(\"a/b\")\nborrar_archivo(\"a/b/c\")\n",
     "escribir_archivo(\"a\", \"b\")\nagregar_archivo(\"a\", \"c\")\nimprimir(leer_archivo(\"a\"), tamano_archivo(\"a\"), modificado_archivo(\"a\"), unir([], \",\"))\nescribir_bytes(\"a\", [])\nimprimir(leer_bytes(\"a\"))\n",
     // Enumeraciones y `segun`.
     "enumeracion Color:\n    rojo\n    verde\n    azul\n\nc = Color.verde\nimprimir(c, texto(c), \"{c}\", entero(c), c == Color.rojo, c != Color.azul)\ncs = [Color.rojo, c]\nimprimir(cs, contiene(cs, Color.azul))\nconst FAVORITO = Color.azul\nimprimir(FAVORITO)\n",
@@ -748,6 +755,8 @@ const CASOS_SEMANTICOS: &[&str] = &[
 
 /// Uno por cada error del comprobador (y varios a la vez: se informa de todos, en su orden).
 const CASOS_SEMANTICOS_CON_ERROR: &[&str] = &[
+    "func rango(n: entero) -> entero:\n    devolver n\n",
+    "func imprimir(n: entero):\n    pasar\n",
     // Nombres.
     "imprimir(x)\n",
     "x = z\nz = 1\n",
@@ -784,7 +793,6 @@ const CASOS_SEMANTICOS_CON_ERROR: &[&str] = &[
     "x = raiz(verdadero)\n",
     "x = atan2(1)\n",
     "x = sen(\"a\")\n",
-    "func cos(x: decimal) -> decimal:\n    devolver x\n",
     "x = piso(1, 2)\n",
     "x = rango(3)\n",
     // Operadores.
@@ -841,7 +849,6 @@ const CASOS_SEMANTICOS_CON_ERROR: &[&str] = &[
     "func f(a: cosa) -> otra:\n    pasar\n\nf(1)\nx = f(2)\n",
     "func f(a: cosa) -> entero:\n    devolver a\n",
     "func imprimir():\n    pasar\n",
-    "func largo(x: entero) -> entero:\n    devolver x\n",
     "const A = 1\n\nfunc A():\n    pasar\n",
     "func f():\n    pasar\n\nfunc f(a: entero) -> entero:\n    devolver a + \"x\"\n\nf()\n",
     // Constantes.
@@ -1377,9 +1384,9 @@ fn el_codigo_maquina_propio_hace_lo_mismo_que_webassembly() {
     let ordenes: Vec<String> = compilados.iter().map(|&i| format!("nativo {} {} {}", en(i, ".wasm").display(), runtime.display(), en(i, exe).display())).collect();
     let respuestas = compilador_en_rau(&ordenes);
     let nombre = |i: usize| fuentes[i].strip_prefix(raiz()).unwrap().to_string_lossy().replace('\\', "/");
-    // Lo único que no se traduce: un programa que usa `esperar`, que es del anfitrión.
+    // Todos se traducen: también el que usa `esperar`, que en un ejecutable hace el runtime.
     let sin_traducir: Vec<String> = compilados.iter().zip(&respuestas).filter(|(_, r)| r.trim() != "hecho").map(|(&i, _)| nombre(i)).collect();
-    assert_eq!(sin_traducir, ["ejemplos/biblioteca.rau"], "programas que no se pudieron traducir a código máquina");
+    assert_eq!(sin_traducir, Vec::<String>::new(), "programas que no se pudieron traducir a código máquina");
 
     for (&i, _) in compilados.iter().zip(&respuestas).filter(|(_, r)| r.trim() == "hecho") {
         #[cfg(unix)]

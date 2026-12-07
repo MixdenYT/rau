@@ -124,6 +124,9 @@ func rau_wasm_mensaje(ctx: entero) -> entero:
         tira_dato(m, dato("error interno ("))
         tira_entero(m, codigo)
         tira_byte(m, 41)
+    # Dónde falló, si el ejecutable lleva la tabla de sus fuentes (ver `lugar.rau`).
+    si codigo != 0 y codigo < SALIR:
+        escribir_lugar(m, leer64(ctx + CTX_POS))
     devolver leer32(m + 4)
 
 func rau_wasm_mensaje_puntero() -> entero:

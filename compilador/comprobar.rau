@@ -11,6 +11,7 @@
 importar lexico
 importar arbol
 importar sintaxis
+importar pistas
 importar tipos
 importar hir
 importar paralelo
@@ -31,7 +32,7 @@ estructura FirmaLib:
 # Las funciones de la biblioteca con tipos fijos: nombre, su número en la HIR (LIB_…), el tipo de cada argumento
 # (`-` si no tiene) y el del resultado. Cada tipo es una letra: e(ntero), d(ecimal), t(exto), b(ooleano),
 # n(ada), E (lista de enteros) y T (lista de textos).
-const BIBLIOTECA = "leer_archivo 0 t t|escribir_archivo 1 tt n|agregar_archivo 2 tt n|existe_archivo 3 t b|mayusculas 5 t t|minusculas 6 t t|recortar 7 t t|reemplazar 9 ttt t|dividir 10 tt T|unir 11 Tt t|aleatorio 20 - d|aleatorio_entre 21 ee e|semilla 22 e n|ahora 23 - d|esperar 24 d n|tcp_escuchar 25 e e|tcp_puerto 26 e e|tcp_aceptar 27 e e|tcp_leer 28 e t|tcp_enviar 29 et n|tcp_enviar_archivo 30 et n|tcp_cerrar 31 e n|entorno 32 t t|tamano_archivo 33 t e|modificado_archivo 34 t e|http_obtener 35 t t|crear_fecha 36 eeeeee e|formatear_fecha 37 et t|tcp_enviar_archivo_gzip 38 et n|http_pedir 39 tttt t|formatear_fecha_en 40 ete t|tcp_esperar 41 ee e|bytes 42 t E|texto_de_bytes 43 Eee t|leer_bytes 44 t E|escribir_bytes 45 tE n|es_letra 46 e b|es_alfanumerico 47 e b|argumentos_del_programa 48 - T|salir 49 e n"
+const BIBLIOTECA = "leer_archivo 0 t t|escribir_archivo 1 tt n|agregar_archivo 2 tt n|existe_archivo 3 t b|mayusculas 5 t t|minusculas 6 t t|recortar 7 t t|reemplazar 9 ttt t|dividir 10 tt T|unir 11 Tt t|aleatorio 20 - d|aleatorio_entre 21 ee e|semilla 22 e n|ahora 23 - d|esperar 24 d n|tcp_escuchar 25 e e|tcp_puerto 26 e e|tcp_aceptar 27 e e|tcp_leer 28 e t|tcp_enviar 29 et n|tcp_enviar_archivo 30 et n|tcp_cerrar 31 e n|entorno 32 t t|tamano_archivo 33 t e|modificado_archivo 34 t e|http_obtener 35 t t|crear_fecha 36 eeeeee e|formatear_fecha 37 et t|tcp_enviar_archivo_gzip 38 et n|http_pedir 39 tttt t|formatear_fecha_en 40 ete t|tcp_esperar 41 ee e|bytes 42 t E|texto_de_bytes 43 Eee t|leer_bytes 44 t E|escribir_bytes 45 tE n|es_letra 46 e b|es_alfanumerico 47 e b|argumentos_del_programa 48 - T|salir 49 e n|ejecutar_programa 50 tT e|crear_carpeta 51 t n|borrar_archivo 52 t n|leer_entrada 53 e E|imprimir_error 54 t n|liberar_ciclos 55 - e"
 
 func biblioteca() -> diccionario[texto, FirmaLib]:
     libs: diccionario[texto, FirmaLib] = {}
@@ -117,11 +118,21 @@ estructura Comprobador:
     prop: entero
     # Lo primero que este comprobador aún no sabe comprobar, si lo ha encontrado.
     pendiente: texto
+    # Las funciones del programa que se llaman como una integrada (se usan ellas), y el aviso de cada una.
+    propias: diccionario[texto, booleano]
+    avisos: lista[Diagnostico]
+
+# Las integradas que son parte del lenguaje: un programa no puede definir una función con su nombre. Con el de
+# cualquier otra sí: se usa la del programa, con un aviso (así añadir una integrada no rompe los programas que ya
+# tenían una función con ese nombre).
+const INTEGRADAS_FIJAS = " imprimir texto entero decimal rango retrollamada avisar esperar "
+
+# Las funciones integradas (sus nombres no se pueden usar para otra cosa).
+const NOMBRES_INTEGRADAS = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada avisar argumentos_del_programa salir ejecutar_programa crear_carpeta borrar_archivo leer_entrada imprimir_error liberar_ciclos"
 
 func comprobador_nuevo(ar: Arbol) -> Comprobador:
-    nombres = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada avisar argumentos_del_programa salir"
-    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "")
-    para n en dividir(nombres, " "):
+    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "", {}, [])
+    para n en dividir(NOMBRES_INTEGRADAS, " "):
         c.integradas[n] = verdadero
     devolver c
 
@@ -221,7 +232,10 @@ func tipo_anot(c: Comprobador, n: entero) -> entero:
     t = buscar_tipo(c.tipos, nombre)
     si t >= 0:
         devolver t
-    informar_en(c, "tipo desconocido `{nombre}`", n, "este tipo no existe", "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)")
+    nota = nota_de_traduccion(nombre)
+    si nota == "":
+        nota = "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)"
+    informar_en(c, "tipo desconocido `{nombre}`", n, "este tipo no existe", nota)
     devolver T_ERROR
 
 # ¿Vale un valor de tipo `de` donde se espera `a`? La única conversión automática es de entero a decimal.
@@ -322,8 +336,19 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
         nota = "`{n}` es una función; para llamarla escribe `{n}(...)`"
     sino si tiene(c.tipos.modulos, n):
         nota = "`{n}` es un módulo; para usar algo de él escribe `{n}.nombre`"
-    sino si no amb.es_principal:
-        nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
+    sino:
+        nota = nota_de_traduccion(n)
+        si nota == "":
+            candidatos = claves(amb.locales)
+            para nombre en claves(c.const_valor):
+                agregar(candidatos, nombre)
+            para nombre en claves(c.globales):
+                agregar(candidatos, nombre)
+            agregar(candidatos, "PI")
+            agregar(candidatos, "E")
+            nota = nota_de_parecido(n, candidatos)
+        si nota == "" y no amb.es_principal:
+            nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
     informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
     devolver c_error(c)
 
@@ -347,7 +372,7 @@ func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
     si nombre == "potencia" o nombre == "minimo" o nombre == "maximo" o nombre == "atan2":
         n = 2
     si ar.listas[args] != n:
-        informar_en(c, "`{nombre}` espera {n} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` espera {cuantos_de(n, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
         devolver c_error(c)
     hs = sin_nodos()
     ts = sin_nodos()
@@ -426,10 +451,12 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver c_retrollamada(c, e)
     si nombre == "avisar":
         devolver c_avisar(c, e, amb)
+    si tiene(c.propias, nombre):
+        devolver c_llamar_propia(c, e, sin_nodos(), amb)
     si nombre == "esperar" y c.juego.esperar >= 0:
         # La implementa el programa: es una función más.
         si n_args != 1:
-            informar_en(c, "`esperar` espera 1 argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`esperar` espera 1 argumento, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
             devolver c_error(c)
         hs = sin_nodos()
         c_argumentos(c, nombre, args, [T_DECIMAL], 0, hs, amb)
@@ -588,7 +615,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si tiene(c.libs, nombre):
         lib = c.libs[nombre]
         si n_args != largo(lib.params):
-            informar_en(c, "`{nombre}` espera {largo(lib.params)} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`{nombre}` espera {cuantos_de(largo(lib.params), "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
             devolver c_error(c)
         hs = sin_nodos()
         para k en rango(n_args):
@@ -642,7 +669,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si tiene(c.constructores, nombre):
         crear = c.firmas["{nombre}.crear"]
         si n_args != largo(crear.params) - 1:
-            informar_en(c, "`{nombre}` espera {largo(crear.params) - 1} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "`{nombre}` tiene constructor propio: recibe los argumentos de `crear`, sin `este`")
+            informar_en(c, "`{nombre}` espera {cuantos_de(largo(crear.params) - 1, "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", "`{nombre}` tiene constructor propio: recibe los argumentos de `crear`, sin `este`")
             devolver c_error(c)
         c_argumentos(c, nombre, args, crear.params, 1, hs, amb)
         c.t = c.estructuras[i_estr].tipo
@@ -652,7 +679,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         est = c.estructuras[i_estr]
         si n_args != largo(est.campos):
             campos = unir(est.campos, ", ")
-            informar_en(c, "`{nombre}` tiene {largo(est.campos)} campo(s) ({campos}), pero recibe {n_args} valor(es)", e, "número de valores incorrecto", "se crea con todos sus campos, en orden: `{nombre}({campos})`")
+            informar_en(c, "`{nombre}` tiene {cuantos_de(largo(est.campos), "campo")} ({campos}), pero recibe {cuantos_de(n_args, "valor")}", e, "número de valores incorrecto", "se crea con todos sus campos, en orden: `{nombre}({campos})`")
             devolver c_error(c)
         para k en rango(n_args):
             a = ar.listas[args + 1 + k]
@@ -663,12 +690,26 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             agregar(hs, ajustar(c, h, c.t, esperado))
         c.t = est.tipo
         devolver hn(c.h, H.h_nueva, i_estr, h_lista(c.h, hs), est.tipo, 0)
+    devolver c_llamar_propia(c, e, hs, amb)
+
+# La llamada `e` a una función del programa. `hs` es una lista vacía donde dejar los argumentos.
+func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) -> entero:
+    ar = c.ar
+    nombre = texto_de_nodo(ar, ar.a[e])
+    args = ar.b[e]
+    n_args = ar.listas[args]
     si no tiene(c.firmas, nombre):
-        informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", "")
+        nota = nota_de_traduccion(nombre)
+        si nota == "":
+            candidatos = claves(c.firmas)
+            para comun en funciones_comunes():
+                agregar(candidatos, comun)
+            nota = nota_de_parecido(nombre, candidatos)
+        informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", nota)
         devolver c_error(c)
     firma = c.firmas[nombre]
     si n_args != largo(firma.params):
-        informar_en(c, "`{nombre}` espera {largo(firma.params)} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params), "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
         devolver c_error(c)
     c_argumentos(c, nombre, args, firma.params, 0, hs, amb)
     c.t = firma.retorno
@@ -917,7 +958,7 @@ func c_variante(c: Comprobador, i_estr: entero, v_n: entero, args: entero, e: en
             informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", e, "quita los paréntesis", "")
         sino:
             datos = datos_de(est, i)
-            informar_en(c, "la variante `{est.nombre}.{v}` lleva {largo(usados)} dato(s) ({datos}), pero recibe {n_args}", e, "número de datos incorrecto", "se crea así: `{est.nombre}.{v}({datos})`")
+            informar_en(c, "la variante `{est.nombre}.{v}` lleva {cuantos_de(largo(usados), "dato")} ({datos}), pero recibe {n_args}", e, "número de datos incorrecto", "se crea así: `{est.nombre}.{v}({datos})`")
         devolver c_error(c)
     valores = sin_nodos()
     para campo en est.campos:
@@ -1032,7 +1073,7 @@ func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver c_error(c)
     firma = c.firmas[completo]
     si ar.listas[args] + 1 != largo(firma.params):
-        informar_en(c, "`{nombre}` espera {largo(firma.params) - 1} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params) - 1, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
         devolver c_error(c)
     hs = [ho]
     c_argumentos(c, nombre, args, firma.params, 1, hs, amb)
@@ -1565,7 +1606,7 @@ func c_segun_datos(c: Comprobador, s: entero, i_estr: entero, ranura: entero, am
                 si largo(usados) == 0:
                     informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", p, "quita los paréntesis", "")
                 sino:
-                    informar_en(c, "la variante `{est.nombre}.{v}` lleva {largo(usados)} dato(s) ({datos_de(est, i)}), pero el patrón nombra {ar.listas[args]}", p, "número de datos incorrecto", "usa `_` para los datos que no necesites")
+                    informar_en(c, "la variante `{est.nombre}.{v}` lleva {cuantos_de(largo(usados), "dato")} ({datos_de(est, i)}), pero el patrón nombra {ar.listas[args]}", p, "número de datos incorrecto", "usa `_` para los datos que no necesites")
             sino:
                 para d en rango(largo(usados)):
                     a = ar.listas[args + 1 + d]
@@ -2098,8 +2139,11 @@ func comprobar(c: Comprobador, prog: Programa):
             continuar
         nombre = texto_de_nodo(ar, ar.a[f])
         si tiene(c.integradas, nombre):
-            informar_en(c, "`{nombre}` es una función integrada", ar.a[f], "elige otro nombre", "")
-            continuar
+            si contiene(INTEGRADAS_FIJAS, " {nombre} ") o i >= largo(prog.funciones):
+                informar_en(c, "`{nombre}` es una función integrada", ar.a[f], "elige otro nombre", "")
+                continuar
+            c.propias[nombre] = verdadero
+            agregar(c.avisos, Diagnostico(verdadero, "`{nombre}` también es una función integrada", ar.ini[ar.a[f]], ar.fin[ar.a[f]], "aquí se usa la del programa", "las llamadas a `{nombre}` de este programa usan esta función, no la integrada"))
         si estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o tiene(c.const_valor, nombre):
             informar_en(c, "`{nombre}` ya es el nombre de una estructura, enumeración o constante", ar.a[f], "elige otro nombre", "")
             continuar
@@ -2158,14 +2202,17 @@ func comprobar(c: Comprobador, prog: Programa):
     para k en rango(largo(ctor_nombres)):
         c_constructor(c, ctor_nombres[k], ctor_metodos[k])
     c.h.funciones += de_clases
-    # El código de nivel superior es una función más, la última. Al acabar suelta las globales.
+    # El código de nivel superior es una función más, la última. Al acabar suelta las globales. En un juego (un
+    # programa con clases) no: el código principal solo las inicia, y los objetos que el anfitrión crea después las
+    # siguen usando.
     para s en prog.sentencias:
         h = c_sentencia(c, s, amb)
         si h >= 0:
             agregar(cuerpo, h)
-    para i en rango(largo(c.tipos_globales)):
-        si es_contado(c.tipos, c.tipos_globales[i]):
-            agregar(cuerpo, hn(c.h, H.h_soltar_global, i, c.tipos_globales[i], 0, 0))
+    si largo(prog.clases) == 0:
+        para i en rango(largo(c.tipos_globales)):
+            si es_contado(c.tipos, c.tipos_globales[i]):
+                agregar(cuerpo, hn(c.h, H.h_soltar_global, i, c.tipos_globales[i], 0, 0))
     c.h.funciones += funciones_de_avisos(c)
     agregar(c.h.funciones, FuncionH("<principal>", 0, 0, 0, amb.tipos, T_NADA, h_lista(c.h, cuerpo)))
     # Las funciones a las que llama un bucle paralelo tampoco pueden hacer más que cuentas con números.

@@ -86,6 +86,11 @@ pub(crate) mod sistema {
         unsafe { Vec::from_raw_parts(puntero, largo, largo) }
     }
 
+    /// `op` 14: escribe `datos` en la salida de errores.
+    pub fn escribir_error(datos: &[u8]) -> bool {
+        pedir(14, "", datos).is_some()
+    }
+
     pub fn leer(ruta: &str) -> Option<Vec<u8>> {
         pedir(0, ruta, &[]).map(bytes)
     }
@@ -179,7 +184,7 @@ pub extern "C" fn rau_wasm_texto(puntero: *const u8, largo: usize) -> *mut Texto
 /// El descriptor de una estructura o enumeración; los campos y variantes se añaden después.
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_wasm_descriptor(puntero: *const u8, largo: usize) -> *mut Descriptor {
-    Box::into_raw(Box::new(Descriptor { nombre: texto_de(puntero, largo), campos: Vec::new(), variantes: Vec::new() }))
+    Box::into_raw(Box::new(Descriptor::nuevo(texto_de(puntero, largo), Vec::new(), Vec::new())))
 }
 
 #[unsafe(no_mangle)]
@@ -193,6 +198,11 @@ pub extern "C" fn rau_wasm_descriptor_variante(d: *mut Descriptor, puntero: *con
     let usados = unsafe { std::slice::from_raw_parts(usados, n) }.to_vec();
     unsafe { (*d).variantes.push((texto_de(puntero, largo), usados)) }
 }
+
+/// La tabla de los archivos del programa y sus líneas, con la que el runtime escrito en Rau dice dónde falló un
+/// ejecutable (`runtime/lugar.rau`). Este runtime, el de referencia, no la usa: aquí la posición la da el cargador.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_wasm_fuentes(_puntero: *const u8, _largo: usize) {}
 
 thread_local! {
     static MENSAJE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
@@ -218,6 +228,8 @@ pub extern "C" fn rau_wasm_mensaje_puntero() -> *const u8 {
 /// Textos, listas, diccionarios y objetos que siguen en memoria (para comprobar que no hay fugas).
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_wasm_vivos() -> i64 {
+    // Lo que solo se sostiene en círculo no cuenta: se libera ahora.
+    soporte::rau_lib_liberar_ciclos(std::ptr::null_mut());
     soporte::objetos_vivos()
 }
 

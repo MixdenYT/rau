@@ -43,6 +43,19 @@ jobs:
           ./target/release/rau compilar ejemplos/importar.rau -o importar_compilado
           mkdir sin_modulos && mv importar_compilado sin_modulos/ && ./sin_modulos/importar_compilado
 
+      # La orden `rau` escrita en Rau se rehace a sí misma, y a su runtime, sin Rust: tiene que salir lo mismo.
+      - name: Rehacer rau sin Rust
+        if: runner.os == 'Linux'
+        run: |
+          sh herramientas/rau-propio.sh
+          cp target/rau-propio/rau rau_con_rust
+          sh herramientas/sin-rust.sh
+          cmp rau_con_rust target/rau-propio/rau
+          git diff --exit-code -- crates/rau_wasm/runtime compilador/runtime_incrustado.rau
+      - name: Pruebas sin Rust
+        if: runner.os == 'Linux'
+        run: sh herramientas/probar-sin-rust.sh
+
   tree-sitter:
     name: Gramática tree-sitter
     runs-on: ubuntu-latest

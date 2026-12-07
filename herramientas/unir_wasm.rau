@@ -1,0 +1,21 @@
+# Mete un runtime dentro de un programa compilado a WebAssembly, en una sección con nombre (`rau.runtime`), para
+# repartirlos en un solo archivo. Quien lo carga saca el runtime con
+# `WebAssembly.Module.customSections(modulo, 'rau.runtime')`. Lo usa `herramientas/compilador-rau.sh`.
+#
+# Uso: rau herramientas/unir_wasm.rau programa.wasm runtime.wasm salida.wasm
+args = argumentos_del_programa()
+si largo(args) != 3:
+    imprimir_error("uso: rau herramientas/unir_wasm.rau programa.wasm runtime.wasm salida.wasm")
+    salir(2)
+programa = leer_bytes(args[0])
+runtime = leer_bytes(args[1])
+nombre = bytes("rau.runtime")
+# Una sección con nombre: un 0, cuánto ocupa (LEB128), el nombre con su largo delante y el contenido.
+seccion = [0]
+ocupa = 1 + largo(nombre) + largo(runtime)
+mientras ocupa >= 128:
+    agregar(seccion, ocupa % 128 + 128)
+    ocupa = ocupa // 128
+agregar(seccion, ocupa)
+agregar(seccion, largo(nombre))
+escribir_bytes(args[2], programa + seccion + nombre + runtime)

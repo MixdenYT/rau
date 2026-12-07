@@ -1,0 +1,60 @@
+# Datos que se apuntan en círculo: el conteo de referencias no los libera nunca, así que de ellos se ocupa el
+# recolector de ciclos. Pasa solo cada cierto tiempo y al terminar; `liberar_ciclos()` lo llama en el momento.
+
+estructura Sala:
+    nombre: texto
+    puertas: lista[Sala]
+
+estructura Rama:
+    valor: entero
+    padre: lista[Rama]
+    hijas: lista[Rama]
+    indice: diccionario[texto, lista[Rama]]
+
+# Un pasillo de `n` salas en el que la última vuelve a la primera.
+func anillo(n: entero) -> Sala:
+    primera = Sala("sala 0", [])
+    anterior = primera
+    para i en rango(1, n):
+        nueva = Sala("sala {i}", [])
+        agregar(anterior.puertas, nueva)
+        anterior = nueva
+    agregar(anterior.puertas, primera)
+    devolver primera
+
+# Un árbol en el que cada rama conoce a su padre.
+func arbol(profundidad: entero) -> Rama:
+    r = Rama(profundidad, [], [], {})
+    si profundidad > 0:
+        para i en rango(2):
+            hija = arbol(profundidad - 1)
+            agregar(hija.padre, r)
+            agregar(r.hijas, hija)
+        r.indice["todas"] = r.hijas
+    devolver r
+
+func nivel():
+    mapa = anillo(10)
+    bosque = arbol(4)
+    imprimir(mapa.nombre, "→", mapa.puertas[0].nombre, "· ramas:", largo(bosque.hijas))
+
+imprimir("nada que liberar:", liberar_ciclos())
+casa = anillo(5)
+nivel()
+# Lo de `nivel` ya no lo usa nadie, pero se sostiene a sí mismo. `casa` sigue en uso y no se toca.
+imprimir("liberados:", liberar_ciclos())
+imprimir("otra vez:", liberar_ciclos())
+imprimir(casa.nombre, "→", casa.puertas[0].puertas[0].nombre)
+
+# Sin llamar a nada: el recolector pasa solo mientras el programa crea datos.
+puertas = 0
+para i en rango(30000):
+    puertas += largo(anillo(3).puertas)
+imprimir(puertas, "puertas; quedaban menos de 200000 objetos:", liberar_ciclos() < 200000)
+
+# Una sala que se apunta a sí misma, y un anillo que cuelga de un dato en uso.
+sola = Sala("sola", [])
+agregar(sola.puertas, sola)
+sola = Sala("otra", [])
+agregar(casa.puertas, anillo(4))
+imprimir("liberados:", liberar_ciclos(), "· puertas de la casa:", largo(casa.puertas))

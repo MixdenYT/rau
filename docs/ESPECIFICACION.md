@@ -184,6 +184,8 @@ Una lista o diccionario vacío (`[]`, `{}`) no tiene tipo propio: necesita una a
 3. Se ejecutan las sentencias del nivel superior en orden.
 4. Al terminar, se liberan las globales.
 
+En un juego (un programa con clases, [`JUEGOS.md`](JUEGOS.md)) no hay sentencias del nivel superior: las `global` se evalúan al cargar el juego, antes de que el anfitrión cree ningún objeto, y duran lo que dure el juego.
+
 Una función con valor de retorno debe terminar en `devolver` en todas sus rutas; un `segun` sobre una enumeración que cubre todas las variantes y devuelve en cada caso cuenta como terminación. `romper` y `continuar` solo son válidos dentro de un bucle.
 
 ### 4.2 Aritmética
@@ -206,7 +208,7 @@ Una función con valor de retorno debe terminar en `devolver` en todas sus rutas
 
 ### 4.4 Valores compartidos
 
-Textos, listas, diccionarios y estructuras son referencias con conteo. Asignar (`b = a`), pasar un argumento o guardar en una lista **comparte** el objeto, salvo los textos, que son inmutables. Un objeto se libera cuando se suelta su última referencia; las referencias circulares a través de listas pueden dejar memoria sin liberar. En un programa que termina bien no queda ningún objeto vivo; si quedan (datos que se apuntan en círculo), al terminar se avisa por la salida de errores de cuántos son (`aviso: al terminar quedaron N objeto(s) sin liberar…`), sin cambiar el código de salida.
+Textos, listas, diccionarios y estructuras son referencias con conteo. Asignar (`b = a`), pasar un argumento o guardar en una lista **comparte** el objeto, salvo los textos, que son inmutables. Un objeto se libera cuando se suelta su última referencia. Los datos que se apuntan en círculo (un nodo que guarda una lista en la que está él mismo, un hijo que guarda a su padre) no llegan nunca a cero: los libera el **recolector de ciclos**, que solo mira las listas y los diccionarios que guardan listas, objetos o diccionarios y los objetos con algún campo así (los demás no pueden formar un círculo y no le cuestan nada al programa). Se pone en marcha solo, al crear un objeto, cuando desde la última vez se han creado al menos 10 000 de esos datos y tantos como quedaron vivos entonces; `liberar_ciclos()` lo hace en el momento (al acabar un nivel, por ejemplo) y devuelve cuántos objetos liberó; y al terminar el programa se hace una última vez. No cambia lo que hace un programa: solo cuándo se devuelve la memoria. En un programa que termina bien no queda ningún objeto vivo; si quedara alguno, al terminar se avisa por la salida de errores de cuántos son (`aviso: al terminar quedaron N objeto(s) sin liberar…`), sin cambiar el código de salida.
 
 ### 4.5 Listas
 
@@ -242,7 +244,7 @@ Los argumentos se evalúan de izquierda a derecha y se pasan por valor (las refe
 
 ### 5.2 Impresión
 
-`imprimir(a, b, …)` escribe los valores separados por un espacio y un salto de línea. Los textos se escriben sin comillas; los textos dentro de listas, diccionarios y estructuras se escriben con comillas simples (`['x', 'y']`, como Python). Un decimal entero se escribe con `.0` (`3.0`) y los muy grandes o pequeños en notación científica (`1e+20`).
+`imprimir(a, b, …)` escribe los valores separados por un espacio y un salto de línea. Los textos se escriben sin comillas; los textos dentro de listas, diccionarios y estructuras se escriben con comillas simples (`['x', 'y']`, como Python). Un decimal se escribe con las menos cifras que, al leerlas, dan el mismo valor (`0.1 + 0.2` es `0.30000000000000004`), siempre con punto o exponente: uno sin parte fraccionaria lleva `.0` (`3.0`). Si su valor absoluto es menor que 10⁻⁴ o es 10¹⁶ o más, va en notación científica, con el signo del exponente y al menos dos cifras en él (`1e+16`, `2.5e-07`, `1.2345678901234568e+17`). Los no finitos se escriben `inf`, `-inf` y `nan`, y el cero negativo `-0.0`. Es lo mismo que escribe Python.
 
 ### 5.3 Literales de lista y diccionario
 
@@ -261,10 +263,11 @@ Se detectan antes de ejecutar nada y se muestran todos los de la fase semántica
 - **Léxicos:** carácter inesperado, texto sin cerrar, escape desconocido, sangría inconsistente, número demasiado grande, llaves de interpolación mal cerradas.
 - **Sintácticos:** se esperaba X pero se encontró Y; sangría inesperada; construcciones fuera de lugar; comparaciones encadenadas.
 - **Semánticos:** nombre no definido, tipos incompatibles, argumentos de más o de menos, función sin `devolver` en alguna ruta, `romper`/`continuar` fuera de bucle, `segun` no exhaustivo, asignación a constante, nombres duplicados, módulos que no existen o con sentencias sueltas.
+- **Pistas:** cuando se puede, el error lleva una ayuda: el nombre parecido ante una errata («¿quisiste decir `imprimir`?»), cómo se escribe en Rau una palabra de otro lenguaje (`if`, `else`, `while`, `def`, `return`, `print`, `true`, `and`, `int`…), `==` cuando se usa `=` para comparar, y que los bloques van con `:` y sangría, sin llaves ni `;`. Las dan igual los dos compiladores y las dos órdenes `rau`.
 
 ### 6.2 Errores de ejecución
 
-Detienen el programa con código de salida distinto de cero y muestran línea, columna y el código subrayado. Son:
+Detienen el programa con código de salida distinto de cero y muestran línea, columna y el código subrayado. También en un ejecutable hecho con `rau compilar`: lleva dentro una tabla con sus archivos y sus líneas (un byte por línea de código, más o menos), y enseña el código si el archivo sigue donde estaba al compilar y no ha cambiado; si no, solo `archivo:línea:columna`. Son:
 
 | Error | Causa |
 |---|---|
@@ -287,13 +290,17 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 
 - **Entrada y salida:** `imprimir`, `leer`.
 - **Conversión:** `texto`, `entero`, `decimal`.
-- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`.
+- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
 - **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
 - **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`.
-- **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`.
+- **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`. El error de uno que falla dice el motivo, el mismo en todos los motores: «no existe», «es una carpeta», «no existe la carpeta» (al escribir dentro de una que falta), «no hay permiso» o «no es texto UTF-8 válido». `crear_carpeta` falla si ya hay un archivo con ese nombre.
 - **Bytes y caracteres:** `bytes(texto)` (sus bytes en UTF-8, como `lista[entero]`), `texto_de_bytes(lista, desde, hasta)` (error si el tramo se sale, si algún valor no está entre 0 y 255 o si no forman UTF-8 válido), `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)`, `es_letra(código)` y `es_alfanumerico(código)` (por código Unicode; `falso` si el código no es de ningún carácter).
 - **Aleatorios y tiempo:** `aleatorio()` (decimal en [0, 1)), `aleatorio_entre(a, b)` (entero entre `a` y `b`, ambos incluidos; error si `a > b`), `semilla(n)` (fija la secuencia: misma semilla, mismos números), `ahora()` (segundos desde 1970 UTC, decimal) y `esperar(segundos)` (error si es negativo). El generador no es criptográfico.
-- **Programa:** `salir(código)` termina el programa con ese código de salida (se queda con los 8 bits bajos: de 0 a 255). `argumentos_del_programa()` devuelve, como `lista[texto]`, lo que se escribió detrás del programa al ejecutarlo (sin el nombre del programa); en Windows se separa como `CommandLineToArgvW`. Vacía si el anfitrión no la da (WebAssembly sin sistema, ejecutables nativos de Linux y de Windows ARM64 por ahora).
+- **La red fuera del JIT:** en los ejecutables de código máquina propio de Linux x86-64, `tcp_*` hace lo mismo que con el JIT (lo implementa el runtime escrito en Rau con llamadas al sistema; `tcp_enviar_archivo_gzip` comprime con deflate de códigos fijos, así que el resultado es gzip válido pero ocupa algo más que con el JIT). `http_obtener` y `http_pedir` también funcionan ahí, con los mismos límites (1 MiB, tiempos, solo `http://` y `https://`, hasta 3 redirecciones): como necesitan TLS, lanzan el `curl` del sistema, al que le pasan la dirección, las cabeceras y el cuerpo en archivos temporales privados (modo 0600, en `$TMPDIR` o `/tmp`) que borran al acabar, nunca en la línea de órdenes; si no hay `curl` en el `PATH` devuelven `""`. En los de Windows y en WebAssembly no hay red: `tcp_escuchar` falla y `http_obtener` y `http_pedir` devuelven `""`.
+- **Memoria:** `liberar_ciclos()` libera ahora los datos que solo se sostienen entre sí (ver §4.4) y devuelve cuántos objetos eran, contando lo que colgaba de ellos. Dentro de un `paralelo para` no hace nada y devuelve 0.
+- **Salida de errores:** `imprimir_error(mensaje)` escribe el texto y un salto de línea por la salida de errores estándar. Donde no la hay (WebAssembly con `rau wasm`, y por ahora los ejecutables de código máquina propio de Windows) lo escribe por la salida normal.
+- **Entrada en bytes:** `leer_entrada(n)` devuelve, como `lista[entero]`, hasta `n` bytes de la entrada estándar sin interpretarlos: los que ya hayan llegado o, si no hay ninguno, espera a los primeros. Una lista vacía si la entrada se acabó, si `n` no es positivo o si no hay entrada (WebAssembly sin sistema; por ahora, también en los ejecutables nativos de Windows).
+- **Programa:** `salir(código)` termina el programa con ese código de salida (se queda con los 8 bits bajos: de 0 a 255). `crear_carpeta(ruta)` crea la carpeta y las que falten por encima (no pasa nada si ya existe) y `borrar_archivo(ruta)` borra un archivo; fallan si no se puede. `ejecutar_programa(programa, argumentos)` ejecuta otro programa (se busca en `PATH` si no lleva carpeta) con esa `lista[texto]` de argumentos, espera a que termine y devuelve su código de salida como `entero` (128 + la señal si lo paró una); escribe y lee donde este programa, y falla si no se puede ejecutar (tampoco se puede en el navegador ni, por ahora, en los ejecutables nativos de Windows). `argumentos_del_programa()` devuelve, como `lista[texto]`, lo que se escribió detrás del programa al ejecutarlo (sin el nombre del programa); en Windows se separa como `CommandLineToArgvW`. Vacía si el anfitrión no la da (WebAssembly sin sistema, ejecutables nativos de Windows ARM64 por ahora).
 - **Red y entorno:** `tcp_escuchar(puerto)` (servidor en todas las interfaces; el puerto 0 elige uno), `tcp_puerto(servidor)`, `tcp_aceptar(servidor)` (espera una conexión y vacía antes la salida pendiente), `tcp_esperar(servidor, milisegundos)` (de 0 a 3600000; acepta y lee sin bloquearse de todas las conexiones que van llegando y devuelve la primera cuya petición está completa, llega al límite, se cierra o pasa de 2 s, ya leída para el siguiente `tcp_leer`; -1 si no hay ninguna a tiempo; en las conexiones que devuelve, los envíos no se bloquean: lo que el cliente aún no acepta espera en una cola de hasta 4 MiB que vacían los siguientes `tcp_esperar`, también tras `tcp_cerrar`, y un cliente que no avanza en 2 s se abandona; al cerrar el servidor se termina de enviar lo pendiente y, si el programa acaba sin cerrarlo, lo pendiente se pierde), `tcp_leer(conexion)` (la petición hasta la línea en blanco, máximo 16 KiB; vacío si el otro lado se va o tarda más de 2 s), `tcp_enviar(conexion, texto)` (los fallos de envío se ignoran), `tcp_enviar_archivo(conexion, ruta)` (envía los bytes de un archivo, binario o de texto), `tcp_enviar_archivo_gzip(conexion, ruta)` (igual, pero comprimido en gzip sobre la marcha), `tamano_archivo(ruta)` (sus bytes), `modificado_archivo(ruta)` (su última modificación, en segundos desde 1970), `crear_fecha(año, mes, día, hora, minuto, segundo)` y `formatear_fecha(segundos, formato)` (calendario gregoriano en UTC, años 1 a 9999; códigos `%Y %m %d %H %M %S %j %u %A %B %z %%`, cualquier otro es un error), `formatear_fecha_en(segundos, formato, desfase)` (con la hora de una zona de desfase fijo, en minutos respecto a UTC, de -1439 a 1439; sin horarios de verano ni zonas por nombre; la fecha local también debe caer en los años 1 a 9999), `http_pedir(método, url, cuerpo, cabeceras)` (igual con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`; cuerpo solo con `POST`, `PUT` y `PATCH`; cabeceras una por línea; un método o una cabecera no válidos dan un texto vacío), `http_obtener(url)` (GET de una dirección `http://` o `https://` con TLS; devuelve el cuerpo, o un texto vacío si falla, tarda más de 5 s, no responde 2xx o pasa de 1 MiB), `tcp_cerrar(h)` y `entorno(nombre)` (variable de entorno, vacío si no existe). Un servidor o una conexión es un `entero`; usar uno cerrado o inexistente es un error. Todo corre en un solo hilo (el recuento de referencias no es atómico): `tcp_aceptar` atiende de uno en uno y `tcp_esperar` reparte entre varias conexiones. Los servidores no hablan TLS (el HTTPS lo pone quien los aloja); el cliente HTTP sí.
 - **Bucles:** `rango` (solo en `para`).
 - **Código nativo:** `retrollamada(f)` (la dirección de la función `f` del programa, para dársela a una DLL; solo en los ejecutables de Windows x64, ver [`NATIVO.md`](NATIVO.md)).
@@ -332,9 +339,8 @@ Un programa que solo usa esto y compila con una 1.x seguirá compilando y hacien
 Se puede usar, pero una 1.x podrá cambiarlo avisando en las notas de la versión:
 
 - **Red:** `tcp_*`, `http_obtener`, `http_pedir` y `entorno`. Son la base de los servidores escritos en Rau y aún les falta, por ejemplo, cabeceras de respuesta en el cliente o TLS en los servidores; puede que acaben en un módulo de la biblioteca en vez de como integradas.
-- **`global`:** las variables globales que cambian de valor solo funcionan con el JIT (el motor de referencia no las soporta).
+- **`global`:** las variables globales que cambian de valor funcionan con el JIT, en WebAssembly y en los ejecutables, pero no con el motor de referencia (closures), que no las soporta.
 - **Paquetes:** `rau.toml`, `[dependencias]` y `rau instalar` (hoy solo descargan por git, sin versiones ni registro).
-- **La salida de `imprimir` para decimales** muy grandes o muy pequeños.
 - **Juegos** (`externa`, `clase … extiende`, `cuando`, `exportar` y `esperar` dentro de eventos): solo con WebAssembly; diseño y reglas en [`JUEGOS.md`](JUEGOS.md).
 - **WebAssembly** (`rau wasm`): mismo lenguaje y mismas comprobaciones que el JIT, pero sin archivos, red, `leer`, `esperar` ni variables de entorno; la recursión puede quedarse sin pila antes de las 10 000 llamadas. Ver [`WASM.md`](WASM.md).
 - **Las herramientas:** opciones de la línea de órdenes, el formateador (`rau formato`), el servidor de lenguaje y la extensión de VS Code. No forman parte del lenguaje.
@@ -344,9 +350,20 @@ Se puede usar, pero una 1.x podrá cambiarlo avisando en las notas de la versió
 - Las versiones siguen el esquema `mayor.menor.parche`. Una versión de **parche** solo arregla errores; una **menor** añade cosas (integradas, mensajes mejores, optimizaciones) y puede cambiar lo experimental; una **mayor** es la única que puede romper lo estable.
 - Arreglar un caso en que la implementación no cumple esta especificación no cuenta como ruptura: manda la especificación. Si un arreglo así puede romper programas reales, se anuncia en las notas de la versión.
 - Antes de quitar o cambiar algo estable, al menos una versión menor lo marca como obsoleto con un aviso de compilación.
-- Añadir una función integrada es compatible, aunque un programa ya tuviera una función propia con ese nombre: en ese caso el compilador avisará y seguirá usando la del programa. (Hoy definir una función con el nombre de una integrada es un error; la 1.0 lo cambiará a este aviso para que añadir integradas no rompa nada.)
+- Añadir una función integrada es compatible, aunque un programa ya tuviera una función propia con ese nombre: en ese caso el compilador avisa («`nombre` también es una función integrada») y usa la del programa en todo él. Solo siguen reservados los nombres de las integradas que son parte del lenguaje (`imprimir`, `texto`, `entero`, `decimal`, `rango`, `retrollamada`, `avisar` y `esperar`): definir una función con uno de ellos es un error, y a esa lista no se le añadirá ninguno en una 1.x. Tampoco se puede dar el nombre de una integrada a una estructura, una enumeración, una constante o una global.
 - Las optimizaciones no cuentan como cambio observable, salvo lo dicho en §9 sobre la profundidad de recursión.
 
-### 10.4 Pendiente para la 1.0
+### 10.4 Cerrado para la 1.0
 
-Falta decidir o cerrar: comparación de diccionarios, orden entre listas, listas de diccionarios, valores por defecto en los campos y argumentos con nombre, excepciones, versiones y registro para los paquetes y la forma exacta de la salida de `imprimir` para decimales muy grandes o pequeños. Lo que no está en este documento puede cambiar.
+Lo que quedaba por decidir queda así. Lo que «no entra» sigue siendo un error de compilación, de modo que una versión posterior puede añadirlo sin romper nada:
+
+- **Comparar diccionarios** (`==`, `!=`): no entra; es el error «no se puede usar `==`». Las listas sí se comparan con `==` y `!=`, elemento a elemento.
+- **Orden entre listas** (`<`, `<=`, `>`, `>=`): no entra. `ordenar` solo ordena listas de `entero`, `decimal`, `texto` o `booleano`.
+- **Listas de diccionarios:** no entran («una lista no puede contener valores de tipo diccionario»). Sí valen un diccionario de listas y una lista de estructuras que tengan un diccionario en un campo.
+- **Valores por defecto en los campos y argumentos con nombre:** no entran. Una estructura se crea con todos sus campos, en orden, o con su `crear`.
+- **Excepciones:** no entran. Un error en ejecución termina el programa con su diagnóstico (§6); lo que puede fallar de forma esperada se pregunta antes (`existe_archivo`, `tiene`) o devuelve un valor que lo dice (`tcp_aceptar` da `-1`, `http_obtener` da `""`).
+- **Versiones y registro de paquetes:** no entran en el lenguaje; `rau.toml` y `rau instalar` siguen siendo experimentales (§10.2).
+- **La salida de `imprimir` para decimales:** es estable, como la describe §5.2.
+- **Funciones propias con nombre de integrada:** un aviso, no un error (§10.3).
+
+Lo que no está en este documento puede cambiar.

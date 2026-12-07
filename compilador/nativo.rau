@@ -35,7 +35,7 @@ const RESERVA = 8590000128
 const DIR_PAGINAS = 4194424
 const PREFIJO_ERROR = "error en ejecución: "
 const AVISO_FUGAS = "aviso: al terminar quedaron "
-const AVISO_FUGAS_2 = " objeto(s) sin liberar: datos que se apuntan en círculo (a través de listas)"
+const AVISO_FUGAS_2 = " objeto(s) sin liberar (es un fallo de Rau, no de tu programa: avísanos)"
 # Los números de las funciones: módulo × MODULO + índice. El módulo 0 es el runtime; el 1, el programa; el 2, lo
 # que pone este generador (lo del anfitrión y las instrucciones largas).
 const MODULO = 1000000
@@ -49,6 +49,10 @@ const A_INICIAR = 2000006
 const A_TRUNCAR = 2000007
 # En Windows, la función que hace de `syscall` (ver `herramientas/sistema_windows_x64.asm`).
 const A_LLAMADA = 2000008
+# `esperar(segundos)` del anfitrión: en un ejecutable la hace el runtime (`rau_lib_esperar`).
+const A_ESPERAR = 2000009
+# Un error del programa: escribe su mensaje y acaba, desde donde esté (ver `salidas_fatales`).
+const A_FATAL = 2000010
 # Las funciones de bibliotecas (ver `de_biblioteca`): A_BIBLIOTECA + k.
 const A_BIBLIOTECA = 2000100
 # Las «bibliotecas» que no son DLL (ver `de_rau`): leer y escribir en la memoria de la máquina (ver
@@ -65,7 +69,7 @@ const IMPORTACIONES_MAS = 20480
 const IMAGEN_WINDOWS = 4128768
 const IAT_WINDOWS = 4133072
 func funciones_windows() -> lista[texto]:
-    devolver ["GetStdHandle", "ReadFile", "WriteFile", "CreateFileW", "CloseHandle", "GetFileAttributesW", "SetFilePointerEx", "VirtualAlloc", "ExitProcess", "GetSystemTimePreciseAsFileTime", "MultiByteToWideChar", "WideCharToMultiByte", "GetConsoleMode", "WriteConsoleW", "ReadConsoleW", "GetLastError"]
+    devolver ["GetStdHandle", "ReadFile", "WriteFile", "CreateFileW", "CloseHandle", "GetFileAttributesW", "SetFilePointerEx", "VirtualAlloc", "ExitProcess", "GetSystemTimePreciseAsFileTime", "MultiByteToWideChar", "WideCharToMultiByte", "GetConsoleMode", "WriteConsoleW", "ReadConsoleW", "GetLastError", "CreateDirectoryW"]
 # La pila de Windows: 8 MiB, como en Linux, y confirmada entera (el código no toca las páginas de una en una).
 const PILA_WINDOWS = 8388608
 
@@ -257,6 +261,21 @@ func parchear(c: lista[entero], pos: entero, destino: entero):
         c[pos + k] = bajo
         n = (n - bajo) // 256
 
+# Los cuerpos de los `si` fríos (casi siempre, apuntar un error y salir) que se apartan del camino: en vez de saltarlos
+# cuando no hay error (un salto que se toma siempre), se escriben detrás del final de la función y solo se salta a
+# ellos cuando hace falta. De cada uno: sus bytes, dónde está el salto que lleva a él, sus llamadas ([dónde, a quién]
+# de dos en dos; dónde, contando desde su principio) y sus constantes de decimales ([dónde, cuál]). Y los saltos que
+# salen de ellos hacia el final de un bloque que aún no se ha cerrado: [de cuál, dónde, el destino cuando se sepa].
+estructura Frias:
+    bytes: lista[lista[entero]]
+    salto: lista[entero]
+    llamadas: lista[lista[entero]]
+    constantes: lista[lista[entero]]
+    refs: lista[lista[entero]]
+
+func frias_nuevas() -> Frias:
+    devolver Frias([], [], [], [], [])
+
 estructura Nativo:
     c: lista[entero]
     runtime: ModuloW
@@ -292,6 +311,10 @@ estructura Nativo:
     dir_retro: entero
     # Dónde empieza en el arranque lo que escribe el error pendiente y sale con 1 (ver `codigo_retrollamada`).
     dir_error: entero
+    # Dónde guarda el arranque el contexto para `esperar` (ver `A_ESPERAR`); -1 si el programa no la usa.
+    dir_ctx: entero
+    # Los cuerpos fríos apartados de la función que se está traduciendo (ver `Frias`).
+    frias: Frias
 
 # Lo que hay abierto mientras se traduce una función: de cada bloque, qué es (2 bloque, 3 bucle, 4 `si`), cuánto
 # había en la pila al entrar, cuántos valores deja, dónde empieza (un bucle), dónde está el salto de su condición
@@ -310,6 +333,93 @@ estructura Marco:
     # De un bucle que se puede dar la vuelta (ver `cabecera_rotable`): la variable, el otro lado, la comparación y
     # dónde empieza su cuerpo; si no, vacío.
     rotar: lista[lista[entero]]
+    # Dónde empieza su cuerpo en el WebAssembly.
+    wasm: lista[entero]
+
+# ¿Se puede apartar el cuerpo del `si` frío que acaba de traducirse (de `ini` a `fin` en el WebAssembly)? Solo si es
+# código seguido: sin bloques dentro ni saltos a un bucle (esos ya llevan escrita su distancia).
+func cuerpo_apartable(t: Traduccion, ini: entero, fin: entero, ultimo: entero) -> booleano:
+    l = Lector(t.m.b, ini)
+    mientras l.pos < fin:
+        op = t.m.b[l.pos]
+        l.pos += 1
+        si (op >= 2 y op <= 5) o op == 14 o op == 11:
+            devolver falso
+        si op == 12 o op == 13:
+            d = l_u(l)
+            si d > ultimo o t.marco.que[ultimo - d] == 3:
+                devolver falso
+        sino:
+            saltar_instruccion(l, op)
+    devolver l.pos == fin
+
+# Aparta el cuerpo del `si` frío que acaba aquí (empieza en `ini` del código; `salto` es el hueco de su salto
+# condicional): lo quita del código, con lo que quedaba por rellenar dentro de él, y da la vuelta a la condición.
+func apartar_fria(t: Traduccion, ini: entero, salto: entero):
+    nat = t.nat
+    c = t.c
+    f = nat.frias
+    cual = largo(f.bytes)
+    cuerpo: lista[entero] = []
+    para k en rango(ini, largo(c)):
+        agregar(cuerpo, c[k])
+    llamadas: lista[entero] = []
+    mientras largo(nat.llamadas_pos) > 0 y nat.llamadas_pos[largo(nat.llamadas_pos) - 1] >= ini:
+        agregar(llamadas, sacar(nat.llamadas_pos) - ini)
+        agregar(llamadas, sacar(nat.llamadas_a))
+    constantes: lista[entero] = []
+    mientras largo(nat.constantes_pos) > 0 y nat.constantes_pos[largo(nat.constantes_pos) - 1] >= ini:
+        agregar(constantes, sacar(nat.constantes_pos) - ini)
+        agregar(constantes, sacar(nat.constantes_cual))
+    # Los saltos de dentro al final de un bloque de fuera: en su lista queda, en negativo, cuál es.
+    para salidas en t.marco.salidas:
+        para j en rango(largo(salidas)):
+            si salidas[j] >= ini:
+                agregar(f.refs, [cual, salidas[j] - ini, -1])
+                salidas[j] = -largo(f.refs)
+    agregar(f.bytes, cuerpo)
+    agregar(f.salto, salto)
+    agregar(f.llamadas, llamadas)
+    agregar(f.constantes, constantes)
+    mientras largo(c) > ini:
+        sacar(c)
+    # jcc ↔ jncc
+    si c[salto - 1] % 2 == 0:
+        c[salto - 1] += 1
+    sino:
+        c[salto - 1] -= 1
+    si largo(t.ultima_mul) > 0 y t.ultima_mul[1] > ini:
+        t.ultima_mul = []
+
+# Al final de la función: escribe los cuerpos fríos apartados y rellena lo que quedaba pendiente de ellos.
+func escribir_frias(nat: Nativo):
+    c = nat.c
+    f = nat.frias
+    bases: lista[entero] = []
+    para k en rango(largo(f.bytes)):
+        base = largo(c)
+        agregar(bases, base)
+        parchear(c, f.salto[k], base)
+        para b en f.bytes[k]:
+            agregar(c, b)
+        ll = f.llamadas[k]
+        j = largo(ll) - 2
+        mientras j >= 0:
+            agregar(nat.llamadas_pos, base + ll[j])
+            agregar(nat.llamadas_a, ll[j + 1])
+            j -= 2
+        cs = f.constantes[k]
+        j = largo(cs) - 2
+        mientras j >= 0:
+            agregar(nat.constantes_pos, base + cs[j])
+            agregar(nat.constantes_cual, cs[j + 1])
+            j -= 2
+    para r en f.refs:
+        si r[2] < 0:
+            agregar(nat.errores, "un salto de un `si` frío apartado se quedó sin destino")
+        sino:
+            parchear(c, bases[r[0]] + r[1], r[2])
+    nat.frias = frias_nuevas()
 
 func llamar(nat: Nativo, a: entero):
     agregar(nat.c, 232)
@@ -341,6 +451,8 @@ func resolver(nat: Nativo, m: ModuloW, indice: entero) -> entero:
         devolver A_ESCRIBIR
     si nombre == "ahora":
         devolver A_AHORA
+    si nombre == "esperar" y nat.dir_ctx >= 0 y tiene(nat.runtime.exportadas, "rau_lib_esperar"):
+        devolver A_ESPERAR
     si nombre != "__rau_sistema":
         agregar(nat.errores, "el programa pide `{nombre}` al anfitrión, y un ejecutable no tiene anfitrión: impleméntala en Rau con `externa func ...:` y su cuerpo (ver docs/NATIVO.md)")
     devolver A_SISTEMA
@@ -607,6 +719,17 @@ estructura Traduccion:
     # código), cuál; y dónde deja de valer (el final del bloque de la comprobación), cuál.
     guardas: diccionario[entero, entero]
     revocar: diccionario[entero, entero]
+    # El registro que se acaba de leer de la memoria con 32 bits o menos (su mitad alta es cero) y dónde acababa el
+    # código entonces: si no se ha escrito nada más, recortarlo a 32 bits sobra.
+    limpio_pos: entero
+    limpio_reg: entero
+    # La última comparación de dos registros (`cmp a, b`): dónde acababa el código tras ella, y dónde tras el
+    # `select` que la usó sin tocar ni las banderas ni a ni b. Si lo siguiente es esa misma comparación, sobra
+    # (dos `select` seguidos con la misma condición).
+    cmp_pos: entero
+    cmp_a: entero
+    cmp_b: entero
+    cmp_fin: entero
 
 # Dónde estaba cada cosa en un momento de la traducción.
 estructura Copia:
@@ -665,6 +788,11 @@ func x_marco(c: lista[entero], w: entero, op: entero, reg: entero, d: entero):
     si rex != 64:
         agregar(c, rex)
     x_op(c, op)
+    # (Si el desplazamiento cabe en un byte, la forma corta.)
+    si d >= -128 y d <= 127:
+        agregar(c, 69 + reg % 8 * 8)
+        agregar(c, (d + 256) % 256)
+        devolver
     agregar(c, 133 + reg % 8 * 8)
     n32(c, d)
 
@@ -675,12 +803,21 @@ func x_memoria(c: lista[entero], w: entero, op: entero, reg: entero, indice: ent
         rex += 2
     agregar(c, rex)
     x_op(c, op)
+    # (Sin desplazamiento, o de un byte si cabe: las formas cortas.)
+    modo = 128
+    si d == 0:
+        modo = 0
+    sino si d >= -128 y d <= 127:
+        modo = 64
     si indice >= 0:
-        agregar(c, 132 + reg % 8 * 8)
+        agregar(c, modo + 4 + reg % 8 * 8)
         agregar(c, indice % 8 * 8 + 7)
     sino:
-        agregar(c, 135 + reg % 8 * 8)
-    n32(c, d)
+        agregar(c, modo + 7 + reg % 8 * 8)
+    si modo == 64:
+        agregar(c, (d + 256) % 256)
+    sino si modo == 128:
+        n32(c, d)
 
 # Instrucciones de decimales (SSE): el prefijo (`pref`: 102, 242, 243 o 0 si no lleva), 0F y `op`. `w` 1 para mover
 # 64 bits entre un registro entero y uno de decimales. Entre registros (`rm` es un registro, de decimales o entero):
@@ -769,6 +906,12 @@ func x_ri(c: lista[entero], w: entero, grupo: entero, reg: entero, n: entero):
     rex = 64 + w * 8 + reg // 8
     si rex != 64:
         agregar(c, rex)
+    # (Con un número de un byte, la forma corta: 83 /grupo ib.)
+    si n >= -128 y n <= 127:
+        agregar(c, 131)
+        agregar(c, 192 + grupo * 8 + reg % 8)
+        agregar(c, (n + 256) % 256)
+        devolver
     agregar(c, 129)
     agregar(c, 192 + grupo * 8 + reg % 8)
     n32(c, n)
@@ -1568,6 +1711,18 @@ func constante_a_la_derecha(t: Traduccion):
 # Una comparación de enteros: deja un 1 o un 0 en un registro nuevo.
 func comparar(t: Traduccion, w: entero, cc: entero):
     k = largo(t.v_que) - 1
+    # Una constante a la izquierda: se compara al revés (`3 < x` es `x > 3`), sin pasarla a un registro.
+    vi = t.v_dato[k - 1]
+    si t.v_que[k - 1] == EN_CONST y t.v_que[k] != EN_CONST y ((w == 1 y cabe32(vi)) o (w == 0 y vi >= 0 y vi <= 4294967295)):
+        ry = leer_registro(t, k, -1)
+        si vi == 0:
+            x_rr(t.c, w, 133, ry, ry)
+        sino:
+            x_ri(t.c, w, 7, ry, vi)
+        soltar(t)
+        soltar(t)
+        empujar(t, EN_BANDERAS, [0, 1, 7, 6, 4, 5, 3, 2, 8, 9, 10, 11, 15, 14, 13, 12][cc])
+        devolver
     rx = leer_registro(t, k - 1, -1)
     v = t.v_dato[k]
     si t.v_que[k] == EN_CONST y v == 0:
@@ -1578,7 +1733,21 @@ func comparar(t: Traduccion, w: entero, cc: entero):
     sino:
         si t.v_que[k] == EN_CONST:
             en_registro(t, k, rx, -1)
-        x_fuente(t, w, 59, rx, k)
+        ry = -1
+        si t.v_que[k] == EN_REG:
+            ry = t.v_dato[k]
+        sino si t.v_que[k] == EN_LOCAL y t.local_reg[t.v_dato[k]] >= 0 y xmm_de_entrada(t, k) < 0:
+            ry = t.local_reg[t.v_dato[k]]
+        si w == 1 y ry >= 0 y largo(t.c) == t.cmp_fin y t.cmp_a == rx y t.cmp_b == ry:
+            # La misma comparación de antes, con las banderas intactas.
+            pasar
+        sino:
+            x_fuente(t, w, 59, rx, k)
+        t.cmp_pos = -1
+        si w == 1 y ry >= 0:
+            t.cmp_pos = largo(t.c)
+            t.cmp_a = rx
+            t.cmp_b = ry
     soltar(t)
     soltar(t)
     empujar(t, EN_BANDERAS, cc)
@@ -1976,25 +2145,40 @@ func leer_memoria(t: Traduccion, w: entero, op: entero, d: entero):
         r = tomar(t, -1, -1)
         x_memoria(t.c, w, op, r, -1, fija)
         empujar(t, EN_REG, r)
+        si w == 0:
+            t.limpio_pos = largo(t.c)
+            t.limpio_reg = r
         devolver
     ra = leer_registro(t, k, -1)
     si t.v_que[k] == EN_REG:
         x_memoria(t.c, w, op, ra, ra, d)
+        si w == 0:
+            t.limpio_pos = largo(t.c)
+            t.limpio_reg = ra
         devolver
     soltar(t)
     r = tomar(t, ra, -1)
     x_memoria(t.c, w, op, r, ra, d)
     empujar(t, EN_REG, r)
+    si w == 0:
+        t.limpio_pos = largo(t.c)
+        t.limpio_reg = r
 
 # `i64.load d; local.set x` con x en un registro fijo: se lee directo a su registro (mov p, [r15 + dirección + d]), sin
 # pasar por otro. Devuelve si lo hizo.
-func cargar_en_fija(t: Traduccion, l: Lector, d: entero) -> booleano:
+func cargar_en_fija(t: Traduccion, l: Lector, d: entero, w: entero) -> booleano:
     b = t.m.b
-    si b[l.pos] != 33 o b[l.pos + 1] >= 128:
+    # (La de 32 bits: `i32.load d; i64.extend_i32_u; local.set x`.)
+    p0 = l.pos
+    si w == 0:
+        si b[p0] != 173:
+            devolver falso
+        p0 += 1
+    si b[p0] != 33 o b[p0 + 1] >= 128:
         devolver falso
-    x = b[l.pos + 1]
+    x = b[p0 + 1]
     k = largo(t.v_que) - 1
-    si no es_fija(t, x) o t.copia_de[x] >= 0 o t.es_constante[x] o t.v_que[k] == EN_CONST o (d == 8 y es_contexto(t, k)):
+    si no es_fija(t, x) o t.copia_de[x] >= 0 o t.es_constante[x] o t.v_que[k] == EN_CONST o (w == 1 y d == 8 y es_contexto(t, k)):
         devolver falso
     # Como en `asignar_local`: lo que quede en la pila de x (o de otra con su registro) se lee antes de cambiarla.
     olvidar_envuelta(t, x)
@@ -2005,11 +2189,87 @@ func cargar_en_fija(t: Traduccion, l: Lector, d: entero) -> booleano:
             en_registro(t, j, -1, -1)
     ra = leer_registro(t, k, -1)
     p = t.local_reg[x]
-    x_memoria(t.c, 1, 139, p, ra, d)
+    x_memoria(t.c, w, 139, p, ra, d)
+    soltar(t)
+    t.cc_reg = -1
+    l.pos = p0 + 2
+    devolver verdadero
+
+# `i64.load d; local.set T` con T una temporal que solo se lee para sumarle (o restarle) algo, con comprobación, y
+# dejar el resultado en una variable x de registro fijo (`local.get T; local.get b; i64.add; local.set x; …`, y x se
+# escribe solo ahí: es del compilador, nadie la lee si la cuenta falla): se lee directo al registro de x y T es, de
+# momento, x (`alias_de`); la suma se hace luego en el sitio (ver `operacion_comprobada`). Así `b.x + b.vx` es
+# mov x, [b.x]; add x, [b.vx]. Devuelve si lo hizo.
+func cargar_para_sumar(t: Traduccion, l: Lector, d: entero) -> booleano:
+    b = t.m.b
+    si b[l.pos] != 33 o b[l.pos + 1] >= 128:
+        devolver falso
+    temporal = b[l.pos + 1]
+    k = largo(t.v_que) - 1
+    si no t.temporal[temporal] o t.lecturas[temporal] != 2 o t.copia_de[temporal] >= 0 o t.es_constante[temporal] o es_fija(t, temporal) o t.fija_xmm[temporal] o t.v_que[k] == EN_CONST o (d == 8 y es_contexto(t, k)):
+        devolver falso
+    x = destino_de_suma(t, l.pos + 2, temporal)
+    si x < 0:
+        devolver falso
+    # Como en `asignar_local`: lo que quede en la pila de x (o de otra con su registro) se lee antes de cambiarla.
+    olvidar_envuelta(t, x)
+    t.alias_de[x] = -1
+    romper_alias(t, x)
+    para j en rango(k):
+        si t.v_que[j] == EN_LOCAL y mismo_fijo(t, t.v_dato[j], x):
+            en_registro(t, j, -1, -1)
+    ra = leer_registro(t, k, -1)
+    x_memoria(t.c, 1, 139, t.local_reg[x], ra, d)
     soltar(t)
     t.cc_reg = -1
     l.pos += 2
+    olvidar_local(t, temporal)
+    t.alias_de[temporal] = x
     devolver verdadero
+
+# La x de `cargar_para_sumar` si lo que hay desde `pos` (detrás de `local.set T`) es de esa forma; si no, -1. Entre
+# medias, nada que salte salvo los `si` fríos, y nadie usa x ni otra variable con su registro.
+func destino_de_suma(t: Traduccion, pos: entero, temporal: entero) -> entero:
+    b = t.m.b
+    usadas = sin_bytes()
+    l = Lector(b, pos)
+    frio = 0
+    mientras l.pos < t.cuerpo_fin y l.pos - pos < 300:
+        op = b[l.pos]
+        l.pos += 1
+        si op == 32 o op == 33 o op == 34:
+            v = l_u(l)
+            si op == 32 y v == temporal y frio == 0:
+                si b[l.pos] != 32 o b[l.pos + 1] >= 128 o (b[l.pos + 2] != 124 y b[l.pos + 2] != 125) o b[l.pos + 3] != 33 o b[l.pos + 4] >= 128:
+                    devolver -1
+                otra = b[l.pos + 1]
+                x = b[l.pos + 4]
+                si x < t.np o no es_fija(t, x) o t.fija_xmm[x] o x == otra o x == temporal o t.es_constante[x] o t.copia_de[x] >= 0 o t.escrita[x] < 0 o mismo_fijo(t, sin_alias(t, otra), x):
+                    devolver -1
+                para u en usadas:
+                    si mismo_fijo(t, u, x) o mismo_fijo(t, sin_alias(t, u), x):
+                        devolver -1
+                devolver x
+            si v == temporal:
+                devolver -1
+            agregar(usadas, v)
+        sino si op == 4 y tiene(t.frios, l.pos):
+            l.pos += 1
+            frio += 1
+        sino si op == 2 o op == 3 o op == 4:
+            si frio == 0:
+                devolver -1
+            l.pos += 1
+            frio += 1
+        sino si op == 11:
+            si frio == 0:
+                devolver -1
+            frio -= 1
+        sino si (op == 5 o (op >= 12 y op <= 17)) y frio == 0:
+            devolver -1
+        sino:
+            saltar_ins(l, op)
+    devolver -1
 
 # Escribe en la memoria la entrada de arriba (`bytes` de ella); la dirección es la de debajo.
 func escribir_memoria(t: Traduccion, cuantos: entero, d: entero):
@@ -2069,8 +2329,9 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
         llamada_push(t, a)
         devolver
     si n_args == 2 y n_res == 1 y es_del_runtime(t, a, "rau_lib_largo_texto"):
-        llamada_largo_texto(t, a)
+        llamada_largo_texto(t, a, falso)
         devolver
+    soltar_alias_de_r10_r11(t)
     para k en rango(base, largo(t.v_que)):
         si xmm_de_entrada(t, k) >= 0:
             local_a_entero(t, k, -1, -1)
@@ -2134,6 +2395,7 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
             x_sse_marco(c, 242, 17, r, d_local(t, t.xmm_local[r]))
         sino si t.xmm_local[r] >= 0:
             soltar_xmm_local(t, t.xmm_local[r])
+    alinear_salto(c, 5)
     llamar(t.nat, a)
     para x en rango(16):
         si t.xmm_local[x] >= 0:
@@ -2143,6 +2405,15 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
     si n_res > 0:
         t.reg_de[0] = DE_PILA
         empujar(t, EN_REG, 0)
+
+# Antes de llamar a algo: las temporales que de momento son una variable que vive en r10 o r11 (`alias_de`) dejan de
+# serlo y pasan a su propio sitio. La llamada cambia esos registros, y la temporal puede leerse después aunque la
+# variable ya no.
+func soltar_alias_de_r10_r11(t: Traduccion):
+    para i en rango(largo(t.alias_de)):
+        f = t.alias_de[i]
+        si f >= 0 y es_fija(t, f) y (t.local_reg[f] == 10 o t.local_reg[f] == 11):
+            romper_alias(t, f)
 
 # ¿Es la entrada `k` una lectura pendiente de una variable que vive en r10 o r11? Esos registros fijos no se guardan
 # (ver `repartir_fijos`) y la llamada los cambia: aunque la variable ya no se lea después, la lectura pendiente sí.
@@ -2232,6 +2503,7 @@ func es_del_runtime(t: Traduccion, a: entero, nombre: texto) -> booleano:
 func llamada_push(t: Traduccion, a: entero):
     c = t.c
     base = largo(t.v_que) - 2
+    soltar_alias_de_r10_r11(t)
     para k en rango(largo(t.v_que)):
         si xmm_de_entrada(t, k) >= 0 y k >= base:
             local_a_entero(t, k, -1, -1)
@@ -2315,9 +2587,12 @@ func llamada_push(t: Traduccion, a: entero):
 #     sub dword [t], 1; jz devolver_y_llamar; jmp fin; cero: xor r, r; jmp fin;
 #     devolver_y_llamar: mov dword [t], 1; llamar: (ctx, t); call; mov r, rax; fin:
 # Antes, todo como para una llamada (lo que cambia en ella tiene que estar igual por los dos caminos).
-func llamada_largo_texto(t: Traduccion, a: entero):
+# Con `prestado`, el texto no se suelta (ni lo contó nadie antes: ver `largo_de_prestado`): por el camino corto no se
+# toca su cuenta; por el de la llamada, que sí lo suelta, se cuenta justo antes.
+func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
     c = t.c
     base = largo(t.v_que) - 2
+    soltar_alias_de_r10_r11(t)
     para k en rango(largo(t.v_que)):
         si xmm_de_entrada(t, k) >= 0 y k >= base:
             local_a_entero(t, k, -1, -1)
@@ -2361,10 +2636,12 @@ func llamada_largo_texto(t: Traduccion, a: entero):
     c += [15, 133, 0, 0, 0, 0]
     a_llamar_2 = largo(c) - 4
     # sub dword [t], 1; jz devolver_y_llamar; jmp fin
-    x_memoria(c, 0, 131, 5, rt, 0)
-    agregar(c, 1)
-    c += [15, 132, 0, 0, 0, 0]
-    a_devolver = largo(c) - 4
+    a_devolver = -1
+    si no prestado:
+        x_memoria(c, 0, 131, 5, rt, 0)
+        agregar(c, 1)
+        c += [15, 132, 0, 0, 0, 0]
+        a_devolver = largo(c) - 4
     c += [233, 0, 0, 0, 0]
     a_fin = largo(c) - 4
     # cero: xor r, r; jmp fin
@@ -2373,12 +2650,17 @@ func llamada_largo_texto(t: Traduccion, a: entero):
     c += [233, 0, 0, 0, 0]
     a_fin_2 = largo(c) - 4
     # devolver_y_llamar: mov dword [t], 1
-    parchear(c, a_devolver, largo(c))
-    x_memoria(c, 0, 199, 0, rt, 0)
-    n32(c, 1)
+    si no prestado:
+        parchear(c, a_devolver, largo(c))
+        x_memoria(c, 0, 199, 0, rt, 0)
+        n32(c, 1)
     # llamar:
     parchear(c, a_llamar, largo(c))
     parchear(c, a_llamar_2, largo(c))
+    si prestado:
+        # add dword [t], 1
+        x_memoria(c, 0, 131, 0, rt, 0)
+        agregar(c, 1)
     si usa_registros(t.nat, a):
         # ctx a rsi y t a rdi, sin pisar uno con otro.
         si rc == 7 y rt == 6:
@@ -2413,6 +2695,55 @@ func llamada_largo_texto(t: Traduccion, a: entero):
 
 # Salta al bloque que está `profundidad` niveles por encima (con la condición `cc`, o siempre si es -1), con todo
 # ya en su sitio.
+# (Antes, `alinear_salto`: en los procesadores de Intel con el arreglo del «JCC erratum», un salto que cruza una
+# frontera de 32 bytes, o acaba justo en ella, saca todo ese trozo de la caché de instrucciones ya decodificadas, y un
+# bucle con un salto así va casi el doble de lento. Con unos `nop` delante, el salto entero cae en el trozo siguiente.
+# El código empieza en una dirección múltiplo de 32: la posición en `c` dice ya dónde cae.)
+func alinear_salto(c: lista[entero], n: entero):
+    p = largo(c) % 32
+    si p + n >= 32:
+        relleno(c, 32 - p)
+
+# Lo mismo para una comparación y su salto, que el procesador funde en una sola instrucción: la comparación está ya
+# escrita desde `ini`, y el salto, de `n` bytes, viene ahora. Si el par cruzara, la comparación se pasa al otro lado.
+func alinear_par(c: lista[entero], ini: entero, n: entero):
+    si ini // 32 == (largo(c) + n) // 32 o largo(c) - ini > 16:
+        devolver
+    cola: lista[entero] = []
+    mientras largo(c) > ini:
+        agregar(cola, sacar(c))
+    relleno(c, 32 - ini % 32)
+    mientras largo(cola) > 0:
+        agregar(c, sacar(cola))
+
+# `n` bytes que no hacen nada, en las instrucciones `nop` más largas que haya.
+func relleno(c: lista[entero], n: entero):
+    mientras n > 0:
+        si n >= 8:
+            c += [15, 31, 132, 0, 0, 0, 0, 0]
+            n -= 8
+        sino si n == 7:
+            c += [15, 31, 128, 0, 0, 0, 0]
+            n = 0
+        sino si n == 6:
+            c += [102, 15, 31, 68, 0, 0]
+            n = 0
+        sino si n == 5:
+            c += [15, 31, 68, 0, 0]
+            n = 0
+        sino si n == 4:
+            c += [15, 31, 64, 0]
+            n = 0
+        sino si n == 3:
+            c += [15, 31, 0]
+            n = 0
+        sino si n == 2:
+            c += [102, 144]
+            n = 0
+        sino:
+            agregar(c, 144)
+            n = 0
+
 func saltar_a(t: Traduccion, profundidad: entero, cc: entero):
     c = t.c
     marco = t.marco
@@ -2420,15 +2751,42 @@ func saltar_a(t: Traduccion, profundidad: entero, cc: entero):
     si marco.que[k] != 3 y marco.resultados[k] > 0:
         agregar(t.nat.errores, "un salto que lleva un valor")
     volcar(t, SIEMPRE)
+    si marco.que[k] == 3:
+        salto_atras(c, cc, marco.inicio[k], -1)
+        devolver
     si cc < 0:
+        alinear_salto(c, 5)
         agregar(c, 233)
     sino:
+        alinear_salto(c, 6)
         c += [15, 128 + cc]
-    si marco.que[k] == 3:
-        n32(c, marco.inicio[k] - largo(c) - 4)
+    agregar(marco.salidas[k], largo(c))
+    c += [0, 0, 0, 0]
+
+# Un salto hacia atrás, a `destino` (con la condición `cc`, o sin ella si es -1): si está cerca, en su forma corta de
+# dos bytes. `ini_par`: dónde empieza la comparación que se funde con él (ver `alinear_par`), o -1.
+func salto_atras(c: lista[entero], cc: entero, destino: entero, ini_par: entero):
+    # (Con sitio para lo que la alineación pueda añadir delante.)
+    corto = destino - (largo(c) + 34) >= -128
+    n = 2
+    si no corto:
+        n = 5 + entero(cc >= 0)
+    si ini_par >= 0:
+        alinear_par(c, ini_par, n)
     sino:
-        agregar(marco.salidas[k], largo(c))
-        c += [0, 0, 0, 0]
+        alinear_salto(c, n)
+    si corto:
+        si cc < 0:
+            agregar(c, 235)
+        sino:
+            agregar(c, 112 + cc)
+        agregar(c, (destino - largo(c) - 1 + 256) % 256)
+    sino:
+        si cc < 0:
+            agregar(c, 233)
+        sino:
+            c += [15, 128 + cc]
+        n32(c, destino - largo(c) - 4)
 
 # Deja el resultado de la función (la entrada de arriba) en `rax` y vuelve: leave; ret 8 × parámetros.
 func volver(t: Traduccion, vivo: booleano):
@@ -2440,7 +2798,10 @@ func volver(t: Traduccion, vivo: booleano):
             x_fuente(t, 1, 139, 0, k)
     para j en rango(largo(t.guardados)):
         x_marco(t.c, 1, 139, t.guardados[j], -8 * (j + 1))
-    t.c += [201, 194, (t.np - t.np_reg) * 8 % 256, (t.np - t.np_reg) * 8 // 256]
+    si t.np == t.np_reg:
+        t.c += [201, 195]
+    sino:
+        t.c += [201, 194, (t.np - t.np_reg) * 8 % 256, (t.np - t.np_reg) * 8 // 256]
 
 # Qué variables (parámetros incluidos) van en registros fijos: las que más se usan, contando mucho más lo que está
 # dentro de bucles. Devuelve sus números, de la más usada a la menos.
@@ -2487,7 +2848,7 @@ func variables_fijas(m: ModuloW, ini: entero, fin: entero, n: entero, es_constan
 # tramo de una va de su primer uso a su último (desde el principio, si es un parámetro o empieza a cero), y si toca
 # un bucle lo cubre entero (en la vuelta siguiente se vuelve a usar desde su principio). Devuelve, de cada
 # variable, el número de su registro fijo (o -1).
-func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero, a_cero: lista[booleano], es_constante: lista[booleano], copia_de: lista[entero], temporal: lista[booleano], decimal: lista[booleano], cuantos: entero, gratis: entero, frios: diccionario[entero, booleano], sin: entero) -> lista[entero]:
+func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero, a_cero: lista[booleano], es_constante: lista[booleano], copia_de: lista[entero], temporal: lista[booleano], decimal: lista[booleano], cuantos: entero, gratis: entero, frios: diccionario[entero, booleano], sin: entero, fin_fatal: diccionario[entero, booleano]) -> lista[entero]:
     peso = sin_bytes()
     primera = sin_bytes()
     ultima = sin_bytes()
@@ -2505,6 +2866,12 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
     bucle_ini = sin_bytes()
     bucle_fin = sin_bytes()
     fin_de_bucle: diccionario[entero, entero] = {}
+    fin_de_bloque: diccionario[entero, entero] = {}
+    # Las que se escriben en algún bucle (fuera de los `si` fríos), y las que cada bucle lleva de una vuelta a otra.
+    escrita_en_bucle: lista[booleano] = []
+    para k en rango(n):
+        agregar(escrita_en_bucle, falso)
+    vivas = vivas_en_bucles(m, ini, fin, n, es_constante, copia_de)
     # Las llamadas (fuera de los `si` fríos), y las variables que un `si` frío lee después de llamar a algo.
     llamadas = sin_bytes()
     tras_llamar: lista[booleano] = []
@@ -2512,6 +2879,17 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         agregar(tras_llamar, falso)
     frios_abiertos = 0
     llamo_en_frio = falso
+    # Los `si` fríos que llaman a algo y luego siguen en la función (no acaban el programa): dónde empiezan y a qué
+    # bloque saltan (dónde se abre, y si es un bucle). Lo que siga vivo donde caen no puede estar en un registro que
+    # las llamadas cambian. (`saltos_frios`: los del `si` frío que se está mirando.)
+    frio_ini = sin_bytes()
+    frio_bloque = sin_bytes()
+    frio_a_bucle: lista[booleano] = []
+    saltos_frios = sin_bytes()
+    # Del `si` frío que se está mirando: dónde llama a algo, y qué variables usa y dónde (de 2 en 2). Un bucle suyo
+    # que llama a algo vuelve a pasar por lo que usa: es como si lo usara después de llamar.
+    llamadas_frias = sin_bytes()
+    usos_frios = sin_bytes()
     sin_fijo: diccionario[entero, booleano] = {}
     si sin >= 0:
         sin_fijo[sin] = verdadero
@@ -2524,6 +2902,10 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         si op == 2 o op == 3 o op == 4:
             agregar(bucles, entero(op == 3) + 2 * entero(op == 4 y tiene(frios, l.pos)))
             si op == 4 y tiene(frios, l.pos):
+                si frios_abiertos == 0:
+                    saltos_frios = sin_bytes()
+                    llamadas_frias = sin_bytes()
+                    usos_frios = sin_bytes()
                 frios_abiertos += 1
             agregar(abiertos, pos)
             si op == 3 y vale < 4096:
@@ -2532,16 +2914,29 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         sino si op == 16 o op == 17:
             si frios_abiertos > 0:
                 llamo_en_frio = verdadero
+                agregar(llamadas_frias, pos)
             sino:
                 agregar(llamadas, pos)
             saltar_instruccion(l, op)
         sino si op == 11:
             empieza = sacar(abiertos)
             que = sacar(bucles)
+            fin_de_bloque[empieza] = pos
             si que == 2:
                 frios_abiertos -= 1
                 si frios_abiertos == 0:
+                    si llamo_en_frio y no tiene(fin_fatal, pos):
+                        para k en saltos_frios:
+                            # (Los que saltan dentro del propio `si` no salen de él.)
+                            si k < largo(abiertos):
+                                agregar(frio_ini, empieza)
+                                agregar(frio_bloque, abiertos[maximo(k, 0)])
+                                agregar(frio_a_bucle, bucles[maximo(k, 0)] == 1)
                     llamo_en_frio = falso
+            si que == 1 y frios_abiertos > 0 y largo(llamadas_frias) > 0 y llamadas_frias[largo(llamadas_frias) - 1] > empieza:
+                para k en rango(largo(usos_frios) // 2):
+                    si usos_frios[2 * k + 1] > empieza:
+                        tras_llamar[usos_frios[2 * k]] = verdadero
             si que == 1:
                 agregar(bucle_ini, empieza)
                 agregar(bucle_fin, pos)
@@ -2557,6 +2952,8 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
                 peso[i] += 1
             sino:
                 peso[i] += vale
+            si op != 32 y vale > 1 y frios_abiertos == 0:
+                escrita_en_bucle[i] = verdadero
             si primera[i] < 0:
                 primera[i] = pos
                 primero_escribe[i] = op != 32
@@ -2564,6 +2961,15 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
             ultima[i] = pos
             si llamo_en_frio:
                 tras_llamar[i] = verdadero
+            si frios_abiertos > 0:
+                usos_frios += [i, pos]
+        sino si (op == 12 o op == 13 o op == 14) y frios_abiertos > 0:
+            si op == 14:
+                para k en rango(largo(abiertos)):
+                    agregar(saltos_frios, k)
+                saltar_instruccion(l, op)
+            sino:
+                agregar(saltos_frios, largo(abiertos) - 1 - l_u(l))
         sino si op == 126:
             # El producto que pasa a ser temporal (ver `operacion_comprobada`) no necesita registro fijo, ni la
             # variable de si desbordó.
@@ -2575,26 +2981,44 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         sino:
             saltar_instruccion(l, op)
     para i en rango(n):
-        si primera[i] >= 0 y (i < np o a_cero[i - np]):
+        # Los bucles que toca, enteros; salvo el que tiene dentro todos sus usos y no la lleva de una vuelta a otra
+        # (en cada vuelta se escribe antes de leerla: ver `vivas_en_bucles`): así las variables de paso de un bucle
+        # comparten registros. Si hay alguno así, es de cada vuelta.
+        de_cada_vuelta = falso
+        llevada = falso
+        si primera[i] >= 0:
+            para b en rango(largo(bucle_ini)):
+                si tiene(vivas, bucle_ini[b] * 65536 + i):
+                    llevada = verdadero
+                sino si i >= np y bucle_ini[b] <= primera[i] y bucle_fin[b] >= ultima[i]:
+                    de_cada_vuelta = verdadero
+        # Y los que tienen dentro el bloque de su primer uso (los que empiezan en `dentro` o antes), si no hay que
+        # ponerla a cero: se escribe antes de leerla cada vez que se entra en él, y no sale.
+        dentro = -1
+        si de_cada_vuelta:
+            # Las de cada vuelta viven poco: cuentan menos que las que pasan de una vuelta a otra. (Y no hay que
+            # ponerlas a cero al entrar: nunca se leen antes de escribirlas, y ponerlas a cero cambiaría el registro
+            # que comparten con otras.)
+            peso[i] = peso[i] // 2
+            a_cero[i - np] = falso
+        sino si primera[i] >= 0 y (i < np o a_cero[i - np]):
             primera[i] = ini
-        # Los bucles que toca, enteros; salvo si es de cada vuelta: todos sus usos están en un bucle, y lo primero es
-        # escribirla, en el cuerpo del bucle mismo (no dentro de un `si`): en cada vuelta se escribe antes de leerla,
-        # y fuera no se usa. Así las variables de paso de un bucle comparten registros.
-        # (Si su primer uso está en el cuerpo de un bucle que tiene todos los demás, no hay otro bucle más de dentro
-        # que los tenga todos.)
+        sino si primera[i] >= 0 y primero_escribe[i] y tiene(fin_de_bloque, primer_bloque[i]):
+            si ultima[i] <= fin_de_bloque[primer_bloque[i]]:
+                dentro = primer_bloque[i]
+        # La que pasa de una vuelta a otra y cambia en el bucle (un contador, una suma) pesa el doble: en la memoria,
+        # cada vuelta tendría que esperar a que se escribiera la anterior.
+        si llevada y escrita_en_bucle[i]:
+            peso[i] = peso[i] * 2
         cambio = primera[i] >= 0
-        si cambio y primero_escribe[i] y tiene(fin_de_bucle, primer_bloque[i]):
-            cambio = ultima[i] > fin_de_bucle[primer_bloque[i]]
-            si no cambio:
-                # Las de cada vuelta viven poco: cuentan menos que las que pasan de una vuelta a otra.
-                peso[i] = peso[i] // 2
         mientras cambio:
             cambio = falso
             para b en rango(largo(bucle_ini)):
-                si bucle_ini[b] <= ultima[i] y bucle_fin[b] >= primera[i] y (bucle_ini[b] < primera[i] o bucle_fin[b] > ultima[i]):
-                    primera[i] = minimo(primera[i], bucle_ini[b])
-                    ultima[i] = maximo(ultima[i], bucle_fin[b])
-                    cambio = verdadero
+                si bucle_ini[b] > dentro y bucle_ini[b] <= ultima[i] y bucle_fin[b] >= primera[i] y (bucle_ini[b] < primera[i] o bucle_fin[b] > ultima[i]):
+                    si tiene(vivas, bucle_ini[b] * 65536 + i) o bucle_ini[b] > primera[i] o bucle_fin[b] < ultima[i]:
+                        primera[i] = minimo(primera[i], bucle_ini[b])
+                        ultima[i] = maximo(ultima[i], bucle_fin[b])
+                        cambio = verdadero
     registro = sin_bytes()
     para k en rango(n):
         agregar(registro, -1)
@@ -2618,6 +3042,15 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
         desde = 0
         si tras_llamar[mejor] o llamadas_entre(llamadas, primera[mejor], ultima[mejor]):
             desde = gratis
+        para k en rango(largo(frio_ini)):
+            si desde == 0 y frio_ini[k] >= primera[mejor] y frio_ini[k] <= ultima[mejor]:
+                cae = frio_bloque[k]
+                si no frio_a_bucle[k]:
+                    cae = fin
+                    si tiene(fin_de_bloque, frio_bloque[k]):
+                        cae = fin_de_bloque[frio_bloque[k]]
+                si cae >= primera[mejor] y cae <= ultima[mejor]:
+                    desde = gratis
         hasta = cuantos
         si peso[mejor] < 6:
             hasta = gratis
@@ -2632,6 +3065,163 @@ func repartir_fijos(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero,
                     agregar(tramos_ini[r], primera[mejor])
                     agregar(tramos_fin[r], ultima[mejor])
     devolver registro
+
+# Lo que lleva la cuenta de `vivas_en_bucles`.
+estructura Vivas:
+    # De cada variable: en qué apunte de la bitácora se dio por escrita (-1 si en ninguno). Está escrita desde que
+    # empezó la vuelta del bucle más interior si ese apunte es posterior al principio del bucle.
+    marca: lista[entero]
+    # La bitácora: las variables que se han ido dando por escritas, y la marca que tenía cada una antes.
+    bit_var: lista[entero]
+    bit_antes: lista[entero]
+    # Para no contar dos veces una variable en la misma llegada al final de un bloque.
+    sello: lista[entero]
+    llegada: entero
+    # Los bloques abiertos: qué son, por dónde iba la bitácora al abrirlos, cuántas llegadas a su final hay
+    # apuntadas y las variables escritas en cada una (todas seguidas), si están dentro de algún bucle, si ya no se
+    # llegaba a ellos y si tienen `sino`.
+    b_op: lista[entero]
+    b_marca: lista[entero]
+    b_llegadas: lista[entero]
+    b_escritas: lista[lista[entero]]
+    b_en_bucle: lista[booleano]
+    b_muerto: lista[booleano]
+    b_sino: lista[booleano]
+    # Los bucles abiertos: por dónde iba la bitácora al abrirlos, y dónde empiezan.
+    bases: lista[entero]
+    bucles: lista[entero]
+
+# Da por escrita la variable `v` desde aquí (si se está en algún bucle, y no lo estaba ya en esta vuelta).
+func vivas_escribir(a: Vivas, v: entero):
+    si largo(a.bases) > 0 y a.marca[v] < a.bases[largo(a.bases) - 1]:
+        agregar(a.bit_var, v)
+        agregar(a.bit_antes, a.marca[v])
+        a.marca[v] = largo(a.bit_var) - 1
+
+# Deshace la bitácora hasta dejarla con `hasta` apuntes.
+func vivas_deshacer(a: Vivas, hasta: entero):
+    mientras largo(a.bit_var) > hasta:
+        v = sacar(a.bit_var)
+        a.marca[v] = sacar(a.bit_antes)
+
+# Apunta una llegada desde aquí al final del bloque abierto número `k`: con lo escrito desde que se abrió.
+func vivas_llegar(a: Vivas, k: entero):
+    si k < 0 o a.b_op[k] == 3 o no a.b_en_bucle[k]:
+        devolver
+    a.llegada += 1
+    a.b_llegadas[k] += 1
+    para j en rango(a.b_marca[k], largo(a.bit_var)):
+        v = a.bit_var[j]
+        si a.sello[v] != a.llegada:
+            a.sello[v] = a.llegada
+            agregar(a.b_escritas[k], v)
+
+# De cada bucle del código (de `ini` a `fin`), las variables que lleva de una vuelta a otra: las que pueden leerse en
+# una vuelta sin haberlas escrito antes en ella. Devuelve las parejas (dónde empieza el bucle) * 65536 + variable.
+# Las demás, si no se usan fuera del bucle, son de cada vuelta: su valor no pasa de una a otra.
+#
+# Recorre el código una vez llevando qué variables se han escrito seguro desde que empezó la vuelta de cada bucle
+# abierto (por cualquier camino): tras un `si` sin `sino`, las de antes; tras un bloque al que se llega saltando, las
+# que estaban escritas en todas las llegadas. Leer una copia es leer la otra, y las constantes no cuentan.
+func vivas_en_bucles(m: ModuloW, ini: entero, fin: entero, n: entero, es_constante: lista[booleano], copia_de: lista[entero]) -> diccionario[entero, booleano]:
+    vivas: diccionario[entero, booleano] = {}
+    a = Vivas([], [], [], [], 0, [2], [0], [0], [[]], [falso], [falso], [falso], [], [])
+    cuenta = sin_bytes()
+    para k en rango(n):
+        agregar(a.marca, -1)
+        agregar(a.sello, 0)
+        agregar(cuenta, 0)
+    # ¿Se llega aquí? (Tras un salto, `return` o `unreachable`, no, hasta el final del bloque.)
+    llega = verdadero
+    l = Lector(m.b, ini)
+    mientras l.pos < fin:
+        pos = l.pos
+        op = m.b[l.pos]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            agregar(a.b_op, op)
+            agregar(a.b_marca, largo(a.bit_var))
+            agregar(a.b_llegadas, 0)
+            agregar(a.b_escritas, sin_bytes())
+            agregar(a.b_en_bucle, largo(a.bases) > 0)
+            agregar(a.b_muerto, no llega)
+            agregar(a.b_sino, falso)
+            si op == 3:
+                agregar(a.bases, largo(a.bit_var))
+                agregar(a.bucles, pos)
+            l.pos += 1
+        sino si op == 5:
+            k = largo(a.b_op) - 1
+            si llega:
+                vivas_llegar(a, k)
+            vivas_deshacer(a, a.b_marca[k])
+            a.b_sino[k] = verdadero
+            llega = no a.b_muerto[k]
+        sino si op == 11:
+            k = largo(a.b_op) - 1
+            si k == 0:
+                romper
+            si a.b_op[k] == 3:
+                sacar(a.bases)
+                sacar(a.bucles)
+            sino si no a.b_en_bucle[k] o (a.b_op[k] == 4 y no a.b_sino[k]):
+                # Fuera de los bucles no importa; y tras un `si` sin `sino`, lo de antes.
+                vivas_deshacer(a, a.b_marca[k])
+                llega = no a.b_muerto[k]
+            sino:
+                si llega:
+                    vivas_llegar(a, k)
+                # Las escritas en todas las llegadas.
+                todas = sin_bytes()
+                para v en a.b_escritas[k]:
+                    cuenta[v] += 1
+                    si cuenta[v] == a.b_llegadas[k]:
+                        agregar(todas, v)
+                para v en a.b_escritas[k]:
+                    cuenta[v] = 0
+                vivas_deshacer(a, a.b_marca[k])
+                llega = a.b_llegadas[k] > 0
+                si llega:
+                    para v en todas:
+                        vivas_escribir(a, v)
+            sacar(a.b_op)
+            sacar(a.b_marca)
+            sacar(a.b_llegadas)
+            sacar(a.b_escritas)
+            sacar(a.b_en_bucle)
+            sacar(a.b_muerto)
+            sacar(a.b_sino)
+        sino si op == 12 o op == 13:
+            k = largo(a.b_op) - 1 - l_u(l)
+            si llega:
+                vivas_llegar(a, k)
+            si op == 12:
+                llega = falso
+        sino si op == 14:
+            cuantos = l_u(l)
+            para j en rango(cuantos + 1):
+                k = largo(a.b_op) - 1 - l_u(l)
+                si llega:
+                    vivas_llegar(a, k)
+            llega = falso
+        sino si op >= 32 y op <= 34:
+            i = l_u(l)
+            si llega y no es_constante[i] y no (copia_de[i] >= 0 y op != 32):
+                si copia_de[i] >= 0:
+                    i = copia_de[i]
+                si op == 32:
+                    # Leída: la llevan los bucles en cuya vuelta aún no se ha escrito (de dentro afuera).
+                    j = largo(a.bases) - 1
+                    mientras j >= 0 y a.marca[i] < a.bases[j]:
+                        vivas[a.bucles[j] * 65536 + i] = verdadero
+                        j -= 1
+                sino:
+                    vivas_escribir(a, i)
+        sino:
+            saltar_instruccion(l, op)
+            si op == 0 o op == 15:
+                llega = falso
+    devolver vivas
 
 # ¿Hay alguna llamada (sus posiciones, en orden) entre `a` y `b`?
 func llamadas_entre(llamadas: lista[entero], a: entero, b: entero) -> booleano:
@@ -3564,8 +4154,23 @@ func descontar_lecturas(t: Traduccion, patron: lista[entero], vars: lista[entero
 # ¿Es la entrada `k` de la pila el valor de la variable `i`?
 func es_la_variable(t: Traduccion, k: entero, i: entero) -> booleano:
     si t.v_que[k] == EN_LOCAL:
-        devolver t.v_dato[k] == i o t.copia_de[i] == t.v_dato[k] o t.alias_de[i] == t.v_dato[k]
+        si t.v_dato[k] == i o t.copia_de[i] == t.v_dato[k] o t.alias_de[i] == t.v_dato[k]:
+            devolver verdadero
+        # (Copias de copias: las dos son, al final, la misma variable.)
+        devolver variable_de_fondo(t, t.v_dato[k]) == variable_de_fondo(t, i)
     devolver t.v_que[k] == EN_CONST y t.es_constante[i] y t.constante[i] == t.v_dato[k]
+
+# La variable de la que `i` es copia o alias (o copia de una copia…); ella misma si no lo es.
+func variable_de_fondo(t: Traduccion, i: entero) -> entero:
+    r = i
+    para vuelta en rango(8):
+        si t.copia_de[r] >= 0:
+            r = t.copia_de[r]
+        sino si t.alias_de[r] >= 0:
+            r = t.alias_de[r]
+        sino:
+            devolver r
+    devolver r
 
 # Lo que escribe `generar` detrás de `i64.mul` para comprobar que no desbordó (las variables: a, b, el producto y
 # si desbordó).
@@ -3973,6 +4578,31 @@ func operacion_comprobada(t: Traduccion, l: Lector, op: entero) -> booleano:
     # ¿Puede desbordar? Si no (por los signos y las cotas de lo que se suma o resta), sobra el `si` del error de detrás.
     segura = no_desborda(t, op, arriba - 1, arriba) y t.m.b[fin] == 4 y tiene(t.frios, fin + 1)
     descontar_lecturas(t, patron, vars)
+    si op != 126 y vars[0] >= 0 y vars[2] >= 0 y t.alias_de[vars[0]] == vars[2] y t.v_que[arriba - 1] == EN_LOCAL y t.v_dato[arriba - 1] == vars[2] y es_fija(t, vars[2]) y t.lecturas[vars[0]] == 0 y no (t.v_que[arriba] == EN_LOCAL y mismo_fijo(t, sin_alias(t, t.v_dato[arriba]), vars[2])):
+        # El primero ya se leyó al registro del resultado (ver `cargar_para_sumar`): la cuenta, en el sitio.
+        x = vars[2]
+        libre = verdadero
+        para j en rango(arriba - 1):
+            si t.v_que[j] == EN_LOCAL y mismo_fijo(t, t.v_dato[j], x):
+                libre = falso
+        si libre:
+            t.alias_de[vars[0]] = -1
+            romper_alias(t, x)
+            p = t.local_reg[x]
+            si t.v_que[arriba] == EN_CONST y cabe32(t.v_dato[arriba]):
+                x_ri(t.c, 1, [0, 5][op - 124], p, t.v_dato[arriba])
+            sino:
+                si t.v_que[arriba] == EN_CONST:
+                    en_registro(t, arriba, p, -1)
+                x_fuente(t, 1, [3, 43][op - 124], p, arriba)
+            soltar(t)
+            soltar(t)
+            t.cc_reg = -1
+            empujar(t, EN_BANDERAS, 0)
+            l.pos = fin
+            si segura:
+                sin_comprobar(t, l)
+            devolver verdadero
     si op != 126 y sumar_en_sitio(t, fin, op, vars):
         l.pos = fin
         si segura:
@@ -4145,8 +4775,12 @@ func division_de_rau(t: Traduccion, l: Lector) -> booleano:
         # `x % 2^k == 0`: test x, 2^k - 1, y la comparación queda en las banderas (sin copiar x).
         soltar(t)
         r = leer_registro(t, arriba - 1, -1)
-        c += [72 + r // 8, 247, 192 + r % 8]
-        n32(c, d - 1)
+        si d <= 128:
+            # (test r8, imm8: los bits de arriba de la máscara son cero.)
+            c += [64 + r // 8, 246, 192 + r % 8, d - 1]
+        sino:
+            c += [72 + r // 8, 247, 192 + r % 8]
+            n32(c, d - 1)
         soltar(t)
         descontar_lecturas_hasta(t, l, fin_cero)
         t.cc_reg = -1
@@ -4186,6 +4820,24 @@ func division_de_rau(t: Traduccion, l: Lector) -> booleano:
         n32(c, d)
         t.reg_de[0] = DE_PILA
         t.reg_de[2] = DE_PILA
+        # Si va a una variable de registro fijo (`local.set v`), se calcula ya en su registro.
+        si t.m.b[fin] == 33 y t.m.b[fin + 1] < 128 y es_fija(t, t.m.b[fin + 1]):
+            v = t.m.b[fin + 1]
+            p = t.local_reg[v]
+            si p != x y p != 0 y p != 2:
+                # (Como en `asignar_local`.)
+                t.alias_de[v] = -1
+                romper_alias(t, v)
+                para j en rango(largo(t.v_que)):
+                    si t.v_que[j] == EN_LOCAL y mismo_fijo(t, t.v_dato[j], v):
+                        en_registro(t, j, -1, -1)
+                x_rr(c, 1, 139, p, x)
+                x_rr(c, 1, 43, p, 2)
+                t.reg_de[0] = LIBRE
+                t.reg_de[2] = LIBRE
+                t.cc_reg = -1
+                l.pos = fin + 2
+                devolver verdadero
         r = tomar(t, x, 2)
         x_rr(c, 1, 139, r, x)
         x_rr(c, 1, 43, r, 2)
@@ -4819,6 +5471,15 @@ func indice_de_lista(t: Traduccion, l: Lector) -> booleano:
         empujar_variable(t, a)
         empujar_variable(t, vars[1])
         arriba = largo(t.v_que) - 1
+        si t.v_que[arriba - 1] == EN_CONST y cabe32(t.v_dato[arriba - 1]) y t.v_que[arriba] != EN_CONST:
+            # Un índice que es una constante: cmp n, k, y fuera si n no es mayor («below or equal»).
+            x_ri(t.c, 1, 7, leer_registro(t, arriba, -1), t.v_dato[arriba - 1])
+            soltar(t)
+            soltar(t)
+            t.cc_reg = -1
+            empujar(t, EN_BANDERAS, 6)
+            l.pos = fin - 2
+            devolver verdadero
         ra = leer_registro(t, arriba - 1, -1)
         x_rr(t.c, 1, 59, ra, leer_registro(t, arriba, ra))
         soltar(t)
@@ -5051,6 +5712,18 @@ func direccion_de_elemento(t: Traduccion, l: Lector) -> booleano:
     empujar_variable(t, vars[1])
     arriba = largo(t.v_que) - 1
     ra = leer_registro(t, arriba - 1, -1)
+    si t.v_que[arriba] == EN_CONST y t.v_dato[arriba] >= 0 y t.v_dato[arriba] < 16777216:
+        # Un índice que es una constante: `lea r32, [datos + i × 8]`, con la cuenta ya hecha.
+        r = tomar(t, ra, -1)
+        desplazamiento = t.v_dato[arriba]
+        si escala == 3:
+            desplazamiento = desplazamiento * 8
+        x_lea32(t.c, r, ra, -1, 0, desplazamiento)
+        soltar(t)
+        soltar(t)
+        empujar(t, EN_REG, r)
+        l.pos = fin
+        devolver verdadero
     ri = leer_registro(t, arriba, ra)
     r = tomar(t, ra, ri)
     x_lea32(t.c, r, ra, ri, escala, 0)
@@ -5058,6 +5731,37 @@ func direccion_de_elemento(t: Traduccion, l: Lector) -> booleano:
     soltar(t)
     empujar(t, EN_REG, r)
     l.pos = fin
+    devolver verdadero
+
+# El largo de un texto prestado: contarlo (si no es nulo) para pasárselo a `rau_lib_largo_texto`, que lo suelta,
+#     local.get x; i64.eqz; i32.eqz; if; (contar x); end; local.get 0; local.get x; i32.wrap_i64; call largo
+# es mirar su largo sin tocar su cuenta (ver `llamada_largo_texto`). Deja `l` detrás del `call`.
+func largo_de_prestado(t: Traduccion, l: Lector) -> booleano:
+    si t.m.b[tras_numero(t.m, l.pos)] != 80:
+        devolver falso
+    patron = [-1, 80, 69, 4, 64, 32, -1, 167, 32, -1, 167, 40, 2, 0, 65, 1, 106, 54, 2, 0, 11, 32, 0, 32, -1, 167, 16]
+    vars = [-1]
+    fin = coincide(t.m, l.pos, patron, vars)
+    si fin < 0:
+        devolver falso
+    x = vars[0]
+    lf = Lector(t.m.b, fin)
+    indice = l_u(lf)
+    si indice >= largo(t.m.imp_tipo) o t.es_constante[x] o t.es_constante[0] o t.copia_de[0] >= 0:
+        devolver falso
+    a = resolver(t.nat, t.m, indice)
+    si no es_del_runtime(t, a, "rau_lib_largo_texto"):
+        devolver falso
+    si t.copia_de[x] >= 0:
+        t.lecturas[t.copia_de[x]] -= 4
+    sino:
+        t.lecturas[x] -= 4
+    t.lecturas[0] -= 1
+    materializar_todas(t)
+    empujar_variable(t, 0)
+    empujar_variable(t, x)
+    llamada_largo_texto(t, a, verdadero)
+    l.pos = lf.pos
     devolver verdadero
 
 # Contar una referencia más: `local.get p; i32.wrap; local.get p; i32.wrap; i32.load k; i32.const 1; i32.add;
@@ -5186,10 +5890,33 @@ func restar_cuenta(t: Traduccion, l: Lector) -> booleano:
         k += 4
     devolver falso
 
+# `i32.wrap_i64; i32.const k; i32.add`: lea r32, [x + k], sin copiar x antes. Devuelve si lo hizo.
+func suma_corta(t: Traduccion, l: Lector) -> booleano:
+    s = Lector(t.m.b, l.pos + 1)
+    k = l_s(s)
+    arriba = largo(t.v_que) - 1
+    si t.m.b[s.pos] != 106 o k < -2147483648 o k > 2147483647 o t.v_que[arriba] == EN_XMM o xmm_de_entrada(t, arriba) >= 0:
+        devolver falso
+    ra = leer_registro(t, arriba, -1)
+    soltar(t)
+    r = tomar(t, ra, -1)
+    x_lea32(t.c, r, ra, -1, 0, k)
+    empujar(t, EN_REG, r)
+    l.pos = s.pos + 1
+    devolver verdadero
+
 # `i64.add` (o `i64.sub` de una constante) cuyo resultado solo se recorta a 32 bits (`i32.wrap_i64` justo detrás):
 # `lea r32, [a + b]`, sin tocar a ni b.
 func sumar_y_recortar(t: Traduccion, l: Lector, op: entero) -> booleano:
-    si t.m.b[l.pos] != 167:
+    b = t.m.b
+    # (O con una temporal por medio que solo se lee ahí: `local.set T; local.get T; i32.wrap_i64`.)
+    salto = 1
+    si b[l.pos] == 33 y b[l.pos + 1] < 128 y b[l.pos + 2] == 32 y b[l.pos + 3] == b[l.pos + 1] y b[l.pos + 4] == 167:
+        x = b[l.pos + 1]
+        si no t.temporal[x] o t.lecturas[x] != 1 o t.copia_de[x] >= 0 o t.es_constante[x] o es_fija(t, x) o t.fija_xmm[x]:
+            devolver falso
+        salto = 5
+    sino si b[l.pos] != 167:
         devolver falso
     k = largo(t.v_que) - 1
     si op == 125 y (t.v_que[k] != EN_CONST o no cabe32(0 - t.v_dato[k])):
@@ -5211,7 +5938,9 @@ func sumar_y_recortar(t: Traduccion, l: Lector, op: entero) -> booleano:
     soltar(t)
     soltar(t)
     empujar(t, EN_REG, r)
-    l.pos += 1
+    si salto == 5:
+        t.lecturas[b[l.pos + 1]] = 0
+    l.pos += salto
     devolver verdadero
 
 # ---------- Lo que no cambia dentro de un bucle ----------
@@ -5337,6 +6066,461 @@ func bucle_quieto(ins: lista[lista[entero]], k: entero, e: entero, escritas: dic
 func desplazamiento_de(i: lista[entero]) -> entero:
     devolver l_u(Lector(i, 2))
 
+# `agregar(l, x)` en un bucle lee el largo de la lista de la memoria y lo vuelve a guardar, más uno: cada vuelta
+# espera a la escritura de la anterior (unos cinco ciclos). Si en el bucle `ins[k]` (hasta `e`) se agrega a una sola
+# lista L (una variable que el bucle no cambia), su largo, su capacidad y sus datos pasan a variables nuevas, que
+# vivirán en registros: se leen antes de entrar y tras cada llamada (que puede cambiarlos: la que amplía la lista),
+# cada lectura del campo es leer la variable, y al guardar el largo nuevo se guarda también en la suya. La memoria
+# queda siempre al día. Vale porque en el código de un programa la cabecera de una lista solo la cambian esas
+# escrituras de 32 bits y el runtime (las demás escrituras van a elementos, campos de objetos o cuentas de
+# referencias). Devuelve las instrucciones nuevas (y en `mas`, cuántas hay delante del bucle), o nada.
+func promover_campos(ins: lista[lista[entero]], k: entero, e: entero, base: entero, tipos_nuevas: lista[entero], mas: lista[entero]) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    escritas: diccionario[entero, booleano] = {}
+    guardan: diccionario[entero, booleano] = {}
+    lista_v = -1
+    llamadas = 0
+    j = k + 1
+    mientras j < e:
+        x = ins[j]
+        op = x[0]
+        si op == 33 o op == 34:
+            escritas[argumento_de(x)] = verdadero
+        sino si op == 252 o op == 64 o op == 59 o op == 61 o op == 62:
+            devolver nada
+        sino si op == 16 o op == 17:
+            llamadas += 1
+        sino si op == 54 y desplazamiento_de(x) != 0:
+            # local.get L; i32.wrap_i64; local.get X; i32.wrap_i64; i32.const 1; i32.add; i32.store 4
+            si desplazamiento_de(x) != 4 o j - 6 <= k:
+                devolver nada
+            si ins[j - 6][0] != 32 o ins[j - 5][0] != 167 o ins[j - 4][0] != 32 o ins[j - 3][0] != 167 o largo(ins[j - 2]) != 2 o ins[j - 2][0] != 65 o ins[j - 2][1] != 1 o ins[j - 1][0] != 106:
+                devolver nada
+            v = argumento_de(ins[j - 6])
+            si lista_v >= 0 y lista_v != v:
+                devolver nada
+            lista_v = v
+            guardan[j - 6] = verdadero
+        j += 1
+    si lista_v < 0 o tiene(escritas, lista_v) o llamadas > 2 * largo(guardan) + 1:
+        devolver nada
+    # Los campos que se leen (y el largo, que se guarda): de cada desplazamiento, su variable nueva.
+    nuevas: diccionario[entero, entero] = {}
+    nuevas[4] = base + largo(tipos_nuevas)
+    agregar(tipos_nuevas, 126)
+    j = k + 1
+    mientras j + 3 < e:
+        si ins[j][0] == 32 y argumento_de(ins[j]) == lista_v y ins[j + 1][0] == 167 y ins[j + 2][0] == 40 y ins[j + 3][0] == 173:
+            d = desplazamiento_de(ins[j + 2])
+            si (d == 8 o d == 12) y no tiene(nuevas, d):
+                nuevas[d] = base + largo(tipos_nuevas)
+                agregar(tipos_nuevas, 126)
+        j += 1
+    # El largo se suele leer a una variable T (`…; local.set T`) que solo se usa de ahí a guardar el largo nuevo
+    # (compararlo con la capacidad, la dirección del elemento, T + 1): entonces T sobra, es la variable del largo.
+    es_largo: diccionario[entero, booleano] = {}
+    j = k + 1
+    mientras j + 4 < e:
+        si ins[j][0] == 32 y argumento_de(ins[j]) == lista_v y ins[j + 1][0] == 167 y ins[j + 2][0] == 40 y desplazamiento_de(ins[j + 2]) == 4 y ins[j + 3][0] == 173 y ins[j + 4][0] == 33:
+            v = argumento_de(ins[j + 4])
+            # Hasta el siguiente guardar, sin llamadas ni bucles por medio.
+            g = j + 5
+            vale = v != lista_v y no tiene(es_largo, v)
+            mientras vale y g < e y no tiene(guardan, g):
+                si ins[g][0] == 16 o ins[g][0] == 17 o ins[g][0] == 3:
+                    vale = falso
+                g += 1
+            si vale y g < e y argumento_de(ins[g + 2]) == v:
+                # Todo lo que se hace con T en la función: escribirla aquí y leerla en ese tramo.
+                para q en rango(largo(ins)):
+                    o2 = ins[q][0]
+                    si (o2 == 33 o o2 == 34) y q != j + 4 y argumento_de(ins[q]) == v:
+                        vale = falso
+                    si o2 == 32 y (q < j + 5 o q > g + 2) y argumento_de(ins[q]) == v:
+                        vale = falso
+                si vale:
+                    es_largo[v] = verdadero
+        j += 1
+    # Leer los campos: antes del bucle y tras cada llamada.
+    leer: lista[lista[entero]] = []
+    para d en [4, 8, 12]:
+        si tiene(nuevas, d):
+            leer += [get_de(lista_v), [167], [40, 2, d], [173], set_de(nuevas[d])]
+    sale: lista[lista[entero]] = []
+    j = k
+    mientras j <= e:
+        x = ins[j]
+        op = x[0]
+        si tiene(guardan, j):
+            suma = ins[j + 2]
+            si tiene(es_largo, argumento_de(suma)):
+                suma = get_de(nuevas[4])
+            sale += [suma, [66, 1], [124], set_de(nuevas[4]), x, [167], get_de(nuevas[4]), [167], ins[j + 6]]
+            j += 7
+            continuar
+        si op == 32 y j + 3 < e y argumento_de(x) == lista_v y ins[j + 1][0] == 167 y ins[j + 2][0] == 40 y ins[j + 3][0] == 173 y tiene(nuevas, desplazamiento_de(ins[j + 2])):
+            si desplazamiento_de(ins[j + 2]) == 4 y ins[j + 4][0] == 33 y tiene(es_largo, argumento_de(ins[j + 4])):
+                j += 5
+                continuar
+            agregar(sale, get_de(nuevas[desplazamiento_de(ins[j + 2])]))
+            j += 4
+            continuar
+        si op == 32 y tiene(es_largo, argumento_de(x)):
+            agregar(sale, get_de(nuevas[4]))
+            j += 1
+            continuar
+        agregar(sale, x)
+        si op == 16 o op == 17:
+            sale += leer
+        j += 1
+    mas[0] = largo(leer)
+    devolver sacar_rango(ins, 0, k) + leer + sale + sacar_rango(ins, e + 1, largo(ins))
+
+# `x < 0 o x > K` (con K una constante que no es negativa) es una sola comparación sin signo, `x >ᵤ K`. Llega así:
+#     [local.get S; local.set V;] local.get V; i64.const 0; i64.lt_s; br_if 0;
+#     [local.get P; i64.eqz; if … end;] [local.get S; local.set W;] local.get W; i64.const K; i64.gt_s; i32.eqz;
+#     br_if 1; end
+# con V y W copias de lo mismo (o la misma variable). La comprobación de por medio (que P no sea nada) solo se
+# acepta si justo antes de todo esto está esa misma, con lo que sobra; se deja, que al traducir se quita sola.
+# Devuelve las instrucciones cambiadas, o nada si no hay ninguna de esas.
+func unir_rangos(ins: lista[lista[entero]]) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    quitar: diccionario[entero, booleano] = {}
+    a = 0
+    mientras a + 9 < largo(ins):
+        si ins[a][0] != 32 o ins[a + 1] != [66, 0] o ins[a + 2] != [83] o ins[a + 3] != [13, 0]:
+            a += 1
+            continuar
+        v = argumento_de(ins[a])
+        # De qué es copia V (si se acaba de copiar).
+        origen = v
+        antes = a
+        si a >= 2 y ins[a - 1][0] == 33 y argumento_de(ins[a - 1]) == v y ins[a - 2][0] == 32:
+            origen = argumento_de(ins[a - 2])
+            antes = a - 2
+        j = a + 4
+        si ins[j][0] == 32 y ins[j + 1] == [80] y ins[j + 2][0] == 4:
+            # ¿La misma comprobación, justo antes?
+            f = fin_de_bloque(ins, j + 2)
+            # (El `si` que acaba justo antes: el mismo `local.get P; i64.eqz; if`, que también sale.)
+            q = antes - 1
+            hondo = 0
+            mientras q >= 0:
+                o2 = ins[q][0]
+                si o2 == 11:
+                    hondo += 1
+                sino si o2 == 2 o o2 == 3 o o2 == 4:
+                    hondo -= 1
+                    si hondo <= 0:
+                        romper
+                q -= 1
+            igual = q >= 2 y hondo == 0 y antes >= 1 y ins[antes - 1] == [11] y ins[q][0] == 4 y ins[q - 1] == [80] y ins[q - 2] == ins[j]
+            si no igual o si_frio(ins, j + 2, 0) < 0 o si_frio(ins, q, 0) < 0:
+                a += 1
+                continuar
+            j = f + 1
+        si j + 6 >= largo(ins):
+            a += 1
+            continuar
+        w = argumento_de(ins[j])
+        si ins[j][0] == 32 y ins[j + 1][0] == 33 y ins[j + 2][0] == 32 y argumento_de(ins[j + 2]) == argumento_de(ins[j + 1]) y w == origen:
+            w = argumento_de(ins[j + 1])
+            j += 2
+        sino si ins[j][0] != 32 o (w != v y w != origen):
+            a += 1
+            continuar
+        si ins[j + 1][0] != 66 o ins[j + 2] != [85] o ins[j + 3] != [69] o ins[j + 4] != [13, 1] o ins[j + 5] != [11] o l_s(Lector(ins[j + 1], 1)) < 0:
+            a += 1
+            continuar
+        para q en rango(a, a + 4):
+            quitar[q] = verdadero
+        ins[j + 2] = [86]
+        a = j + 5
+    si largo(quitar) == 0:
+        devolver nada
+    sale: lista[lista[entero]] = []
+    para q en rango(largo(ins)):
+        si no tiene(quitar, q):
+            agregar(sale, ins[q])
+    devolver sale
+
+# ¿Está en el código (de `ini` a `fin`) `br 1; end` (el final de la primera rama de `unir_restas`)?
+func hay_resta(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 2):
+        si b[p] == 12 y b[p + 1] == 1 y b[p + 2] == 11:
+            devolver verdadero
+    devolver falso
+
+# ¿Está en el código (de `ini` a `fin`) `i64.const 0; i64.lt_s; br_if 0` (ver `unir_rangos`)?
+func hay_rango(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 4):
+        si b[p] == 66 y b[p + 1] == 0 y b[p + 2] == 83 y b[p + 3] == 13 y b[p + 4] == 0:
+            devolver verdadero
+    devolver falso
+
+# Una rama de `unir_restas` en `q`: `r = p - q` comprobada y `local.set R; br`. Devuelve [T, K, R] (la temporal de la
+# resta, a dónde salta el error, dónde queda el resultado) o nada.
+func rama_de_resta(ins: lista[lista[entero]], q: entero, p1: lista[entero], p2: lista[entero]) -> lista[entero]:
+    si q + 24 >= largo(ins):
+        devolver sin_bytes()
+    si ins[q] != p1 o ins[q + 1] != p2 o ins[q + 2] != [125] o ins[q + 3][0] != 33:
+        devolver sin_bytes()
+    tt = argumento_de(ins[q + 3])
+    gt = get_de(tt)
+    si ins[q + 4] != p1 o ins[q + 5] != p2 o ins[q + 6] != [133] o ins[q + 7] != p1 o ins[q + 8] != gt o ins[q + 9] != [133] o ins[q + 10] != [131] o ins[q + 11] != [66, 0] o ins[q + 12] != [83] o ins[q + 13] != [4, 64]:
+        devolver sin_bytes()
+    si ins[q + 14] != [32, 0] o ins[q + 15] != [66, 1] o ins[q + 16] != [55, 3, 0] o ins[q + 17] != [32, 0] o ins[q + 18][0] != 66 o ins[q + 19] != [55, 3, 16] o ins[q + 20][0] != 12 o ins[q + 21] != [11] o ins[q + 22] != gt o ins[q + 23][0] != 33 o ins[q + 24][0] != 12:
+        devolver sin_bytes()
+    devolver [tt, argumento_de(ins[q + 20]), argumento_de(ins[q + 23])]
+
+# `si a > b: r = a - b` / `sino: r = b - a` (la distancia entre dos números; con cualquier comparación) salta según
+# los datos, y el procesador no lo adivina. Es lo mismo elegir primero el minuendo y el sustraendo (sin saltar: dos
+# `select`, que son `cmov`) y restar una vez, con su comprobación (el sitio del error, también elegido):
+#     block; a; b; cmp; if; (r = p - q, comprobada); br 1; end; (r = q - p, comprobada); br 0; end
+# `base` es el número de la primera variable nueva (hacen falta dos). Devuelve las instrucciones cambiadas, o nada.
+func unir_restas(ins: lista[lista[entero]], base: entero) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    a = 0
+    mientras a + 57 < largo(ins):
+        si ins[a] != [2, 64] o ins[a + 1][0] != 32 o ins[a + 2][0] != 32 o largo(ins[a + 3]) != 1 o ins[a + 3][0] < 83 o ins[a + 3][0] > 90 o ins[a + 4] != [4, 64]:
+            a += 1
+            continuar
+        ga = ins[a + 1]
+        gb = ins[a + 2]
+        p1 = ga
+        p2 = gb
+        r1 = rama_de_resta(ins, a + 5, p1, p2)
+        si largo(r1) == 0:
+            p1 = gb
+            p2 = ga
+            r1 = rama_de_resta(ins, a + 5, p1, p2)
+        si largo(r1) == 0 o ga == gb o ins[a + 29] != [12, 1] o ins[a + 30] != [11]:
+            a += 1
+            continuar
+        r2 = rama_de_resta(ins, a + 31, p2, p1)
+        si largo(r2) == 0 o ins[a + 55] != [12, 0] o ins[a + 56] != [11] o r2[2] != r1[2] o r2[1] != r1[1] - 1 o r1[0] == r2[0]:
+            a += 1
+            continuar
+        # La temporal de la primera rama no se lee en ningún otro sitio.
+        lecturas = 0
+        para q en rango(largo(ins)):
+            si ins[q] == get_de(r1[0]):
+                lecturas += 1
+        si lecturas != 2:
+            a += 1
+            continuar
+        gx = get_de(base)
+        gy = get_de(base + 1)
+        t2 = r2[0]
+        cmp = [ga, gb, ins[a + 3], [27]]
+        nuevo: lista[lista[entero]] = [[2, 64], p1, p2] + cmp + [set_de(base), p2, p1] + cmp + [set_de(base + 1)]
+        nuevo += [gx, gy, [125], set_de(t2), gx, gy, [133], gx, get_de(t2), [133], [131], [66, 0], [83], [4, 64]]
+        nuevo += [[32, 0], [66, 1], [55, 3, 0], [32, 0], ins[a + 23], ins[a + 49]] + cmp + [[55, 3, 16], ins[a + 51], [11], get_de(t2), set_de(r2[2]), [11]]
+        devolver sacar_rango(ins, 0, a) + nuevo + sacar_rango(ins, a + 57, largo(ins))
+    devolver nada
+
+# Si en `p` está `x % 2 == 0` (o `!= 0`) seguido de `if`, tal como llega (el resto de Rau entre la constante 2, con
+# su ajuste de signo, en variables que solo se usan ahí): [x, la comparación (81 u 82), las cinco variables del
+# patrón]; si no, nada.
+func prueba_de_paridad(ins: lista[lista[entero]], p: entero) -> lista[entero]:
+    si p + 32 >= largo(ins) o ins[p] != [66, 2] o ins[p + 1][0] != 33 o ins[p + 2][0] != 32 o ins[p + 4] != [127] o ins[p + 5][0] != 33:
+        devolver sin_bytes()
+    d = ins[p + 1]
+    gd = get_de(argumento_de(d))
+    gx = ins[p + 2]
+    gq = get_de(argumento_de(ins[p + 5]))
+    si ins[p + 3] != gd o ins[p + 6] != gx o ins[p + 7] != gq o ins[p + 8] != gd o ins[p + 9] != [126] o ins[p + 10] != [125] o ins[p + 11][0] != 33:
+        devolver sin_bytes()
+    gr = get_de(argumento_de(ins[p + 11]))
+    si ins[p + 12] != gr o ins[p + 13] != [66, 0] o ins[p + 14] != [82] o ins[p + 15] != gr o ins[p + 16] != gd o ins[p + 17] != [133] o ins[p + 18] != [66, 0] o ins[p + 19] != [83] o ins[p + 20] != [113] o ins[p + 21][0] != 33:
+        devolver sin_bytes()
+    gs = get_de(argumento_de(ins[p + 21]))
+    si ins[p + 22] != gr o ins[p + 23] != gd o ins[p + 24] != [124] o ins[p + 25] != gr o ins[p + 26] != gs o ins[p + 27] != [27] o ins[p + 28][0] != 33:
+        devolver sin_bytes()
+    gm = get_de(argumento_de(ins[p + 28]))
+    si ins[p + 29] != gm o ins[p + 30] != [66, 0] o (ins[p + 31] != [81] y ins[p + 31] != [82]) o ins[p + 32] != [4, 64]:
+        devolver sin_bytes()
+    devolver [argumento_de(gx), ins[p + 31][0], argumento_de(gd), argumento_de(gq), argumento_de(gr), argumento_de(gs), argumento_de(gm)]
+
+# Un bucle con contador (`para i en rango(…)`, desde una constante par y de uno en uno) que mira si el contador es par
+# (`si i % 2 == 0: …`) da dos vueltas distintas, alternadas: se escribe así, con dos copias del cuerpo, cada una con
+# la paridad ya sabida (en una, el `si` es su contenido; en la otra, nada), y la cuenta del resto desaparece:
+#     loop; (¿fin?); cuerpo con i par; c += 1; (¿fin?); cuerpo con i impar; c += 1; br 0; end
+# Devuelve las instrucciones cambiadas, o nada si no hay ninguno así.
+func desdoblar_paridad(ins: lista[lista[entero]]) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    para k en rango(3, largo(ins)):
+        si ins[k] != [3, 64] o ins[k - 1] != [2, 64] o ins[k - 2][0] != 33 o ins[k - 3][0] != 66:
+            continuar
+        e = fin_de_bloque(ins, k)
+        si e - k > 160 o e - k < 45 o e + 1 >= largo(ins):
+            continuar
+        # El contador: empieza en una constante par, sale con `c >= n` y acaba con `c += 1; br 0`.
+        c = argumento_de(ins[k - 2])
+        gc = get_de(c)
+        si l_s(Lector(ins[k - 3], 1)) % 2 != 0 o ins[k + 1] != gc o (ins[k + 2][0] != 66 y ins[k + 2][0] != 32) o ins[k + 3] != [89] o ins[k + 4] != [13, 1]:
+            continuar
+        si ins[e - 1] != [12, 0] o ins[e - 2] != set_de(c) o ins[e - 3] != [124] o ins[e - 4] != [66, 1] o ins[e - 5] != gc:
+            continuar
+        # Su copia (`local.get c; local.set i`), si la hay.
+        copia = -1
+        si ins[k + 5] == gc y ins[k + 6][0] == 33:
+            copia = argumento_de(ins[k + 6])
+        # En el cuerpo: nadie más escribe el contador, su copia ni el límite; nada salta a la cabecera del bucle.
+        vale = verdadero
+        hondo = 0
+        pruebas = sin_bytes()
+        para j en rango(k + 5, e - 5):
+            x = ins[j]
+            op = x[0]
+            si op == 2 o op == 3 o op == 4:
+                hondo += 1
+            sino si op == 11:
+                hondo -= 1
+            sino si op == 14:
+                vale = falso
+            sino si (op == 12 o op == 13) y argumento_de(x) == hondo:
+                vale = falso
+            sino si op == 33 o op == 34:
+                v = argumento_de(x)
+                si v == c o (v == copia y j != k + 6) o (ins[k + 2][0] == 32 y v == argumento_de(ins[k + 2])):
+                    vale = falso
+            si op == 66 y largo(prueba_de_paridad(ins, j)) > 0:
+                agregar(pruebas, j)
+        si no vale o largo(pruebas) == 0:
+            continuar
+        # Cada prueba: de la copia del contador (o de él), sin `sino`, y con sus variables solo ahí.
+        para j en pruebas:
+            pr = prueba_de_paridad(ins, j)
+            si pr[0] != c y pr[0] != copia:
+                vale = falso
+            f = fin_de_bloque(ins, j + 32)
+            dentro = 0
+            para q en rango(j + 33, f):
+                o2 = ins[q][0]
+                si o2 == 2 o o2 == 3 o o2 == 4:
+                    dentro += 1
+                sino si o2 == 11:
+                    dentro -= 1
+                sino si o2 == 5 y dentro == 0:
+                    vale = falso
+            para n en rango(2, 7):
+                gv = get_de(pr[n])
+                veces = 0
+                para q en rango(largo(ins)):
+                    si ins[q] == gv:
+                        veces += 1
+                si veces != [4, 1, 4, 1, 1][n - 2]:
+                    vale = falso
+        si no vale:
+            continuar
+        sale = sacar_rango(ins, 0, k + 1)
+        para mitad en rango(2):
+            sale += [ins[k + 1], ins[k + 2], ins[k + 3], ins[k + 4]]
+            j = k + 5
+            mientras j < e - 5:
+                si contiene(pruebas, j):
+                    f = fin_de_bloque(ins, j + 32)
+                    # (En la primera mitad el contador es par.)
+                    cierto = (ins[j + 31] == [81]) == (mitad == 0)
+                    si cierto:
+                        agregar(sale, [2, 64])
+                        j += 33
+                    sino:
+                        j = f + 1
+                    continuar
+                agregar(sale, ins[j])
+                j += 1
+            sale += [ins[e - 5], ins[e - 4], ins[e - 3], ins[e - 2]]
+        devolver sale + sacar_rango(ins, e - 1, largo(ins))
+    devolver nada
+
+# ¿Está en el código (de `ini` a `fin`) `i64.const 2; local.set …; …; i64.div_s` (ver `prueba_de_paridad`)?
+func hay_paridad(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 8):
+        si b[p] == 66 y b[p + 1] == 2 y b[p + 2] == 33 y b[p + 4] == 32 y (b[p + 8] == 127 o b[p + 9] == 127 o b[p + 10] == 127):
+            devolver verdadero
+    devolver falso
+
+# La función `i` de `m` (ya limpia: tras `quitar_escrituras_muertas`) con sus `x < 0 o x > K` unidos (ver
+# `unir_rangos`) y sus distancias sin saltos (`unir_restas`), o `m` tal cual si no hay nada de eso. Solo en el
+# programa.
+func rangos_unidos(m: ModuloW, i: entero) -> ModuloW:
+    si m.numero == 0:
+        devolver m
+    l = Lector(m.b, m.cuerpo_ini[i])
+    grupos = l_u(l)
+    decl = l.pos
+    n = m.tipo_params[m.func_tipo[i]]
+    para g en rango(grupos):
+        n += l_u(l)
+        l.pos += 1
+    ini = l.pos
+    fin = m.cuerpo_fin[i]
+    con_rango = hay_rango(m.b, ini, fin)
+    con_resta = hay_resta(m.b, ini, fin)
+    con_paridad = hay_paridad(m.b, ini, fin)
+    si fin - ini > 20000 o (no con_rango y no con_resta y no con_paridad):
+        devolver m
+    ins: lista[lista[entero]] = []
+    mientras l.pos < fin:
+        desde = l.pos
+        op = m.b[l.pos]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino:
+            saltar_ins(l, op)
+        uno = sin_bytes()
+        para k en rango(desde, l.pos):
+            agregar(uno, m.b[k])
+        agregar(ins, uno)
+    unidos: lista[lista[entero]] = []
+    si con_rango:
+        unidos = unir_rangos(ins)
+    si largo(unidos) == 0:
+        unidos = ins
+    # (Cada distancia gasta dos variables nuevas.)
+    nuevas = 0
+    mientras con_resta y nuevas < 16:
+        otra = unir_restas(unidos, n + nuevas)
+        si largo(otra) == 0:
+            romper
+        unidos = otra
+        nuevas += 2
+    desdoblados = 0
+    mientras con_paridad y desdoblados < 4:
+        otra = desdoblar_paridad(unidos)
+        si largo(otra) == 0:
+            romper
+        unidos = otra
+        desdoblados += 1
+    si largo(unidos) == largo(ins) y nuevas == 0 y desdoblados == 0:
+        devolver m
+    cuerpo = sin_bytes()
+    si nuevas > 0:
+        w_leb(cuerpo, grupos + 1)
+    sino:
+        w_leb(cuerpo, grupos)
+    para k en rango(decl, ini):
+        agregar(cuerpo, m.b[k])
+    si nuevas > 0:
+        cuerpo += [nuevas, 126]
+    para x en unidos:
+        cuerpo += x
+    inis = m.cuerpo_ini + sin_bytes()
+    fines = m.cuerpo_fin + sin_bytes()
+    inis[i] = 0
+    fines[i] = largo(cuerpo)
+    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, inis, fines, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan, m.tipo_resultado)
+
+# ¿Está en el código (de `ini` a `fin`) el final de un `agregar` en el sitio: `i32.const 1; i32.add; i32.store 4`?
+func hay_agregar(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 5):
+        si b[p] == 65 y b[p + 1] == 1 y b[p + 2] == 106 y b[p + 3] == 54 y b[p + 4] == 2 y b[p + 5] == 4:
+            devolver verdadero
+    devolver falso
+
 # La función `i` de `m` con lo que no cambia sacado de sus bucles (o `m` tal cual, si no hay nada que sacar).
 func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
     l = Lector(m.b, m.cuerpo_ini[i])
@@ -5356,7 +6540,9 @@ func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
         para k en rango(n):
             agregar(tipo_de, m.b[l.pos])
         l.pos += 1
-    si no vale_la_pena_sacar(m.b, l.pos, m.cuerpo_fin[i], m.sueltan):
+    # (Solo en el programa: el runtime toca las cabeceras de las listas a su manera.)
+    con_agregar = m.numero != 0 y m.cuerpo_fin[i] - l.pos < 20000 y hay_agregar(m.b, l.pos, m.cuerpo_fin[i])
+    si no con_agregar y no vale_la_pena_sacar(m.b, l.pos, m.cuerpo_fin[i], m.sueltan):
         devolver m
     ins = instrucciones_de(m.b, l.pos, m.cuerpo_fin[i])
     tipos_nuevas = sin_bytes()
@@ -5373,6 +6559,13 @@ func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
         escritas: diccionario[entero, booleano] = {}
         en_frio: diccionario[entero, booleano] = {}
         si no bucle_quieto(ins, k, e, escritas, en_frio, m.sueltan):
+            si con_agregar y e - k < 600:
+                mas = [0]
+                promovido = promover_campos(ins, k, e, np + nl, tipos_nuevas, mas)
+                si largo(promovido) > 0:
+                    ins = promovido
+                    nuevas = largo(tipos_nuevas)
+                    k += mas[0]
             k += 1
             continuar
         # Lo que se lee de algo quieto, hasta que no quede nada nuevo.
@@ -6241,13 +7434,21 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
     pos = sin_bytes()
     ops = sin_bytes()
     var = sin_bytes()
+    # De cada salto (`br`, `br_if`), a cuántos bloques de distancia; -2 en un `br_table`; -1 en lo demás.
+    saltos = sin_bytes()
     mientras l.pos < fin:
         agregar(pos, l.pos)
         op = b[l.pos]
         agregar(ops, op)
+        agregar(saltos, -1)
         l.pos += 1
         v = -1
-        si op == 32:
+        si op == 12 o op == 13:
+            saltos[largo(saltos) - 1] = l_u(l)
+        sino si op == 14:
+            saltos[largo(saltos) - 1] = -2
+            saltar_ins(l, op)
+        sino si op == 32:
             v = l_u(l)
             leidas[v] += 1
         sino si op == 33 o op == 34:
@@ -6265,13 +7466,14 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
     agregar(pos, fin)
     agregar(ops, 11)
     agregar(var, -1)
+    agregar(saltos, -1)
     ni = largo(ops) - 1
     # Lo que se hace con cada instrucción: -1 dejarla, -2 quitarla, -3 un `drop`, j >= 0 poner la instrucción j, y
     # -10 - x leer la variable x (`local.get x`).
     que = sin_bytes()
     para k en rango(ni + 1):
         agregar(que, -1)
-    hay = releer_cerca(ops, var, que, leidas, escritas, np)
+    hay = releer_cerca(ops, var, saltos, que, leidas, escritas, np)
     para j en rango(ni):
         op = ops[j]
         si op == 1:
@@ -6344,65 +7546,196 @@ const MAX_PURAS = 16
 
 # Lo cerca (en instrucciones) que tiene que estar una lectura de un campo de la anterior para reutilizarla (ver
 # `releer_cerca`): más lejos, el valor ocupa un registro durante más tiempo y estorba a lo demás.
-const CERCA = 24
+const CERCA = 64
 
 # Un campo que se acaba de leer (`get B; i32.wrap; i64.load d; local.set T`, T escrita una sola vez) no se vuelve a leer
 # de la memoria poco después (`CERCA`) en el mismo tramo: la segunda lectura pasa a ser `local.get T`. Entre las dos
 # solo puede haber cosas que no escriben en la memoria, B ni T, saltos condicionales hacia fuera y `si` fríos (acaban
 # saliendo: detrás solo se llega sin entrar). Es `si b.x < 0 o b.x > 1000`. Marca en `que` lo que cambia (ver
 # `quitar_escrituras_muertas`) y corrige `leidas`. Devuelve si cambió algo.
-func releer_cerca(ops: lista[entero], var: lista[entero], que: lista[entero], leidas: lista[entero], escritas: lista[entero], np: entero) -> booleano:
+func releer_cerca(ops: lista[entero], var: lista[entero], saltos: lista[entero], que: lista[entero], leidas: lista[entero], escritas: lista[entero], np: entero) -> booleano:
     ni = largo(ops) - 1
     cambio = falso
+    # Las copias: Y es lo mismo que X desde `get X; set Y` (en `copia_en[Y]`, la única escritura de Y) hasta que se
+    # cierra el bloque en que está (`copia_hasta[Y]`), si X no se escribe o se escribe una sola vez, antes.
+    nv = largo(escritas)
+    escrita_en = sin_bytes()
+    copia_x = sin_bytes()
+    copia_en = sin_bytes()
+    copia_hasta = sin_bytes()
+    para v en rango(nv):
+        agregar(escrita_en, -1)
+        agregar(copia_x, -1)
+        agregar(copia_en, -1)
+        agregar(copia_hasta, -1)
+    para k en rango(ni):
+        si (ops[k] == 33 o ops[k] == 34) y var[k] >= 0:
+            escrita_en[var[k]] = k
+    pendientes: lista[lista[entero]] = [sin_bytes()]
+    para k en rango(ni):
+        op = ops[k]
+        si op == 2 o op == 3 o op == 4:
+            agregar(pendientes, sin_bytes())
+        sino si op == 11 o op == 5:
+            para v en pendientes[largo(pendientes) - 1]:
+                copia_hasta[v] = k
+            si op == 11 y largo(pendientes) > 1:
+                sacar(pendientes)
+            sino:
+                pendientes[largo(pendientes) - 1] = sin_bytes()
+        sino si op == 33 y k > 0 y ops[k - 1] == 32 y que[k - 1] == -1:
+            v = var[k]
+            x = var[k - 1]
+            si v >= np y v != x y escritas[v] == 1 y (escritas[x] == 0 o (escritas[x] == 1 y escrita_en[x] < k - 1 y x >= np)):
+                copia_x[v] = x
+                copia_en[v] = k
+                copia_hasta[v] = ni
+                agregar(pendientes[largo(pendientes) - 1], v)
     # La última lectura de un campo que vale (j de su `local.set T`), o -1; y dónde empezó lo que se va viendo.
     para j en rango(3, ni):
-        si ops[j] != 41 o ops[j - 1] != 167 o ops[j - 2] != 32 o que[j - 2] != -1:
+        # (También los campos de 32 bits, `i32.load d; i64.extend_i32_u`: el largo y los datos de una lista.)
+        corta = ops[j] == 40 y ops[j + 1] == 173 y que[j + 1] == -1
+        si (ops[j] != 41 y no corta) o ops[j - 1] != 167 o ops[j - 2] != 32 o que[j - 2] != -1:
             continuar
-        base = var[j - 2]
+        base = raiz_de(var[j - 2], j - 2, copia_x, copia_en, copia_hasta)
         d = var[j]
         # Hacia atrás: la anterior, con nada entre medias que lo impida.
         q = j - 3
         hallada = -1
-        mientras q >= 3 y j - q <= CERCA:
+        # (Lo cerca se cuenta en instrucciones que se ejecutan: un `si` frío que se salta cuenta como una.)
+        pasos = 0
+        mientras q >= 3 y pasos <= CERCA:
+            pasos += 1
             op = ops[q]
-            si op == 33 y ops[q - 1] == 41 y ops[q - 2] == 167 y ops[q - 3] == 32 y var[q - 3] == base y var[q - 1] == d y que[q - 3] == -1 y que[q - 1] == -1:
+            si no corta y op == 33 y ops[q - 1] == 41 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y var[q - 1] == d y que[q - 3] == -1 y que[q - 1] == -1:
                 t = var[q]
                 si escritas[t] == 1 y t >= np y t != base:
                     hallada = t
                 romper
-            si op == 11:
-                # El final de un `si` frío (acaba en `br`): se salta entero hacia atrás.
-                si ops[q - 1] != 12:
+            si corta y q >= 4 y op == 33 y ops[q - 1] == 173 y ops[q - 2] == 40 y ops[q - 3] == 167 y ops[q - 4] == 32 y raiz_de(var[q - 4], q - 4, copia_x, copia_en, copia_hasta) == base y var[q - 2] == d y que[q - 4] == -1 y que[q - 2] == -1 y que[q - 1] == -1:
+                t = var[q]
+                si escritas[t] == 1 y t >= np y t != base:
+                    hallada = t
+                romper
+            # Lo que se acaba de guardar ahí (`get B; i32.wrap; get V; i64.store d`): V, si no cambia hasta aquí.
+            # Y lo que se guarda en otro campo del mismo objeto no estorba.
+            si op == 55 y ops[q - 1] == 32 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y que[q - 3] == -1 y que[q - 1] == -1:
+                si var[q] == d:
+                    t = var[q - 1]
+                    si t != base y no corta:
+                        hallada = t
                     romper
+                si var[q] >= d + 8 o var[q] + 8 <= d:
+                    q -= 4
+                    continuar
+                romper
+            si op == 11:
+                # El final de un `si` frío (acaba en `br`): se salta entero hacia atrás. Y un `si` o un `block` que no
+                # lo es, si dentro no hay nada que pueda cambiar el campo: ni llamadas, ni bucles, ni escrituras en la
+                # memoria que no sean en otro campo del mismo objeto, ni en B.
+                frio = ops[q - 1] == 12
+                # (Un `block` a cuyo final nadie salta solo agrupa: se sigue mirando dentro.)
+                si no frio y bloque_sin_saltos(ops, saltos, q):
+                    q -= 1
+                    continuar
                 abiertos = 1
-                q -= 1
+                # (El `br` del final de uno frío no hace falta mirarlo.)
+                si frio:
+                    q -= 1
                 mientras q > 0 y abiertos > 0:
                     q -= 1
-                    si ops[q] == 11:
+                    o3 = ops[q]
+                    si o3 == 11 y no frio y ops[q - 1] == 12:
+                        # (Un `si` frío dentro: entero, sin mirarlo.)
+                        q = principio_de_frio(ops, q)
+                        si q < 0:
+                            abiertos = -1
+                            q = 0
+                    sino si o3 == 11:
                         abiertos += 1
-                    sino si ops[q] == 2 o ops[q] == 3 o ops[q] == 4:
+                    sino si o3 == 2 o o3 == 3 o o3 == 4:
                         abiertos -= 1
-                    sino si ops[q] == 5:
-                        abiertos = -1
-                si abiertos != 0 o ops[q] != 4:
+                        si o3 == 3 y no frio:
+                            abiertos = -1
+                    sino si o3 == 5:
+                        si frio:
+                            abiertos = -1
+                    sino si no frio:
+                        si o3 == 16 o o3 == 17 o o3 == 64 o o3 == 252 o o3 == 14 o o3 == 15 o ((o3 == 33 o o3 == 34) y var[q] == base):
+                            abiertos = -1
+                        sino si o3 >= 54 y o3 <= 62:
+                            otro_campo = o3 == 55 y q >= 3 y ops[q - 1] == 32 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y (var[q] >= d + 8 o var[q] + 8 <= d)
+                            si no otro_campo:
+                                abiertos = -1
+                si abiertos != 0 o (ops[q] != 4 y (frio o ops[q] != 2)):
                     romper
-            sino si op == 2 o op == 3 o op == 4 o op == 5 o op == 12 o op == 14 o op == 15:
+            sino si op == 3 o op == 5 o op == 12 o op == 14 o op == 15:
+                # (Al principio de un `block` o de un `si` solo se llega desde arriba: se sigue mirando.)
                 romper
             sino si (op == 33 o op == 34) y (var[q] == base):
                 romper
             sino si (op >= 54 y op <= 62) o op == 16 o op == 17 o op == 64 o op == 252:
                 romper
             q -= 1
+        # (T no se escribe entre medias.)
+        para w en rango(q + 1, j):
+            si hallada >= 0 y (ops[w] == 33 o ops[w] == 34) y var[w] == hallada:
+                hallada = -1
         si hallada < 0:
             continuar
-        # (T no se escribe entre medias: se escribe una sola vez, en la anterior.)
         que[j - 2] = -10 - hallada
         que[j - 1] = -2
         que[j] = -2
-        leidas[base] -= 1
+        si corta:
+            que[j + 1] = -2
+        leidas[var[j - 2]] -= 1
         leidas[hallada] += 1
         cambio = verdadero
     devolver cambio
+
+# ¿Es el `end` de `fin` el de un `block` al que no salta nadie de dentro? (A su final solo se llega pasando por todo.)
+func bloque_sin_saltos(ops: lista[entero], saltos: lista[entero], fin: entero) -> booleano:
+    q = fin
+    nivel = 0
+    mientras q > 0:
+        q -= 1
+        op = ops[q]
+        si op == 11:
+            nivel += 1
+        sino si op == 2 o op == 3 o op == 4:
+            si nivel == 0:
+                devolver op == 2
+            nivel -= 1
+        sino si op == 5 y nivel == 0:
+            devolver falso
+        sino si saltos[q] == nivel o saltos[q] == -2:
+            devolver falso
+    devolver falso
+
+# Dónde empieza el `si` frío (sin `sino`, acaba en `br`) que acaba en el `end` de `q`, o -1 si no es un `si` así.
+func principio_de_frio(ops: lista[entero], fin: entero) -> entero:
+    q = fin - 1
+    abiertos = 1
+    mientras q > 0 y abiertos > 0:
+        q -= 1
+        si ops[q] == 11:
+            abiertos += 1
+        sino si ops[q] == 2 o ops[q] == 3 o ops[q] == 4:
+            abiertos -= 1
+        sino si ops[q] == 5:
+            devolver -1
+    si abiertos != 0 o ops[q] != 4:
+        devolver -1
+    devolver q
+
+# La variable de la que `v`, leída en la instrucción `u`, es copia (o copia de copia…); `v` misma si no lo es ahí.
+func raiz_de(v: entero, u: entero, copia_x: lista[entero], copia_en: lista[entero], copia_hasta: lista[entero]) -> entero:
+    r = v
+    para vuelta en rango(8):
+        si copia_x[r] < 0 o u <= copia_en[r] o u >= copia_hasta[r]:
+            devolver r
+        r = copia_x[r]
+    devolver r
 
 # ¿Qué hace con la pila una instrucción sin efectos que no puede fallar (sin leer la memoria, que puede cambiar)?
 # Devuelve cuántos valores saca menos cuántos pone (-1, 0, 1 o 2), o -9 si no es de esas.
@@ -6413,7 +7746,7 @@ func efecto_puro(op: entero) -> entero:
         devolver 2
     si (op >= 70 y op <= 79) o (op >= 81 y op <= 90) o (op >= 97 y op <= 102) o (op >= 106 y op <= 108) o (op >= 113 y op <= 120) o (op >= 124 y op <= 126) o (op >= 131 y op <= 138) o (op >= 160 y op <= 163):
         devolver 1
-    si op == 69 o op == 80 o op == 153 o op == 154 o op == 167 o op == 172 o op == 173 o op == 185 o (op >= 189 y op <= 191):
+    si op == 69 o op == 80 o op == 153 o op == 154 o op == 167 o op == 172 o op == 173 o op == 184 o op == 185 o (op >= 189 y op <= 191):
         devolver 0
     devolver -9
 
@@ -6833,6 +8166,251 @@ func salidas_de_error(ins: lista[lista[entero]]) -> lista[entero]:
                     devolver no_
     devolver errores
 
+# Los errores de ejecución no se pueden capturar: el programa acaba con el primero. En WebAssembly cada función
+# vuelve con el error apuntado en el contexto y quien la llamó lo mira y sale también, hasta el arranque; en código
+# máquina, las funciones del programa saltan del error directamente al final (`A_FATAL`), y tras llamar a una de ellas
+# no hace falta mirar nada. Las formas de `generar.rau`, siempre dentro de un `si`:
+#
+#     contexto.error = código; [contexto.posición = p;] …; salir               (el error nace aquí)
+#     rau_error_…(contexto, …); [contexto.posición = p;] salir                 (lo apunta el runtime)
+#     si contexto.error != 0: [contexto.posición = p;] br K                    (lo dejó una llamada)
+#
+# Devuelve, de cada una, dónde acaban sus escrituras en el contexto (ahí va el salto) y dónde acaba el `si`. En
+# `raros[0]` cuenta los errores fuera de un `si`: si hay alguno, no se hace nada de esto.
+func salidas_fatales(m: ModuloW, ini: entero, fin: entero, raros: lista[entero]) -> diccionario[entero, entero]:
+    b = m.b
+    fatales: diccionario[entero, entero] = {}
+    # Dónde empiezan las cuatro últimas instrucciones.
+    antes = [-1, -1, -1, -1]
+    # Los bloques abiertos (si es un `si`), y las salidas que esperan a saber dónde acaba el suyo (de 2 en 2: dónde
+    # y cuántos bloques había abiertos).
+    es_si: lista[booleano] = []
+    esperan = sin_bytes()
+    l = Lector(b, ini)
+    mientras l.pos < fin:
+        aqui = l.pos
+        op = b[l.pos]
+        l.pos += 1
+        clave = -1
+        si op == 2 o op == 3 o op == 4:
+            agregar(es_si, op == 4)
+            l.pos += 1
+            mira = antes[0] == aqui - 8 y b[aqui - 8] == 32 y b[aqui - 7] == 0 y b[aqui - 6] == 41 y b[aqui - 5] == 3 y b[aqui - 4] == 0 y b[aqui - 3] == 66 y b[aqui - 2] == 0 y b[aqui - 1] == 82
+            si op == 4 y mira y b[l.pos] == 12:
+                clave = l.pos
+        sino si op == 11:
+            n = largo(es_si)
+            mientras largo(esperan) > 0 y esperan[largo(esperan) - 1] == n:
+                sacar(esperan)
+                fatales[sacar(esperan)] = aqui
+            si n > 0:
+                sacar(es_si)
+        sino si op == 32 y tras_guardar_contexto(b, aqui, 0) >= 0:
+            l.pos = tras_guardar_contexto(b, aqui, 0)
+            clave = l.pos
+        sino si op == 32 y tras_guardar_contexto(b, aqui, 16) >= 0:
+            l.pos = tras_guardar_contexto(b, aqui, 16)
+            clave = l.pos
+        sino si op == 16:
+            f = l_u(l)
+            si f < largo(m.imp_tipo) y (m.imp_nombre[f] == "rau_error_indice" o m.imp_nombre[f] == "rau_error_sin_valor"):
+                clave = l.pos
+        sino:
+            saltar_ins(l, op)
+        si clave >= 0:
+            si tras_guardar_contexto(b, clave, 16) >= 0:
+                clave = tras_guardar_contexto(b, clave, 16)
+                l.pos = clave
+            n = largo(es_si)
+            si n == 0 o no es_si[n - 1]:
+                raros[0] += 1
+            sino si largo(esperan) == 0 o esperan[largo(esperan) - 1] != n:
+                agregar(esperan, clave)
+                agregar(esperan, n)
+        antes = [antes[1], antes[2], antes[3], aqui]
+    devolver fatales
+
+# Si en `p` está `local.get 0; i64.const n; i64.store desplazamiento` (con n distinto de cero si es el error), dónde
+# acaba; si no, -1.
+func tras_guardar_contexto(b: lista[entero], p: entero, desplazamiento: entero) -> entero:
+    si b[p] != 32 o b[p + 1] != 0 o b[p + 2] != 66 o (desplazamiento == 0 y b[p + 3] == 0):
+        devolver -1
+    l = Lector(b, p + 3)
+    saltar_numero(l)
+    si b[l.pos] != 55 o b[l.pos + 1] != 3 o b[l.pos + 2] != desplazamiento:
+        devolver -1
+    devolver l.pos + 3
+
+# Como `saltar_instruccion`, con las que esa no espera: call_indirect, br_table y f32.const.
+func saltar_ins(l: Lector, op: entero):
+    si op == 17:
+        saltar_numero(l)
+        saltar_numero(l)
+    sino si op == 14:
+        para k en rango(l_u(l) + 1):
+            saltar_numero(l)
+    sino si op == 67:
+        l.pos += 4
+    sino:
+        saltar_instruccion(l, op)
+
+# ¿Empieza la función (su código, de `ini` a `fin`) por una salida que no necesita nada: `si parámetro ⋚ constante:
+# devolver (un parámetro o una constante)`, sin nada que soltar ni antes ni al salir? Devuelve [comparación (81 a 90,
+# las de i64), parámetro, constante, 1 si devuelve un parámetro o 0 si una constante, cuál, dónde empieza la
+# condición (o -1) y dónde acaba el `si`] o nada.
+func salida_temprana(m: ModuloW, ini: entero, fin: entero, np: entero, con_profundidad: booleano) -> lista[entero]:
+    b = m.b
+    l = Lector(b, ini)
+    si con_profundidad:
+        # El límite de recursión (sin llamadas dentro: nada que soltar) y la cuenta de la profundidad.
+        l.pos = ini + 12
+        abiertos = 0
+        mientras l.pos < fin y no (b[l.pos] == 11 y abiertos == 0):
+            op = b[l.pos]
+            l.pos += 1
+            si op == 2 o op == 3 o op == 4:
+                abiertos += 1
+                l.pos += 1
+            sino si op == 11:
+                abiertos -= 1
+            sino si op == 16 o op == 17:
+                devolver sin_bytes()
+            sino:
+                saltar_ins(l, op)
+        l.pos += 1
+        si no sigue_con(b, l.pos, [32, 0, 32, 0, 41, 3, 8, 66, 1, 124, 55, 3, 8]):
+            devolver sin_bytes()
+        l.pos += 13
+    # El final: `end` del bloque de salida; [la profundidad;] local.get r; end
+    cola = fin - 3
+    si con_profundidad:
+        cola -= 13
+        si no sigue_con(b, cola, [32, 0, 32, 0, 41, 3, 8, 66, 1, 125, 55, 3, 8]):
+            devolver sin_bytes()
+    si b[fin - 1] != 11 o b[fin - 3] != 32 o b[fin - 2] >= 128 o b[cola - 1] != 11:
+        devolver sin_bytes()
+    resultado = b[fin - 2]
+    # Lo que vale cada variable y cada entrada de la pila: [0] no se sabe; [1, k] el parámetro k; [2, v] la constante
+    # v; [3, comparación, k, v] el parámetro k comparado con v.
+    vale: diccionario[entero, lista[entero]] = {}
+    pila: lista[lista[entero]] = []
+    bloques = 0
+    cond = sin_bytes()
+    # Dónde empieza la condición (tras el `block`), si las variables que se escriben de ahí al `si` no se leen
+    # fuera: en el cuerpo, todo eso sobra (ver [5] y [6]).
+    cond_ini = -1
+    puestas = sin_bytes()
+    mientras l.pos < cola:
+        op = b[l.pos]
+        l.pos += 1
+        si (op == 33 o op == 34) y largo(cond) == 0 y cond_ini >= 0:
+            s = Lector(b, l.pos)
+            agregar(puestas, l_u(s))
+        si op == 32:
+            x = l_u(l)
+            si tiene(vale, x):
+                agregar(pila, vale[x])
+            sino si x >= 1 y x < np:
+                agregar(pila, [1, x])
+            sino:
+                agregar(pila, [0])
+        sino si op == 33 o op == 34:
+            x = l_u(l)
+            si x < np o largo(pila) == 0:
+                devolver sin_bytes()
+            vale[x] = pila[largo(pila) - 1]
+            si op == 33:
+                sacar(pila)
+        sino si op == 66:
+            agregar(pila, [2, l_s(l)])
+        sino si op >= 81 y op <= 90:
+            si largo(pila) < 2:
+                devolver sin_bytes()
+            d = sacar(pila)
+            a = sacar(pila)
+            si a[0] == 1 y d[0] == 2:
+                agregar(pila, [3, op, a[1], d[1]])
+            sino si a[0] == 2 y d[0] == 1:
+                # (Al revés: < es >, <= es >=.)
+                agregar(pila, [3, [81, 82, 85, 86, 83, 84, 89, 90, 87, 88][op - 81], d[1], a[1]])
+            sino:
+                agregar(pila, [0])
+        sino si op == 2 y b[l.pos] == 64 y bloques == 0 y largo(cond) == 0:
+            bloques = 1
+            l.pos += 1
+            si cond_ini == -1 y largo(pila) == 0:
+                cond_ini = l.pos
+        sino si op == 4 y b[l.pos] == 64 y largo(cond) == 0 y largo(pila) == 1 y pila[0][0] == 3:
+            cond = sacar(pila)
+            l.pos += 1
+        sino si op == 12 y largo(cond) > 0 y bloques == 1 y b[l.pos] == 1 y largo(pila) == 0:
+            # Sale: ¿al final de la función? (El bloque de fuera acaba justo antes de la cola.)
+            s = Lector(b, l.pos + 1)
+            abiertos = 2
+            mientras s.pos < cola y abiertos > 0:
+                o2 = b[s.pos]
+                s.pos += 1
+                si o2 == 2 o o2 == 3 o o2 == 4:
+                    abiertos += 1
+                    s.pos += 1
+                sino si o2 == 11:
+                    abiertos -= 1
+                sino:
+                    saltar_ins(s, o2)
+            si abiertos != 0 o s.pos != cola o no tiene(vale, resultado):
+                devolver sin_bytes()
+            r = vale[resultado]
+            si cond[3] < -2147483648 o cond[3] > 2147483647:
+                devolver sin_bytes()
+            # Dónde acaba el `si`.
+            s = Lector(b, l.pos + 1)
+            abiertos = 1
+            mientras s.pos < cola y abiertos > 0:
+                o2 = b[s.pos]
+                s.pos += 1
+                si o2 == 2 o o2 == 3 o o2 == 4:
+                    abiertos += 1
+                    s.pos += 1
+                sino si o2 == 11:
+                    abiertos -= 1
+                sino si o2 == 5 y abiertos == 1:
+                    # (Con `sino`: eso no sobra.)
+                    cond_ini = -1
+                sino:
+                    saltar_ins(s, o2)
+            si cond_ini < 0 o abiertos != 0:
+                cond_ini = -1
+            si cond_ini >= 0 y largo(puestas) > 0:
+                fin_si = s.pos
+                s = Lector(b, ini)
+                mientras s.pos < fin - 1:
+                    o2 = b[s.pos]
+                    s.pos += 1
+                    si o2 == 2 o o2 == 3 o o2 == 4:
+                        s.pos += 1
+                    sino si o2 == 32:
+                        donde = s.pos
+                        si contiene(puestas, l_u(s)) y (donde < cond_ini o donde >= fin_si):
+                            cond_ini = -1
+                    sino si o2 != 11 y o2 != 5:
+                        saltar_ins(s, o2)
+                s.pos = fin_si
+            si r[0] == 1:
+                devolver [cond[1], cond[2], cond[3], 1, r[1], cond_ini, s.pos]
+            si r[0] == 2 y r[1] >= -2147483648 y r[1] <= 2147483647:
+                devolver [cond[1], cond[2], cond[3], 0, r[1], cond_ini, s.pos]
+            devolver sin_bytes()
+        sino:
+            devolver sin_bytes()
+    devolver sin_bytes()
+
+# ¿Están en `p` los bytes de `patron`?
+func sigue_con(b: lista[entero], p: entero, patron: lista[entero]) -> booleano:
+    para k en rango(largo(patron)):
+        si b[p + k] != patron[k]:
+            devolver falso
+    devolver verdadero
+
 # Tras la llamada en `pos`: `[local.set x | drop] local.get 0; i64.load 0; i64.const 0; i64.ne; if; br K; end` (si
 # hubo un error, a K). Devuelve [K, dónde empieza la comprobación, dónde acaba] o nada.
 func comprobacion_tras_llamar(b: lista[entero], pos: entero) -> lista[entero]:
@@ -6851,6 +8429,35 @@ func comprobacion_tras_llamar(b: lista[entero], pos: entero) -> lista[entero]:
     si k >= 128 o b[p + 12] != 11:
         devolver sin_bytes()
     devolver [k, p, p + 13]
+
+# Lo mismo, con lo que sea dentro del `si` (apuntar la posición, soltar algo): tras la llamada en `pos`,
+# `[local.set x | drop] local.get 0; i64.load 0; i64.const 0; i64.ne; if … end`. Devuelve [dónde empieza la
+# comprobación, dónde acaba] o nada.
+func comprobacion_de_error(b: lista[entero], pos: entero) -> lista[entero]:
+    p = pos
+    si b[p] == 33:
+        l = Lector(b, p + 1)
+        l_u(l)
+        p = l.pos
+    sino si b[p] == 26:
+        p += 1
+    si no sigue_con(b, p, [32, 0, 41, 3, 0, 66, 0, 82, 4, 64]):
+        devolver sin_bytes()
+    l = Lector(b, p + 10)
+    abiertos = 1
+    mientras abiertos > 0 y l.pos < largo(b):
+        op = b[l.pos]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            abiertos += 1
+            l.pos += 1
+        sino si op == 11:
+            abiertos -= 1
+        sino si op == 5:
+            devolver sin_bytes()
+        sino:
+            saltar_instruccion(l, op)
+    devolver [p, l.pos]
 
 # Un cero del tipo `tipo`.
 func cero_de(tipo: entero) -> lista[entero]:
@@ -7025,7 +8632,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         para j en rango(cuantas):
             agregar(decimales, m.b[l.pos] == 124)
         l.pos += 1
-    marco = Marco([2], [0], [nr], [-1], [-1], [sin_bytes()], [-1], [sin_bytes()], [sin_bytes()])
+    marco = Marco([2], [0], [nr], [-1], [-1], [sin_bytes()], [-1], [sin_bytes()], [sin_bytes()], [0])
     a_cero = variables_a_cero(m, l.pos, fin, np, nl)
     es_constante: lista[booleano] = []
     constante = sin_bytes()
@@ -7078,7 +8685,13 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         si no (con_contexto y r == CONTEXTO):
             agregar(fijos, r)
     gratis = 2
-    registro_fijo = repartir_fijos(m, l.pos, fin, np + nl, np, a_cero, es_constante, copia_de, temporal, decimales, largo(fijos), gratis, frios, sin)
+    # (Los `si` de los errores que acaban el programa desde aquí: de esos no se vuelve. Ver `salidas_fatales`.)
+    fin_fatal: diccionario[entero, booleano] = {}
+    si m.numero == 1 y tiene(nat.dir_funcion, A_FATAL):
+        acaban = salidas_fatales(m, l.pos, fin, [0])
+        para k en claves(acaban):
+            fin_fatal[acaban[k]] = verdadero
+    registro_fijo = repartir_fijos(m, l.pos, fin, np + nl, np, a_cero, es_constante, copia_de, temporal, decimales, largo(fijos), gratis, frios, sin, fin_fatal)
     # Si no se queda en r14 pero le toca un registro fijo de los que se guardan, que sea r14: ni se mueve ni se guarda.
     contexto_fijo = llega_en_r14 y no con_contexto y registro_fijo[0] >= gratis
     si contexto_fijo:
@@ -7099,7 +8712,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     envueltas: lista[booleano] = []
     # Los registros para lo demás: los que no pueden ser fijos (una función no tiene por qué devolverlos como
     # estaban); rax, rcx y rdx, los últimos.
-    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {})
+    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1)
     para k en rango(16):
         agregar(t.reg_de, LIBRE)
     para k en rango(np + nl):
@@ -7148,6 +8761,47 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     # (Solo donde hay decimales que viven en registros: en las demás no suele haber nada que buscar, y mirar cuesta.)
     si largo(fijas_xmm) > 0:
         constantes_de_bucles(t, l.pos, fin)
+    # Si la función empieza por `si parámetro < constante: devolver parámetro` (o parecido), eso va antes de montar
+    # nada: cmp r9, 10000; jge normal; cmp parámetro, constante; j(no) normal; mov rax, …; ret
+    pronto = salida_temprana(m, l.pos, fin, np, t.con_profundidad)
+    si nr != 1 o (largo(pronto) > 0 y pronto[3] == 1 y (pronto[4] >= np_reg o es_constante[pronto[4]])):
+        pronto = sin_bytes()
+    # En el cuerpo, la condición de la salida temprana sobra: allí se llega porque no se cumple, o con la recursión
+    # agotada, y eso se mira antes y no sigue.
+    pronto_ini = -1
+    pronto_fin = -1
+    si largo(pronto) > 0 y pronto[1] < np_reg y no es_constante[pronto[1]]:
+        rp = registros_argumentos()[pronto[1]]
+        lista_c: lista[entero] = []
+        si pronto[5] >= 0:
+            pronto_ini = pronto[5]
+            pronto_fin = pronto[6]
+        # cmp parámetro, constante; j(no) normal; [cmp r9, 10000; jge normal;] mov rax, …; ret
+        x_ri(lista_c, 1, 7, rp, pronto[2])
+        lista_c += [112 + contraria([4, 5, 12, 2, 15, 7, 14, 6, 13, 3][pronto[0] - 81]), 0]
+        a_normal_2 = largo(lista_c) - 1
+        si t.con_profundidad:
+            lista_c += [73, 129, 249, 16, 39, 0, 0, 125, 0]
+        a_normal = -1
+        si t.con_profundidad:
+            a_normal = largo(lista_c) - 1
+        si pronto[3] == 1:
+            x_rr(lista_c, 1, 139, 0, registros_argumentos()[pronto[4]])
+        sino:
+            lista_c += [72, 199, 192]
+            n32(lista_c, pronto[4])
+        si np == np_reg:
+            agregar(lista_c, 195)
+        sino:
+            lista_c += [194, (np - np_reg) * 8 % 256, (np - np_reg) * 8 // 256]
+        si a_normal >= 0:
+            lista_c[a_normal] = largo(lista_c) - a_normal - 1
+        lista_c[a_normal_2] = largo(lista_c) - a_normal_2 - 1
+        # (Entero en un trozo de 32 bytes, si cabe: ver `alinear_salto`.)
+        si largo(c) % 32 + largo(lista_c) > 32:
+            relleno(c, 32 - largo(c) % 32)
+            nat.dir_funcion[m.numero * MODULO + largo(m.imp_tipo) + i] = largo(c)
+        c += lista_c
     # push rbp; mov rbp, rsp; push (cada registro fijo); sub rsp, (lo que ocupen las variables y los huecos: se sabe
     # al final)
     c += [85, 72, 137, 229]
@@ -7242,7 +8896,29 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     condiciones = [4, 5, 12, 2, 15, 7, 14, 6, 13, 3]
     si m.numero == 1:
         guardas_no_negativas(t, l.pos, fin, np + nl)
+    # Las salidas por error que acaban el programa desde aquí (ver `salidas_fatales`), y la comprobación que sobra
+    # tras llamar a una función del programa (de dónde a dónde).
+    fatales: diccionario[entero, entero] = {}
+    si m.numero == 1 y tiene(nat.dir_funcion, A_FATAL):
+        raros = [0]
+        fatales = salidas_fatales(m, l.pos, fin, raros)
+        si raros[0] > 0:
+            agregar(nat.errores, "un error con una forma que no se esperaba")
+    sobra_ini = -1
+    sobra_fin = -1
     mientras l.pos < fin:
+        si l.pos == sobra_ini:
+            l.pos = sobra_fin
+            sobra_ini = -1
+            continuar
+        si l.pos == pronto_ini:
+            l.pos = pronto_fin
+            continuar
+        si vivo y tiene(fatales, l.pos):
+            llamar(nat, A_FATAL)
+            l.pos = fatales[l.pos]
+            vivo = falso
+            continuar
         # (Y la variable de la que es copia, si lo es: sus lecturas se traducen como lecturas de esa.)
         si tiene(t.guardas, l.pos):
             x = t.guardas[l.pos]
@@ -7291,6 +8967,15 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 muertos -= 1
             sino:
                 saltar_instruccion(l, op)
+            continuar
+        # `si contexto.error != 0: br K`, tras una llamada: derecho al final del programa.
+        si op == 4 y m.b[l.pos + 1] == 12 y tiene(fatales, l.pos + 1) y fatales[l.pos + 1] == l.pos + 3:
+            l.pos += 4
+            cc = condicion(t)
+            alinear_salto(c, 6)
+            c += [15, 128 + cc]
+            n32(c, nat.dir_funcion[A_FATAL] - largo(c) - 4)
+            t.cc_reg = -1
             continuar
         # `si: br N; fin` (con N > 0) es `br_if N - 1`: un salto condicional, sin bloque.
         si op == 4 y m.b[l.pos] == 64 y m.b[l.pos + 1] == 12 y m.b[l.pos + 2] >= 1 y m.b[l.pos + 2] < 128 y m.b[l.pos + 3] == 11:
@@ -7347,6 +9032,13 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         si op == 32 y direccion_de_elemento(t, l):
             continuar
         si op == 32 y restar_cuenta(t, l):
+            continuar
+        si op == 32 y largo_de_prestado(t, l):
+            # (Mirar el largo de un texto no da errores: la comprobación de detrás sobra.)
+            sobra = comprobacion_de_error(m.b, l.pos)
+            si largo(sobra) > 0:
+                sobra_ini = sobra[0]
+                sobra_fin = sobra[1]
             continuar
         si op == 32 y (contar_referencia(t, l) o soltar_cuenta(t, l)):
             continuar
@@ -7429,6 +9121,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                     copia = largo(t.copias) - 1
                 sino:
                     volcar(t, SIEMPRE)
+                alinear_salto(c, 6)
                 c += [15, 128 + contraria(cc), 0, 0, 0, 0]
                 condicion_pendiente = largo(c) - 4
                 t.cc_reg = -1
@@ -7452,6 +9145,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 si largo(rotacion) == 0:
                     rotacion = cabecera_abajo(t, l.pos)
             agregar(marco.rotar, rotacion)
+            agregar(marco.wasm, l.pos)
             si largo(rotacion) == 4:
                 # La cabecera se traduce al final del bucle: aquí, un salto a ella (una vez), y el cuerpo.
                 agregar(c, 233)
@@ -7481,13 +9175,17 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 c += [49, 192]
             llegan = largo(marco.salidas[ultimo]) > 0 o marco.salto_condicion[ultimo] >= 0
             si ultimo == 0:
-                # Fin de la función.
+                # Fin de la función; detrás, los cuerpos fríos apartados.
                 volver(t, vivo)
+                escribir_frias(nat)
             sino si marco.copia[ultimo] >= 0:
                 # Fin de un `si` frío: aquí solo se llega saltándolo, con todo como estaba entonces.
                 si vivo o largo(marco.salidas[ultimo]) > 0:
                     agregar(nat.errores, "un `si` frío al que se llega por dentro")
-                parchear(c, marco.salto_condicion[ultimo], largo(c))
+                si largo(t.al_fin_del_frio) == 0 y cuerpo_apartable(t, marco.wasm[ultimo], l.pos - 1, ultimo):
+                    apartar_fria(t, marco.inicio[ultimo], marco.salto_condicion[ultimo])
+                sino:
+                    parchear(c, marco.salto_condicion[ultimo], largo(c))
                 para pos en marco.al_final[ultimo]:
                     parchear(c, pos, largo(c))
                 # Las lecturas del cuerpo frío ya no ocurrirán por el camino que sigue: no se devuelven.
@@ -7507,7 +9205,10 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 si marco.salto_condicion[ultimo] >= 0:
                     parchear(c, marco.salto_condicion[ultimo], largo(c))
                 para pos en marco.salidas[ultimo]:
-                    parchear(c, pos, largo(c))
+                    si pos < 0:
+                        nat.frias.refs[-pos - 1][2] = largo(c)
+                    sino:
+                        parchear(c, pos, largo(c))
                 mientras largo(t.v_que) > marco.altura[ultimo]:
                     soltar(t)
                 para k en rango(marco.resultados[ultimo]):
@@ -7547,20 +9248,21 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             sacar(marco.copia)
             sacar(marco.al_final)
             sacar(marco.rotar)
+            sacar(marco.wasm)
         sino si op == 12 y m.b[l.pos] == 0 y largo(marco.rotar[ultimo]) == 5 y marco.rotar[ultimo][4] >= 0:
             # La vuelta de un bucle con la condición abajo: si sigue, al cuerpo (sin pasar por la cabecera); si no, fuera.
             l.pos += 1
             info = marco.rotar[ultimo]
             volcar(t, SIEMPRE)
             p = t.local_reg[info[0]]
+            ini_par = largo(c)
             si info[1] == 0:
                 x_ri(c, 1, 7, p, info[2])
             sino si info[1] == 1:
                 x_marco(c, 1, 59, p, d_local(t, info[2]))
             sino:
                 x_rr(c, 1, 59, p, t.local_reg[info[2]])
-            c += [15, 128 + contraria(condiciones[info[3] - 81])]
-            n32(c, info[4] - largo(c) - 4)
+            salto_atras(c, contraria(condiciones[info[3] - 81]), info[4], ini_par)
             t.cc_reg = -1
             saltar_a(t, 1, -1)
             vivo = falso
@@ -7583,6 +9285,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             sino:
                 cc = condicion(t)
                 volcar(t, SIEMPRE)
+                alinear_salto(c, 6)
                 c += [15, 128 + contraria(cc)]
                 n32(c, cuerpo - largo(c) - 4)
             t.cc_reg = -1
@@ -7613,10 +9316,16 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             sino:
                 tipo = m.func_tipo[indice - largo(m.imp_tipo)]
             llamada(t, resolver(nat, m, indice), m.tipo_params[tipo], m.tipo_res[tipo])
+            si m.numero == 1 y indice >= largo(m.imp_tipo) y tiene(nat.dir_funcion, A_FATAL):
+                sobra = comprobacion_tras_llamar(m.b, l.pos)
+                si largo(sobra) > 0:
+                    sobra_ini = sobra[1]
+                    sobra_fin = sobra[2]
         sino si op == 26:
             soltar(t)
         sino si op == 27:
             # select: si la condición es cero, el segundo; cmov(contraria) primero, segundo
+            tras_cmp = largo(c) == t.cmp_pos
             cc = condicion(t)
             arriba = largo(t.v_que) - 1
             r = en_registro(t, arriba - 1, -1, -1)
@@ -7625,6 +9334,9 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             x_fuente(t, 1, 3904 + contraria(cc), r, arriba)
             soltar(t)
             t.cc_reg = -1
+            t.cmp_fin = -1
+            si tras_cmp y r != t.cmp_a y r != t.cmp_b:
+                t.cmp_fin = largo(c)
         sino si op == 32:
             indice = l_u(l)
             si t.es_constante[indice]:
@@ -7724,7 +9436,11 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 si op == 41:
                     l.pos += 1
                 leer_decimal_a(t, l, d)
-            sino si op == 41 y cargar_en_fija(t, l, d):
+            sino si op == 41 y cargar_en_fija(t, l, d, 1):
+                pasar
+            sino si op == 41 y cargar_para_sumar(t, l, d):
+                pasar
+            sino si op == 40 y cargar_en_fija(t, l, d, 0):
                 pasar
             sino si op == 41:
                 leer_memoria(t, 1, 139, d)
@@ -7869,6 +9585,14 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         sino si op == 167:
             si t.v_que[arriba] == EN_CONST:
                 t.v_dato[arriba] = t.v_dato[arriba] % 4294967296
+            sino si largo(c) == t.limpio_pos y ((t.v_que[arriba] == EN_REG y t.v_dato[arriba] == t.limpio_reg) o (t.v_que[arriba] == EN_LOCAL y t.local_reg[t.v_dato[arriba]] == t.limpio_reg y no es_fija(t, t.v_dato[arriba]) y xmm_de_entrada(t, arriba) < 0)):
+                # Recién leído de la memoria con 32 bits o menos: ya está recortado.
+                pasar
+            sino si m.b[l.pos] == 65 y suma_corta(t, l):
+                pasar
+            sino si m.b[l.pos] == 54 y t.v_que[arriba] != EN_XMM y xmm_de_entrada(t, arriba) < 0:
+                # Lo que se va a guardar con 32 bits: se guardan los de abajo, sin recortar antes.
+                pasar
             sino si t.v_que[arriba] == EN_LOCAL y t.envuelta[t.v_dato[arriba]] >= 0:
                 envolver(t, arriba, l.pos)
             sino si t.v_que[arriba] == EN_REG:
@@ -7916,8 +9640,8 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             x_sse(c, 102, 0, 110, x, r)
             x_sse(c, 243, 0, 90, x, x)
             empujar(t, EN_XMM, x)
-        sino si op == 185:
-            # cvtsi2sd x, r
+        sino si op == 184 o op == 185:
+            # cvtsi2sd x, r (con un i32 sin signo, `decimal(booleano)`, vale igual: se guarda con la mitad alta a cero)
             r = leer_registro(t, arriba, -1)
             soltar(t)
             x = tomar_xmm(t, -1)
@@ -7974,6 +9698,16 @@ func funciones_propias(nat: Nativo):
     al_sistema(nat)
     c += [242, 72, 15, 42, 4, 36, 242, 72, 15, 42, 76, 36, 8, 72, 184, 0, 0, 0, 0, 101, 205, 205, 65]
     c += [102, 72, 15, 110, 208, 242, 15, 94, 202, 242, 15, 88, 193, 102, 72, 15, 126, 192, 76, 139, 93, 248, 201, 195]
+    # esperar(segundos): rau_lib_esperar(contexto, segundos), que se lo pide al sistema o deja el error.
+    # (Las funciones propias reciben sus primeros argumentos en rsi y rdi: ver `usa_registros`.)
+    #     push r11; mov rsi, [dir_ctx]; mov rdi, [rsp + 16]; call rau_lib_esperar; pop r11; ret 8
+    si nat.dir_ctx >= 0 y tiene(nat.runtime.exportadas, "rau_lib_esperar"):
+        nat.dir_funcion[A_ESPERAR] = largo(c)
+        c += [65, 83, 72, 139, 52, 37]
+        n32(c, nat.dir_ctx)
+        c += [72, 139, 124, 36, 16]
+        llamar(nat, resolver(nat, nat.runtime, nat.runtime.exportadas["rau_lib_esperar"]))
+        c += [65, 91, 194, 8, 0]
     # __rau_sistema(op, ruta, n, datos, n): archivos y entrada, si el runtime los usa (el de consola)
     si no nat.windows:
         nat.dir_funcion[A_SISTEMA] = largo(c)
@@ -8217,29 +9951,64 @@ func sistema_linux(nat: Nativo):
     c = nat.c
     antes = sin_bytes()
     antes += [85, 72, 137, 229, 83, 65, 84, 65, 85, 65, 86, 65, 83, 72, 129, 236, 0, 17, 0, 0, 72, 139, 77, 32]
-    antes += [72, 129, 249, 160, 15, 0, 0, 119, 65, 72, 139, 117, 40, 76, 1, 254, 72, 141, 189, 216, 238, 255, 255, 243]
-    antes += [164, 198, 7, 0, 72, 139, 69, 48, 72, 131, 248, 0, 15, 132, 230, 0, 0, 0, 72, 131, 248, 1, 116, 50]
-    antes += [72, 131, 248, 2, 116, 51, 72, 131, 248, 3, 15, 132, 147, 0, 0, 0, 72, 131, 248, 4, 15, 132, 109, 1]
-    antes += [0, 0, 72, 199, 192, 255, 255, 255, 255, 72, 141, 101, 216, 65, 91, 65, 94, 65, 93, 65, 92, 91, 93, 194]
-    antes += [40, 0, 190, 65, 2, 0, 0, 235, 5, 190, 65, 4, 0, 0, 72, 141, 189, 216, 238, 255, 255, 186, 164, 1]
-    antes += [0, 0, 184, 2, 0, 0, 0, 15, 5, 72, 133, 192, 120, 196, 72, 137, 195, 76, 139, 101, 24, 77, 1, 252]
-    antes += [76, 139, 109, 16, 77, 133, 237, 116, 29, 72, 137, 223, 76, 137, 230, 76, 137, 234, 184, 1, 0, 0, 0, 15]
-    antes += [5, 72, 133, 192, 126, 22, 73, 1, 196, 73, 41, 197, 235, 222, 72, 137, 223, 184, 3, 0, 0, 0, 15, 5]
-    antes += [49, 192, 235, 141, 72, 137, 223, 184, 3, 0, 0, 0, 15, 5, 233, 119, 255, 255, 255, 72, 141, 189, 216, 238]
-    antes += [255, 255, 72, 141, 181, 224, 254, 255, 255, 184, 4, 0, 0, 0, 15, 5, 72, 133, 192, 117, 28, 139, 133, 248]
-    antes += [254, 255, 255, 37, 0, 240, 0, 0, 61, 0, 128, 0, 0, 117, 10, 184, 1, 0, 0, 0, 233, 72, 255, 255]
-    antes += [255, 49, 192, 233, 65, 255, 255, 255, 72, 141, 189, 216, 238, 255, 255, 49, 246, 49, 210, 184, 2, 0, 0, 0]
-    antes += [15, 5, 72, 133, 192, 15, 136, 31, 255, 255, 255, 72, 137, 195, 72, 137, 223, 49, 246, 186, 2, 0, 0, 0]
-    antes += [184, 8, 0, 0, 0, 15, 5, 72, 133, 192, 120, 128, 73, 137, 197, 72, 137, 223, 49, 246, 49, 210, 184, 8]
-    antes += [0, 0, 0, 15, 5, 77, 133, 237, 116, 76, 232, 196, 0, 0, 0, 73, 137, 198, 73, 137, 196, 76, 137, 232]
-    antes += [80, 77, 133, 237, 116, 33, 72, 137, 223, 75, 141, 52, 39, 76, 137, 234, 49, 192, 15, 5, 72, 133, 192, 126]
-    antes += [8, 73, 1, 196, 73, 41, 197, 235, 224, 88, 233, 53, 255, 255, 255, 72, 137, 223, 184, 3, 0, 0, 0, 15]
-    antes += [5, 88, 73, 193, 230, 32, 76, 9, 240, 233, 171, 254, 255, 255, 72, 137, 223, 184, 3, 0, 0, 0, 15, 5]
-    antes += [49, 192, 233, 154, 254, 255, 255, 69, 49, 237, 73, 129, 253, 255, 15, 0, 0, 115, 57, 49, 255, 72, 141, 181]
-    antes += [216, 238, 255, 255, 76, 1, 238, 186, 1, 0, 0, 0, 49, 192, 15, 5, 72, 131, 248, 1, 117, 21, 72, 141]
-    antes += [181, 216, 238, 255, 255, 66, 15, 182, 4, 46, 73, 255, 197, 60, 10, 116, 11, 235, 199, 77, 133, 237, 15, 132]
-    antes += [78, 254, 255, 255, 232, 34, 0, 0, 0, 73, 137, 198, 73, 141, 60, 7, 72, 141, 181, 216, 238, 255, 255, 76]
-    antes += [137, 233, 243, 164, 76, 137, 232, 73, 193, 230, 32, 76, 9, 240, 233, 46, 254, 255, 255, 65, 85]
+    antes += [72, 129, 249, 160, 15, 0, 0, 15, 135, 149, 0, 0, 0, 72, 139, 117, 40, 76, 1, 254, 72, 141, 189, 216]
+    antes += [238, 255, 255, 243, 164, 198, 7, 0, 72, 139, 69, 48, 72, 131, 248, 0, 15, 132, 119, 1, 0, 0, 72, 131]
+    antes += [248, 1, 15, 132, 157, 0, 0, 0, 72, 131, 248, 2, 15, 132, 154, 0, 0, 0, 72, 131, 248, 3, 15, 132]
+    antes += [28, 1, 0, 0, 72, 131, 248, 4, 15, 132, 64, 2, 0, 0, 72, 131, 248, 7, 15, 132, 68, 3, 0, 0]
+    antes += [72, 131, 248, 8, 15, 132, 108, 3, 0, 0, 72, 131, 248, 9, 15, 132, 195, 3, 0, 0, 72, 131, 248, 10]
+    antes += [15, 132, 169, 4, 0, 0, 72, 131, 248, 11, 15, 132, 200, 4, 0, 0, 72, 131, 248, 12, 15, 132, 112, 2]
+    antes += [0, 0, 72, 131, 248, 13, 15, 132, 153, 2, 0, 0, 72, 131, 248, 14, 116, 24, 72, 199, 192, 255, 255, 255]
+    antes += [255, 72, 141, 101, 216, 65, 91, 65, 94, 65, 93, 65, 92, 91, 93, 194, 40, 0, 72, 139, 117, 24, 76, 1]
+    antes += [254, 72, 139, 85, 16, 191, 2, 0, 0, 0, 184, 1, 0, 0, 0, 15, 5, 49, 192, 235, 212, 190, 65, 2]
+    antes += [0, 0, 235, 5, 190, 65, 4, 0, 0, 72, 141, 189, 216, 238, 255, 255, 186, 164, 1, 0, 0, 184, 2, 0]
+    antes += [0, 0, 15, 5, 72, 133, 192, 120, 169, 72, 137, 195, 76, 139, 101, 24, 77, 1, 252, 76, 139, 109, 16, 73]
+    antes += [131, 253, 4, 114, 25, 65, 129, 60, 36, 127, 69, 76, 70, 117, 15, 72, 137, 223, 190, 237, 1, 0, 0, 184]
+    antes += [91, 0, 0, 0, 15, 5, 77, 133, 237, 116, 29, 72, 137, 223, 76, 137, 230, 76, 137, 234, 184, 1, 0, 0]
+    antes += [0, 15, 5, 72, 133, 192, 126, 25, 73, 1, 196, 73, 41, 197, 235, 222, 72, 137, 223, 184, 3, 0, 0, 0]
+    antes += [15, 5, 49, 192, 233, 80, 255, 255, 255, 72, 137, 223, 184, 3, 0, 0, 0, 15, 5, 233, 58, 255, 255, 255]
+    antes += [72, 141, 189, 216, 238, 255, 255, 72, 141, 181, 224, 254, 255, 255, 184, 4, 0, 0, 0, 15, 5, 72, 133, 192]
+    antes += [117, 28, 139, 133, 248, 254, 255, 255, 37, 0, 240, 0, 0, 61, 0, 128, 0, 0, 117, 10, 184, 1, 0, 0]
+    antes += [0, 233, 11, 255, 255, 255, 49, 192, 233, 4, 255, 255, 255, 72, 141, 189, 216, 238, 255, 255, 49, 246, 49, 210]
+    antes += [184, 2, 0, 0, 0, 15, 5, 72, 133, 192, 15, 136, 226, 254, 255, 255, 72, 137, 195, 72, 137, 223, 49, 246]
+    antes += [186, 2, 0, 0, 0, 184, 8, 0, 0, 0, 15, 5, 72, 133, 192, 127, 74, 69, 49, 237, 72, 137, 223, 72]
+    antes += [141, 181, 224, 254, 255, 255, 186, 240, 0, 0, 0, 49, 192, 15, 5, 72, 133, 192, 126, 5, 73, 1, 197, 235]
+    antes += [227, 72, 137, 223, 184, 3, 0, 0, 0, 15, 5, 72, 141, 189, 216, 238, 255, 255, 49, 246, 49, 210, 184, 2]
+    antes += [0, 0, 0, 15, 5, 72, 133, 192, 15, 136, 132, 254, 255, 255, 72, 137, 195, 235, 17, 73, 137, 197, 72, 137]
+    antes += [223, 49, 246, 49, 210, 184, 8, 0, 0, 0, 15, 5, 77, 133, 237, 116, 76, 232, 46, 3, 0, 0, 73, 137]
+    antes += [198, 73, 137, 196, 76, 137, 232, 80, 77, 133, 237, 116, 33, 72, 137, 223, 75, 141, 52, 39, 76, 137, 234, 49]
+    antes += [192, 15, 5, 72, 133, 192, 126, 8, 73, 1, 196, 73, 41, 197, 235, 224, 88, 233, 235, 254, 255, 255, 72, 137]
+    antes += [223, 184, 3, 0, 0, 0, 15, 5, 88, 73, 193, 230, 32, 76, 9, 240, 233, 36, 254, 255, 255, 72, 137, 223]
+    antes += [184, 3, 0, 0, 0, 15, 5, 49, 192, 233, 19, 254, 255, 255, 69, 49, 237, 73, 129, 253, 255, 15, 0, 0]
+    antes += [115, 57, 49, 255, 72, 141, 181, 216, 238, 255, 255, 76, 1, 238, 186, 1, 0, 0, 0, 49, 192, 15, 5, 72]
+    antes += [131, 248, 1, 117, 21, 72, 141, 181, 216, 238, 255, 255, 66, 15, 182, 4, 46, 73, 255, 197, 60, 10, 116, 11]
+    antes += [235, 199, 77, 133, 237, 15, 132, 199, 253, 255, 255, 232, 140, 2, 0, 0, 73, 137, 198, 73, 141, 60, 7, 72]
+    antes += [141, 181, 216, 238, 255, 255, 76, 137, 233, 243, 164, 76, 137, 232, 73, 193, 230, 32, 76, 9, 240, 233, 167, 253]
+    antes += [255, 255, 72, 139, 85, 16, 72, 129, 250, 255, 15, 0, 0, 118, 5, 186, 255, 15, 0, 0, 49, 255, 72, 141]
+    antes += [181, 216, 238, 255, 255, 49, 192, 15, 5, 72, 131, 248, 252, 116, 219, 72, 133, 192, 15, 142, 114, 253, 255, 255]
+    antes += [73, 137, 197, 235, 166, 65, 80, 65, 81, 65, 82, 72, 139, 93, 24, 76, 1, 251, 76, 139, 101, 16, 72, 139]
+    antes += [123, 8, 65, 246, 196, 1, 116, 3, 76, 1, 255, 72, 139, 115, 16, 65, 246, 196, 2, 116, 3, 76, 1, 254]
+    antes += [72, 139, 83, 24, 65, 246, 196, 4, 116, 3, 76, 1, 250, 76, 139, 83, 32, 65, 246, 196, 8, 116, 3, 77]
+    antes += [1, 250, 76, 139, 67, 40, 65, 246, 196, 16, 116, 3, 77, 1, 248, 76, 139, 75, 48, 65, 246, 196, 32, 116]
+    antes += [3, 77, 1, 249, 72, 139, 3, 15, 5, 65, 90, 65, 89, 65, 88, 233, 5, 253, 255, 255, 139, 69, 24, 72]
+    antes += [137, 133, 224, 254, 255, 255, 139, 69, 16, 72, 137, 133, 232, 254, 255, 255, 72, 141, 189, 224, 254, 255, 255, 72]
+    antes += [137, 254, 184, 35, 0, 0, 0, 15, 5, 72, 131, 248, 252, 116, 233, 49, 192, 233, 211, 252, 255, 255, 72, 141]
+    antes += [189, 216, 238, 255, 255, 72, 141, 181, 224, 254, 255, 255, 184, 4, 0, 0, 0, 15, 5, 72, 133, 192, 117, 47]
+    antes += [72, 139, 133, 56, 255, 255, 255, 131, 125, 16, 1, 15, 132, 168, 252, 255, 255, 139, 133, 248, 254, 255, 255, 37]
+    antes += [0, 240, 0, 0, 61, 0, 128, 0, 0, 117, 24, 72, 139, 133, 16, 255, 255, 255, 233, 138, 252, 255, 255, 72]
+    antes += [199, 192, 253, 255, 255, 255, 233, 126, 252, 255, 255, 72, 199, 192, 254, 255, 255, 255, 233, 114, 252, 255, 255, 184]
+    antes += [57, 0, 0, 0, 15, 5, 72, 133, 192, 15, 136, 91, 252, 255, 255, 15, 133, 137, 0, 0, 0, 76, 139, 101]
+    antes += [24, 77, 1, 252, 69, 139, 44, 36, 69, 139, 116, 36, 4, 73, 141, 116, 36, 8, 75, 141, 68, 53, 2, 72]
+    antes += [193, 224, 3, 72, 41, 196, 72, 131, 228, 240, 72, 137, 231, 72, 137, 227, 77, 133, 237, 116, 17, 72, 137, 55]
+    antes += [72, 131, 199, 8, 172, 132, 192, 117, 251, 73, 255, 205, 235, 234, 72, 199, 7, 0, 0, 0, 0, 72, 131, 199]
+    antes += [8, 72, 137, 250, 77, 133, 246, 116, 17, 72, 137, 55, 72, 131, 199, 8, 172, 132, 192, 117, 251, 73, 255, 206]
+    antes += [235, 234, 72, 199, 7, 0, 0, 0, 0, 72, 141, 189, 216, 238, 255, 255, 72, 137, 222, 184, 59, 0, 0, 0]
+    antes += [15, 5, 191, 127, 0, 0, 0, 184, 60, 0, 0, 0, 15, 5, 72, 137, 195, 72, 137, 223, 72, 141, 181, 224]
+    antes += [254, 255, 255, 49, 210, 65, 82, 69, 49, 210, 184, 61, 0, 0, 0, 15, 5, 65, 90, 72, 131, 248, 252, 116]
+    antes += [224, 72, 133, 192, 15, 136, 160, 251, 255, 255, 139, 133, 224, 254, 255, 255, 137, 193, 131, 225, 127, 117, 13, 193]
+    antes += [232, 8, 37, 255, 0, 0, 0, 233, 141, 251, 255, 255, 141, 129, 128, 0, 0, 0, 233, 130, 251, 255, 255, 72]
+    antes += [141, 189, 216, 238, 255, 255, 190, 237, 1, 0, 0, 184, 83, 0, 0, 0, 15, 5, 72, 131, 248, 239, 116, 9]
+    antes += [72, 133, 192, 15, 133, 89, 251, 255, 255, 49, 192, 233, 89, 251, 255, 255, 72, 141, 189, 216, 238, 255, 255, 184]
+    antes += [87, 0, 0, 0, 15, 5, 72, 133, 192, 15, 133, 59, 251, 255, 255, 233, 61, 251, 255, 255, 65, 85]
     c += antes
     reservar = nat.runtime.exportadas["rau_wasm_reservar"]
     llamar(nat, resolver(nat, nat.runtime, reservar))
@@ -8265,13 +10034,67 @@ func escribir_error(nat: Nativo, direccion: entero, n: entero):
 
 # El ejecutable (x86-64; ELF de Linux o, con `windows`, PE de Windows) con el programa y el runtime, dos módulos de
 # WebAssembly. Lo que no se pueda traducir queda en `errores`.
+# Traduce la función propia `i` de `m`, con lo que se le puede hacer antes (copiar en el sitio las pequeñas a las
+# que llama, sacar de los bucles lo que no cambia…).
+func traducir_propia(nat: Nativo, m: ModuloW, i: entero, cand: diccionario[entero, EnLinea]):
+    copiada = copiar_en_linea(m, i, cand)
+    # (Si se copió algo en el sitio, el cuerpo es nuevo y empieza en 0.)
+    en_linea = copiada.cuerpo_ini[i] == 0 y m.cuerpo_ini[i] != 0
+    parametro = -1
+    propia = m.numero * MODULO + largo(m.imp_tipo) + i
+    si tiene(nat.parametro_constante, propia) y nat.parametro_constante[propia] >= 0:
+        parametro = nat.parametro_constante[propia]
+    traducir_funcion(nat, rangos_unidos(quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i), i, en_linea)
+
+# Añade a `destinos` las funciones (por su número en `m`) a las que llama la función propia `i` de `m`.
+func llamadas_de(m: ModuloW, i: entero, destinos: lista[entero]):
+    l = Lector(m.b, m.cuerpo_ini[i])
+    para g en rango(l_u(l)):
+        l_u(l)
+        l.pos += 1
+    mientras l.pos < m.cuerpo_fin[i]:
+        op = m.b[l.pos]
+        l.pos += 1
+        si op == 16:
+            agregar(destinos, l_u(l))
+        sino si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino:
+            saltar_ins(l, op)
+
+# Las funciones del runtime (por su número en él) a las que se llega: desde el arranque y el código del sistema,
+# desde el programa, y desde ellas mismas. Las demás no van en el ejecutable.
+func funciones_vivas(nat: Nativo, rt: ModuloW, prog: ModuloW) -> diccionario[entero, booleano]:
+    vivas: diccionario[entero, booleano] = {}
+    pendientes = sin_bytes()
+    para propia en claves(nat.por_la_pila):
+        si propia // MODULO == rt.numero:
+            agregar(pendientes, propia % MODULO)
+    para nombre en ["rau_lib_esperar", "rau_wasm_reservar"]:
+        si tiene(rt.exportadas, nombre):
+            agregar(pendientes, rt.exportadas[nombre])
+    destinos = sin_bytes()
+    para i en rango(largo(prog.func_tipo)):
+        si no es_envoltura(prog, i):
+            llamadas_de(prog, i, destinos)
+    para d en destinos:
+        si d < largo(prog.imp_tipo) y prog.imp_modulo[d] == "rau" y tiene(rt.exportadas, prog.imp_nombre[d]):
+            agregar(pendientes, rt.exportadas[prog.imp_nombre[d]])
+    mientras largo(pendientes) > 0:
+        f = sacar(pendientes)
+        si f < largo(rt.imp_tipo) o tiene(vivas, f):
+            continuar
+        vivas[f] = verdadero
+        llamadas_de(rt, f - largo(rt.imp_tipo), pendientes)
+    devolver vivas
+
 func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: lista[texto], windows: booleano) -> lista[entero]:
     rt = leer_modulo(runtime, 0)
     prog = leer_modulo(programa, 1)
     si no windows y sin_bibliotecas(prog) != "":
         agregar(errores, sin_bibliotecas(prog))
         devolver sin_bytes()
-    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1, -1)
+    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1, -1, -1, frias_nuevas())
     # Las que llaman el arranque (aquí abajo) y el código del sistema (`rau_wasm_reservar`) siguen con la pila.
     para nombre en ["rau_wasm_ctx", "rau_wasm_mensaje", "rau_wasm_mensaje_puntero", "rau_wasm_reservar", "rau_wasm_vivos"]:
         si tiene(rt.exportadas, nombre):
@@ -8306,6 +10129,11 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             agregar(m.dir_datos, BASE + CABECERA + largo(datos))
             para j en rango(m.dato_ini[k], m.dato_fin[k]):
                 agregar(datos, m.b[j])
+    # 8 bytes para el contexto (ver `A_ESPERAR` y `A_FATAL`).
+    mientras largo(datos) % 8 != 0:
+        agregar(datos, 0)
+    nat.dir_ctx = BASE + CABECERA + largo(datos)
+    n64(datos, 0)
     # Si el programa da funciones suyas a una DLL, 24 bytes para lo que necesitan al entrar (ver `codigo_retrollamada`).
     si windows y contiene(prog.imp_modulo, RETROLLAMADA):
         mientras largo(datos) % 8 != 0:
@@ -8319,6 +10147,9 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
                 de_biblioteca(nat, prog, i)
     # (En Windows el código empieza en una página propia, que no se escribe: ver `ejecutable_windows`.)
     mientras largo(datos) % 16 != 0:
+        agregar(datos, 0)
+    # (El código, en una dirección múltiplo de 32: ver `alinear_salto`.)
+    mientras (CABECERA + largo(datos)) % 32 != 0:
         agregar(datos, 0)
     si windows:
         mientras (CABECERA + largo(datos)) % 4096 != 0:
@@ -8357,6 +10188,10 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     # El contexto se guarda en r14: iniciar(ctx) y principal(ctx).
     llamar_exportada(nat, rt, "rau_wasm_ctx")
     c += [73, 137, 198]
+    si nat.dir_ctx >= 0:
+        # mov [dir_ctx], r14
+        c += [76, 137, 52, 37]
+        n32(c, nat.dir_ctx)
     si nat.dir_retro >= 0:
         # mov [dir_retro], r14; mov [dir_retro + 8], r15
         c += [76, 137, 52, 37]
@@ -8392,8 +10227,8 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     c += [184, 60, 0, 0, 0, 191, 1, 0, 0, 0]
     al_sistema(nat)
     parchear(c, sin_error, largo(c))
-    # Sin error no queda nada en memoria, salvo datos que se apuntan en círculo (el conteo de referencias no los
-    # libera): si quedan (`rau_wasm_vivos`), se avisa con cuántos. test rax, rax; jz salir
+    # Sin error no queda nada en memoria (`rau_wasm_vivos` libera antes lo que se apunta en círculo): si queda algo,
+    # se avisa con cuánto. test rax, rax; jz salir
     llamar_exportada(nat, rt, "rau_wasm_vivos")
     c += [72, 133, 192, 15, 132, 0, 0, 0, 0]
     sin_fugas = largo(c) - 4
@@ -8417,6 +10252,21 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     al_sistema(nat)
 
     funciones_propias(nat)
+    # Los errores del programa acaban desde donde estén, si todos tienen la forma que se espera (ver
+    # `salidas_fatales`): mov r14, [dir_ctx]; and rsp, -16; jmp al error del arranque
+    raros = [0]
+    para i en rango(largo(prog.func_tipo)):
+        l = Lector(prog.b, prog.cuerpo_ini[i])
+        para g en rango(l_u(l)):
+            l_u(l)
+            l.pos += 1
+        salidas_fatales(prog, l.pos, prog.cuerpo_fin[i], raros)
+    si raros[0] == 0:
+        nat.dir_funcion[A_FATAL] = largo(c)
+        c += [76, 139, 52, 37]
+        n32(c, nat.dir_ctx)
+        c += [72, 131, 228, 240, 233]
+        n32(c, nat.dir_error - (largo(c) + 4))
     para i en rango(largo(prog.func_tipo)):
         l = Lector(prog.b, prog.cuerpo_ini[i])
         para g en rango(l_u(l)):
@@ -8425,6 +10275,8 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
         si es_de_generar(prog, l.pos, prog.tipo_params[prog.func_tipo[i]]):
             nat.con_contexto[prog.numero * MODULO + largo(prog.imp_tipo) + i] = verdadero
     parametros_constantes(nat, prog)
+    # Del runtime solo van en el ejecutable las funciones a las que llega el programa.
+    vivas = funciones_vivas(nat, rt, prog)
     para m en [rt, prog]:
         cand = candidatas_en_linea(m)
         para i en rango(largo(m.func_tipo)):
@@ -8433,14 +10285,17 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             # función de Rau (ver `codigo_retrollamada`).
             si m.numero == prog.numero y es_envoltura(prog, i):
                 continuar
-            copiada = copiar_en_linea(m, i, cand)
-            # (Si se copió algo en el sitio, el cuerpo es nuevo y empieza en 0.)
-            en_linea = copiada.cuerpo_ini[i] == 0 y m.cuerpo_ini[i] != 0
-            parametro = -1
-            propia = m.numero * MODULO + largo(m.imp_tipo) + i
-            si tiene(nat.parametro_constante, propia) y nat.parametro_constante[propia] >= 0:
-                parametro = nat.parametro_constante[propia]
-            traducir_funcion(nat, quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i, en_linea)
+            si m.numero == rt.numero y no tiene(vivas, largo(rt.imp_tipo) + i):
+                continuar
+            traducir_propia(nat, m, i, cand)
+    # (Por si el traductor llama a alguna del runtime que no estaba en el código del programa.)
+    sin_candidatas: diccionario[entero, EnLinea] = {}
+    k = 0
+    mientras k < largo(nat.llamadas_a):
+        a = nat.llamadas_a[k]
+        si a >= rt.numero * MODULO + largo(rt.imp_tipo) y a < rt.numero * MODULO + largo(rt.imp_tipo) + largo(rt.func_tipo) y no tiene(nat.dir_funcion, a):
+            traducir_propia(nat, rt, a - rt.numero * MODULO - largo(rt.imp_tipo), sin_candidatas)
+        k += 1
     funciones_de_bibliotecas(nat)
     para k en rango(largo(nat.llamadas_pos)):
         si tiene(nat.dir_funcion, nat.llamadas_a[k]):
@@ -8732,105 +10587,128 @@ func importaciones_bibliotecas(modulos: lista[texto], nombres: lista[texto], iat
 # (Lo escribe `herramientas/sistema-windows.mjs` a partir de `herramientas/sistema_windows_x64.asm`.)
 func llamada_windows() -> lista[entero]:
     b = sin_bytes()
-    b += [85, 72, 139, 236, 82, 86, 87, 65, 80, 65, 81, 65, 82, 83, 65, 84, 72, 131, 236, 96, 243, 15, 127, 133]
+    b += [85, 72, 137, 229, 82, 86, 87, 65, 80, 65, 81, 65, 82, 83, 65, 84, 72, 131, 236, 96, 243, 15, 127, 133]
     b += [96, 255, 255, 255, 243, 15, 127, 141, 112, 255, 255, 255, 243, 15, 127, 85, 128, 243, 15, 127, 93, 144, 243, 15]
     b += [127, 101, 160, 243, 15, 127, 109, 176, 72, 129, 236, 128, 64, 0, 0, 72, 131, 228, 240, 131, 248, 1, 15, 132]
-    b += [168, 0, 0, 0, 131, 248, 0, 15, 132, 161, 1, 0, 0, 131, 248, 2, 15, 132, 85, 3, 0, 0, 131, 248]
-    b += [3, 15, 132, 244, 3, 0, 0, 131, 248, 4, 15, 132, 252, 3, 0, 0, 131, 248, 8, 15, 132, 105, 4, 0]
-    b += [0, 131, 248, 9, 15, 132, 137, 4, 0, 0, 131, 248, 10, 15, 132, 168, 4, 0, 0, 131, 248, 60, 15, 132]
-    b += [209, 4, 0, 0, 61, 228, 0, 0, 0, 15, 132, 209, 4, 0, 0, 61, 244, 1, 0, 0, 15, 132, 5, 5]
-    b += [0, 0, 72, 199, 192, 218, 255, 255, 255, 243, 15, 111, 133, 96, 255, 255, 255, 243, 15, 111, 141, 112, 255, 255]
-    b += [255, 243, 15, 111, 85, 128, 243, 15, 111, 93, 144, 243, 15, 111, 101, 160, 243, 15, 111, 109, 176, 72, 141, 101]
-    b += [192, 65, 92, 91, 65, 90, 65, 89, 65, 88, 95, 94, 90, 93, 195, 72, 199, 192, 255, 255, 255, 255, 235, 193]
-    b += [51, 192, 235, 189, 72, 139, 218, 72, 139, 207, 232, 252, 4, 0, 0, 72, 137, 68, 36, 96, 72, 139, 200, 72]
-    b += [141, 84, 36, 80, 72, 199, 192, 48, 17, 63, 0, 255, 16, 133, 192, 117, 47, 72, 139, 76, 36, 96, 72, 139]
-    b += [214, 76, 139, 195, 76, 141, 76, 36, 64, 72, 199, 68, 36, 32, 0, 0, 0, 0, 72, 199, 192, 224, 16, 63]
-    b += [0, 255, 16, 133, 192, 116, 168, 139, 68, 36, 64, 233, 105, 255, 255, 255, 72, 137, 92, 36, 104, 72, 133, 219]
-    b += [15, 132, 150, 0, 0, 0, 76, 139, 227, 73, 129, 252, 64, 31, 0, 0, 118, 36, 73, 199, 196, 64, 31, 0]
-    b += [0, 66, 15, 182, 4, 38, 37, 192, 0, 0, 0, 61, 128, 0, 0, 0, 117, 12, 73, 255, 204, 117, 234, 73]
-    b += [199, 196, 64, 31, 0, 0, 185, 233, 253, 0, 0, 51, 210, 76, 139, 198, 77, 139, 204, 72, 141, 132, 36, 128]
-    b += [0, 0, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 32, 0, 0, 72, 199, 192, 32, 17, 63, 0]
-    b += [255, 16, 72, 139, 76, 36, 96, 72, 141, 148, 36, 128, 0, 0, 0, 68, 139, 192, 76, 141, 76, 36, 64, 72]
-    b += [199, 68, 36, 32, 0, 0, 0, 0, 72, 199, 192, 56, 17, 63, 0, 255, 16, 133, 192, 15, 132, 6, 255, 255]
-    b += [255, 73, 3, 244, 73, 43, 220, 233, 97, 255, 255, 255, 72, 139, 68, 36, 104, 233, 187, 254, 255, 255, 72, 139]
-    b += [218, 72, 139, 207, 232, 250, 3, 0, 0, 72, 137, 68, 36, 96, 72, 133, 255, 117, 21, 72, 139, 200, 72, 141]
-    b += [84, 36, 80, 72, 199, 192, 48, 17, 63, 0, 255, 16, 133, 192, 117, 120, 72, 139, 76, 36, 96, 72, 139, 214]
-    b += [76, 139, 195, 76, 141, 76, 36, 64, 72, 199, 68, 36, 32, 0, 0, 0, 0, 72, 199, 192, 216, 16, 63, 0]
-    b += [255, 16, 133, 192, 117, 23, 72, 199, 192, 72, 17, 63, 0, 255, 16, 131, 248, 109, 15, 132, 152, 254, 255, 255]
-    b += [233, 138, 254, 255, 255, 139, 68, 36, 64, 72, 133, 255, 15, 133, 71, 254, 255, 255, 133, 192, 15, 132, 63, 254]
-    b += [255, 255, 51, 201, 51, 210, 68, 15, 182, 4, 14, 65, 131, 248, 13, 116, 6, 68, 136, 4, 22, 255, 194, 255]
-    b += [193, 59, 200, 114, 233, 133, 210, 116, 143, 139, 194, 233, 25, 254, 255, 255, 73, 199, 196, 0, 32, 63, 0, 73]
-    b += [139, 4, 36, 73, 59, 68, 36, 8, 15, 130, 209, 0, 0, 0, 72, 139, 76, 36, 96, 72, 141, 148, 36, 128]
-    b += [0, 0, 0, 65, 184, 0, 16, 0, 0, 76, 141, 76, 36, 64, 72, 199, 68, 36, 32, 0, 0, 0, 0, 72]
-    b += [199, 192, 64, 17, 63, 0, 255, 16, 133, 192, 15, 132, 16, 254, 255, 255, 68, 139, 76, 36, 64, 69, 133, 201]
-    b += [15, 132, 2, 254, 255, 255, 102, 131, 188, 36, 128, 0, 0, 0, 26, 15, 132, 243, 253, 255, 255, 185, 233, 253]
-    b += [0, 0, 51, 210, 76, 141, 132, 36, 128, 0, 0, 0, 72, 199, 192, 16, 32, 63, 0, 72, 137, 68, 36, 32]
-    b += [72, 199, 68, 36, 40, 0, 64, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0]
-    b += [0, 0, 0, 72, 199, 192, 40, 17, 63, 0, 255, 16, 73, 199, 196, 0, 32, 63, 0, 73, 199, 192, 16, 32]
-    b += [63, 0, 51, 201, 51, 210, 59, 200, 115, 21, 69, 15, 182, 12, 8, 255, 193, 65, 131, 249, 13, 116, 239, 69]
-    b += [136, 12, 16, 255, 194, 235, 231, 73, 199, 4, 36, 0, 0, 0, 0, 73, 137, 84, 36, 8, 72, 133, 210, 15]
-    b += [132, 49, 255, 255, 255, 51, 192, 73, 139, 76, 36, 8, 72, 43, 200, 72, 59, 203, 118, 3, 72, 139, 203, 72]
-    b += [139, 209, 73, 199, 192, 16, 32, 63, 0, 76, 3, 192, 72, 3, 194, 73, 137, 4, 36, 72, 139, 254, 73, 139]
-    b += [240, 243, 164, 72, 139, 194, 233, 254, 252, 255, 255, 72, 139, 222, 185, 233, 253, 0, 0, 51, 210, 76, 139, 199]
-    b += [73, 199, 193, 255, 255, 255, 255, 72, 141, 132, 36, 128, 0, 0, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36]
-    b += [40, 0, 32, 0, 0, 72, 199, 192, 32, 17, 63, 0, 255, 16, 133, 192, 15, 132, 249, 252, 255, 255, 186, 0]
-    b += [0, 0, 128, 65, 188, 3, 0, 0, 0, 133, 219, 116, 30, 186, 0, 0, 0, 64, 65, 188, 2, 0, 0, 0]
-    b += [247, 195, 0, 4, 0, 0, 116, 11, 186, 4, 0, 16, 0, 65, 188, 4, 0, 0, 0, 72, 141, 140, 36, 128]
-    b += [0, 0, 0, 65, 184, 7, 0, 0, 0, 69, 51, 201, 76, 137, 100, 36, 32, 72, 199, 68, 36, 40, 128, 0]
-    b += [0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 192, 232, 16, 63, 0, 255, 16, 72, 131, 248, 255]
-    b += [15, 132, 145, 252, 255, 255, 233, 86, 252, 255, 255, 72, 139, 207, 72, 199, 192, 240, 16, 63, 0, 255, 16, 233]
-    b += [132, 252, 255, 255, 72, 139, 222, 185, 233, 253, 0, 0, 51, 210, 76, 139, 199, 73, 199, 193, 255, 255, 255, 255]
-    b += [72, 141, 132, 36, 128, 0, 0, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 32, 0, 0, 72, 199]
-    b += [192, 32, 17, 63, 0, 255, 16, 133, 192, 15, 132, 64, 252, 255, 255, 72, 141, 140, 36, 128, 0, 0, 0, 72]
-    b += [199, 192, 248, 16, 63, 0, 255, 16, 131, 248, 255, 116, 25, 185, 0, 128, 0, 0, 169, 16, 0, 0, 0, 116]
-    b += [5, 185, 0, 64, 0, 0, 137, 75, 24, 233, 26, 252, 255, 255, 72, 199, 192, 254, 255, 255, 255, 233, 207, 251]
-    b += [255, 255, 72, 139, 207, 76, 139, 202, 72, 139, 214, 76, 141, 68, 36, 72, 72, 199, 192, 0, 17, 63, 0, 255]
-    b += [16, 133, 192, 15, 132, 230, 251, 255, 255, 72, 139, 68, 36, 72, 233, 166, 251, 255, 255, 51, 201, 72, 139, 214]
-    b += [65, 184, 0, 32, 0, 0, 65, 185, 4, 0, 0, 0, 72, 199, 192, 8, 17, 63, 0, 255, 16, 72, 133, 192]
-    b += [15, 132, 185, 251, 255, 255, 233, 126, 251, 255, 255, 72, 133, 246, 15, 132, 180, 251, 255, 255, 72, 139, 207, 72]
-    b += [139, 214, 65, 184, 0, 16, 0, 0, 65, 185, 4, 0, 0, 0, 72, 199, 192, 8, 17, 63, 0, 255, 16, 72]
-    b += [133, 192, 15, 132, 135, 251, 255, 255, 233, 139, 251, 255, 255, 139, 207, 72, 199, 192, 16, 17, 63, 0, 255, 16]
-    b += [72, 139, 222, 72, 141, 76, 36, 72, 72, 199, 192, 24, 17, 63, 0, 255, 16, 72, 139, 68, 36, 72, 72, 185]
-    b += [0, 128, 62, 213, 222, 177, 157, 1, 72, 43, 193, 51, 210, 72, 199, 193, 128, 150, 152, 0, 72, 247, 241, 72]
-    b += [107, 210, 100, 72, 137, 3, 72, 137, 83, 8, 233, 65, 251, 255, 255, 101, 72, 139, 4, 37, 96, 0, 0, 0]
-    b += [72, 139, 64, 32, 68, 15, 183, 72, 112, 65, 209, 233, 76, 139, 64, 120, 185, 233, 253, 0, 0, 51, 210, 72]
-    b += [137, 124, 36, 32, 72, 137, 116, 36, 40, 72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0]
-    b += [0, 0, 0, 72, 199, 192, 40, 17, 63, 0, 255, 16, 139, 192, 233, 182, 250, 255, 255, 72, 139, 193, 72, 131]
-    b += [249, 2, 119, 30, 72, 131, 236, 40, 72, 199, 192, 246, 255, 255, 255, 72, 43, 193, 72, 139, 200, 72, 199, 192]
-    b += [208, 16, 63, 0, 255, 16, 72, 131, 196, 40, 195]
+    b += [186, 0, 0, 0, 131, 248, 0, 15, 132, 179, 1, 0, 0, 131, 248, 2, 15, 132, 103, 3, 0, 0, 131, 248]
+    b += [3, 15, 132, 6, 4, 0, 0, 131, 248, 4, 15, 132, 14, 4, 0, 0, 131, 248, 8, 15, 132, 123, 4, 0]
+    b += [0, 131, 248, 9, 15, 132, 155, 4, 0, 0, 131, 248, 10, 15, 132, 186, 4, 0, 0, 131, 248, 60, 15, 132]
+    b += [227, 4, 0, 0, 61, 228, 0, 0, 0, 15, 132, 227, 4, 0, 0, 61, 244, 1, 0, 0, 15, 132, 23, 5]
+    b += [0, 0, 131, 248, 83, 15, 132, 90, 5, 0, 0, 131, 248, 87, 15, 132, 196, 5, 0, 0, 72, 199, 192, 218]
+    b += [255, 255, 255, 243, 15, 111, 133, 96, 255, 255, 255, 243, 15, 111, 141, 112, 255, 255, 255, 243, 15, 111, 85, 128]
+    b += [243, 15, 111, 93, 144, 243, 15, 111, 101, 160, 243, 15, 111, 109, 176, 72, 141, 101, 192, 65, 92, 91, 65, 90]
+    b += [65, 89, 65, 88, 95, 94, 90, 93, 195, 72, 199, 192, 255, 255, 255, 255, 235, 193, 49, 192, 235, 189, 72, 137]
+    b += [211, 72, 137, 249, 232, 252, 5, 0, 0, 72, 137, 68, 36, 96, 72, 137, 193, 72, 141, 84, 36, 80, 72, 199]
+    b += [192, 48, 17, 63, 0, 255, 16, 133, 192, 117, 47, 72, 139, 76, 36, 96, 72, 137, 242, 73, 137, 216, 76, 141]
+    b += [76, 36, 64, 72, 199, 68, 36, 32, 0, 0, 0, 0, 72, 199, 192, 224, 16, 63, 0, 255, 16, 133, 192, 116]
+    b += [168, 139, 68, 36, 64, 233, 105, 255, 255, 255, 72, 137, 92, 36, 104, 72, 133, 219, 15, 132, 150, 0, 0, 0]
+    b += [73, 137, 220, 73, 129, 252, 64, 31, 0, 0, 118, 36, 73, 199, 196, 64, 31, 0, 0, 66, 15, 182, 4, 38]
+    b += [37, 192, 0, 0, 0, 61, 128, 0, 0, 0, 117, 12, 73, 255, 204, 117, 234, 73, 199, 196, 64, 31, 0, 0]
+    b += [185, 233, 253, 0, 0, 49, 210, 73, 137, 240, 77, 137, 225, 72, 141, 132, 36, 128, 0, 0, 0, 72, 137, 68]
+    b += [36, 32, 72, 199, 68, 36, 40, 0, 32, 0, 0, 72, 199, 192, 32, 17, 63, 0, 255, 16, 72, 139, 76, 36]
+    b += [96, 72, 141, 148, 36, 128, 0, 0, 0, 65, 137, 192, 76, 141, 76, 36, 64, 72, 199, 68, 36, 32, 0, 0]
+    b += [0, 0, 72, 199, 192, 56, 17, 63, 0, 255, 16, 133, 192, 15, 132, 6, 255, 255, 255, 76, 1, 230, 76, 41]
+    b += [227, 233, 97, 255, 255, 255, 72, 139, 68, 36, 104, 233, 187, 254, 255, 255, 72, 137, 211, 72, 137, 249, 232, 250]
+    b += [4, 0, 0, 72, 137, 68, 36, 96, 72, 133, 255, 117, 21, 72, 137, 193, 72, 141, 84, 36, 80, 72, 199, 192]
+    b += [48, 17, 63, 0, 255, 16, 133, 192, 117, 120, 72, 139, 76, 36, 96, 72, 137, 242, 73, 137, 216, 76, 141, 76]
+    b += [36, 64, 72, 199, 68, 36, 32, 0, 0, 0, 0, 72, 199, 192, 216, 16, 63, 0, 255, 16, 133, 192, 117, 23]
+    b += [72, 199, 192, 72, 17, 63, 0, 255, 16, 131, 248, 109, 15, 132, 152, 254, 255, 255, 233, 138, 254, 255, 255, 139]
+    b += [68, 36, 64, 72, 133, 255, 15, 133, 71, 254, 255, 255, 133, 192, 15, 132, 63, 254, 255, 255, 49, 201, 49, 210]
+    b += [68, 15, 182, 4, 14, 65, 131, 248, 13, 116, 6, 68, 136, 4, 22, 255, 194, 255, 193, 57, 193, 114, 233, 133]
+    b += [210, 116, 143, 137, 208, 233, 25, 254, 255, 255, 73, 199, 196, 0, 32, 63, 0, 73, 139, 4, 36, 73, 59, 68]
+    b += [36, 8, 15, 130, 209, 0, 0, 0, 72, 139, 76, 36, 96, 72, 141, 148, 36, 128, 0, 0, 0, 65, 184, 0]
+    b += [16, 0, 0, 76, 141, 76, 36, 64, 72, 199, 68, 36, 32, 0, 0, 0, 0, 72, 199, 192, 64, 17, 63, 0]
+    b += [255, 16, 133, 192, 15, 132, 16, 254, 255, 255, 68, 139, 76, 36, 64, 69, 133, 201, 15, 132, 2, 254, 255, 255]
+    b += [102, 131, 188, 36, 128, 0, 0, 0, 26, 15, 132, 243, 253, 255, 255, 185, 233, 253, 0, 0, 49, 210, 76, 141]
+    b += [132, 36, 128, 0, 0, 0, 72, 199, 192, 16, 32, 63, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0]
+    b += [64, 0, 0, 72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0, 0, 0, 0, 72, 199, 192]
+    b += [40, 17, 63, 0, 255, 16, 73, 199, 196, 0, 32, 63, 0, 73, 199, 192, 16, 32, 63, 0, 49, 201, 49, 210]
+    b += [57, 193, 115, 21, 69, 15, 182, 12, 8, 255, 193, 65, 131, 249, 13, 116, 239, 69, 136, 12, 16, 255, 194, 235]
+    b += [231, 73, 199, 4, 36, 0, 0, 0, 0, 73, 137, 84, 36, 8, 72, 133, 210, 15, 132, 49, 255, 255, 255, 49]
+    b += [192, 73, 139, 76, 36, 8, 72, 41, 193, 72, 57, 217, 118, 3, 72, 137, 217, 72, 137, 202, 73, 199, 192, 16]
+    b += [32, 63, 0, 73, 1, 192, 72, 1, 208, 73, 137, 4, 36, 72, 137, 247, 76, 137, 198, 243, 164, 72, 137, 208]
+    b += [233, 254, 252, 255, 255, 72, 137, 243, 185, 233, 253, 0, 0, 49, 210, 73, 137, 248, 73, 199, 193, 255, 255, 255]
+    b += [255, 72, 141, 132, 36, 128, 0, 0, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 32, 0, 0, 72]
+    b += [199, 192, 32, 17, 63, 0, 255, 16, 133, 192, 15, 132, 249, 252, 255, 255, 186, 0, 0, 0, 128, 65, 188, 3]
+    b += [0, 0, 0, 133, 219, 116, 30, 186, 0, 0, 0, 64, 65, 188, 2, 0, 0, 0, 247, 195, 0, 4, 0, 0]
+    b += [116, 11, 186, 4, 0, 16, 0, 65, 188, 4, 0, 0, 0, 72, 141, 140, 36, 128, 0, 0, 0, 65, 184, 7]
+    b += [0, 0, 0, 69, 49, 201, 76, 137, 100, 36, 32, 72, 199, 68, 36, 40, 128, 0, 0, 0, 72, 199, 68, 36]
+    b += [48, 0, 0, 0, 0, 72, 199, 192, 232, 16, 63, 0, 255, 16, 72, 131, 248, 255, 15, 132, 145, 252, 255, 255]
+    b += [233, 86, 252, 255, 255, 72, 137, 249, 72, 199, 192, 240, 16, 63, 0, 255, 16, 233, 132, 252, 255, 255, 72, 137]
+    b += [243, 185, 233, 253, 0, 0, 49, 210, 73, 137, 248, 73, 199, 193, 255, 255, 255, 255, 72, 141, 132, 36, 128, 0]
+    b += [0, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 32, 0, 0, 72, 199, 192, 32, 17, 63, 0, 255]
+    b += [16, 133, 192, 15, 132, 64, 252, 255, 255, 72, 141, 140, 36, 128, 0, 0, 0, 72, 199, 192, 248, 16, 63, 0]
+    b += [255, 16, 131, 248, 255, 116, 25, 185, 0, 128, 0, 0, 169, 16, 0, 0, 0, 116, 5, 185, 0, 64, 0, 0]
+    b += [137, 75, 24, 233, 26, 252, 255, 255, 72, 199, 192, 254, 255, 255, 255, 233, 207, 251, 255, 255, 72, 137, 249, 73]
+    b += [137, 209, 72, 137, 242, 76, 141, 68, 36, 72, 72, 199, 192, 0, 17, 63, 0, 255, 16, 133, 192, 15, 132, 230]
+    b += [251, 255, 255, 72, 139, 68, 36, 72, 233, 166, 251, 255, 255, 49, 201, 72, 137, 242, 65, 184, 0, 32, 0, 0]
+    b += [65, 185, 4, 0, 0, 0, 72, 199, 192, 8, 17, 63, 0, 255, 16, 72, 133, 192, 15, 132, 185, 251, 255, 255]
+    b += [233, 126, 251, 255, 255, 72, 133, 246, 15, 132, 180, 251, 255, 255, 72, 137, 249, 72, 137, 242, 65, 184, 0, 16]
+    b += [0, 0, 65, 185, 4, 0, 0, 0, 72, 199, 192, 8, 17, 63, 0, 255, 16, 72, 133, 192, 15, 132, 135, 251]
+    b += [255, 255, 233, 139, 251, 255, 255, 137, 249, 72, 199, 192, 16, 17, 63, 0, 255, 16, 72, 137, 243, 72, 141, 76]
+    b += [36, 72, 72, 199, 192, 24, 17, 63, 0, 255, 16, 72, 139, 68, 36, 72, 72, 185, 0, 128, 62, 213, 222, 177]
+    b += [157, 1, 72, 41, 200, 49, 210, 72, 199, 193, 128, 150, 152, 0, 72, 247, 241, 72, 107, 210, 100, 72, 137, 3]
+    b += [72, 137, 83, 8, 233, 65, 251, 255, 255, 101, 72, 139, 4, 37, 96, 0, 0, 0, 72, 139, 64, 32, 68, 15]
+    b += [183, 72, 112, 65, 209, 233, 76, 139, 64, 120, 185, 233, 253, 0, 0, 49, 210, 72, 137, 124, 36, 32, 72, 137]
+    b += [116, 36, 40, 72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 68, 36, 56, 0, 0, 0, 0, 72, 199, 192]
+    b += [40, 17, 63, 0, 255, 16, 137, 192, 233, 182, 250, 255, 255, 185, 233, 253, 0, 0, 49, 210, 73, 137, 248, 73]
+    b += [199, 193, 255, 255, 255, 255, 72, 141, 132, 36, 128, 0, 0, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40]
+    b += [0, 32, 0, 0, 72, 199, 192, 32, 17, 63, 0, 255, 16, 133, 192, 15, 132, 180, 250, 255, 255, 72, 141, 140]
+    b += [36, 128, 0, 0, 0, 49, 210, 72, 199, 192, 80, 17, 63, 0, 255, 16, 133, 192, 15, 133, 162, 250, 255, 255]
+    b += [72, 199, 192, 72, 17, 63, 0, 255, 16, 61, 183, 0, 0, 0, 15, 133, 133, 250, 255, 255, 72, 199, 192, 239]
+    b += [255, 255, 255, 233, 67, 250, 255, 255, 185, 233, 253, 0, 0, 49, 210, 73, 137, 248, 73, 199, 193, 255, 255, 255]
+    b += [255, 72, 141, 132, 36, 128, 0, 0, 0, 72, 137, 68, 36, 32, 72, 199, 68, 36, 40, 0, 32, 0, 0, 72]
+    b += [199, 192, 32, 17, 63, 0, 255, 16, 133, 192, 15, 132, 65, 250, 255, 255, 72, 141, 140, 36, 128, 0, 0, 0]
+    b += [186, 0, 0, 1, 0, 65, 184, 7, 0, 0, 0, 69, 49, 201, 72, 199, 68, 36, 32, 3, 0, 0, 0, 72]
+    b += [199, 68, 36, 40, 0, 0, 0, 4, 72, 199, 68, 36, 48, 0, 0, 0, 0, 72, 199, 192, 232, 16, 63, 0]
+    b += [255, 16, 72, 131, 248, 255, 15, 132, 253, 249, 255, 255, 72, 137, 193, 72, 199, 192, 240, 16, 63, 0, 255, 16]
+    b += [233, 245, 249, 255, 255, 72, 137, 200, 72, 131, 249, 2, 119, 30, 72, 131, 236, 40, 72, 199, 192, 246, 255, 255]
+    b += [255, 72, 41, 200, 72, 137, 193, 72, 199, 192, 208, 16, 63, 0, 255, 16, 72, 131, 196, 40, 195]
     devolver b
 
 func sistema_windows_bytes() -> lista[entero]:
     b = sin_bytes()
-    b += [85, 72, 139, 236, 83, 65, 84, 65, 85, 65, 86, 65, 83, 72, 129, 236, 0, 17, 0, 0, 72, 139, 77, 32]
-    b += [72, 129, 249, 160, 15, 0, 0, 119, 75, 72, 139, 117, 40, 73, 3, 247, 72, 141, 189, 216, 238, 255, 255, 243]
-    b += [164, 198, 7, 0, 72, 139, 69, 48, 72, 131, 248, 0, 15, 132, 255, 0, 0, 0, 72, 131, 248, 1, 116, 60]
-    b += [72, 131, 248, 2, 116, 61, 72, 131, 248, 3, 15, 132, 169, 0, 0, 0, 72, 131, 248, 4, 15, 132, 156, 1]
-    b += [0, 0, 72, 131, 248, 5, 15, 132, 1, 2, 0, 0, 72, 199, 192, 255, 255, 255, 255, 72, 141, 101, 216, 65]
-    b += [91, 65, 94, 65, 93, 65, 92, 91, 93, 194, 40, 0, 190, 65, 2, 0, 0, 235, 5, 190, 65, 4, 0, 0]
-    b += [72, 141, 189, 216, 238, 255, 255, 186, 164, 1, 0, 0, 184, 2, 0, 0, 0, 232, 55, 249, 255, 255, 72, 133]
-    b += [192, 120, 193, 72, 139, 216, 76, 139, 101, 24, 77, 3, 231, 76, 139, 109, 16, 77, 133, 237, 116, 32, 72, 139]
-    b += [251, 73, 139, 244, 73, 139, 213, 184, 1, 0, 0, 0, 232, 12, 249, 255, 255, 72, 133, 192, 126, 25, 76, 3]
-    b += [224, 76, 43, 232, 235, 219, 72, 139, 251, 184, 3, 0, 0, 0, 232, 242, 248, 255, 255, 51, 192, 235, 132, 72]
-    b += [139, 251, 184, 3, 0, 0, 0, 232, 225, 248, 255, 255, 233, 107, 255, 255, 255, 72, 141, 189, 216, 238, 255, 255]
-    b += [72, 141, 181, 224, 254, 255, 255, 184, 4, 0, 0, 0, 232, 196, 248, 255, 255, 72, 133, 192, 117, 28, 139, 133]
-    b += [248, 254, 255, 255, 37, 0, 240, 0, 0, 61, 0, 128, 0, 0, 117, 10, 184, 1, 0, 0, 0, 233, 57, 255]
-    b += [255, 255, 51, 192, 233, 50, 255, 255, 255, 72, 141, 189, 216, 238, 255, 255, 51, 246, 51, 210, 184, 2, 0, 0]
-    b += [0, 232, 135, 248, 255, 255, 72, 133, 192, 15, 136, 13, 255, 255, 255, 72, 139, 216, 72, 139, 251, 51, 246, 186]
-    b += [2, 0, 0, 0, 184, 8, 0, 0, 0, 232, 103, 248, 255, 255, 72, 133, 192, 15, 136, 112, 255, 255, 255, 76]
-    b += [139, 232, 72, 139, 251, 51, 246, 51, 210, 184, 8, 0, 0, 0, 232, 74, 248, 255, 255, 77, 133, 237, 116, 82]
-    b += [232, 28, 1, 0, 0, 76, 139, 240, 76, 139, 224, 73, 139, 197, 80, 77, 133, 237, 116, 36, 72, 139, 251, 75]
-    b += [141, 52, 39, 73, 139, 213, 51, 192, 232, 32, 248, 255, 255, 72, 133, 192, 126, 8, 76, 3, 224, 76, 43, 232]
-    b += [235, 221, 88, 233, 31, 255, 255, 255, 72, 139, 251, 184, 3, 0, 0, 0, 232, 0, 248, 255, 255, 88, 73, 193]
-    b += [230, 32, 73, 11, 198, 233, 137, 254, 255, 255, 72, 139, 251, 184, 3, 0, 0, 0, 232, 230, 247, 255, 255, 51]
-    b += [192, 233, 117, 254, 255, 255, 69, 51, 237, 73, 129, 253, 255, 15, 0, 0, 115, 60, 51, 255, 72, 141, 181, 216]
-    b += [238, 255, 255, 73, 3, 245, 186, 1, 0, 0, 0, 51, 192, 232, 187, 247, 255, 255, 72, 131, 248, 1, 117, 21]
-    b += [72, 141, 181, 216, 238, 255, 255, 66, 15, 182, 4, 46, 73, 255, 197, 60, 10, 116, 11, 235, 196, 77, 133, 237]
-    b += [15, 132, 38, 254, 255, 255, 232, 110, 0, 0, 0, 76, 139, 240, 73, 141, 60, 7, 72, 141, 181, 216, 238, 255]
-    b += [255, 73, 139, 205, 243, 164, 73, 139, 197, 73, 193, 230, 32, 73, 11, 198, 233, 6, 254, 255, 255, 51, 255, 51]
-    b += [246, 184, 244, 1, 0, 0, 232, 98, 247, 255, 255, 72, 133, 192, 15, 142, 232, 253, 255, 255, 72, 139, 216, 76]
-    b += [141, 104, 1, 232, 41, 0, 0, 0, 76, 139, 240, 65, 198, 4, 7, 1, 73, 141, 124, 7, 1, 72, 139, 243]
-    b += [184, 244, 1, 0, 0, 232, 51, 247, 255, 255, 73, 139, 197, 73, 193, 230, 32, 73, 11, 198, 233, 186, 253, 255]
-    b += [255, 65, 85]
+    b += [85, 72, 137, 229, 83, 65, 84, 65, 85, 65, 86, 65, 83, 72, 129, 236, 0, 17, 0, 0, 72, 139, 77, 32]
+    b += [72, 129, 249, 160, 15, 0, 0, 119, 115, 72, 139, 117, 40, 76, 1, 254, 72, 141, 189, 216, 238, 255, 255, 243]
+    b += [164, 198, 7, 0, 72, 139, 69, 48, 72, 131, 248, 0, 15, 132, 39, 1, 0, 0, 72, 131, 248, 1, 116, 100]
+    b += [72, 131, 248, 2, 116, 101, 72, 131, 248, 3, 15, 132, 209, 0, 0, 0, 72, 131, 248, 4, 15, 132, 196, 1]
+    b += [0, 0, 72, 131, 248, 5, 15, 132, 41, 2, 0, 0, 72, 131, 248, 8, 15, 132, 140, 2, 0, 0, 72, 131]
+    b += [248, 10, 15, 132, 32, 3, 0, 0, 72, 131, 248, 11, 15, 132, 66, 3, 0, 0, 72, 131, 248, 14, 15, 132]
+    b += [77, 2, 0, 0, 72, 199, 192, 255, 255, 255, 255, 72, 141, 101, 216, 65, 91, 65, 94, 65, 93, 65, 92, 91]
+    b += [93, 194, 40, 0, 190, 65, 2, 0, 0, 235, 5, 190, 65, 4, 0, 0, 72, 141, 189, 216, 238, 255, 255, 186]
+    b += [164, 1, 0, 0, 184, 2, 0, 0, 0, 232, 253, 247, 255, 255, 72, 133, 192, 120, 193, 72, 137, 195, 76, 139]
+    b += [101, 24, 77, 1, 252, 76, 139, 109, 16, 77, 133, 237, 116, 32, 72, 137, 223, 76, 137, 230, 76, 137, 234, 184]
+    b += [1, 0, 0, 0, 232, 210, 247, 255, 255, 72, 133, 192, 126, 25, 73, 1, 196, 73, 41, 197, 235, 219, 72, 137]
+    b += [223, 184, 3, 0, 0, 0, 232, 184, 247, 255, 255, 49, 192, 235, 132, 72, 137, 223, 184, 3, 0, 0, 0, 232]
+    b += [167, 247, 255, 255, 233, 107, 255, 255, 255, 72, 141, 189, 216, 238, 255, 255, 72, 141, 181, 224, 254, 255, 255, 184]
+    b += [4, 0, 0, 0, 232, 138, 247, 255, 255, 72, 133, 192, 117, 28, 139, 133, 248, 254, 255, 255, 37, 0, 240, 0]
+    b += [0, 61, 0, 128, 0, 0, 117, 10, 184, 1, 0, 0, 0, 233, 57, 255, 255, 255, 49, 192, 233, 50, 255, 255]
+    b += [255, 72, 141, 189, 216, 238, 255, 255, 49, 246, 49, 210, 184, 2, 0, 0, 0, 232, 77, 247, 255, 255, 72, 133]
+    b += [192, 15, 136, 13, 255, 255, 255, 72, 137, 195, 72, 137, 223, 49, 246, 186, 2, 0, 0, 0, 184, 8, 0, 0]
+    b += [0, 232, 45, 247, 255, 255, 72, 133, 192, 15, 136, 112, 255, 255, 255, 73, 137, 197, 72, 137, 223, 49, 246, 49]
+    b += [210, 184, 8, 0, 0, 0, 232, 16, 247, 255, 255, 77, 133, 237, 116, 82, 232, 38, 2, 0, 0, 73, 137, 198]
+    b += [73, 137, 196, 76, 137, 232, 80, 77, 133, 237, 116, 36, 72, 137, 223, 75, 141, 52, 39, 76, 137, 234, 49, 192]
+    b += [232, 230, 246, 255, 255, 72, 133, 192, 126, 8, 73, 1, 196, 73, 41, 197, 235, 221, 88, 233, 31, 255, 255, 255]
+    b += [72, 137, 223, 184, 3, 0, 0, 0, 232, 198, 246, 255, 255, 88, 73, 193, 230, 32, 76, 9, 240, 233, 137, 254]
+    b += [255, 255, 72, 137, 223, 184, 3, 0, 0, 0, 232, 172, 246, 255, 255, 49, 192, 233, 117, 254, 255, 255, 69, 49]
+    b += [237, 73, 129, 253, 255, 15, 0, 0, 115, 60, 49, 255, 72, 141, 181, 216, 238, 255, 255, 76, 1, 238, 186, 1]
+    b += [0, 0, 0, 49, 192, 232, 129, 246, 255, 255, 72, 131, 248, 1, 117, 21, 72, 141, 181, 216, 238, 255, 255, 66]
+    b += [15, 182, 4, 46, 73, 255, 197, 60, 10, 116, 11, 235, 196, 77, 133, 237, 15, 132, 38, 254, 255, 255, 232, 120]
+    b += [1, 0, 0, 73, 137, 198, 73, 141, 60, 7, 72, 141, 181, 216, 238, 255, 255, 76, 137, 233, 243, 164, 76, 137]
+    b += [232, 73, 193, 230, 32, 76, 9, 240, 233, 6, 254, 255, 255, 49, 255, 49, 246, 184, 244, 1, 0, 0, 232, 40]
+    b += [246, 255, 255, 72, 133, 192, 15, 142, 232, 253, 255, 255, 72, 137, 195, 76, 141, 104, 1, 232, 51, 1, 0, 0]
+    b += [73, 137, 198, 65, 198, 4, 7, 1, 73, 141, 124, 7, 1, 72, 137, 222, 184, 244, 1, 0, 0, 232, 249, 245]
+    b += [255, 255, 76, 137, 232, 73, 193, 230, 32, 76, 9, 240, 233, 186, 253, 255, 255, 72, 139, 117, 24, 76, 1, 254]
+    b += [72, 139, 85, 16, 191, 2, 0, 0, 0, 184, 1, 0, 0, 0, 232, 208, 245, 255, 255, 49, 192, 233, 153, 253]
+    b += [255, 255, 72, 141, 189, 216, 238, 255, 255, 72, 141, 181, 224, 254, 255, 255, 184, 4, 0, 0, 0, 232, 177, 245]
+    b += [255, 255, 72, 133, 192, 117, 105, 131, 125, 16, 1, 15, 132, 107, 253, 255, 255, 139, 133, 248, 254, 255, 255, 37]
+    b += [0, 240, 0, 0, 61, 0, 128, 0, 0, 117, 89, 72, 141, 189, 216, 238, 255, 255, 49, 246, 49, 210, 184, 2]
+    b += [0, 0, 0, 232, 123, 245, 255, 255, 72, 133, 192, 15, 136, 59, 253, 255, 255, 72, 137, 195, 72, 137, 223, 49]
+    b += [246, 186, 2, 0, 0, 0, 184, 8, 0, 0, 0, 232, 91, 245, 255, 255, 73, 137, 197, 72, 137, 223, 184, 3]
+    b += [0, 0, 0, 232, 75, 245, 255, 255, 76, 137, 232, 233, 19, 253, 255, 255, 72, 199, 192, 253, 255, 255, 255, 233]
+    b += [7, 253, 255, 255, 72, 199, 192, 254, 255, 255, 255, 233, 251, 252, 255, 255, 72, 141, 189, 216, 238, 255, 255, 190]
+    b += [237, 1, 0, 0, 184, 83, 0, 0, 0, 232, 21, 245, 255, 255, 72, 131, 248, 239, 116, 9, 72, 133, 192, 15]
+    b += [133, 207, 252, 255, 255, 49, 192, 233, 207, 252, 255, 255, 72, 141, 189, 216, 238, 255, 255, 184, 87, 0, 0, 0]
+    b += [232, 238, 244, 255, 255, 72, 133, 192, 15, 133, 174, 252, 255, 255, 233, 176, 252, 255, 255, 65, 85]
     devolver b
 # --- fin de sistema_windows ---

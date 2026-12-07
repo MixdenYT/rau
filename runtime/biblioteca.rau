@@ -154,8 +154,7 @@ func rau_lib_texto_de_bytes(ctx: entero, l: entero, desde: entero, hasta: entero
         tira_dato(m, dato(" a "))
         tira_entero(m, hasta)
         tira_dato(m, dato(" no está dentro de la lista, que tiene "))
-        tira_entero(m, n)
-        tira_dato(m, dato(" elemento(s)"))
+        tira_elementos(m, n)
         devolver 0
     si desde == hasta:
         devolver 0
@@ -346,36 +345,42 @@ func rau_lib_aleatorio_entre(ctx: entero, a: entero, b: entero) -> entero:
 func rau_lib_ahora(ctx: entero) -> entero:
     devolver bits_de_decimal(anfitrion_ahora())
 
-# En WebAssembly el programa no puede pararse: `esperar` solo existe para los juegos, y la da el anfitrión.
+# `esperar(segundos)`: se le pide al anfitrión (`op` 7 de `pedir_al_sistema`, en nanosegundos). Si no sabe (en el
+# navegador el programa no puede pararse: `esperar` solo existe para los juegos, y la da el anfitrión), falla.
 func rau_lib_esperar(ctx: entero, patron: entero) -> entero:
     segundos = decimal_de_bits(patron)
-    m = fallo(ctx)
     si segundos != segundos o segundos < 0.0:
+        m = fallo(ctx)
         tira_dato(m, dato("`esperar` necesita un número de segundos que no sea negativo, pero recibe "))
         escribir_decimal(m, segundos)
     sino si segundos >= 18446744073709551616.0:
+        m = fallo(ctx)
         tira_dato(m, dato("`esperar`: el tiempo es demasiado largo"))
     sino:
-        tira_dato(m, dato("`esperar("))
-        escribir_decimal(m, segundos)
-        tira_dato(m, dato(")` no está disponible en WebAssembly: el programa no puede pararse"))
+        # Los argumentos son de 32 bits: los segundos enteros (hasta unos 63 años) y, aparte, los nanosegundos.
+        enteros = 2000000000
+        nanos = 0
+        si segundos < 2000000000.0:
+            enteros = entero(segundos)
+            nanos = minimo(entero((segundos - decimal(enteros)) * 1000000000.0), 999999999)
+        si pedir_al_sistema(7, 0, 0, enteros, nanos) == -1:
+            m = fallo(ctx)
+            tira_dato(m, dato("`esperar("))
+            escribir_decimal(m, segundos)
+            tira_dato(m, dato(")` no está disponible en WebAssembly: el programa no puede pararse"))
     devolver 0
 
 # ---------- Lo que en WebAssembly no hay ----------
 
-# Sin variables de entorno: siempre el texto vacío.
-func rau_lib_entorno(ctx: entero, nombre: entero) -> entero:
-    rau_soltar(nombre)
-    devolver 0
-
-# Sin red: una petición devuelve el texto vacío, como cuando falla.
-func rau_lib_http_pedir(ctx: entero, metodo: entero, url: entero, cuerpo: entero, cabeceras: entero) -> entero:
+# Sin red: una petición devuelve el texto vacío, como cuando falla. (Las `rau_lib_http_*` están en `sin_sistema.rau`
+# y en `http_linux.rau`, que en los ejecutables de Linux las hace de verdad.)
+func sin_red_http_pedir(ctx: entero, metodo: entero, url: entero, cuerpo: entero, cabeceras: entero) -> entero:
     rau_soltar(metodo)
     rau_soltar(url)
     rau_soltar(cuerpo)
     rau_soltar(cabeceras)
     devolver 0
 
-func rau_lib_http_obtener(ctx: entero, url: entero) -> entero:
+func sin_red_http_obtener(ctx: entero, url: entero) -> entero:
     rau_soltar(url)
     devolver 0

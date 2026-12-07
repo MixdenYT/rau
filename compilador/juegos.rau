@@ -4,6 +4,7 @@ importar lexico
 importar arbol
 importar tipos
 importar hir
+importar pistas
 importar comprobar
 
 # Una función, un método o una propiedad del anfitrión: se importa con este nombre, del módulo `anfitrion` o, si es
@@ -224,7 +225,7 @@ func registrar_externas(c: Comprobador, prog: Programa):
                 si largo(j.lista[i].params) == largo(tipos_params):
                     repetida = verdadero
             si repetida:
-                informar_en(c, "`{nombre}` ya está declarada con {largo(tipos_params)} parámetro(s)", ar.a[e], "declaración repetida", "las externas solo se pueden repetir con otro número de parámetros")
+                informar_en(c, "`{nombre}` ya está declarada con {cuantos_de(largo(tipos_params), "parámetro")}", ar.a[e], "declaración repetida", "las externas solo se pueden repetir con otro número de parámetros")
                 continuar
             agregar(j.funciones[nombre], largo(j.lista))
             agregar(j.lista, ExternaH(nombre, tipos_params, retorno, biblioteca, frontera, -1))
@@ -294,7 +295,7 @@ func registrar_cuerpos(c: Comprobador, prog: Programa):
                 si largo(j.lista[k].params) == n:
                     i = k
         si i == -1:
-            informar_en(c, "`{nombre}` no está declarada con {n} parámetro(s)", ar.a[e], "no hay nada que implementar", "un cuerpo implementa una externa del anfitrión ya declarada sin cuerpo: `externa func {nombre}(...)` o `externa propiedad`")
+            informar_en(c, "`{nombre}` no está declarada con {cuantos_de(n, "parámetro")}", ar.a[e], "no hay nada que implementar", "un cuerpo implementa una externa del anfitrión ya declarada sin cuerpo: `externa func {nombre}(...)` o `externa propiedad`")
             continuar
         si i >= 0:
             esperados = j.lista[i].params
@@ -383,7 +384,10 @@ func llamar_externa(c: Comprobador, nombre: texto, previos: lista[entero], args:
         escritos: lista[texto] = []
         para n en cuantos:
             agregar(escritos, texto(n))
-        informar_en(c, "`{simple}` espera {unir(escritos, " o ")} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        palabra = "argumentos"
+        si largo(escritos) == 1 y escritos[0] == "1":
+            palabra = "argumento"
+        informar_en(c, "`{simple}` espera {unir(escritos, " o ")} {palabra}, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
         devolver c_error(c)
     ext = j.lista[elegida]
     hs = previos
@@ -424,7 +428,7 @@ func llamada_de_juego(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> 
             firma = c.firmas["{j.actual}.{nombre}"]
             si ar.listas[args] + 1 != largo(firma.params):
                 c_descartar(c, args, amb)
-                informar_en(c, "`{nombre}` espera {largo(firma.params) - 1} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+                informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params) - 1, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
                 devolver c_error(c)
             hs = [este]
             c_argumentos(c, nombre, args, firma.params, 1, hs, amb)
@@ -690,7 +694,7 @@ func c_clases(c: Comprobador, prog: Programa, base: entero) -> lista[FuncionH]:
                 informar_en(c, "el evento `{evento}` no existe", ar.a[ev], "evento desconocido", nota)
                 continuar
             si ar.listas[ar.b[ev]] > largo(j.eventos[evento]):
-                informar_en(c, "el evento `{evento}` da {largo(j.eventos[evento])} dato(s), pero aquí se nombran {ar.listas[ar.b[ev]]}", ar.a[ev], "demasiados datos", "")
+                informar_en(c, "el evento `{evento}` da {cuantos_de(largo(j.eventos[evento]), "dato")}, pero aquí se nombran {ar.listas[ar.b[ev]]}", ar.a[ev], "demasiados datos", "")
                 continuar
             si no tiene(cuantos, evento):
                 cuantos[evento] = 0
@@ -781,7 +785,7 @@ func c_avisar(c: Comprobador, e: entero, amb: Ambito) -> entero:
         sino si no tiene(j.eventos, evento):
             informar_en(c, "el evento `{evento}` no existe", ar.listas[args + 2], "evento desconocido", "")
         sino:
-            informar_en(c, "el evento `{evento}` da {largo(j.eventos[evento])} dato(s), pero `avisar` recibe {n - 2}", e, "número de datos incorrecto", "")
+            informar_en(c, "el evento `{evento}` da {cuantos_de(largo(j.eventos[evento]), "dato")}, pero `avisar` recibe {n - 2}", e, "número de datos incorrecto", "")
         devolver c_error(c)
     datos = j.eventos[evento]
     para k en rango(2, n):

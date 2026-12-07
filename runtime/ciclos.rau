@@ -1,0 +1,255 @@
+# El recolector de ciclos. El conteo de referencias no libera los datos que se apuntan en círculo. Solo pueden estar
+# en un círculo las listas y los diccionarios que guardan listas, objetos o diccionarios, y los objetos con algún
+# campo así: esos (los «rastreados») se apuntan en un registro al nacer y se borran de él al morir.
+#
+# Recoger es lo que hace CPython: a la cuenta de cada rastreado se le restan las referencias que le llegan desde
+# otros rastreados; los que se quedan con algo tienen quien los use desde fuera (una variable, una global, un dato
+# sin rastrear) y, con todo lo que se alcanza desde ellos, siguen vivos. El resto solo se sostiene a sí mismo: se
+# vacía y se libera. No hace falta mirar la pila ni las variables: una referencia que no sale de un rastreado es de
+# fuera, y el compilador solo presta (sin contar) lo que otra referencia contada mantiene vivo.
+#
+# Cada entrada del registro son 8 bytes: la dirección del rastreado más su clase en los dos bits de abajo (0 una
+# lista, 1 un diccionario, 2 un objeto) y, mientras se recoge, la cuenta que le queda. El rastreado guarda su
+# sitio en el registro: las listas y los objetos, en los 8 bytes que llevan delante; los diccionarios, en `DI_SITIO`.
+importar memoria
+importar textos
+importar contexto
+importar listas
+importar objetos
+importar diccionarios
+
+const R_LISTA = 0
+const R_DIC = 1
+const R_OBJETO = 2
+# El sitio de un diccionario que no está en el registro.
+const SIN_RASTREO = 4294967295
+# La cuenta de los que se quedan.
+const R_VIVO = 4294967295
+# Con menos rastreados nuevos que estos desde la última vez no se recoge solo.
+const UMBRAL_MINIMO = 10000
+const ESPERA_MAXIMA = 8
+
+global registro = 0
+global registro_n = 0
+global registro_cabe = 0
+# Rastreados creados desde la última recogida, y cuántos hacen falta para que se recoja solo.
+global ciclos_nuevos = 0
+global ciclos_umbral = 10000
+# Por cuánto se multiplica la espera: se dobla (hasta `ESPERA_MAXIMA`) cada vez que una recogida no encuentra nada,
+# y vuelve a 1 cuando encuentra algo. Un programa que no hace ciclos casi no gasta tiempo en buscarlos.
+global ciclos_espera = 1
+global sin_recoger = 0
+global ciclos_incoherente = 0
+# Dos tiras de trabajo: los sitios que faltan por recorrer y las entradas de lo que se va a liberar.
+global ciclos_pila = 0
+global ciclos_basura = 0
+
+func iniciar_ciclos():
+    ciclos_pila = tira_nueva()
+    ciclos_basura = tira_nueva()
+
+# Si una ranura de la clase `elem` puede llevar a un ciclo.
+func guarda_referencias(elem: entero) -> booleano:
+    devolver elem == ELEM_LISTA o elem == ELEM_ESTRUCTURA o elem == ELEM_DICCIONARIO
+
+# Apunta un rastreado recién creado (`e` es su dirección más su clase) y devuelve su sitio.
+func rastrear(e: entero) -> entero:
+    si registro_n == registro_cabe:
+        cabe = maximo(registro_cabe * 2, 1024)
+        nuevo = reservar(cabe * 8)
+        si registro_n > 0:
+            copiar_memoria(nuevo, registro, registro_n * 8)
+        si registro_cabe > 0:
+            liberar(registro, registro_cabe * 8)
+        registro = nuevo
+        registro_cabe = cabe
+    poner64(registro + registro_n * 8, e)
+    registro_n += 1
+    ciclos_nuevos += 1
+    devolver registro_n - 1
+
+# Dónde guarda su sitio el rastreado de la entrada `e`.
+func sitio_de(e: entero) -> entero:
+    tipo_r = bits_y(e, 3)
+    si tipo_r == R_DIC:
+        devolver e - tipo_r + DI_SITIO
+    devolver e - tipo_r - 8
+
+# Borra del registro al que está en `sitio` (si es uno): el último pasa a ocupar su lugar.
+func olvidar(sitio: entero):
+    si sitio == SIN_RASTREO:
+        devolver
+    registro_n -= 1
+    si sitio != registro_n:
+        e = leer32(registro + registro_n * 8)
+        poner64(registro + sitio * 8, e)
+        poner32(sitio_de(e), sitio)
+
+# El sitio en el registro de lo que guarda una ranura de la clase `elem`, o `SIN_RASTREO`.
+func sitio_de_ranura(elem: entero, x: entero) -> entero:
+    si x == 0:
+        devolver SIN_RASTREO
+    si elem == ELEM_LISTA:
+        si guarda_referencias(leer32(x + L_ELEM)) y leer32(x) < INMORTAL:
+            devolver leer32(x - 8)
+    sino si elem == ELEM_DICCIONARIO:
+        devolver leer32(x + DI_SITIO)
+    sino si elem == ELEM_ESTRUCTURA:
+        si leer32(leer32(x + O_DESCRIPTOR) + DE_CICLICO) == 2:
+            devolver leer32(x - 8)
+    devolver SIN_RASTREO
+
+# Con el rastreado del sitio `h`, al que otro guarda una referencia: en el modo 0 se le resta de la cuenta; en el
+# 1, se queda (y habrá que recorrerlo).
+func visitar_hijo(h: entero, modo: entero):
+    si h == SIN_RASTREO:
+        devolver
+    c = registro + h * 8 + 4
+    si modo == 0:
+        si leer32(c) == 0:
+            ciclos_incoherente = 1
+        sino:
+            poner32(c, leer32(c) - 1)
+    sino si leer32(c) != R_VIVO:
+        poner32(c, R_VIVO)
+        poner32(tira_hueco(ciclos_pila, 4), h)
+
+# Pasa por todo lo rastreado a lo que la entrada `e` guarda una referencia.
+func visitar(e: entero, modo: entero):
+    tipo_r = bits_y(e, 3)
+    p = e - tipo_r
+    si tipo_r == R_LISTA:
+        elem = leer32(p + L_ELEM)
+        datos = leer32(p + L_DATOS)
+        para i en rango(leer32(p + L_LARGO)):
+            visitar_hijo(sitio_de_ranura(elem, leer64(datos + i * 8)), modo)
+    sino si tipo_r == R_DIC:
+        elem = leer64(p + DI_ELEM)
+        entradas = leer32(p + DI_ENTRADAS)
+        para i en rango(leer32(p + DI_USADAS)):
+            entrada = entradas + i * ENTRADA
+            si leer32(entrada + 20) != 0:
+                visitar_hijo(sitio_de_ranura(elem, leer64(entrada + 8)), modo)
+    sino:
+        d = leer32(p + O_DESCRIPTOR)
+        campos = leer32(d + DE_CAMPOS)
+        para i en rango(campos_de(d)):
+            elem = leer64(campos + i * CAMPO + 8)
+            si guarda_referencias(elem):
+                visitar_hijo(sitio_de_ranura(elem, leer64(p + O_CAMPOS + i * 8)), modo)
+
+# Suelta todo lo que guarda la entrada `e` y la deja vacía.
+func vaciar_rastreado(e: entero):
+    tipo_r = bits_y(e, 3)
+    p = e - tipo_r
+    si tipo_r == R_LISTA:
+        elem = leer32(p + L_ELEM)
+        datos = leer32(p + L_DATOS)
+        n = leer32(p + L_LARGO)
+        poner32(p + L_LARGO, 0)
+        para i en rango(n):
+            soltar_ranura(elem, leer64(datos + i * 8))
+    sino si tipo_r == R_DIC:
+        elem = leer64(p + DI_ELEM)
+        entradas = leer32(p + DI_ENTRADAS)
+        n = leer32(p + DI_USADAS)
+        poner32(p + DI_USADAS, 0)
+        poner32(p + DI_HUECOS, 0)
+        si leer32(p + DI_CASILLAS) > 0:
+            llenar_memoria(leer32(p + DI_INDICE), 0, leer32(p + DI_CASILLAS) * 4)
+        para i en rango(n):
+            entrada = entradas + i * ENTRADA
+            si leer32(entrada + 20) != 0:
+                soltar_clave(p, leer64(entrada))
+                soltar_ranura(elem, leer64(entrada + 8))
+    sino:
+        d = leer32(p + O_DESCRIPTOR)
+        campos = leer32(d + DE_CAMPOS)
+        para i en rango(campos_de(d)):
+            elem = leer64(campos + i * CAMPO + 8)
+            si elem == ELEM_TEXTO o guarda_referencias(elem):
+                ranura = p + O_CAMPOS + i * 8
+                x = leer64(ranura)
+                poner64(ranura, 0)
+                si x != 0:
+                    soltar_ranura(elem, x)
+
+# Libera los datos que solo se sostienen entre sí. Devuelve cuántos objetos (de cualquier clase) se liberaron.
+func recoger_ciclos() -> entero:
+    ciclos_nuevos = 0
+    n = registro_n
+    para i en rango(n):
+        entrada = registro + i * 8
+        e = leer32(entrada)
+        poner32(entrada + 4, leer32(e - bits_y(e, 3)))
+    # Fuera las referencias que vienen de otros rastreados.
+    ciclos_incoherente = 0
+    para i en rango(n):
+        visitar(leer32(registro + i * 8), 0)
+    si ciclos_incoherente != 0:
+        # Más referencias guardadas que contadas: algo está a medias. No se toca nada.
+        devolver 0
+    # Los que aún tienen cuenta, y todo lo que se alcanza desde ellos, se quedan.
+    tira_vaciar(ciclos_pila)
+    para i en rango(n):
+        c = registro + i * 8 + 4
+        si leer32(c) != 0:
+            poner32(c, R_VIVO)
+            poner32(tira_hueco(ciclos_pila, 4), i)
+    mientras leer32(ciclos_pila + 4) > 0:
+        usado = leer32(ciclos_pila + 4) - 4
+        poner32(ciclos_pila + 4, usado)
+        visitar(leer32(registro + leer32(leer32(ciclos_pila) + usado) * 8), 1)
+    tira_vaciar(ciclos_basura)
+    para i en rango(n):
+        entrada = registro + i * 8
+        si leer32(entrada + 4) != R_VIVO:
+            poner32(tira_hueco(ciclos_basura, 4), leer32(entrada))
+    cuantos = bits_der(leer32(ciclos_basura + 4), 2)
+    si cuantos == 0:
+        ciclos_espera = minimo(ciclos_espera * 2, ESPERA_MAXIMA)
+    sino:
+        ciclos_espera = 1
+    ciclos_umbral = maximo(n - cuantos, UMBRAL_MINIMO) * ciclos_espera
+    si cuantos == 0:
+        devolver 0
+    antes = vivos
+    recogiendo = sin_recoger
+    sin_recoger = 1
+    basura = leer32(ciclos_basura)
+    # Se sujetan con una referencia más, para que ninguno se libere mientras se vacían.
+    para k en rango(cuantos):
+        e = leer32(basura + k * 4)
+        p = e - bits_y(e, 3)
+        poner32(p, leer32(p) + 1)
+    para k en rango(cuantos):
+        vaciar_rastreado(leer32(basura + k * 4))
+    para k en rango(cuantos):
+        e = leer32(basura + k * 4)
+        tipo_r = bits_y(e, 3)
+        p = e - tipo_r
+        si tipo_r == R_LISTA:
+            rau_lista_soltar(p)
+        sino si tipo_r == R_DIC:
+            rau_dic_soltar(p)
+        sino:
+            # Sus campos ya están sueltos (y a cero): solo queda el bloque.
+            cuenta = leer32(p) - 1
+            poner32(p, cuenta)
+            si cuenta == 0:
+                liberar_objeto(p)
+    sin_recoger = recogiendo
+    devolver antes - vivos
+
+# Se recoge solo cuando desde la última vez se han creado bastantes rastreados (`ciclos_umbral`: tantos como
+# quedaron vivos entonces, y al menos `UMBRAL_MINIMO`, por la espera): así el trabajo de recoger crece como mucho
+# al ritmo del de crear. Lo llama `rau_estructura_nueva` cuando toca.
+func recoger_si_toca():
+    si sin_recoger == 0:
+        recoger_ciclos()
+
+# `liberar_ciclos()`
+func rau_lib_liberar_ciclos(ctx: entero) -> entero:
+    si sin_recoger != 0:
+        devolver 0
+    devolver recoger_ciclos()

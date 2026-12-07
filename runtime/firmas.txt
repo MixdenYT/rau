@@ -1,0 +1,133 @@
+# Las funciones que un programa de Rau espera de su runtime, con sus tipos de WebAssembly: lo que tiene que
+# exportar el runtime escrito en Rau (`runtime/`). Para añadirle una función, se añade aquí su línea.
+# (`herramientas/runtime-wasm.sh` lo rehace a partir del runtime de referencia, el de Rust.)
+
+rau_abs_entero(i32, i64) -> i64
+rau_acos(f64) -> f64
+rau_asen(f64) -> f64
+rau_atan(f64) -> f64
+rau_atan2(f64, f64) -> f64
+rau_comparar_textos(i32, i32, i64) -> i64
+rau_concatenar(i32, i32) -> i32
+rau_cos(f64) -> f64
+rau_dic_largo(i32) -> i64
+rau_dic_nuevo(i64, i64) -> i32
+rau_dic_obtener(i32, i32, i64) -> i64
+rau_dic_poner(i32, i32, i64, i64)
+rau_dic_retener(i32)
+rau_dic_soltar(i32)
+rau_error_indice(i32, i64, i64)
+rau_error_sin_valor(i32)
+rau_estructura_nueva(i32) -> i32
+rau_estructura_retener(i32)
+rau_estructura_soltar(i32)
+rau_imprimir_booleano(i32, i64)
+rau_imprimir_decimal(i32, f64)
+rau_imprimir_dic(i32, i32)
+rau_imprimir_entero(i32, i64)
+rau_imprimir_espacio(i32)
+rau_imprimir_estructura(i32, i32)
+rau_imprimir_fin(i32)
+rau_imprimir_lista(i32, i32)
+rau_imprimir_texto(i32, i32)
+rau_leer(i32, i32) -> i32
+rau_lib_agregar_archivo(i32, i32, i32) -> i64
+rau_lib_ahora(i32) -> i64
+rau_lib_aleatorio(i32) -> i64
+rau_lib_aleatorio_entre(i32, i64, i64) -> i64
+rau_lib_argumentos(i32) -> i32
+rau_lib_borrar_archivo(i32, i32) -> i64
+rau_lib_bytes(i32, i32) -> i32
+rau_lib_claves(i32, i32) -> i32
+rau_lib_contiene_lista(i32, i32, i64) -> i64
+rau_lib_contiene_texto(i32, i32, i32) -> i64
+rau_lib_crear_carpeta(i32, i32) -> i64
+rau_lib_crear_fecha(i32, i64, i64, i64, i64, i64, i64) -> i64
+rau_lib_dividir(i32, i32, i32) -> i32
+rau_lib_ejecutar_programa(i32, i32, i32) -> i64
+rau_lib_entorno(i32, i32) -> i32
+rau_lib_es_alfanumerico(i32, i64) -> i64
+rau_lib_es_letra(i32, i64) -> i64
+rau_lib_escribir_archivo(i32, i32, i32) -> i64
+rau_lib_escribir_bytes(i32, i32, i32) -> i64
+rau_lib_esperar(i32, i64) -> i64
+rau_lib_existe_archivo(i32, i32) -> i64
+rau_lib_formatear_fecha(i32, i64, i32) -> i32
+rau_lib_formatear_fecha_en(i32, i64, i32, i64) -> i32
+rau_lib_http_obtener(i32, i32) -> i32
+rau_lib_http_pedir(i32, i32, i32, i32, i32) -> i32
+rau_lib_imprimir_error(i32, i32) -> i64
+rau_lib_invertir(i32, i32) -> i64
+rau_lib_largo_texto(i32, i32) -> i64
+rau_lib_leer_archivo(i32, i32) -> i32
+rau_lib_leer_bytes(i32, i32) -> i32
+rau_lib_leer_entrada(i32, i64) -> i32
+rau_lib_liberar_ciclos(i32) -> i64
+rau_lib_mayusculas(i32, i32) -> i32
+rau_lib_minusculas(i32, i32) -> i32
+rau_lib_modificado_archivo(i32, i32) -> i64
+rau_lib_ordenar(i32, i32) -> i64
+rau_lib_quitar(i32, i32, i64) -> i64
+rau_lib_recortar(i32, i32) -> i32
+rau_lib_reemplazar(i32, i32, i32, i32) -> i32
+rau_lib_sacar(i32, i32) -> i64
+rau_lib_salir(i32, i64) -> i64
+rau_lib_semilla(i32, i64) -> i64
+rau_lib_tamano_archivo(i32, i32) -> i64
+rau_lib_tcp_aceptar(i32, i64) -> i64
+rau_lib_tcp_cerrar(i32, i64) -> i64
+rau_lib_tcp_enviar(i32, i64, i32) -> i64
+rau_lib_tcp_enviar_archivo(i32, i64, i32) -> i64
+rau_lib_tcp_enviar_archivo_gzip(i32, i64, i32) -> i64
+rau_lib_tcp_escuchar(i32, i64) -> i64
+rau_lib_tcp_esperar(i32, i64, i64) -> i64
+rau_lib_tcp_leer(i32, i64) -> i32
+rau_lib_tcp_puerto(i32, i64) -> i64
+rau_lib_texto_de_bytes(i32, i32, i64, i64) -> i32
+rau_lib_tiene(i32, i32, i64) -> i64
+rau_lib_unir(i32, i32, i32) -> i32
+rau_lib_valores(i32, i32) -> i32
+rau_lista_agregar(i32, i32, i64)
+rau_lista_extender(i32, i32, i32, i64)
+rau_lista_nueva(i64, i64) -> i32
+rau_lista_push(i32, i64)
+rau_lista_retener(i32)
+rau_lista_soltar(i32)
+rau_listas_concatenar(i32, i32, i64) -> i32
+rau_piso(i32, f64) -> i64
+rau_pot_decimal(i32, f64, f64) -> f64
+rau_pot_entero(i32, i64, i64) -> i64
+rau_raiz(i32, f64) -> f64
+rau_redondear(i32, f64) -> i64
+rau_retener(i32)
+rau_sen(f64) -> f64
+rau_soltar(i32)
+rau_tan(f64) -> f64
+rau_techo(i32, f64) -> i64
+rau_texto_a_decimal(i32, i32) -> f64
+rau_texto_a_entero(i32, i32) -> i64
+rau_texto_de_booleano(i64) -> i32
+rau_texto_de_decimal(f64) -> i32
+rau_texto_de_dic(i32) -> i32
+rau_texto_de_entero(i64) -> i32
+rau_texto_de_enum(i32, i64) -> i32
+rau_texto_de_estructura(i32) -> i32
+rau_texto_de_lista(i32) -> i32
+rau_valores_iguales(i32, i64, i64, i64, i64) -> i64
+rau_wasm_ctx() -> i32
+rau_wasm_descriptor(i32, i32) -> i32
+rau_wasm_descriptor_campo(i32, i32, i32, i64)
+rau_wasm_descriptor_variante(i32, i32, i32, i32, i32)
+rau_wasm_disposicion() -> i32
+rau_wasm_fallar(i32, i32, i32)
+rau_wasm_fuentes(i32, i32)
+rau_wasm_liberar(i32, i32)
+rau_wasm_limpiar_error(i32)
+rau_wasm_literal(i32, i32) -> i32
+rau_wasm_mensaje(i32) -> i32
+rau_wasm_mensaje_puntero() -> i32
+rau_wasm_reservar(i32) -> i32
+rau_wasm_texto(i32, i32) -> i32
+rau_wasm_texto_largo(i32) -> i32
+rau_wasm_texto_puntero(i32) -> i32
+rau_wasm_vivos() -> i64

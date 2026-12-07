@@ -2101,8 +2101,11 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
         sino si op == 176:
             # i64.trunc_f64_s: fcvtzs x, d
             a64_unaria(t, 2658664448, 0)
-        sino si op == 185:
-            # f64.convert_i64_s: scvtf d, x
+        sino si op == 184 o op == 185:
+            # f64.convert_i64_s: scvtf d, x (con un i32 sin signo, `decimal(booleano)`, vale igual: tiene la mitad
+            # alta a cero)
+            si op == 184:
+                a64_concretar_cc(t)
             a64_unaria(t, 2657222656, 1)
         sino si op == 189:
             # i64.reinterpret_f64: fmov x, d
@@ -3031,7 +3034,7 @@ func compilar_arm64(programa: lista[entero], runtime: lista[entero], errores: li
     si sin_bibliotecas(prog) != "":
         agregar(errores, sin_bibliotecas(prog))
         devolver sin_bytes()
-    nat = Nativo([], rt, {}, [], [], errores, [], {}, [], [], {}, {}, {}, verdadero, [], [], [], [], [], -1, -1)
+    nat = Nativo([], rt, {}, [], [], errores, [], {}, [], [], {}, {}, {}, verdadero, [], [], [], [], [], -1, -1, -1, frias_nuevas())
     # Los datos, como en `compilar_nativo`: las páginas de memoria, los textos de los errores, las globales y los
     # segmentos.
     datos = sin_bytes()
@@ -3120,7 +3123,7 @@ func compilar_arm64(programa: lista[entero], runtime: lista[entero], errores: li
     a64_mov_const(c, 0, 1, verdadero)
     a64_al_sistema(nat, SC_EXIT)
     a64_parchear(c, sin_error, largo(c))
-    # Sin error: si quedan datos que se apuntan en círculo (`rau_wasm_vivos`), se avisa con cuántos.
+    # Sin error: si queda algo sin liberar (`rau_wasm_vivos`), se avisa con cuánto.
     a64_bl_exportada(nat, rt, "rau_wasm_vivos")
     sin_fugas = a64_cbz(c, 0, falso, verdadero)
     a64_mov(c, 20, 0, verdadero)

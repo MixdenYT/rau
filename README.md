@@ -4,7 +4,7 @@
 
 **Un lenguaje de programación en español, con la sencillez de Python y la velocidad de un lenguaje compilado.**
 
-[![CI](https://github.com/MixdenYT/ara/actions/workflows/ci.yml/badge.svg)](https://github.com/MixdenYT/ara/actions/workflows/ci.yml)
+[![CI](https://github.com/MixdenYT/rau/actions/workflows/ci.yml/badge.svg)](https://github.com/MixdenYT/rau/actions/workflows/ci.yml)
 ![Versión](https://img.shields.io/badge/versión-0.4.0-blue)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 ![Autoalojado](https://img.shields.io/badge/compilador-escrito%20en%20Ara-orange)
@@ -61,15 +61,25 @@ Python es el lenguaje más querido para aprender y para escribir rápido, pero t
 **🩺 Errores que te enseñan.** Rau muestra *todos* los errores a la vez, en español, apuntando al lugar exacto:
 
 ```
-Error: no se puede usar `+` entre texto y entero
-   ╭─[ ejemplos/errores.rau:6:10 ]
-   │
- 6 │ imprimir("Edad: " + edad)
-   │          ───────┬───────
-   │                 ╰───────── tipos incompatibles
-   │
-   │ Help: inserta el valor dentro del texto, por ejemplo: `"edad: {edad}"`
-───╯
+error: no se puede usar `+` entre texto y entero
+  --> ejemplos/errores.rau:6:10
+  |
+6 | imprimir("Edad: " + edad)
+  |          ^^^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: inserta el valor dentro del texto, por ejemplo: `"edad: {edad}"`
+```
+
+Y cuando el fallo es una errata o una costumbre de otro lenguaje, te dice qué escribir:
+
+```
+error: la función `imprimr` no existe
+  = ayuda: ¿quisiste decir `imprimir`?
+
+error: se esperaba `:` antes del bloque, pero se encontró `=`
+  = ayuda: para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor
+
+error: se esperaba el final de la línea, pero se encontró `x`
+  = ayuda: en Rau, `while` se escribe `mientras`
 ```
 
 **🔒 Seguro por defecto.** Ni conversiones mágicas a verdadero/falso (`si x:` exige un booleano), ni variables que cambian de tipo, ni desbordamientos silenciosos. La aritmética decimal y la trigonometría dan el mismo resultado, bit a bit, en el JIT, en WebAssembly y en código máquina.
@@ -97,7 +107,7 @@ Todas las salidas coinciden con las de Python hasta el último decimal. Para rep
 
 ### Frente a Rust
 
-[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (17 nov 2026, callgrind), Rau ejecuta de media geométrica **1,32× las instrucciones de Rust**, y 1,23× frente a Rust con comprobación de desbordamiento, que es lo que Rau hace siempre. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust. Donde más se aleja es donde Rust guarda estructuras por valor, algo que Rau todavía no tiene. Detalle por programa en [`bench/README.md`](bench/README.md).
+[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (7 dic 2026, el mejor de 15, 17 programas), de media geométrica Rau tarda **0,95× lo que Rust**: un 5 % más rápido, comprobando además cada suma, cada producto y cada índice. Frente a Rust con comprobación de desbordamiento (`-C overflow-checks=on`), que es lo que Rau hace siempre, tarda 0,84× (un 16 % más rápido); en instrucciones ejecuta 1,21× las de Rust. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust; donde más se aleja es donde Rust guarda estructuras por valor o desenrolla y vectoriza bucles. Detalle por programa en [`bench/README.md`](bench/README.md).
 
 Cómo se eligió el motor: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md). Por qué no hay backend LLVM: [`docs/LLVM.md`](docs/LLVM.md).
 
@@ -120,19 +130,35 @@ Ejemplos: [`ventana_triangulo.rau`](ejemplos/ventana_triangulo.rau) (ventana Win
 
 ## Instalación
 
-Necesitas [Rust](https://rustup.rs) 1.85 o superior.
+En Linux (x86-64), una línea y sin instalar nada más: descarga la orden `rau` escrita en Rau (un ejecutable de unos 3 MB, sin dependencias) de la última publicación y la deja en `~/.local/bin`.
 
 ```bash
-git clone https://github.com/MixdenYT/ara.git
+curl -fsSL https://raw.githubusercontent.com/MixdenYT/rau/main/instalar.sh | sh
+```
+
+Para Windows y macOS, los paquetes de cada [publicación](https://github.com/MixdenYT/rau/releases). Y desde las fuentes, con [Rust](https://rustup.rs) 1.85 o superior (así tienes además el intérprete con JIT):
+
+```bash
+git clone https://github.com/MixdenYT/rau.git
 cd rau
 cargo install --path crates/rau_cli
 ```
 
 En Windows ARM64, compila con `--target x86_64-pc-windows-msvc`: una dependencia necesita clang para ARM64. El binario x64 corre emulado.
 
+### Sin Rust
+
+La orden `rau` también está escrita en Rau ([`compilador/orden.rau`](compilador/README.md#rau-sin-rust)) y se compila a sí misma a código máquina: ese ejecutable (unos 3 MB, sin dependencias) comprueba, compila, da formato, instala dependencias y (en Linux) ejecuta programas sin Rust ni ninguna otra herramienta. Las publicaciones lo llevan como `rau-propio` (Linux y Windows x64), y con él se rehace desde las fuentes:
+
+```bash
+rau-propio compilar compilador/orden.rau -o rau
+```
+
+Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. Y con una `rau-propio` ya hecha (la de una publicación) no hace falta Rust ni Node para nada de eso: `sh herramientas/sin-rust.sh rau-propio` rehace el runtime y la orden a partir de sus fuentes en Rau, y sale el mismo ejecutable byte a byte; `sh herramientas/probar-sin-rust.sh` la prueba (los ejemplos y los programas de `bench/` contra sus salidas guardadas, también en WebAssembly, y el punto fijo). Los servidores TCP (`tcp_*`) funcionan en esos ejecutables en Linux: [`sitio_mixden/servidor.rau`](sitio_mixden/servidor.rau) compilado con `rau-propio` sirve la web sin nada de Rust. El servidor para editores (`rau lsp`) también está escrito en Rau ([`compilador/lsp.rau`](compilador/lsp.rau)); lo único que sigue solo en la orden de Rust es el intérprete con JIT (y `rau lsp` en Windows).
+
 ### Binarios y editor
 
-Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `rau` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación. Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
+Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `rau` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación, y suelta la `rau` sin Rust (`rau-propio-linux-x86_64` y `rau-propio-windows-x86_64.exe`), que es lo que descarga [`instalar.sh`](instalar.sh). Con ella una imagen de Docker no necesita compilar Rust: [`sitio_mixden/Dockerfile.sin-rust`](sitio_mixden/Dockerfile.sin-rust). Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
 
 ## Uso
 
@@ -147,11 +173,11 @@ rau lsp                            # servidor de lenguaje para editores
 rau --tiempo bench/primos.rau      # ver cuánto tarda cada fase
 ```
 
-Para generar un ejecutable con el backend propio se usa el compilador escrito en Rau. Las órdenes le llegan por la entrada estándar (en Windows, desde Git Bash):
+La `rau` sin Rust (la del instalador, o `rau-propio` en los paquetes) tiene las mismas órdenes y genera los ejecutables con el backend propio, sin Cranelift; con `-o programa.exe` sale un ejecutable de Windows desde cualquier sistema:
 
 ```bash
-R=crates/rau_wasm/runtime/rau_runtime.wasm
-printf "runtime $R\nwasm programa.rau p.wasm\nnativo p.wasm $R programa.exe\n" | rau compilador/rau.rau
+rau compilar programa.rau                  # ./programa (Linux)
+rau compilar programa.rau -o programa.exe  # para Windows
 ```
 
 Detalles en [`compilador/README.md`](compilador/README.md).
@@ -229,7 +255,7 @@ Hay dos implementaciones del mismo lenguaje, y las pruebas exigen que coincidan:
   | [`rau_interprete`](crates/rau_interprete) | JIT con Cranelift y un motor de referencia de closures para verificarlo |
   | [`rau_runtime`](crates/rau_runtime) | Runtime de referencia: textos, listas, diccionarios y objetos con conteo de referencias, y la biblioteca estándar |
   | [`rau_wasm`](crates/rau_wasm) | HIR a WebAssembly y el cargador de JavaScript ([`docs/WASM.md`](docs/WASM.md)) |
-  | [`rau_web`](crates/rau_web) | El compilador entero compilado a WebAssembly, que es el que usa el editor de Falcon Engine |
+  | [`rau_web`](crates/rau_web) | El compilador entero compilado a WebAssembly, que es el que usa el editor de Falcon Engine (el escrito en Rau hace lo mismo sin Rust: [`compilador/web.rau`](compilador/web.rau)) |
   | [`rau_lsp`](crates/rau_lsp), [`rau_paquetes`](crates/rau_paquetes), [`rau_cli`](crates/rau_cli) | Servidor de lenguaje, `rau.toml` y la orden `rau` |
 
 - **El compilador en Rau** ([`compilador/`](compilador/README.md)):
@@ -265,7 +291,7 @@ Detalles en [`ROADMAP.md`](ROADMAP.md).
 ## Contribuir
 
 ```bash
-cargo test --release   # 233 pruebas
+cargo test --release   # 239 pruebas
 ```
 
 Las pruebas cubren:
