@@ -30,7 +30,11 @@ jobs:
         with:
           path: web/sitio
 
+  # Solo publica si GitHub Pages está activado (Settings → Pages → Source: GitHub Actions) y el repositorio tiene la
+  # variable PUBLICAR_WEB con el valor `true` (Settings → Secrets and variables → Actions → Variables). Sin ella, el
+  # sitio se construye y se comprueban sus enlaces, pero no se intenta publicar.
   publicar:
+    if: vars.PUBLICAR_WEB == 'true'
     needs: construir
     runs-on: ubuntu-latest
     environment:
