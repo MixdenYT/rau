@@ -289,7 +289,7 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 
 - **Entrada y salida:** `imprimir`, `leer`.
 - **Conversión:** `texto`, `entero`, `decimal`.
-- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`.
+- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
 - **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
 - **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`.
 - **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`.

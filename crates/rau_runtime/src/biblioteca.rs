@@ -179,7 +179,9 @@ pub fn potencia_entero(a: i64, b: i64) -> Result<i64, String> {
 }
 
 pub fn potencia_decimal(a: f64, b: f64) -> Result<f64, String> {
-    let r = a.powf(b);
+    // La de fdlibm, como la trigonometría: `f64::powf` usa la del sistema, que no da lo mismo en todos (el último
+    // dígito puede cambiar de Linux a Windows, y respecto a WebAssembly y al runtime escrito en Rau).
+    let r = libm::pow(a, b);
     if r.is_nan() && !a.is_nan() && !b.is_nan() {
         return Err(format!("{} elevado a {} no es un número real", formatear_decimal(a), formatear_decimal(b)));
     }

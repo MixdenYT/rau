@@ -31,9 +31,15 @@ const azar = (n) => {
 };
 const uno = (lista) => lista[azar(lista.length)];
 
-const ENTEROS = ['0', '1', '-1', '2', '3', '7', '10', '-5', '64', '65', '127', '128', '241', '255', '256', '1000', '-128', '65536', '128512', '1000000', '2147483648', '9223372036854775807', '-9223372036854775807', '(-9223372036854775807 - 1)'];
-const DECIMALES = ['0.0', '-0.0', '1.0', '0.5', '-0.5', '1.5', '2.5', '-2.5', '3.14159', '0.1', '1e10', '1e15', '1e16', '1e17', '1.5e-5', '1e-7', '1e300', '-1e300', '1e-320', '123456789.125', '9007199254740993.0', '0.30000000000000004', '9.223372036854775e18', '-9.3e18'];
-const TEXTOS = ['""', '"a"', '"hola"', '"Hola Mundo"', '"Ñandú"', '"ÁRBOL ñu"', '" x "', '"\\t fin\\n"', '"12"', '"-3"', '"+7"', '" 42 "', '"3.5"', '"-0.25"', '"1e5"', '".5"', '"5."', '"nan"', '"inf"', '"-Infinity"', '"0x10"', '"1_000"', '"99999999999999999999"', '"9223372036854775807"', '"a,b,,c"', '",,"', '"😀é"', '"日本語"', '"aaa"', '"ß"', '"ǆ"', '"%Y-%m-%d %H:%M:%S"', '"%A %j %u %B %z %%"', '"%q %"', '"UTC"', '"es"', '"{{}}"'];
+const ENTEROS_TODOS = ['0', '1', '-1', '2', '3', '7', '10', '-5', '64', '65', '127', '128', '241', '255', '256', '1000', '-128', '65536', '128512', '1000000', '2147483648', '9223372036854775807', '-9223372036854775807', '(-9223372036854775807 - 1)'];
+const DECIMALES_TODOS = ['0.0', '-0.0', '1.0', '0.5', '-0.5', '1.5', '2.5', '-2.5', '3.14159', '0.1', '1e10', '1e15', '1e16', '1e17', '1.5e-5', '1e-7', '1e300', '-1e300', '1e-320', '123456789.125', '9007199254740993.0', '0.30000000000000004', '9.223372036854775e18', '-9.3e18'];
+const TEXTOS_TODOS = ['""', '"a"', '"hola"', '"Hola Mundo"', '"Ñandú"', '"ÁRBOL ñu"', '" x "', '"\\t fin\\n"', '"12"', '"-3"', '"+7"', '" 42 "', '"3.5"', '"-0.25"', '"1e5"', '".5"', '"5."', '"nan"', '"inf"', '"-Infinity"', '"0x10"', '"1_000"', '"99999999999999999999"', '"9223372036854775807"', '"a,b,,c"', '",,"', '"😀é"', '"日本語"', '"aaa"', '"ß"', '"ǆ"', '"%Y-%m-%d %H:%M:%S"', '"%A %j %u %B %z %%"', '"%q %"', '"UTC"', '"es"', '"{{}}"'];
+// La mitad de los programas son «tranquilos»: con valores corrientes, para que lleguen al final sin fallar y
+// ejerciten lo que viene después de la primera sentencia.
+const ENTEROS_TRANQUILOS = ['0', '1', '2', '3', '7', '10', '-1', '-5', '65', '100'];
+const DECIMALES_TRANQUILOS = ['0.0', '1.0', '0.5', '-0.5', '1.5', '2.5', '3.14159', '0.1', '100.0', '1e10'];
+const TEXTOS_TRANQUILOS = ['""', '"a"', '"hola"', '"Hola Mundo"', '"Ñandú"', '"12"', '"-3"', '"3.5"', '"a,b,,c"', '"😀é"', '"%Y-%m-%d"'];
+let ENTEROS = ENTEROS_TODOS, DECIMALES = DECIMALES_TODOS, TEXTOS = TEXTOS_TODOS;
 /** Una expresión del tipo pedido: e(ntero), d(ecimal), t(exto), b(ooleano), E, D, T (listas) o M (diccionario). */
 function expr(tipo, hondo, vars) {
   const propias = vars.filter((v) => v.tipo === tipo);
@@ -54,7 +60,7 @@ function expr(tipo, hondo, vars) {
         () => `crear_fecha(${uno(['2024', '1970', '1969', '1', '9999', '2023', '-1', '0'])}, ${uno(['1', '2', '12', '13', '0'])}, ${uno(['1', '28', '29', '30', '31', '32', '0'])}, ${uno(['0', '23', '24', '-1'])}, ${uno(['0', '59', '60'])}, ${uno(['0', '59', '60'])})`,
         () => `(-${x('e')})`,
         () => `doble(${x('e')})`, () => `suma(${x('E')})`, () => `${x('P')}.x`, () => `${x('P')}.otros[${x('e')}]`, () => `largo(${x('P')}.otros)`,
-        () => `entero(color(${x('e')}))`, () => `hondo(${uno(['0', '5', '100', '9000', '11000', '-1'])})`, () => `mover(${x('P')}, ${x('e')}).x`,
+        () => `entero(color(${x('e')}))`, () => `${x('L')}[${x('e')}][${x('e')}]`, () => `largo(${x(uno(['L', 'N', 'Q']))})`, () => `${x('Q')}[${x('e')}].x`, () => `${x('C')}.punto.x`, () => `entero(${x('C')}.color)`, () => `suma(${x('L')}[${x('e')}])`, () => `hondo(${uno(['0', '5', '100', '9000', '11000', '-1'])})`, () => `mover(${x('P')}, ${x('e')}).x`,
       ])();
     case 'd':
       if (hoja) return uno(DECIMALES);
@@ -64,7 +70,7 @@ function expr(tipo, hondo, vars) {
         () => `raiz(${x('d')})`, () => `abs(${x('d')})`, () => `potencia(${x('d')}, ${x('d')})`, () => `potencia(${x('e')}, ${x('d')})`, () => `potencia(${x('e')}, -${uno(['1', '2', '3'])})`,
         () => `minimo(${x('d')}, ${x('d')})`, () => `maximo(${x('d')}, ${x('e')})`,
         () => `${uno(['sen', 'cos', 'tan', 'asen', 'acos', 'atan'])}(${x('d')})`, () => `atan2(${x('d')}, ${x('d')})`,
-        () => `${x('D')}[${x('e')}]`, () => uno(['PI', 'E']), () => `(-${x('d')})`, () => `${x('P')}.y`, () => `area(Forma.circulo(${x('d')}))`, () => `area(Forma.rect(${x('d')}, ${x('e')}))`, () => 'area(Forma.nada)',
+        () => `${x('D')}[${x('e')}]`, () => uno(['PI', 'E']), () => `(-${x('d')})`, () => `${x('P')}.y`, () => `area(Forma.circulo(${x('d')}))`, () => `area(Forma.rect(${x('d')}, ${x('e')}))`, () => 'area(Forma.nada)', () => `${x('C')}.saldo`, () => `${x('C')}.ingresar(${x('d')})`, () => `${x('C')}.ultimo()`, () => `${x('Q')}[${x('e')}].y`,
       ])();
     case 't':
       if (hoja) return uno(TEXTOS);
@@ -77,7 +83,7 @@ function expr(tipo, hondo, vars) {
         () => `formatear_fecha(${x('e')}, ${x('t')})`, () => `formatear_fecha_en(${x('e')}, ${x('t')}, ${uno(['0', '60', '-90', '720', '840', '841', '-721', '1440'])})`,
         () => `sacar(${x('T')})`,
         () => `mezcla(${x('t')}, ${uno(['0', '1', '3', '25', x('e')])})`, () => `${x('P')}.nombre`, () => `texto(${x('P')})`, () => `texto(color(${x('e')}))`,
-        () => `texto(Forma.rect(${x('d')}, ${x('e')}))`, () => `texto([Forma.nada, Forma.circulo(${x('d')})])`, () => `texto([${x('P')}, ${x('P')}])`,
+        () => `texto(Forma.rect(${x('d')}, ${x('e')}))`, () => `texto([Forma.nada, Forma.circulo(${x('d')})])`, () => `texto([${x('P')}, ${x('P')}])`, () => `texto(${x(uno(['L', 'N', 'Q', 'C']))})`, () => `${x('N')}[${x('e')}]`, () => `${x('C')}.titular`, () => `${x('C')}.punto.nombre`,
       ])();
     case 'b':
       if (hoja) return uno(['verdadero', 'falso']);
@@ -87,16 +93,24 @@ function expr(tipo, hondo, vars) {
         () => `contiene(${x('t')}, ${x('t')})`, () => `contiene(${x('E')}, ${x('e')})`, () => `contiene(${x('T')}, ${x('t')})`, () => `contiene(${x('D')}, ${x('d')})`,
         () => `tiene(${x('M')}, ${x('t')})`, () => `(no ${x('b')})`, () => `(${x('b')} ${uno(['y', 'o'])} ${x('b')})`,
         () => `es_letra(${x('e')})`, () => `es_alfanumerico(${x('e')})`, () => `(${x('d')} == ${x('e')})`,
-        () => `(color(${x('e')}) == Color.${uno(['rojo', 'verde', 'azul'])})`, () => `(${x('P')} == ${x('P')})`,
+        () => `(color(${x('e')}) == Color.${uno(['rojo', 'verde', 'azul'])})`, () => `(${x('P')} == ${x('P')})`, () => `(${x('L')} == ${x('L')})`, () => `(${x('Q')} != ${x('Q')})`, () => `tiene(${x('N')}, ${x('e')})`, () => `(${x('C')}.punto == ${x('P')})`,
       ])();
     case 'E':
       if (hoja) return `[${Array.from({ length: azar(5) }, () => uno(ENTEROS)).join(', ')}]`.replace('[]', 'bytes("")');
-      return uno([() => `bytes(${x('t')})`, () => `(${x('E')} + ${x('E')})`, () => `valores(${x('M')})`, () => `[${x('e')}, ${x('e')}]`])();
+      return uno([() => `bytes(${x('t')})`, () => `(${x('E')} + ${x('E')})`, () => `valores(${x('M')})`, () => `[${x('e')}, ${x('e')}]`, () => `${x('L')}[${x('e')}]`, () => `claves(${x('N')})`, () => `${x('P')}.otros`])();
     case 'D':
       return `[${Array.from({ length: 1 + azar(4) }, () => (hoja ? uno(DECIMALES) : x('d'))).join(', ')}]`;
     case 'T':
       if (hoja) return `[${Array.from({ length: 1 + azar(4) }, () => uno(TEXTOS)).join(', ')}]`;
       return uno([() => `dividir(${x('t')}, ${x('t')})`, () => `(${x('T')} + ${x('T')})`, () => `claves(${x('M')})`, () => `[${x('t')}, ${x('t')}]`])();
+    case 'L':
+      return `[${Array.from({ length: 1 + azar(3) }, () => x('E')).join(', ')}]`;
+    case 'N':
+      return `{${Array.from({ length: 1 + azar(3) }, () => `${uno(ENTEROS)}: ${hoja ? uno(TEXTOS) : x('t')}`).join(', ')}}`;
+    case 'Q':
+      return `[${Array.from({ length: 1 + azar(3) }, () => x('P')).join(', ')}]`;
+    case 'C':
+      return `cuenta(${hoja ? uno(TEXTOS) : x('t')}, ${uno(['0', '1', '3', '9'])}, ${hoja ? uno(DECIMALES) : x('d')})`;
     case 'P':
       return `Punto(${hoja ? uno(ENTEROS) : x('e')}, ${hoja ? uno(DECIMALES) : x('d')}, ${hoja ? uno(TEXTOS) : x('t')}, ${hoja ? '[1, 2]' : x('E')})`;
     default:
@@ -107,12 +121,13 @@ function expr(tipo, hondo, vars) {
 /** Un programa: unas cuantas variables y sentencias que las usan y las cambian. */
 function programa() {
   const vars = [], lineas = [];
+  [ENTEROS, DECIMALES, TEXTOS] = azar(2) ? [ENTEROS_TODOS, DECIMALES_TODOS, TEXTOS_TODOS] : [ENTEROS_TRANQUILOS, DECIMALES_TRANQUILOS, TEXTOS_TRANQUILOS];
   const n = 2 + azar(7);
   for (let i = 0; i < n; i++) {
     const hondo = 1 + azar(3);
     switch (azar(10)) {
       case 0: case 1: case 2: {
-        const tipo = uno(['e', 'd', 't', 'b', 'E', 'D', 'T', 'M', 'P']);
+        const tipo = uno(['e', 'd', 't', 'b', 'E', 'D', 'T', 'M', 'P', 'L', 'N', 'Q', 'C']);
         const nombre = `v${vars.length}`;
         lineas.push(`${nombre} = ${expr(tipo, hondo, vars)}`);
         vars.push({ nombre, tipo });
@@ -131,6 +146,17 @@ function programa() {
       }
       case 4: {
         const dics = vars.filter((v) => v.tipo === 'M');
+        const anidadas = vars.filter((v) => 'LNQC'.includes(v.tipo));
+        if (anidadas.length > 0 && azar(2) === 0) {
+          const v = uno(anidadas), a = v.nombre;
+          lineas.push({
+            L: () => uno([`agregar(${a}[${expr('e', 0, vars)}], ${expr('e', 1, vars)})`, `${a}[${expr('e', 0, vars)}][${expr('e', 0, vars)}] ${uno(['=', '+=', '-=', '*='])} ${expr('e', 1, vars)}`, `agregar(${a}, ${expr('E', 1, vars)})`, `${a}[0] = ${a}[-1]`, `para fila en ${a}:\n    imprimir(suma(fila), fila)`]),
+            N: () => uno([`${a}[${expr('e', 0, vars)}] = ${expr('t', 1, vars)}`, `quitar(${a}, ${expr('e', 0, vars)})`, `${a}[${expr('e', 0, vars)}] += ${expr('t', 0, vars)}`, `para k en ${a}:\n    imprimir(k, ${a}[k])`]),
+            Q: () => uno([`agregar(${a}, ${expr('P', 1, vars)})`, `${a}[${expr('e', 0, vars)}].x += ${expr('e', 1, vars)}`, `${a}[${expr('e', 0, vars)}] = mover(${a}[${expr('e', 0, vars)}], 3)`, `para p en ${a}:\n    imprimir(p.nombre, p.x)`, `imprimir(sacar(${a}))`, `invertir(${a})`]),
+            C: () => uno([`imprimir(${a}.ingresar(${expr('d', 1, vars)}))`, `${a}.saldo ${uno(['=', '+=', '-=', '*=', '/='])} ${expr('d', 1, vars)}`, `${a}.punto = ${expr('P', 1, vars)}`, `${a}.punto.x += 1`, `${a}.color = color(${expr('e', 0, vars)})`, `imprimir(${a}.punto)`]),
+          }[v.tipo]());
+          break;
+        }
         const puntos = vars.filter((v) => v.tipo === 'P');
         if (puntos.length > 0 && azar(2) === 0) {
           const p = uno(puntos);
@@ -160,6 +186,17 @@ function programa() {
         lineas.push(`si ${expr('b', hondo, vars)}:\n    imprimir(${expr(uno(['e', 'd', 't']), hondo, vars)})\nsino:\n    imprimir(${expr(uno(['t', 'b', 'E']), hondo, vars)})`);
         break;
       case 7:
+        if (azar(3) === 0) {
+          const k = `k${lineas.length}`;
+          lineas.push(`${k} = ${uno(['0', '-3', '2'])}\nmientras ${k} < ${uno(['3', '6', expr('e', 0, vars)])} y ${k} < 8:\n    ${k} += 1\n    si ${expr('b', 1, vars)}:\n        continuar\n    imprimir(${k}, ${expr(uno(['e', 'd', 't']), 1, vars)})`);
+          break;
+        }
+        if (azar(3) === 0) {
+          // Un bucle paralelo: da lo mismo que uno normal, también cuando una vuelta falla.
+          const n = lineas.length, datos = `datos${n}`, salida = `salida${n}`;
+          lineas.push(`${datos} = ${expr('E', 1, vars)}\n${salida}: lista[entero] = []\npara i en rango(largo(${datos})):\n    agregar(${salida}, 0)\nparalelo para i en rango(largo(${datos})):\n    ${salida}[i] = ${uno([`${datos}[i] * ${uno(ENTEROS)}`, `${uno(ENTEROS)} // ${datos}[i]`, `${datos}[i] % (i - ${uno(['0', '1', '2'])})`, `doble(${datos}[i]) + hondo(i)`, `${datos}[largo(${datos}) - 1 - i] - ${datos}[i]`, `${datos}[i + ${uno(['0', '1', '-1'])}]`])}\nimprimir(${salida})`);
+          break;
+        }
         lineas.push(`para i en rango(${azar(2) ? uno(['0', '1', '3', '-2', expr('e', 0, vars)]) : uno(['0', '1', '3', '-2', '7']) + ', ' + uno(['2', '5', '-1'])}):\n    imprimir(i, ${expr(uno(['e', 't']), 1, vars)})\n    si i > 3:\n        romper`);
         break;
       default:
@@ -224,6 +261,36 @@ func mover(p: Punto, n: entero) -> Punto:
     p.x += n
     agregar(p.otros, n // 2)
     devolver p
+
+estructura Cuenta:
+    titular: texto
+    saldo: decimal
+    movimientos: lista[decimal]
+    punto: Punto
+    color: Color
+
+    func crear(este, titular: texto):
+        este.titular = mayusculas(titular)
+
+    func ingresar(este, cuanto: decimal) -> decimal:
+        agregar(este.movimientos, cuanto)
+        este.saldo += cuanto
+        si este.saldo > 1e15:
+            este.punto = Punto(largo(este.movimientos), este.saldo, este.titular, [])
+        devolver este.saldo
+
+    func ultimo(este) -> decimal:
+        devolver este.movimientos[-1]
+
+func cuenta(titular: texto, veces: entero, cuanto: decimal) -> Cuenta:
+    c = Cuenta(titular)
+    k = 0
+    mientras k < veces y k < 5:
+        k += 1
+        si k == 2:
+            continuar
+        c.ingresar(cuanto * k)
+    devolver c
 
 func hondo(n: entero) -> entero:
     si n <= 0:
