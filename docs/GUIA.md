@@ -386,6 +386,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `sacar(lista, indice)` | Quita el elemento de esa posición y lo devuelve; los siguientes se corren un sitio. `sacar(l, 0)` quita el primero y `sacar(l, -1)` el último |
 | `claves(d)`, `valores(d)` | Una lista nueva con las claves o los valores del diccionario |
 | `tiene(d, clave)`, `quitar(d, clave)` | ¿Existe la clave? (también `clave en d`) / la quita (error si no existe) |
+| `obtener(d, clave, por_defecto)` | El valor de la clave, o `por_defecto` si no está: `veces[p] = obtener(veces, p, 0) + 1` cuenta sin comprobar antes |
 | `leer_archivo(ruta)` | Todo el contenido del archivo como `texto` |
 | `escribir_archivo(ruta, t)`, `agregar_archivo(ruta, t)` | Crea o reemplaza el archivo; o añade al final |
 | `existe_archivo(ruta)` | ¿Existe ese archivo? |

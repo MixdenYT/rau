@@ -6182,3 +6182,18 @@ imprimir(unos(3))
 [0, 0, 7, 0, 0] ['a', 'b', 'a', 'b'] [] [verdadero, verdadero] []
 9 ....x....
 [1, 1, 1]
+=== caso 476
+# `obtener` da el valor de una clave o uno por defecto.
+veces: diccionario[texto, entero] = {}
+para p en dividir("a b a c a b", " "):
+    veces[p] = obtener(veces, p, 0) + 1
+imprimir(veces)
+nombres = {1: "uno"}
+imprimir(obtener(nombres, 1, "?"), obtener(nombres, 2, "?" + "!"), obtener({"x": 1.5}, "q", 0), obtener({"s": verdadero}, "s", falso))
+func buscar(d: diccionario[texto, texto], k: texto) -> texto:
+    devolver obtener(d, k, "nada {k}")
+imprimir(buscar({"a": "b"}, "a"), buscar({"a": "b"}, "z"))
+=== salida
+{'a': 3, 'b': 2, 'c': 1}
+uno ?! 0.0 verdadero
+b nada z

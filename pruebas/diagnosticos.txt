@@ -9508,3 +9508,33 @@ error: se esperaba `}`, pero se encontró `:`
 2 | imprimir("{x:02}")
   |             ^ aquí se esperaba `}`
   = ayuda: dentro de `{...}` va solo el valor, sin formato: para fijar los decimales, `{redondear(x, 2)}`
+=== caso 566
+imprimir(obtener({"a": [1]}, "a", [2]))
+=== diagnostico
+error: `obtener` solo sirve con diccionarios de números, textos o booleanos
+  --> target/pruebas_casos/caso.rau:1:18
+  |
+1 | imprimir(obtener({"a": [1]}, "a", [2]))
+  |                  ^^^^^^^^^^ sus valores son lista[entero]
+  = ayuda: comprueba antes si está la clave: `si clave en diccionario:`
+1 error encontrado
+=== caso 567
+imprimir(obtener({"a": 1}, "a"))
+=== diagnostico
+error: `obtener` espera 3 argumentos, pero recibe 2
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | imprimir(obtener({"a": 1}, "a"))
+  |          ^^^^^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `obtener(diccionario, clave, valor_si_no_esta)`
+1 error encontrado
+=== caso 568
+imprimir(obtener({"a": 1}, "a", "b"))
+=== diagnostico
+error: tipos incompatibles
+  --> target/pruebas_casos/caso.rau:1:33
+  |
+1 | imprimir(obtener({"a": 1}, "a", "b"))
+  |                                 ^^^ se esperaba entero, pero esto es texto
+  = ayuda: los valores de este diccionario son de tipo entero; para convertir el texto en número usa `entero(...)`
+1 error encontrado

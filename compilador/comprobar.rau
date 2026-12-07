@@ -128,7 +128,7 @@ estructura Comprobador:
 const INTEGRADAS_FIJAS = " imprimir texto entero decimal rango retrollamada avisar esperar "
 
 # Las funciones integradas (sus nombres no se pueden usar para otra cosa).
-const NOMBRES_INTEGRADAS = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar insertar sublista suma aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada avisar argumentos_del_programa salir ejecutar_programa crear_carpeta borrar_archivo leer_entrada imprimir_error liberar_ciclos letras empieza_con termina_con posicion subtexto repetir fallar afirmar"
+const NOMBRES_INTEGRADAS = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir sacar claves valores tiene quitar insertar sublista suma aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico retrollamada avisar argumentos_del_programa salir ejecutar_programa crear_carpeta borrar_archivo leer_entrada imprimir_error liberar_ciclos letras empieza_con termina_con posicion subtexto repetir fallar afirmar obtener"
 
 func comprobador_nuevo(ar: Arbol) -> Comprobador:
     c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "", {}, [])
@@ -767,6 +767,32 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             informar_en(c, "no se puede hacer una lista de valores {nombre_tipo(c, elem)}", ar.listas[args + 1], "tipo no permitido en listas", "")
             devolver c_error(c)
         devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), c.t, 0, ar.ini[e], ar.fin[e])
+    si nombre == "obtener":
+        # `obtener(diccionario, clave, por_defecto)`: el valor de la clave, o el de por defecto si no está.
+        si n_args != 3:
+            informar_en(c, "`obtener` espera 3 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", "se llama así: `obtener(diccionario, clave, valor_si_no_esta)`")
+            devolver c_error(c)
+        h = c_expr(c, ar.listas[args + 1], amb)
+        t = c.t
+        t_clave = c.tipos.clave[t]
+        si t_clave < 0:
+            si t != T_ERROR:
+                informar_en(c, "`obtener` necesita un diccionario como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            devolver c_error(c)
+        t_valor = c.tipos.valor[t]
+        si t_valor < T_ENTERO o t_valor > T_BOOLEANO:
+            informar_en(c, "`obtener` solo sirve con diccionarios de números, textos o booleanos", ar.listas[args + 1], "sus valores son {nombre_tipo(c, t_valor)}", "comprueba antes si está la clave: `si clave en diccionario:`")
+            devolver c_error(c)
+        clave = c_expr_esperado(c, ar.listas[args + 2], amb, t_clave)
+        si no encaja(c.tipos, c.t, t_clave):
+            tipos_incompatibles(c, c.t, t_clave, ar.listas[args + 2], "las claves de este diccionario son de tipo {nombre_tipo(c, t_clave)}")
+        clave = ajustar(c, clave, c.t, t_clave)
+        defecto = c_expr_esperado(c, ar.listas[args + 3], amb, t_valor)
+        si no encaja(c.tipos, c.t, t_valor):
+            tipos_incompatibles(c, c.t, t_valor, ar.listas[args + 3], "los valores de este diccionario son de tipo {nombre_tipo(c, t_valor)}")
+        defecto = ajustar(c, defecto, c.t, t_valor)
+        c.t = t_valor
+        devolver hp(c.h, H.h_lib, LIB_OBTENER, h_lista(c.h, [h, clave, defecto]), t_valor, 0, ar.ini[e], ar.fin[e])
     si nombre == "tiene" o nombre == "quitar":
         si n_args != 2:
             informar_en(c, "`{nombre}` espera 2 argumentos (el diccionario y la clave), pero recibe {n_args}", e, "número de argumentos incorrecto", "")

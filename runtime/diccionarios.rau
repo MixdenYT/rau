@@ -221,6 +221,22 @@ func rau_dic_soltar(d: entero):
     liberar(d, 48)
     vivos -= 1
 
+# `obtener(d, k, defecto)`: el valor de la clave, o `defecto` si no está. Solo con valores que son números,
+# booleanos o textos; un texto se entrega contado (el de por defecto que no se usa se suelta).
+func rau_lib_obtener(ctx: entero, d: entero, k: entero, defecto: entero) -> entero:
+    si d == 0:
+        error_fijo(ctx, dic_sin_valor())
+        devolver 0
+    r = defecto
+    casilla = dic_buscar(d, k, hash_de_clave(d, k))
+    si casilla >= 0:
+        r = leer64(entrada_de(d, casilla) + 8)
+        si leer64(d + DI_ELEM) == ELEM_TEXTO:
+            rau_retener(r)
+            rau_soltar(defecto)
+    soltar_clave(d, k)
+    devolver r
+
 func rau_lib_tiene(ctx: entero, d: entero, k: entero) -> entero:
     si d == 0:
         error_fijo(ctx, dic_sin_valor())
