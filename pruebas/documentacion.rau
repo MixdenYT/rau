@@ -1,0 +1,63 @@
+# La documentación no se queda atrás: cada función integrada (las de `NOMBRES_INTEGRADAS`, en
+# `compilador/comprobar.rau`) aparece en la especificación (§7), en la guía, en el resaltado de VS Code y en el de
+# la web.
+#
+#     rau pruebas/documentacion.rau        (desde la raíz del repositorio)
+
+func es_parte(c: texto) -> booleano:
+    si c == "" o c == "_":
+        devolver c == "_"
+    # (De una letra con tilde basta mirar su primer byte.)
+    devolver es_alfanumerico(bytes(c)[0])
+
+# ¿Aparece `nombre` como palabra completa (sin letras, cifras ni `_` pegados)?
+func aparece(donde: texto, nombre: texto) -> booleano:
+    resto = donde
+    mientras verdadero:
+        i = posicion(resto, nombre)
+        si i < 0:
+            devolver falso
+        fin = i + largo(letras(nombre))
+        antes = ""
+        si i > 0:
+            antes = subtexto(resto, i - 1, i)
+        despues = subtexto(resto, fin, fin + 1)
+        si no es_parte(antes) y no es_parte(despues):
+            devolver verdadero
+        resto = subtexto(resto, fin, largo(resto))
+    devolver falso
+
+func seccion(t: texto, desde: texto, hasta: texto) -> texto:
+    i = posicion(t, desde)
+    si i < 0:
+        imprimir_error("error: falta la sección `{desde}`")
+        salir(2)
+    resto = subtexto(t, i, largo(t))
+    j = posicion(resto, hasta)
+    si j < 0:
+        devolver resto
+    devolver subtexto(resto, 0, j)
+
+nombres: lista[texto] = []
+para linea en dividir(leer_archivo("compilador/comprobar.rau"), "\n"):
+    si empieza_con(linea, "const NOMBRES_INTEGRADAS = \""):
+        nombres = dividir(dividir(linea, "\"")[1], " ")
+si largo(nombres) < 50:
+    imprimir_error("error: no se encontró `NOMBRES_INTEGRADAS` en compilador/comprobar.rau")
+    salir(2)
+lugares = ["la especificación (§7)", "la guía", "el resaltado de VS Code", "el resaltado de la web"]
+textos = [
+    seccion(leer_archivo("docs/ESPECIFICACION.md"), "## 7.", "## 8."),
+    leer_archivo("docs/GUIA.md"),
+    leer_archivo("editores/vscode/syntaxes/rau.tmLanguage.json"),
+    leer_archivo("web/construir.py"),
+]
+faltan = 0
+para n en nombres:
+    para k en rango(largo(lugares)):
+        si no aparece(textos[k], n):
+            imprimir("FALTA `{n}` en {lugares[k]}")
+            faltan += 1
+imprimir("{largo(nombres)} funciones integradas, {faltan} sin documentar")
+si faltan > 0:
+    salir(1)

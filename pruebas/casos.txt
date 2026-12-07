@@ -5425,3 +5425,504 @@ no es un servidor
 imprimir(largo(entorno("PATH")) > 0, entorno("RAU_ESTA_NO_EXISTE") == "")
 === salida
 verdadero verdadero
+=== caso 417
+imprimir(1 % 0)
+=== error
+división entre cero
+=== caso 418
+imprimir(1.0 / 0.0)
+=== error
+división entre cero
+=== caso 419
+func raiz_de(x: decimal) -> decimal:
+    devolver raiz(x)
+imprimir(raiz_de(-4.0))
+=== error
+no existe la raíz cuadrada real de -4.0
+=== caso 420
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+v = V(1.0, 2.0, "n")
+imprimir(v, v == v)
+=== salida
+V(x=1.0, y=2.0, nombre='n') verdadero
+=== caso 421
+func divide(a: entero, b: entero) -> entero:
+    devolver a // b
+imprimir(divide(1, 0))
+=== error
+división entre cero
+=== caso 422
+s = "" + ""
+imprimir(largo(s), s + "x" + "")
+=== salida
+0 x
+=== caso 423
+si verdadero:
+    imprimir(1)
+sino:
+    imprimir(2)
+mientras falso:
+    imprimir(3)
+si 1 > 2:
+    imprimir(4)
+=== salida
+1
+=== caso 424
+imprimir(-9223372036854775807 - 1 // -1)
+=== salida
+-9223372036854775806
+=== caso 425
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+v = V(1.0, 2.0, "n")
+v = otro()
+imprimir(v.x)
+=== salida
+V(x=7.0, y=8.0, nombre='o')
+7.0
+=== caso 426
+func grande(a: entero) -> entero:
+    devolver a * a
+n = 4000000000
+imprimir(grande(n))
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 427
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+para i en rango(2):
+    si i == 1:
+        v = V(1.0, 2.0, "n")
+    imprimir(v.nombre)
+=== error
+esta variable todavía no tiene valor: asígnale un objeto antes de usarla
+=== caso 428
+func media(a: decimal, b: decimal) -> decimal:
+    devolver (a + b) / 2.0
+k = 3
+imprimir(media(1.0, 2.0), media(k, 5), media(1, 2))
+=== salida
+1.5 4.0 1.5
+=== caso 429
+i = 0
+mientras verdadero:
+    i += 1
+    si i >= 3:
+        romper
+imprimir(i)
+=== salida
+3
+=== caso 430
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+a = V(5.0, 7.0, "a")
+b = V(1.0, 2.0, "b")
+total = 0.0
+para i en rango(3):
+    d = restar(a, b)
+    paso = V(d.x * 0.5, d.y * 0.5, d.nombre + texto(i))
+    paso.x += 1
+    paso.nombre = paso.nombre + "!"
+    si i > 0:
+        total += paso.x + paso.y
+    imprimir(paso.nombre, d.x, paso.x)
+imprimir(total)
+ver(a)
+ver(b)
+=== salida
+ab0! 4.0 3.0
+ab1! 4.0 3.0
+ab2! 4.0 3.0
+11.0
+V(x=5.0, y=7.0, nombre='a')
+V(x=1.0, y=2.0, nombre='b')
+=== caso 431
+x = 5
+si x > 2 y verdadero:
+    imprimir("a" + "b", x * (2 + 3))
+sino:
+    imprimir(0)
+=== salida
+ab 25
+=== caso 432
+enumeracion C:
+    a
+    b
+segun C.b:
+    caso C.a:
+        imprimir(1)
+    caso C.b:
+        imprimir(2)
+=== salida
+2
+=== caso 433
+imprimir(texto(1 + 2) + "!", 1 == 1, falso != verdadero, 0.1 + 0.2, 2.0 * 3.0, 1.0 / 4.0)
+=== salida
+3! verdadero verdadero 0.30000000000000004 6.0 0.25
+=== caso 434
+x = 1
+si falso y x / 0 > 1:
+    imprimir(1)
+imprimir(verdadero o x // 0 > 1)
+=== salida
+verdadero
+=== caso 435
+imprimir(1 // 0)
+=== error
+división entre cero
+=== caso 436
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+si largo("ab") > 5:
+    v = V(1.0, 2.0, "n")
+imprimir(v.x)
+=== error
+esta variable todavía no tiene valor: asígnale un objeto antes de usarla
+=== caso 437
+func f(n: entero) -> entero:
+    si verdadero o n > 0:
+        devolver n * (1 + 1)
+    devolver 0
+imprimir(f(21), -(-7), 8 // -3, -8 // 3, -8 % 3, 8 % -3)
+=== salida
+42 7 -3 -3 1 -1
+=== caso 438
+func saludo(n: texto) -> texto:
+    devolver "Hola " + n + "!"
+func eco(s: texto) -> texto:
+    devolver s
+x = "mundo"
+t = saludo(x)
+z = eco(x)
+imprimir(t, z, saludo("a"), x)
+eco(x)
+saludo(x)
+=== salida
+Hola mundo! mundo Hola a! mundo
+=== caso 439
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+v = V(1.0, 2.0, "n")
+ver(v)
+=== salida
+V(x=1.0, y=2.0, nombre='n')
+=== caso 440
+const ANCHO = 4
+const AREA = ANCHO * 3
+imprimir(AREA + 1)
+=== salida
+13
+=== caso 441
+imprimir(-9223372036854775807 - 2)
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 442
+imprimir(2 * 3 + 1, "a" + "b", no falso, 7 // 2, -(5), 7 % -3, 1.5 + 2.0, 3 < 4, verdadero y falso, texto(12), decimal(2))
+=== salida
+7 ab verdadero 3 -5 -2 3.5 verdadero falso 12 2.0
+=== caso 443
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+func por(a: V, k: decimal) -> V:
+    devolver V(a.x * k, a.y * k, a.nombre)
+func cuenta() -> decimal:
+    imprimir("cuenta")
+    devolver 2.0
+vel = V(1.0, 0.5, "v")
+pos = V(0.0, 0.0, "p")
+para i en rango(4):
+    pos = restar(pos, por(vel, cuenta()))
+    si i == 2:
+        pos = V(pos.y, pos.x, pos.nombre + "!")
+imprimir(pos.x, pos.y, pos.nombre, vel.x)
+=== salida
+cuenta
+cuenta
+cuenta
+cuenta
+-5.0 -7.0 pvvv!v 1.0
+=== caso 444
+func cuadrado(x: entero) -> entero:
+    devolver x * x
+func dos(s: texto) -> texto:
+    devolver s + s
+func cuenta(n: entero) -> entero:
+    si n == 0:
+        devolver 0
+    devolver 1 + cuenta(n - 1)
+func triple(n: entero) -> entero:
+    devolver cuadrado(n) * 3
+global veces = 0
+func paso() -> entero:
+    veces += 1
+    devolver veces
+imprimir(cuadrado(paso()), cuadrado(paso()), cuenta(5), triple(2), dos(texto(paso())))
+=== salida
+1 4 5 12 33
+=== caso 445
+enumeracion C:
+    a
+    b
+func es_a(c: C) -> booleano:
+    devolver c == C.a
+func ambos(p: booleano, q: booleano) -> booleano:
+    devolver p y no q
+c = C.b
+imprimir(es_a(c), es_a(C.a), ambos(verdadero, falso), ambos(c == C.a, verdadero))
+=== salida
+falso verdadero verdadero falso
+=== caso 446
+imprimir(entero("x" + "y"))
+=== error
+no se puede convertir el texto "xy" a entero
+=== caso 447
+const K = 10
+global g = 5
+func suma_g(n: entero) -> entero:
+    devolver n + g + K
+func cambia():
+    g += 1
+for_ = 0
+imprimir(suma_g(1))
+cambia()
+imprimir(suma_g(1))
+=== salida
+16
+17
+=== caso 448
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+v = V(1.0, 2.0, "n")
+l = [v]
+imprimir(l, v.x)
+=== salida
+[V(x=1.0, y=2.0, nombre='n')] 1.0
+=== caso 449
+func hipot(a: decimal, b: decimal) -> decimal:
+    devolver raiz(a * a + b * b)
+func mayor(a: entero, b: entero) -> entero:
+    devolver maximo(a, b)
+imprimir(hipot(3.0, 4.0), mayor(3, 9), redondear(2.5), mayor(-1, -2))
+=== salida
+5.0 9 2 -1
+=== caso 450
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+func por(a: V, k: decimal) -> V:
+    devolver V(a.x * k, a.y * k, a.nombre)
+ceros = [0]
+vel = V(1.0, 0.5, "v")
+pos = restar(vel, por(vel, 1 // ceros[0]))
+imprimir(pos.x)
+=== error
+división entre cero
+=== caso 451
+imprimir(9223372036854775807 + 1)
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 452
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+v = V(1.0, 2.0, "n")
+w = v
+w.x = 9
+imprimir(v.x)
+=== salida
+9.0
+=== caso 453
+func f() -> entero:
+    devolver 1
+    imprimir(9)
+    devolver 2
+mientras verdadero:
+    romper
+    imprimir(8)
+imprimir(f())
+=== salida
+1
+=== caso 454
+para i en rango(3):
+    si i == 1:
+        continuar
+    imprimir(i, 10 - 4 * 2)
+=== salida
+0 2
+2 2
+=== caso 455
+func cuadrado(x: entero) -> entero:
+    devolver x * x
+func par(n: entero) -> booleano:
+    devolver n % 2 == 0
+n = 7
+imprimir(cuadrado(n), cuadrado(3), par(n), par(10))
+=== salida
+49 9 falso verdadero
+=== caso 456
+estructura P:
+    px: entero
+    py: entero
+    func suma(este) -> entero:
+        devolver este.px + este.py
+func primero(v: lista[entero]) -> entero:
+    devolver v[0]
+func cuantos(d: diccionario[texto, entero]) -> entero:
+    devolver largo(d)
+v = [4, 5]
+p = P(1, 2)
+d = {"a": 1}
+imprimir(primero(v), p.suma(), cuantos(d), v, p, d)
+=== salida
+4 3 1 [4, 5] P(px=1, py=2) {'a': 1}
+=== caso 457
+estructura V:
+    x: decimal
+    y: decimal
+    nombre: texto
+func restar(a: V, b: V) -> V:
+    devolver V(a.x - b.x, a.y - b.y, a.nombre + b.nombre)
+func ver(v: V):
+    imprimir(v)
+func otro() -> V:
+    v = V(7.0, 8.0, "o")
+    ver(v)
+    devolver v
+func crea() -> V:
+    v = V(1.0, 2.0, "n")
+    v.x = 3
+    devolver v
+imprimir(crea())
+=== salida
+V(x=3.0, y=2.0, nombre='n')
+=== caso 458
+func divide(a: entero, b: entero) -> entero:
+    devolver a // b
+z = 0
+imprimir(divide(1, z))
+=== error
+división entre cero
+=== caso 459
+func a_entero(x: decimal) -> entero:
+    devolver entero(x)
+imprimir(a_entero(1e30))
+=== error
+no se puede convertir el decimal a entero
+=== caso 460
+func elem(v: lista[entero], i: entero) -> entero:
+    devolver v[i]
+v = [1]
+imprimir(elem(v, 3))
+=== error
+índice 3 fuera de rango: la lista tiene 1 elemento
+=== caso 461
+func es_par(n: entero) -> booleano:
+    devolver n % 2 == 0
+total = 0
+para i en rango(20):
+    si es_par(i) y i > 3:
+        total += i
+mientras es_par(total):
+    total += 1
+imprimir(total)
+=== salida
+89
