@@ -33,3 +33,9 @@ func rau_lib_tcp_enviar_archivo_gzip(ctx: entero, h: entero, ruta: entero) -> en
 
 func rau_lib_tcp_cerrar(ctx: entero, h: entero) -> entero:
     devolver sin_red_cerrar(ctx, h)
+
+func rau_lib_http_pedir(ctx: entero, metodo: entero, url: entero, cuerpo: entero, cabeceras: entero) -> entero:
+    devolver sin_red_http_pedir(ctx, metodo, url, cuerpo, cabeceras)
+
+func rau_lib_http_obtener(ctx: entero, url: entero) -> entero:
+    devolver sin_red_http_obtener(ctx, url)

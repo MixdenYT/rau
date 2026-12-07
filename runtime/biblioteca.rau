@@ -373,14 +373,15 @@ func rau_lib_esperar(ctx: entero, patron: entero) -> entero:
 
 # ---------- Lo que en WebAssembly no hay ----------
 
-# Sin red: una petición devuelve el texto vacío, como cuando falla.
-func rau_lib_http_pedir(ctx: entero, metodo: entero, url: entero, cuerpo: entero, cabeceras: entero) -> entero:
+# Sin red: una petición devuelve el texto vacío, como cuando falla. (Las `rau_lib_http_*` están en `sin_sistema.rau`
+# y en `http_linux.rau`, que en los ejecutables de Linux las hace de verdad.)
+func sin_red_http_pedir(ctx: entero, metodo: entero, url: entero, cuerpo: entero, cabeceras: entero) -> entero:
     rau_soltar(metodo)
     rau_soltar(url)
     rau_soltar(cuerpo)
     rau_soltar(cabeceras)
     devolver 0
 
-func rau_lib_http_obtener(ctx: entero, url: entero) -> entero:
+func sin_red_http_obtener(ctx: entero, url: entero) -> entero:
     rau_soltar(url)
     devolver 0

@@ -310,9 +310,9 @@ func buscar_programa(ctx: entero, programa: entero):
     tira_vaciar(t)
     tira_texto(t, programa)
 
-# `ejecutar_programa(programa, argumentos)`: ejecuta otro programa con esos argumentos, espera a que termine y
-# devuelve su código de salida. Escribe y lee donde este. Falla si no se puede ejecutar.
-func rau_lib_ejecutar_programa(ctx: entero, programa: entero, args: entero) -> entero:
+# Empieza (en `tira_orden`) la orden de ejecutar `programa`. Detrás van sus argumentos, cada uno acabado en un 0, y
+# `orden_lanzar`.
+func orden_nueva(programa: entero) -> entero:
     si tira_orden == 0:
         tira_orden = tira_nueva()
     orden = tira_orden
@@ -320,10 +320,12 @@ func rau_lib_ejecutar_programa(ctx: entero, programa: entero, args: entero) -> e
     tira_hueco(orden, 8)
     tira_texto(orden, programa)
     tira_byte(orden, 0)
-    n = leer32(args + L_LARGO)
-    para i en rango(n):
-        tira_texto(orden, leer64(leer32(args + L_DATOS) + i * 8))
-        tira_byte(orden, 0)
+    devolver orden
+
+# Ejecuta la orden de `tira_orden` (con `n` argumentos), con el entorno de este programa, y espera a que termine.
+# Devuelve su código de salida, o -1 si no se pudo ejecutar.
+func orden_lanzar(ctx: entero, programa: entero, n: entero) -> entero:
+    orden = tira_orden
     variables = 0
     e = pedir_entorno()
     si e != -1:
@@ -341,9 +343,19 @@ func rau_lib_ejecutar_programa(ctx: entero, programa: entero, args: entero) -> e
     poner32(leer32(orden) + 4, variables)
     buscar_programa(ctx, programa)
     t = tira_temporal
-    r = -1
     si pedir_al_sistema(3, leer32(t), leer32(t + 4), 0, 0) == 1:
-        r = pedir_al_sistema(9, leer32(t), leer32(t + 4), leer32(orden), leer32(orden + 4))
+        devolver pedir_al_sistema(9, leer32(t), leer32(t + 4), leer32(orden), leer32(orden + 4))
+    devolver -1
+
+# `ejecutar_programa(programa, argumentos)`: ejecuta otro programa con esos argumentos, espera a que termine y
+# devuelve su código de salida. Escribe y lee donde este. Falla si no se puede ejecutar.
+func rau_lib_ejecutar_programa(ctx: entero, programa: entero, args: entero) -> entero:
+    orden = orden_nueva(programa)
+    n = leer32(args + L_LARGO)
+    para i en rango(n):
+        tira_texto(orden, leer64(leer32(args + L_DATOS) + i * 8))
+        tira_byte(orden, 0)
+    r = orden_lanzar(ctx, programa, n)
     si r == -1:
         m = fallo(ctx)
         tira_dato(m, dato("no se pudo ejecutar \""))

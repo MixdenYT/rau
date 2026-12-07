@@ -53,6 +53,7 @@ Hecha, incluidos los detalles que quedaban (ver «Pendiente de la fase 4», ya c
 - [x] Cliente HTTP(S) (`http_obtener`, con TLS por rustls; el TLS real no se ha probado de extremo a extremo), archivos binarios (`tcp_enviar_archivo`), fechas con calendario (`crear_fecha`, `formatear_fecha`, en UTC)
 - [x] Compresión gzip al enviar archivos (`tcp_enviar_archivo_gzip`)
 - [x] Cliente HTTP con `POST`, `PUT`, `PATCH`, `DELETE` y cabeceras (`http_pedir`)
+- [x] `http_obtener` y `http_pedir` en los ejecutables sin Rust de Linux (con el `curl` del sistema; un TLS escrito en Rau queda para más adelante)
 - [x] Fechas con desfase horario fijo (`formatear_fecha_en`, `%z`)
 - [x] Varias conexiones a la vez en los servidores sin hilos (`tcp_esperar`: acepta, lee y envía sin bloquearse, con una cola de envío de hasta 4 MiB por conexión y cierre diferido; un cliente lento no frena a los demás). Los hilos se descartaron porque el recuento de referencias no es atómico y las tablas de la red son `thread_local`
 - [x] Constantes globales (`const`)

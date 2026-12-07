@@ -285,5 +285,91 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
         }
         assert!(de_rau.iter().any(|m| m["result"]["range"]["start"] == json!({"line": 9, "character": 5})), "salta a `doble`");
     }
+
+    // El cliente HTTP de los ejecutables de Linux (lanza el `curl` del sistema) hace lo mismo que el del JIT.
+    #[cfg(target_os = "linux")]
+    if Command::new("curl").arg("--version").output().is_ok_and(|s| s.status.success()) {
+        let url = format!("http://127.0.0.1:{}", servidor_eco());
+        let libre = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let fuente = format!(
+            r#"u = "{url}/api/x"
+imprimir(http_pedir("POST", u, "hola ñ \"y\" más\ndos líneas", "Content-Type: text/plain; charset=utf-8\nX-Token: a\"b\\c\n"))
+imprimir(http_pedir("PUT", u, "dos", "Content-Type: application/json"))
+imprimir(http_pedir("PATCH", u, "tres", ""))
+imprimir(http_pedir("GET", u, "ignorado", "X-Token:   zzz  "))
+imprimir(http_pedir("DELETE", u, "ignorado", ""))
+imprimir(http_obtener(u + "?a=1&b=2"))
+imprimir("[" + http_obtener("{url}/mal") + "]", "[" + http_pedir("GET", "{url}/mal", "", "") + "]")
+imprimir("[" + http_obtener("http://127.0.0.1:{libre}/") + "]", "[" + http_obtener("file:///etc/passwd") + "]", "[" + http_obtener("/etc/passwd") + "]", "[" + http_obtener("") + "]")
+imprimir("[" + http_pedir("post", u, "x", "") + "]", "[" + http_pedir("TRACE", u, "x", "") + "]", "[" + http_pedir("GET", u, "", "sin dos puntos") + "]")
+imprimir("[" + http_pedir("GET", u, "", "mal nombre: x") + "]", "[" + http_pedir("GET", "nada", "", "") + "]", "[" + http_pedir("", "", "", "") + "]")
+"#
+        );
+        let programa = c.join("http.rau");
+        std::fs::write(&programa, fuente).unwrap();
+        let exe = c.join("http");
+        ejecutar(Command::new(&etapa3).arg("compilar").arg(&programa).arg("-o").arg(&exe));
+        let sin_proxy = |orden: &mut Command| {
+            for v in ["http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"] {
+                orden.env_remove(v);
+            }
+            ejecutar(orden)
+        };
+        let jit = sin_proxy(Command::new(env!("CARGO_BIN_EXE_rau")).arg(&programa));
+        let esperado = "POST /api/x|text/plain; charset=utf-8|a\"b\\c|hola ñ \"y\" más\ndos líneas\nPUT /api/x|application/json|-|dos\nPATCH /api/x|-|-|tres\nGET /api/x|-|zzz|\nDELETE /api/x|-|-|\nGET /api/x?a=1&b=2|-|-|\n[] [no]\n[] [] [] []\n[] [] []\n[] [] []\n";
+        assert_eq!(jit, esperado);
+        assert_eq!(sin_proxy(&mut Command::new(&exe)), esperado);
+        // No deja archivos temporales (las cabeceras pueden llevar claves) y sin `curl` devuelve "".
+        let temporal = c.join("tmp");
+        std::fs::create_dir_all(&temporal).unwrap();
+        assert_eq!(sin_proxy(Command::new(&exe).env("TMPDIR", &temporal)), esperado);
+        assert_eq!(std::fs::read_dir(&temporal).unwrap().count(), 0, "quedan archivos temporales");
+        assert!(sin_proxy(Command::new(&exe).env("PATH", &temporal)).starts_with("\n\n\n\n\n\n[] []\n"));
+    }
     let _ = std::fs::remove_dir_all(c);
+}
+
+/// Un servidor HTTP que devuelve lo que le llega (`método ruta|content-type|x-token|cuerpo`), o un 404 en `/mal`.
+#[cfg(target_os = "linux")]
+#[allow(dead_code)]
+fn servidor_eco() -> u16 {
+    use std::io::{Read, Write};
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let puerto = l.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut s in l.incoming().flatten() {
+            let mut datos = Vec::new();
+            let mut buf = [0u8; 4096];
+            let (cabeza, mut cuerpo) = loop {
+                let n = s.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break (String::new(), Vec::new());
+                }
+                datos.extend_from_slice(&buf[..n]);
+                if let Some(i) = datos.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break (String::from_utf8_lossy(&datos[..i]).into_owned(), datos[i + 4..].to_vec());
+                }
+            };
+            let valor = |nombre: &str| {
+                let hallado = cabeza.lines().find(|l| l.to_lowercase().starts_with(&format!("{nombre}: ")));
+                hallado.map_or_else(|| "-".to_string(), |l| l[nombre.len() + 2..].to_string())
+            };
+            let largo: usize = valor("content-length").parse().unwrap_or(0);
+            while cuerpo.len() < largo {
+                let n = s.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                cuerpo.extend_from_slice(&buf[..n]);
+            }
+            let primera = cabeza.lines().next().unwrap_or("").to_string();
+            let (estado, respuesta) = if primera.contains(" /mal ") {
+                ("404 Not Found", "no".to_string())
+            } else {
+                ("200 OK", format!("{}|{}|{}|{}", primera.rsplit_once(' ').map_or("", |p| p.0), valor("content-type"), valor("x-token"), String::from_utf8_lossy(&cuerpo)))
+            };
+            let _ = write!(s, "HTTP/1.1 {estado}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{respuesta}", respuesta.len());
+        }
+    });
+    puerto
 }
