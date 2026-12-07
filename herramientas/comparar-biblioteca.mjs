@@ -125,6 +125,18 @@ function programa() {
   const n = 2 + azar(7);
   for (let i = 0; i < n; i++) {
     const hondo = 1 + azar(3);
+    if (nativo && azar(8) === 0) {
+      // Archivos (solo con las órdenes: en WebAssembly no los hay). `CARPETA` se cambia por una carpeta temporal.
+      const ruta = `"CARPETA/${uno(['a.txt', 'b.txt', 'no/existe.txt', 'ñ.txt', ''])}"`;
+      lineas.push(uno([
+        () => `escribir_archivo(${ruta}, ${expr('t', hondo, vars)})`, () => `agregar_archivo(${ruta}, ${expr('t', 1, vars)})`,
+        () => `imprimir(leer_archivo(${ruta}))`, () => `imprimir(existe_archivo(${ruta}), existe_archivo("CARPETA"))`,
+        () => `imprimir(tamano_archivo(${ruta}))`, () => `imprimir(leer_bytes(${ruta}))`, () => `escribir_bytes(${ruta}, ${expr('E', 1, vars)})`,
+        () => `borrar_archivo(${ruta})`, () => `crear_carpeta("CARPETA/${uno(['no', 'x/y/z', 'a.txt'])}")`, () => `imprimir(largo(dividir(leer_archivo(${ruta}), "\\n")))`,
+        () => `imprimir(modificado_archivo(${ruta}) > 1700000000)`, () => `imprimir(largo(argumentos_del_programa()), entorno("RAU_NO_EXISTE"), entorno(""))`,
+      ])());
+      continue;
+    }
     switch (azar(10)) {
       case 0: case 1: case 2: {
         const tipo = uno(['e', 'd', 't', 'b', 'E', 'D', 'T', 'M', 'P', 'L', 'N', 'Q', 'C']);
@@ -317,7 +329,7 @@ async function ejecutar(modulo, runtime) {
 
 // Con `--nativo`: lo que hace una orden `rau` con el programa: lo que escribe, su código de salida, el error y dónde.
 const { spawnSync } = await import('node:child_process');
-const { mkdtempSync, rmSync } = await import('node:fs');
+const { mkdtempSync, mkdirSync, rmSync } = await import('node:fs');
 const { tmpdir } = await import('node:os');
 const carpeta = nativo ? mkdtempSync(join(tmpdir(), 'rau_biblioteca_')) : null;
 const ORDENES = [join(raiz, 'target/release/rau'), join(raiz, 'target/rau-propio/rau')];
@@ -343,8 +355,14 @@ for (let caso = 0; ejecutados < casos && caso < casos * 20; caso++) {
   let a, b;
   if (nativo) {
     const ruta = join(carpeta, 'programa.rau');
-    writeFileSync(ruta, DEFINICIONES + texto);
-    [a, b] = ORDENES.map((orden) => conLaOrden(orden, ruta));
+    // Cada orden, con su carpeta de archivos recién hecha (con el mismo nombre de largo, por si sale en un error).
+    [a, b] = ORDENES.map((orden, k) => {
+      const archivos = join(carpeta, `archivos${k}`);
+      rmSync(archivos, { recursive: true, force: true });
+      mkdirSync(archivos);
+      writeFileSync(ruta, DEFINICIONES + texto.replaceAll('CARPETA', archivos));
+      return conLaOrden(orden, ruta).replaceAll(archivos, 'CARPETA');
+    });
   } else {
     const modulo = new WebAssembly.Module(r.modulo);
     [a, b] = [await ejecutar(modulo, runtimes[0]), await ejecutar(modulo, runtimes[1])];

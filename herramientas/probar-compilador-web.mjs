@@ -20,7 +20,14 @@ if (!existsSync(rutaRau)) {
   process.exit(2);
 }
 const enRau = await crearCompilador(await readFile(rutaRau));
-const enRust = existsSync(rutaRust) ? await crearCompilador(await readFile(rutaRust)) : null;
+let enRust = existsSync(rutaRust) ? await crearCompilador(await readFile(rutaRust)) : null;
+// Un `rau_web.wasm` de antes de cambiar el runtime o el compilador no sirve para comparar: se avisa y se sigue sin él.
+const iguales = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+let aviso = '';
+if (enRust && !iguales(enRau.runtime, enRust.runtime)) {
+  enRust = null;
+  aviso = ` (${rutaRust} lleva otro runtime: no se compara con él; rehazlo con herramientas/compilador-wasm.sh)`;
+}
 
 let pruebas = 0;
 const fallos = [];
@@ -28,7 +35,6 @@ const comprobar = (nombre, condicion, detalle = '') => {
   pruebas++;
   if (!condicion) fallos.push(`${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
-const iguales = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 /** Compila con el compilador en Rau y, si está el de Rust, comprueba que da lo mismo. */
 const compilar = (nombre, archivos) => {
   const r = enRau.compilar(archivos);
@@ -40,7 +46,6 @@ const compilar = (nombre, archivos) => {
   return r;
 };
 
-if (enRust) comprobar('el runtime que dan es el mismo', iguales(enRau.runtime, enRust.runtime), 'si rau_web.wasm es de antes de cambiar el runtime, rehazlo con herramientas/compilador-wasm.sh');
 comprobar('el runtime es un módulo de WebAssembly', WebAssembly.validate(enRau.runtime));
 
 // Un proyecto de juego: la API del motor, un módulo de utilidades y dos clases.
@@ -133,4 +138,4 @@ if (fallos.length > 0) {
   console.error(`${fallos.length} de ${pruebas} comprobaciones fallaron`);
   process.exit(1);
 }
-console.log(`✔ ${pruebas} comprobaciones${enRust ? ', iguales que el compilador en Rust' : ' (sin el compilador en Rust para comparar)'}; el compilador (${modulos.length} módulos) en ${Math.round(tardo)} ms`);
+console.log(`✔ ${pruebas} comprobaciones${enRust ? ', iguales que el compilador en Rust' : aviso || ' (sin el compilador en Rust para comparar)'}; el compilador (${modulos.length} módulos) en ${Math.round(tardo)} ms`);

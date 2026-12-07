@@ -366,6 +366,39 @@ imprimir("[" + http_pedir("GET", u, "", "mal nombre: x") + "]", "[" + http_pedir
         assert_eq!(ejecutar(&mut Command::new(&exe)), "60000000 60\nmemoria contenida\n");
     }
 
+    // Los errores de archivos dicen el motivo, el mismo con el JIT que en el ejecutable; `decimal(booleano)` y
+    // `potencia` con decimales dan lo mismo.
+    #[cfg(target_os = "linux")]
+    {
+        let carpeta = c.join("archivos");
+        std::fs::create_dir_all(&carpeta).unwrap();
+        std::fs::write(carpeta.join("a.txt"), "hola").unwrap();
+        std::fs::write(carpeta.join("mal.txt"), [0xff, 0xfe]).unwrap();
+        let casos = [
+            ("imprimir(leer_archivo(d + \"/nada.txt\"))", "no se pudo leer el archivo \"D/nada.txt\": no existe"),
+            ("imprimir(leer_archivo(d))", "no se pudo leer el archivo \"D\": es una carpeta"),
+            ("imprimir(leer_bytes(d + \"/\"))", "no se pudo leer el archivo \"D/\": es una carpeta"),
+            ("imprimir(leer_archivo(d + \"/mal.txt\"))", "no se pudo leer el archivo \"D/mal.txt\": no es texto UTF-8 válido"),
+            ("escribir_archivo(d, \"x\")", "no se pudo escribir el archivo \"D\": es una carpeta"),
+            ("agregar_archivo(d + \"/no/b.txt\", \"x\")", "no se pudo escribir el archivo \"D/no/b.txt\": no existe la carpeta"),
+            ("escribir_bytes(d + \"/a.txt/b\", [1])", "no se pudo escribir el archivo \"D/a.txt/b\": no existe la carpeta"),
+            ("crear_carpeta(d + \"/a.txt\")", "no se pudo crear la carpeta \"D/a.txt\""),
+            ("borrar_archivo(d + \"/nada.txt\")", "no se pudo borrar el archivo \"D/nada.txt\""),
+            ("imprimir(decimal(largo(d) > 0) + potencia(2.5, 2.5), potencia(2147483648, 2.5))", "10.882117688026185 2.137099112502523e+23"),
+        ];
+        for (k, (codigo, esperado)) in casos.iter().enumerate() {
+            let programa = c.join(format!("archivos{k}.rau"));
+            std::fs::write(&programa, format!("d = argumentos_del_programa()[0]\n{codigo}\n")).unwrap();
+            let exe = c.join(format!("archivos{k}"));
+            ejecutar(Command::new(&etapa3).arg("compilar").arg(&programa).arg("-o").arg(&exe));
+            let esperado = esperado.replace('D', &carpeta.display().to_string());
+            for (motor, s) in [("JIT", Command::new(env!("CARGO_BIN_EXE_rau")).arg(&programa).arg(&carpeta).output().unwrap()), ("nativo", Command::new(&exe).arg(&carpeta).output().unwrap())] {
+                let todo = format!("{}{}", String::from_utf8_lossy(&s.stdout), String::from_utf8_lossy(&s.stderr));
+                assert!(todo.contains(&esperado), "{motor}, `{codigo}`: se esperaba «{esperado}» en:\n{todo}");
+            }
+        }
+    }
+
     // El compilador para JavaScript (`compilador/web.rau`): proyectos de varios archivos, errores situados y formato.
     // Si está `target/rau_web.wasm` (el de Rust, de `herramientas/compilador-wasm.sh`), compara con él byte a byte.
     #[cfg(target_os = "linux")]

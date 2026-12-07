@@ -420,9 +420,43 @@ pub fn separar_argumentos(b: &[u8]) -> Vec<String> {
     r
 }
 
+/// Por qué no se pudo leer `ruta`. Se mira después de fallar, con las mismas preguntas que hace el runtime escrito
+/// en Rau (`runtime/archivos.rau`), para que el mensaje sea el mismo en todos los motores y en español.
+fn motivo_de_lectura(ruta: &str, e: &std::io::Error) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let camino = std::path::Path::new(ruta);
+        if camino.is_dir() {
+            return "es una carpeta".into();
+        }
+        if !camino.exists() {
+            return "no existe".into();
+        }
+    }
+    motivo(e)
+}
+
+/// Por qué no se pudo escribir `ruta` (como `motivo_de_lectura`).
+fn motivo_de_escritura(ruta: &str, e: &std::io::Error) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if std::path::Path::new(ruta).is_dir() {
+            return "es una carpeta".into();
+        }
+        // La carpeta en la que iría: lo de antes de la última barra (sin barra, la carpeta en la que se está).
+        if let Some(barra) = ruta.rfind('/') {
+            let carpeta = if barra == 0 { "/" } else { &ruta[..barra] };
+            if !std::path::Path::new(carpeta).is_dir() {
+                return "no existe la carpeta".into();
+            }
+        }
+    }
+    motivo(e)
+}
+
 pub fn leer_archivo(ruta: &str) -> Result<String, String> {
-    let texto = archivos::leer(ruta).and_then(|b| String::from_utf8(b).map_err(|_| std::io::Error::new(ErrorKind::InvalidData, "stream did not contain valid UTF-8")));
-    texto.map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo(&e)))
+    let bytes = archivos::leer(ruta).map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo_de_lectura(ruta, &e)))?;
+    String::from_utf8(bytes).map_err(|_| format!("no se pudo leer el archivo \"{ruta}\": no es texto UTF-8 válido"))
 }
 
 pub fn escribir_archivo(ruta: &str, contenido: &str) -> Result<(), String> {
@@ -430,15 +464,15 @@ pub fn escribir_archivo(ruta: &str, contenido: &str) -> Result<(), String> {
 }
 
 pub fn agregar_archivo(ruta: &str, contenido: &str) -> Result<(), String> {
-    archivos::escribir(ruta, contenido.as_bytes(), true).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo(&e)))
+    archivos::escribir(ruta, contenido.as_bytes(), true).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo_de_escritura(ruta, &e)))
 }
 
 pub fn leer_bytes(ruta: &str) -> Result<Vec<u8>, String> {
-    archivos::leer(ruta).map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo(&e)))
+    archivos::leer(ruta).map_err(|e| format!("no se pudo leer el archivo \"{ruta}\": {}", motivo_de_lectura(ruta, &e)))
 }
 
 pub fn escribir_bytes(ruta: &str, bytes: &[u8]) -> Result<(), String> {
-    archivos::escribir(ruta, bytes, false).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo(&e)))
+    archivos::escribir(ruta, bytes, false).map_err(|e| format!("no se pudo escribir el archivo \"{ruta}\": {}", motivo_de_escritura(ruta, &e)))
 }
 
 /// El carácter de un código Unicode, si lo es.

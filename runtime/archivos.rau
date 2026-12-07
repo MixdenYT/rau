@@ -51,7 +51,14 @@ func pedir_archivo(ctx: entero, ruta: entero) -> entero:
     r = pedir_al_sistema(0, ruta + TX_BYTES, largo_de_texto(ruta), 0, 0)
     si r == -1:
         si hay_sistema():
-            no_se_pudo_leer(ctx, ruta, dato("no existe"))
+            # Por qué: se le pregunta al sistema qué hay en esa ruta (si no sabe decirlo, «no existe»).
+            motivo = dato("no existe")
+            que_hay = pedir_al_sistema(8, ruta + TX_BYTES, largo_de_texto(ruta), 0, 0)
+            si que_hay == -2:
+                motivo = dato("es una carpeta")
+            sino si que_hay >= 0:
+                motivo = dato("no hay permiso")
+            no_se_pudo_leer(ctx, ruta, motivo)
         sino:
             no_se_pudo_leer(ctx, ruta, sin_archivos())
     devolver r
@@ -68,7 +75,7 @@ func rau_lib_leer_archivo(ctx: entero, ruta: entero) -> entero:
         si utf8_valido(bits_der(r, 32), bits_y(r, TROZO)):
             t = texto_copiado(bits_der(r, 32), bits_y(r, TROZO))
         sino:
-            no_se_pudo_leer(ctx, ruta, dato("stream did not contain valid UTF-8"))
+            no_se_pudo_leer(ctx, ruta, dato("no es texto UTF-8 válido"))
         liberar_entrega(r)
     rau_soltar(ruta)
     devolver t
@@ -122,7 +129,21 @@ func guardar(ctx: entero, op: entero, ruta: entero, dir: entero, n: entero):
     si pedir_al_sistema(op, ruta + TX_BYTES, largo_de_texto(ruta), dir, n) == -1:
         motivo = sin_archivos()
         si hay_sistema():
+            # Por qué: es una carpeta, o no existe la carpeta en la que iría (lo de antes de la última barra); si no,
+            # o si el sistema no sabe decirlo, «no hay permiso».
             motivo = dato("no hay permiso")
+            letras = ruta + TX_BYTES
+            largo_ruta = largo_de_texto(ruta)
+            si pedir_al_sistema(8, letras, largo_ruta, 0, 0) == -2:
+                motivo = dato("es una carpeta")
+            sino:
+                barra = largo_ruta - 1
+                mientras barra >= 0 y leer8(letras + barra) != 47:
+                    barra -= 1
+                si barra >= 0:
+                    que_hay = pedir_al_sistema(8, letras, maximo(barra, 1), 0, 0)
+                    si que_hay == -3 o que_hay >= 0:
+                        motivo = dato("no existe la carpeta")
         fallo_de_archivo(ctx, dato("no se pudo escribir el archivo \""), ruta, motivo)
 
 func rau_lib_escribir_archivo(ctx: entero, ruta: entero, contenido: entero) -> entero:
@@ -256,7 +277,8 @@ func rau_lib_crear_carpeta(ctx: entero, ruta: entero) -> entero:
         c = leer8(ruta + TX_BYTES + k)
         si c == 47 o c == 92:
             pedir_al_sistema(10, ruta + TX_BYTES, k, 0, 0)
-    si pedir_al_sistema(10, ruta + TX_BYTES, n, 0, 0) == -1:
+    # (Si ya había algo con ese nombre el sistema no se queja: tiene que ser una carpeta, no un archivo.)
+    si pedir_al_sistema(10, ruta + TX_BYTES, n, 0, 0) == -1 o pedir_al_sistema(8, ruta + TX_BYTES, n, 0, 0) >= 0:
         fallo_con_ruta(ctx, dato("no se pudo crear la carpeta \""), ruta)
     rau_soltar(ruta)
     devolver 0
