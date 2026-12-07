@@ -101,6 +101,7 @@ comprobar('un módulo que no está', falta.errores[0]?.mensaje === 'no se encont
 
 // Las pistas: cada error común explica qué hacer, con las mismas palabras en los dos compiladores.
 const PISTAS = [
+  ['func f():\n    si verdadero\n        imprimir(1)\n', null, 'falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`'],
   ['func f():\n    t = "hola"\n    imprimir(t[0])\n', 'no se puede indexar un valor de tipo texto', 'para leer una letra de un texto: `letras(texto)[i]`'],
   ['func f():\n    para c en "hola":\n        imprimir(c)\n', '`para` solo funciona con `rango(...)`, una lista o un diccionario', 'para recorrer las letras de un texto: `para letra en letras(texto):`'],
   ['func f():\n    imprimir(letra("hola"))\n', 'la función `letra` no existe', '¿quisiste decir `letras`?'],

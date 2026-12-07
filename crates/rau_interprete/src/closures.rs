@@ -583,7 +583,10 @@ impl<'h> Compilador<'h> {
                     let f = self.txt(x);
                     Box::new(move |c| {
                         let s = f(c)?;
-                        s.trim().parse().or_else(|_| fallo(format!("no se puede convertir el texto \"{s}\" a decimal")))
+                        s.trim().parse().or_else(|_| {
+                            let coma = if s.contains(',') { "; los decimales se escriben con punto, no con coma" } else { "" };
+                            fallo(format!("no se puede convertir el texto \"{s}\" a decimal{coma}"))
+                        })
                     })
                 }
             },

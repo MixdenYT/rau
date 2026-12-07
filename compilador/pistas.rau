@@ -168,6 +168,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor"
         si trozo == "{{":
             devolver "en Rau los bloques empiezan con `:` y sangría, sin llaves"
+        si contiene(mensaje, "un salto de línea"):
+            devolver "falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`"
     si empieza(mensaje, "se esperaba `)`"):
         devolver "revisa que cada `(` tenga su `)`"
     si empieza(mensaje, "se esperaba `]`"):

@@ -173,6 +173,9 @@ pub fn pista_de_sintaxis(fuente: &str, ini: usize, fin: usize, mensaje: &str) ->
         if trozo == b"{" {
             return Some("en Rau los bloques empiezan con `:` y sangría, sin llaves".into());
         }
+        if mensaje.ends_with("un salto de línea") {
+            return Some("falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`".into());
+        }
     }
     if mensaje.starts_with("se esperaba `)`") {
         return Some("revisa que cada `(` tenga su `)`".into());

@@ -1368,7 +1368,8 @@ pub extern "C" fn rau_texto_a_decimal(ctx: PCtx, p: *mut Texto) -> f64 {
     let r = match leido {
         Ok(x) => x,
         Err(_) => {
-            unsafe { (*ctx).fallar(format!("no se puede convertir el texto \"{s}\" a decimal")) };
+            let coma = if s.contains(',') { "; los decimales se escriben con punto, no con coma" } else { "" };
+            unsafe { (*ctx).fallar(format!("no se puede convertir el texto \"{s}\" a decimal{coma}")) };
             0.0
         }
     };
