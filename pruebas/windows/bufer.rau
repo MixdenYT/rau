@@ -1,0 +1,26 @@
+# El búfer de `ejemplos/nativo/bufer.rau` con funciones de kernel32.dll: enteros de 8, 16, 32 y 64 bits, decimales
+# de 32 bits y textos en UTF-16 y UTF-8, y la comprobación de que cada escritura cabe (la última línea falla adrede).
+# Lo compila y lo ejecuta `herramientas/probar-windows.sh`; lo que escribe está en `bufer.txt`.
+importar nativo.bufer
+
+externa "kernel32.dll" func lstrlenW(t: entero) -> entero
+externa "kernel32.dll" func QueryPerformanceFrequency(salida: entero) -> booleano
+externa "kernel32.dll" func MultiByteToWideChar(pagina: entero, opciones: entero, origen: entero, n: entero, destino: entero, cabe: entero) -> entero
+
+b = bufer(64)
+poner_u8(b, 0, 200)
+poner_i32(b, 4, -5)
+poner_f32(b, 8, 0.1)
+poner_i64(b, 16, -1234567890123)
+imprimir(leer_u8(b, 0), leer_i32(b, 4), leer_f32(b, 8), leer_i64(b, 16), leer_u8(b, 4), leer_u16(b, 6))
+# «ñandú 🐦»: 8 unidades de UTF-16 (el pájaro, dos: D83D DC26) más el 0.
+n = poner_texto_ancho(b, 24, "ñandú 🐦")
+imprimir(n, lstrlenW(direccion(b, 24)), leer_u16(b, 24), leer_u16(b, 36), leer_u16(b, 38))
+imprimir(QueryPerformanceFrequency(direccion(b, 0)), leer_i64(b, 0) > 0)
+# Del UTF-8 de `poner_texto` al UTF-16 de Windows, en el mismo búfer.
+m = poner_texto(b, 0, "año")
+imprimir(m, MultiByteToWideChar(65001, 0, direccion(b, 0), -1, direccion(b, 8), 8), leer_u16(b, 10), lstrlenW(direccion(b, 8)))
+soltar_bufer(b)
+imprimir(b.dir, b.largo)
+c = bufer(4)
+poner_i32(c, 2, 1)

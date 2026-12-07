@@ -1,0 +1,30 @@
+# Llamadas a DLL de Windows desde un ejecutable de Rau (docs/NATIVO.md): enteros, decimales, booleanos, un quinto
+# argumento (que va en la pila) y los tipos de la frontera (`f32`, `i32`, `u32`).
+# Lo compila y lo ejecuta `herramientas/probar-windows.sh`; lo que escribe está en `bibliotecas.txt`.
+externa "kernel32.dll" func GetTickCount64() -> entero
+externa "kernel32.dll" func MulDiv(a: entero, b: entero, c: entero) -> entero
+externa "msvcrt.dll" func pow(x: decimal, y: decimal) -> decimal
+externa "kernel32.dll" func IsBadReadPtr(p: entero, n: entero) -> booleano
+externa "kernel32.dll" func CompareStringOrdinal(a: entero, na: entero, b: entero, nb: entero, mayusculas: booleano) -> entero
+externa "kernel32.dll" func GetModuleHandleW(nombre: entero) -> entero
+externa "kernel32.dll" func GetCurrentProcessId() -> entero
+externa "kernel32.dll" func OpenProcess(acceso: entero, heredar: booleano, id: entero) -> entero
+externa "kernel32.dll" func CloseHandle(h: entero) -> booleano
+externa "msvcrt.dll" func sqrtf(x: f32) -> f32
+externa "msvcrt.dll" func powf(x: f32, e: f32) -> f32
+externa "msvcrt.dll" func labs(x: i32) -> i32
+externa "msvcrt.dll" func _rotl(v: u32, n: i32) -> u32
+externa "msvcrt.dll" func _rotr(v: i32, n: i32) -> i32
+
+t = GetTickCount64()
+x = 1.5
+# MulDiv(-10, 6, 4) = -15, en 32 bits.
+imprimir(t > 0, MulDiv(10, 6, 4) % 4294967296, MulDiv(-10, 6, 4) % 4294967296, pow(2.0, 10.0), pow(x, 2.0) + x)
+# CompareStringOrdinal compara el primer carácter de «MZ» (el principio de la imagen) consigo mismo (2, iguales) y
+# con el de «PE» (3, mayor).
+base = GetModuleHandleW(0)
+imprimir(IsBadReadPtr(0, 1), IsBadReadPtr(base, 2), CompareStringOrdinal(base, 1, base, 1, verdadero), CompareStringOrdinal(base, 1, base + 64, 1, falso))
+h = OpenProcess(4096, falso, GetCurrentProcessId())
+imprimir(h != 0, CloseHandle(h), CloseHandle(0))
+# `_rotl` devuelve un u32 (sin signo) y `_rotr`, un i32 (con signo).
+imprimir(sqrtf(2), powf(x, 2) + x, labs(-5), _rotl(1, 31), _rotr(1, 1), _rotr(-8, 1))

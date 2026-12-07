@@ -198,6 +198,8 @@ func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano
             # Lo que es cosa del programa se dice tal cual; lo demás es algo que al generador le falta.
             si empieza_con(falta, "el programa ") o empieza_con(falta, "`"):
                 imprimir_error("error: {falta}")
+                si no windows y posicion(falta, "solo están en los ejecutables de Windows") >= 0:
+                    imprimir_error("  nota: para Windows, compílalo con un destino que acabe en .exe: `-o programa.exe`")
             sino:
                 imprimir_error("error: el código máquina propio aún no sabe traducir {falta}")
         devolver falso

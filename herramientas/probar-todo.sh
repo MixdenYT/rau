@@ -24,6 +24,7 @@ paso "casos del lenguaje" target/rau-propio/rau pruebas/probar.rau
 paso "diagnósticos" target/rau-propio/rau pruebas/probar.rau target/rau-propio/rau pruebas/diagnosticos.txt
 paso "la red" target/rau-propio/rau pruebas/red.rau
 paso "la documentación de las integradas" target/rau-propio/rau pruebas/documentacion.rau
+paso "las DLL de Windows" sh herramientas/probar-windows.sh
 paso "la orden rau, desde fuera" target/rau-propio/rau pruebas/orden.rau
 paso "el servidor de lenguaje" target/rau-propio/rau pruebas/lsp.rau
 paso "la web (y sus enlaces)" target/rau-propio/rau web/construir.rau target/pruebas_web

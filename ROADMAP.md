@@ -146,7 +146,7 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] Las pruebas, en Rau: `pruebas/probar.rau` (461 casos y 552 diagnósticos), `pruebas/red.rau`, `pruebas/orden.rau`, `pruebas/lsp.rau` y `pruebas/documentacion.rau`; y el generador de la web (`web/construir.rau`)
 - [ ] Probar el runtime en Rau dentro de Falcon
 - [x] Recuperadas las pruebas de las clases de juego con un motor de juguete (`herramientas/probar-juegos.mjs`, sobre el compilador para JavaScript)
-- [ ] Volver a escribir las pruebas de la FFI de Windows, que se fueron con la implementación en Rust
+- [x] Recuperadas las pruebas de las llamadas a DLL de Windows (`pruebas/windows/`, con `herramientas/probar-windows.sh`: la CI las ejecuta en Windows)
 - [ ] Un generador en Rau de las tablas de Unicode (`runtime/unicode_tablas.rau` salió de la biblioteca de Rust)
 - [x] Foto de la memoria en el cargador (`foto`, `rau.foto()`, `rau.restaurar()`): guardar y cargar el estado entero de un juego, y arrancar de un nivel ya construido
 - [x] Fotos más pequeñas: sin los ceros y, con el runtime en Rau, sin la memoria libre

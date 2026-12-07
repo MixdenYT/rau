@@ -27,6 +27,8 @@ jobs:
         run: target/rau-propio/rau pruebas/red.rau
       - name: La documentación de las integradas
         run: target/rau-propio/rau pruebas/documentacion.rau
+      - name: Los programas con DLL de Windows compilan
+        run: sh herramientas/probar-windows.sh
       - name: La orden rau, desde fuera
         run: target/rau-propio/rau pruebas/orden.rau
       - name: El servidor de lenguaje
@@ -66,6 +68,9 @@ jobs:
         run: |
           ./rau.exe compilar compilador/orden.rau -o rau2.exe
           cmp rau.exe rau2.exe
+      - name: Las llamadas a DLL de Windows
+        shell: bash
+        run: sh herramientas/probar-windows.sh ./rau.exe
 
   tree-sitter:
     name: Gramática tree-sitter

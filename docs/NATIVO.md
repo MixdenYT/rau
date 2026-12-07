@@ -350,7 +350,7 @@ ejemplo.
 
 ## Pruebas
 
-Las pruebas de la FFI (llamadas a kernel32.dll y msvcrt.dll con enteros, decimales, `f32`, `i32` y `u32`; `rau:indirecta`; funciones de Rau dadas a `qsort` y `EnumWindows`; el búfer de bytes; un anfitrión escrito en Rau con una clase de script) estaban en la batería de la implementación en Rust y se ejecutaban en Windows. Se retiraron con ella y **todavía no se han vuelto a escribir en Rau**: es una tarea pendiente. Lo que se comprueba hoy:
+Las pruebas de la FFI (llamadas a kernel32.dll y msvcrt.dll con enteros, decimales, `f32`, `i32` y `u32`; `rau:indirecta`; funciones de Rau dadas a `qsort` y `EnumWindows`; el búfer de bytes; un anfitrión escrito en Rau con una clase de script) están en `pruebas/windows/` (las llamadas a DLL, `rau:indirecta`, las retrollamadas y el búfer; la del anfitrión escrito en Rau aún no se ha recuperado). `herramientas/probar-windows.sh` las compila en cualquier sistema y, en Windows, las ejecuta y compara lo que escriben: la CI lo hace en su trabajo de Windows. Además:
 
 - los diagnósticos de `pruebas/diagnosticos.txt` cubren los errores de `externa` (con y sin cuerpo), `Clase(yo)` y `avisar`;
 - `herramientas/probar-ejemplos.sh` no ejecuta los programas que llaman a DLL (`ejemplos/ventana_triangulo.rau`, `ejemplos/ventana_cubo.rau`): solo son ejecutables de Windows x64;

@@ -1,0 +1,29 @@
+# Llamar a una dirección (`externa "rau:indirecta"`, docs/NATIVO.md): la que da `GetProcAddress`, con enteros de
+# 32 bits, `f32`, decimales y seis argumentos (dos en la pila).
+# Lo compila y lo ejecuta `herramientas/probar-windows.sh`; lo que escribe está en `indirecta.txt`.
+importar nativo.bufer
+
+externa "kernel32.dll" func GetModuleHandleA(nombre: entero) -> entero
+externa "kernel32.dll" func GetProcAddress(modulo: entero, nombre: entero) -> entero
+externa "kernel32.dll" func MulDiv(a: i32, b: i32, c: i32) -> i32
+externa "kernel32.dll" func MultiByteToWideChar(pagina: u32, opciones: u32, origen: entero, n: i32, destino: entero, cabe: i32) -> i32
+externa "msvcrt.dll" func powf(x: f32, e: f32) -> f32
+externa "msvcrt.dll" func pow(x: decimal, e: decimal) -> decimal
+externa "rau:indirecta" func llamar_3i(f: entero, a: i32, b: i32, c: i32) -> i32
+externa "rau:indirecta" func llamar_ff(f: entero, x: f32, e: f32) -> f32
+externa "rau:indirecta" func llamar_dd(f: entero, x: decimal, e: decimal) -> decimal
+externa "rau:indirecta" func llamar_6(f: entero, a: u32, b: u32, c: entero, d: i32, e: entero, g: i32) -> i32
+
+b = bufer(128)
+
+func funcion(b: Bufer, modulo: texto, nombre: texto) -> entero:
+    poner_texto(b, 0, modulo)
+    poner_texto(b, 32, nombre)
+    devolver GetProcAddress(GetModuleHandleA(direccion(b, 0)), direccion(b, 32))
+
+muldiv = funcion(b, "kernel32.dll", "MulDiv")
+imprimir(muldiv != 0, llamar_3i(muldiv, -10, 6, 4), MulDiv(-10, 6, 4))
+imprimir(llamar_ff(funcion(b, "msvcrt.dll", "powf"), 1.5, 2), powf(1.5, 2), llamar_dd(funcion(b, "msvcrt.dll", "pow"), 2, 0.5) == pow(2, 0.5))
+m = funcion(b, "kernel32.dll", "MultiByteToWideChar")
+poner_texto(b, 0, "año")
+imprimir(llamar_6(m, 65001, 0, direccion(b, 0), -1, direccion(b, 64), 8), leer_u16(b, 66), MultiByteToWideChar(65001, 0, direccion(b, 0), -1, direccion(b, 96), 8))
