@@ -1918,6 +1918,41 @@ pub extern "C" fn rau_lib_sacar_en(ctx: PCtx, l: *mut Lista, i: i64) -> u64 {
     }
 }
 
+/// `insertar(lista, indice, valor)`: mete el valor en esa posición (desde el final si es negativa) y corre los
+/// siguientes. Una lista o un diccionario llegan prestados (se cuentan aquí); lo demás pasa a ser de la lista.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_insertar(ctx: PCtx, l: *mut Lista, i: i64, x: u64) -> u64 {
+    let l = unsafe { &mut *l };
+    let prestado = matches!(l.elem, ELEM_LISTA | ELEM_DICCIONARIO);
+    let n = l.len as i64;
+    let p = if i < 0 { i + n } else { i };
+    if l.rc >= RC_INMORTAL || p < 0 || p > n {
+        if l.rc >= RC_INMORTAL {
+            unsafe { (*ctx).fallar("la lista no se ha creado todavía: asígnale un valor antes de usarla".into()) };
+        } else {
+            rau_error_indice(ctx, i, n);
+        }
+        if !prestado { soltar_ranura(l.elem, x); }
+        return 0;
+    }
+    if prestado { retener_ranura(l.elem, x); }
+    l.push(x);
+    let p = p as usize;
+    // SAFETY: tras `push` hay `len` elementos iniciados; los que van desde `p` se corren un sitio y `x` ocupa `p`.
+    unsafe {
+        if l.compacta() {
+            let d = l.datos as *mut u8;
+            std::ptr::copy(d.add(p), d.add(p + 1), l.len - 1 - p);
+            *d.add(p) = x as u8;
+        } else {
+            let d = l.datos;
+            std::ptr::copy(d.add(p), d.add(p + 1), l.len - 1 - p);
+            *d.add(p) = x;
+        }
+    }
+    0
+}
+
 /// `leer(mensaje)`: consume el mensaje y devuelve la línea leída.
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_leer(ctx: PCtx, mensaje: *mut Texto) -> *mut Texto {

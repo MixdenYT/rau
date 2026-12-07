@@ -1299,6 +1299,41 @@ imprimir(sacar(m, 1), m)
 }
 
 #[test]
+fn insertar_mete_un_valor_en_cualquier_posicion() {
+    let src = "\
+estructura P:
+    n: texto
+l = [10, 30]
+insertar(l, 1, 20)
+insertar(l, 0, 5)
+insertar(l, largo(l), 40)
+insertar(l, -1, 35)
+t = [\"a\", \"c\"]
+insertar(t, 1, \"b\" + \"!\")
+b = [verdadero, verdadero]
+insertar(b, 1, falso)
+d = [1.5]
+insertar(d, 0, 2)
+imprimir(l, t, b, d)
+m = [[1], [4]]
+fila = [2, 3]
+insertar(m, 1, fila)
+insertar(m, 0, [0])
+agregar(fila, 9)
+ps = [P(\"x\")]
+insertar(ps, 0, P(\"y\"))
+imprimir(m, fila, ps)
+";
+    assert_eq!(
+        ok_jit(src),
+        "[5, 10, 20, 30, 35, 40] ['a', 'b!', 'c'] [verdadero, falso, verdadero] [2.0, 1.5]\n[[0], [1], [2, 3, 9], [4]] [2, 3, 9] [P(n='y'), P(n='x')]\n"
+    );
+    error_jit("t = [\"a\"]\ninsertar(t, 9, \"z\" + \"z\")\n", "índice 9 fuera de rango: la lista tiene 1 elemento");
+    error_contiene("l = [1]\ninsertar(l, 0, \"a\")\n", "tipos incompatibles");
+    error_contiene("l = [1]\ninsertar(l, 0)\n", "`insertar` espera 3 argumentos");
+}
+
+#[test]
 fn letras_da_cada_caracter_de_un_texto() {
     let src = "\
 l = letras(\"año ñ€😀\")

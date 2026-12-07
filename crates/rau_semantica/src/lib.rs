@@ -23,7 +23,7 @@ pub const INTEGRADAS: &[&str] = &[
     "sen", "cos", "tan", "asen", "acos", "atan", "atan2",
     "leer_archivo", "escribir_archivo", "agregar_archivo", "existe_archivo",
     "mayusculas", "minusculas", "recortar", "contiene", "reemplazar", "dividir", "unir",
-    "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar",
+    "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar", "insertar",
     "aleatorio", "aleatorio_entre", "semilla", "ahora", "esperar",
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
@@ -1629,6 +1629,28 @@ impl Comprobador {
                     };
                     let hv = self.coaccionar(hv, tv, elem, &args[1].span, || format!("la lista guarda valores de tipo {elem}"));
                     (Expr::Agregar(Box::new(hl), Box::new(hv)), Tipo::Nada)
+                }
+                "insertar" => {
+                    if args.len() != 3 {
+                        self.error(Diagnostico::new(format!("`insertar` espera 3 argumentos (la lista, la posición y el valor), pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
+                        return error;
+                    }
+                    let (hl, tl) = self.expr(&args[0], amb);
+                    let (hi, ti) = self.expr(&args[1], amb);
+                    let (hv, tv) = self.expr_con_esperado(&args[2], amb, tl.elemento());
+                    let Some(elem) = tl.elemento() else {
+                        if tl != Tipo::Error {
+                            self.error(Diagnostico::new("`insertar` necesita una lista como primer argumento", args[0].span.clone(), format!("esto es {tl}")));
+                        }
+                        return error;
+                    };
+                    if ti == Tipo::Error { return error; }
+                    if ti != Tipo::Entero {
+                        self.error(Diagnostico::new("el índice de una lista debe ser entero", args[1].span.clone(), format!("esto es {ti}")));
+                        return error;
+                    }
+                    let hv = self.coaccionar(hv, tv, elem, &args[2].span, || format!("la lista guarda valores de tipo {elem}"));
+                    (Expr::Lib(Lib::Insertar, vec![hl, hi, hv], Tipo::Nada, Pos::de(&e.span)), Tipo::Nada)
                 }
                 "leer" => {
                     if args.len() > 1 {

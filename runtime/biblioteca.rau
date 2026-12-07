@@ -391,6 +391,40 @@ func rau_lib_sacar_en(ctx: entero, l: entero, i: entero) -> entero:
     poner32(l + L_LARGO, n - 1)
     devolver x
 
+# `insertar(lista, indice, valor)`: mete el valor en esa posición (desde el final si es negativa) y corre los
+# siguientes. Una lista o un diccionario llegan prestados (se cuentan aquí); lo demás pasa a ser de la lista.
+func rau_lib_insertar(ctx: entero, l: entero, i: entero, x: entero) -> entero:
+    elem = leer32(l + L_ELEM)
+    prestado = elem == ELEM_LISTA o elem == ELEM_DICCIONARIO
+    n = leer32(l + L_LARGO)
+    p = i
+    si p < 0:
+        p += n
+    si leer32(l) >= INMORTAL o p < 0 o p > n:
+        si leer32(l) >= INMORTAL:
+            fallar(ctx, lista_sin_crear())
+        sino:
+            rau_error_indice(ctx, i, n)
+        si no prestado:
+            soltar_ranura(elem, x)
+        devolver 0
+    si prestado:
+        retener_ranura(elem, x)
+    rau_lista_push(l, x)
+    datos = leer32(l + L_DATOS)
+    k = n
+    si elem == ELEM_BOOLEANO:
+        mientras k > p:
+            poner8(datos + k, leer8(datos + k - 1))
+            k -= 1
+        poner8(datos + p, x)
+    sino:
+        mientras k > p:
+            poner64(datos + k * 8, leer64(datos + (k - 1) * 8))
+            k -= 1
+        poner64(datos + p * 8, x)
+    devolver 0
+
 # ---------- Azar y tiempo ----------
 
 # El estado del generador de números aleatorios (SplitMix64). Sin `semilla`, arranca con la hora.

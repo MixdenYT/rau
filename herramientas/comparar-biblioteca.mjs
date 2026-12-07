@@ -151,7 +151,7 @@ function programa() {
         const l = uno(listas), elem = { E: 'e', D: 'd', T: 't' }[l.tipo];
         lineas.push(uno([
           () => `agregar(${l.nombre}, ${expr(elem, hondo, vars)})`, () => `${l.nombre}[${expr('e', 1, vars)}] = ${expr(elem, hondo, vars)}`,
-          () => `ordenar(${l.nombre})`, () => `invertir(${l.nombre})`, () => `imprimir(sacar(${l.nombre}))`, () => `imprimir(sacar(${l.nombre}, ${expr('e', 1, vars)}))`,
+          () => `ordenar(${l.nombre})`, () => `invertir(${l.nombre})`, () => `imprimir(sacar(${l.nombre}))`, () => `imprimir(sacar(${l.nombre}, ${expr('e', 1, vars)}))`, () => `insertar(${l.nombre}, ${expr('e', 1, vars)}, ${expr(elem, hondo, vars)})`,
           () => `para x en ${l.nombre}:\n    imprimir(x)`, () => `${l.nombre} += ${expr(l.tipo, 1, vars)}`,
         ])());
         break;

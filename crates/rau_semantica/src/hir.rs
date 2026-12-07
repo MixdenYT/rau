@@ -248,6 +248,8 @@ pub enum Lib {
     Subtexto,
     /// `sacar(lista, indice)`: quita el elemento de esa posición y lo devuelve.
     SacarEn,
+    /// `insertar(lista, indice, valor)`: mete el valor en esa posición y corre los siguientes.
+    Insertar,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

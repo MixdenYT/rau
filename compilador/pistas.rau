@@ -112,7 +112,7 @@ func funciones_comunes() -> lista[texto]:
         "minimo", "maximo", "piso", "techo", "redondear", "sen", "cos", "tan", "leer_archivo", "escribir_archivo",
         "agregar_archivo", "existe_archivo", "mayusculas", "minusculas", "recortar", "contiene", "reemplazar",
         "dividir", "unir", "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar", "aleatorio",
-        "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion", "subtexto"
+        "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion", "subtexto", "insertar"
     ]
 
 # Dónde acaba la palabra (letras, `_` y letras no ASCII) que empieza en `i`.
