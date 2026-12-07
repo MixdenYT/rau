@@ -77,7 +77,7 @@ func mostrar_error(d: Diagnostico, fs: Fuentes):
 
 # Como `mostrar_error`, con otra palabra delante (`aviso`).
 func mostrar_como(que: texto, d: Diagnostico, fs: Fuentes):
-    imprimir("{que}: {d.mensaje}")
+    imprimir_error("{que}: {d.mensaje}")
     archivo = -1
     para i en rango(largo(fs.bases)):
         si fs.bases[i] <= d.ini:
@@ -98,15 +98,15 @@ func mostrar_como(que: texto, d: Diagnostico, fs: Fuentes):
         si letras[i] == 10:
             numero += 1
     columna = caracteres(letras, inicio_linea, pos) + 1
-    imprimir("  --> {fs.rutas[archivo]}:{numero}:{columna}")
+    imprimir_error("  --> {fs.rutas[archivo]}:{numero}:{columna}")
     margen = repetir(" ", largo(texto(numero)))
-    imprimir(margen + " |")
+    imprimir_error(margen + " |")
     codigo = texto_de_bytes(letras, inicio_linea, fin_linea)
-    imprimir("{numero} | {codigo}")
+    imprimir_error("{numero} | {codigo}")
     marcas = maximo(caracteres(letras, pos, minimo(fin, fin_linea)), 1)
-    imprimir(margen + " | " + repetir(" ", columna - 1) + repetir("^", marcas) + " " + d.etiqueta)
+    imprimir_error(margen + " | " + repetir(" ", columna - 1) + repetir("^", marcas) + " " + d.etiqueta)
     si d.nota != "":
-        imprimir("{margen} = ayuda: {d.nota}")
+        imprimir_error("{margen} = ayuda: {d.nota}")
 
 # ---------- Compilar ----------
 
@@ -116,11 +116,11 @@ estructura Comprobado:
     bien: booleano
     c: Comprobador
 
-# Con `con_avisos`, muestra también los avisos (al ejecutar un programa no: se mezclarían con lo que escribe).
-func comprobar_archivo(ruta: texto, con_avisos: booleano) -> Comprobado:
+# Los errores y los avisos van por la salida de errores.
+func comprobar_archivo(ruta: texto) -> Comprobado:
     vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()))
     si no existe_archivo(ruta):
-        imprimir("error: no existe el archivo `{ruta}`")
+        imprimir_error("error: no existe el archivo `{ruta}`")
         devolver vacio
     ar = arbol_nuevo()
     err = diagnostico_nuevo()
@@ -132,15 +132,14 @@ func comprobar_archivo(ruta: texto, con_avisos: booleano) -> Comprobado:
     c = comprobador_nuevo(ar)
     comprobar(c, prog)
     si c.pendiente != "":
-        imprimir("error: el compilador escrito en Rau todavía no sabe compilar esto: {c.pendiente}")
+        imprimir_error("error: el compilador escrito en Rau todavía no sabe compilar esto: {c.pendiente}")
         devolver vacio
-    si con_avisos:
-        para e en c.avisos:
-            mostrar_como("aviso", e, fs)
+    para e en c.avisos:
+        mostrar_como("aviso", e, fs)
     si largo(c.errores) > 0:
         para e en c.errores:
             mostrar_error(e, fs)
-        imprimir("{largo(c.errores)} error(es) encontrados")
+        imprimir_error("{largo(c.errores)} error(es) encontrados")
         devolver vacio
     devolver Comprobado(verdadero, c)
 
@@ -157,7 +156,7 @@ func salida_por_defecto(ruta: texto) -> texto:
 
 # Devuelve si salió bien.
 func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano:
-    r = comprobar_archivo(ruta, no callado)
+    r = comprobar_archivo(ruta)
     si no r.bien:
         devolver falso
     optimizar(r.c)
@@ -169,7 +168,7 @@ func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano
     ejecutable = compilar_nativo(modulo, runtime, no_traducido, windows)
     si largo(no_traducido) > 0:
         para falta en no_traducido:
-            imprimir("error: el código máquina propio aún no sabe traducir {falta}")
+            imprimir_error("error: el código máquina propio aún no sabe traducir {falta}")
         devolver falso
     escribir_bytes(salida, ejecutable)
     si no callado:
@@ -204,7 +203,7 @@ func duracion(s: decimal) -> texto:
 # Con `tiempo`, dice al final cuánto tardó en compilar el programa y cuánto en ejecutarse.
 func ejecutar_archivo(ruta: texto, argumentos: lista[texto], tiempo: booleano) -> entero:
     si en_windows():
-        imprimir("error: en Windows esta orden todavía no sabe ejecutar un programa directamente: usa `rau compilar {ruta}` y ejecuta el .exe")
+        imprimir_error("error: en Windows esta orden todavía no sabe ejecutar un programa directamente: usa `rau compilar {ruta}` y ejecuta el .exe")
         devolver 2
     carpeta = entorno("TMPDIR")
     si carpeta == "":
@@ -216,14 +215,14 @@ func ejecutar_archivo(ruta: texto, argumentos: lista[texto], tiempo: booleano) -
     t1 = ahora()
     codigo = ejecutar_programa(temporal, argumentos)
     si tiempo:
-        imprimir("[rau] compilación: {duracion(t1 - t0)} · ejecución: {duracion(ahora() - t1)}")
+        imprimir_error("[rau] compilación: {duracion(t1 - t0)} · ejecución: {duracion(ahora() - t1)}")
     borrar_archivo(temporal)
     devolver codigo
 
 # Compila a WebAssembly: deja en `carpeta` el módulo del programa, el runtime y el cargador de JavaScript. Se
 # ejecuta con `node rau.mjs programa.wasm`. Devuelve si salió bien.
 func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
-    r = comprobar_archivo(ruta, verdadero)
+    r = comprobar_archivo(ruta)
     si no r.bien:
         devolver falso
     optimizar(r.c)
@@ -241,7 +240,7 @@ func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
 # avisa) o "--stdout" (lo escribe en la salida). Devuelve si salió bien.
 func formato_archivo(ruta: texto, modo: texto) -> booleano:
     si no existe_archivo(ruta):
-        imprimir("error: no existe el archivo `{ruta}`")
+        imprimir_error("error: no existe el archivo `{ruta}`")
         devolver falso
     fuente = leer_archivo(ruta)
     err = diagnostico_nuevo()
@@ -260,7 +259,7 @@ func formato_archivo(ruta: texto, modo: texto) -> booleano:
         devolver verdadero
     si modo == "--comprobar":
         si nuevo != fuente:
-            imprimir("`{ruta}` necesita formato (ejecuta `rau formato {ruta}`)")
+            imprimir_error("`{ruta}` necesita formato (ejecuta `rau formato {ruta}`)")
             devolver falso
         imprimir("✔ `{ruta}` ya tiene formato")
         devolver verdadero
@@ -303,13 +302,13 @@ sino si orden == "ejecutar" y largo(args) >= 2:
 sino si es_programa(orden):
     salir(ejecutar_archivo(orden, resto(args, 1), con_tiempo))
 sino si orden == "comprobar" y largo(args) == 2:
-    si comprobar_archivo(args[1], verdadero).bien:
+    si comprobar_archivo(args[1]).bien:
         imprimir("✔ `{args[1]}` no tiene errores")
     sino:
         salir(1)
 sino si orden == "compilar" y largo(args) == 2:
     si salida_por_defecto(args[1]) == args[1]:
-        imprimir("error: la salida `{args[1]}` sobrescribiría el programa; usa `-o`")
+        imprimir_error("error: la salida `{args[1]}` sobrescribiría el programa; usa `-o`")
         salir(1)
     si no compilar_archivo(args[1], salida_por_defecto(args[1]), falso):
         salir(1)
@@ -331,16 +330,16 @@ sino si orden == "formato" y largo(args) == 3 y (args[2] == "--comprobar" o args
 sino si orden == "instalar" y largo(args) == 1:
     manifiesto = buscar_manifiesto("")
     si no manifiesto.hay:
-        imprimir("error: no hay ningún rau.toml en esta carpeta ni en las superiores")
+        imprimir_error("error: no hay ningún rau.toml en esta carpeta ni en las superiores")
         salir(1)
     si manifiesto.error != "":
-        imprimir("error: {manifiesto.error}")
+        imprimir_error("error: {manifiesto.error}")
         salir(1)
     si no instalar_dependencias(manifiesto):
         salir(1)
 sino si orden == "lsp" y largo(args) == 1:
     salir(servir_lsp())
 sino:
-    imprimir("argumentos no válidos\n")
+    imprimir_error("argumentos no válidos\n")
     mostrar_ayuda()
     salir(2)

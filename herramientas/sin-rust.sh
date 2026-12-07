@@ -10,6 +10,9 @@
 # Uso: herramientas/sin-rust.sh [rau de partida] [carpeta]
 #      (por defecto, target/rau-propio/rau y target/rau-propio; deja ahí la `rau` nueva)
 #
+# La `rau` de partida tiene que conocer las integradas que usa el compilador: si una versión añade una y la usa en
+# `compilador/`, se parte de la `rau` de la versión anterior a la que la usa (o, con Rust, de `rau-propio.sh`).
+#
 # Las firmas de las funciones del runtime están en `runtime/firmas.txt`: para añadirle una función al runtime se
 # añade ahí su línea.
 set -e

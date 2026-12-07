@@ -245,7 +245,7 @@ func instalar_dependencias(m: Manifiesto) -> booleano:
         args += ["--", m.gits[k], destino]
         codigo = ejecutar_programa("git", args)
         si codigo != 0:
-            imprimir("error: no se pudo descargar `{nombre}` de {m.gits[k]} (git acabó con {codigo})")
+            imprimir_error("error: no se pudo descargar `{nombre}` de {m.gits[k]} (git acabó con {codigo})")
             devolver falso
         imprimir("✔ {nombre} descargada en {destino}")
     devolver verdadero
