@@ -2174,6 +2174,82 @@ func cargar_en_fija(t: Traduccion, l: Lector, d: entero, w: entero) -> booleano:
     l.pos = p0 + 2
     devolver verdadero
 
+# `i64.load d; local.set T` con T una temporal que solo se lee para sumarle (o restarle) algo, con comprobación, y
+# dejar el resultado en una variable x de registro fijo (`local.get T; local.get b; i64.add; local.set x; …`, y x se
+# escribe solo ahí: es del compilador, nadie la lee si la cuenta falla): se lee directo al registro de x y T es, de
+# momento, x (`alias_de`); la suma se hace luego en el sitio (ver `operacion_comprobada`). Así `b.x + b.vx` es
+# mov x, [b.x]; add x, [b.vx]. Devuelve si lo hizo.
+func cargar_para_sumar(t: Traduccion, l: Lector, d: entero) -> booleano:
+    b = t.m.b
+    si b[l.pos] != 33 o b[l.pos + 1] >= 128:
+        devolver falso
+    temporal = b[l.pos + 1]
+    k = largo(t.v_que) - 1
+    si no t.temporal[temporal] o t.lecturas[temporal] != 2 o t.copia_de[temporal] >= 0 o t.es_constante[temporal] o es_fija(t, temporal) o t.fija_xmm[temporal] o t.v_que[k] == EN_CONST o (d == 8 y es_contexto(t, k)):
+        devolver falso
+    x = destino_de_suma(t, l.pos + 2, temporal)
+    si x < 0:
+        devolver falso
+    # Como en `asignar_local`: lo que quede en la pila de x (o de otra con su registro) se lee antes de cambiarla.
+    olvidar_envuelta(t, x)
+    t.alias_de[x] = -1
+    romper_alias(t, x)
+    para j en rango(k):
+        si t.v_que[j] == EN_LOCAL y mismo_fijo(t, t.v_dato[j], x):
+            en_registro(t, j, -1, -1)
+    ra = leer_registro(t, k, -1)
+    x_memoria(t.c, 1, 139, t.local_reg[x], ra, d)
+    soltar(t)
+    t.cc_reg = -1
+    l.pos += 2
+    olvidar_local(t, temporal)
+    t.alias_de[temporal] = x
+    devolver verdadero
+
+# La x de `cargar_para_sumar` si lo que hay desde `pos` (detrás de `local.set T`) es de esa forma; si no, -1. Entre
+# medias, nada que salte salvo los `si` fríos, y nadie usa x ni otra variable con su registro.
+func destino_de_suma(t: Traduccion, pos: entero, temporal: entero) -> entero:
+    b = t.m.b
+    usadas = sin_bytes()
+    l = Lector(b, pos)
+    frio = 0
+    mientras l.pos < t.cuerpo_fin y l.pos - pos < 300:
+        op = b[l.pos]
+        l.pos += 1
+        si op == 32 o op == 33 o op == 34:
+            v = l_u(l)
+            si op == 32 y v == temporal y frio == 0:
+                si b[l.pos] != 32 o b[l.pos + 1] >= 128 o (b[l.pos + 2] != 124 y b[l.pos + 2] != 125) o b[l.pos + 3] != 33 o b[l.pos + 4] >= 128:
+                    devolver -1
+                otra = b[l.pos + 1]
+                x = b[l.pos + 4]
+                si x < t.np o no es_fija(t, x) o t.fija_xmm[x] o x == otra o x == temporal o t.es_constante[x] o t.copia_de[x] >= 0 o t.escrita[x] < 0 o mismo_fijo(t, sin_alias(t, otra), x):
+                    devolver -1
+                para u en usadas:
+                    si mismo_fijo(t, u, x) o mismo_fijo(t, sin_alias(t, u), x):
+                        devolver -1
+                devolver x
+            si v == temporal:
+                devolver -1
+            agregar(usadas, v)
+        sino si op == 4 y tiene(t.frios, l.pos):
+            l.pos += 1
+            frio += 1
+        sino si op == 2 o op == 3 o op == 4:
+            si frio == 0:
+                devolver -1
+            l.pos += 1
+            frio += 1
+        sino si op == 11:
+            si frio == 0:
+                devolver -1
+            frio -= 1
+        sino si (op == 5 o (op >= 12 y op <= 17)) y frio == 0:
+            devolver -1
+        sino:
+            saltar_ins(l, op)
+    devolver -1
+
 # Escribe en la memoria la entrada de arriba (`bytes` de ella); la dirección es la de debajo.
 func escribir_memoria(t: Traduccion, cuantos: entero, d: entero):
     k = largo(t.v_que) - 1
@@ -4481,6 +4557,31 @@ func operacion_comprobada(t: Traduccion, l: Lector, op: entero) -> booleano:
     # ¿Puede desbordar? Si no (por los signos y las cotas de lo que se suma o resta), sobra el `si` del error de detrás.
     segura = no_desborda(t, op, arriba - 1, arriba) y t.m.b[fin] == 4 y tiene(t.frios, fin + 1)
     descontar_lecturas(t, patron, vars)
+    si op != 126 y vars[0] >= 0 y vars[2] >= 0 y t.alias_de[vars[0]] == vars[2] y t.v_que[arriba - 1] == EN_LOCAL y t.v_dato[arriba - 1] == vars[2] y es_fija(t, vars[2]) y t.lecturas[vars[0]] == 0 y no (t.v_que[arriba] == EN_LOCAL y mismo_fijo(t, sin_alias(t, t.v_dato[arriba]), vars[2])):
+        # El primero ya se leyó al registro del resultado (ver `cargar_para_sumar`): la cuenta, en el sitio.
+        x = vars[2]
+        libre = verdadero
+        para j en rango(arriba - 1):
+            si t.v_que[j] == EN_LOCAL y mismo_fijo(t, t.v_dato[j], x):
+                libre = falso
+        si libre:
+            t.alias_de[vars[0]] = -1
+            romper_alias(t, x)
+            p = t.local_reg[x]
+            si t.v_que[arriba] == EN_CONST y cabe32(t.v_dato[arriba]):
+                x_ri(t.c, 1, [0, 5][op - 124], p, t.v_dato[arriba])
+            sino:
+                si t.v_que[arriba] == EN_CONST:
+                    en_registro(t, arriba, p, -1)
+                x_fuente(t, 1, [3, 43][op - 124], p, arriba)
+            soltar(t)
+            soltar(t)
+            t.cc_reg = -1
+            empujar(t, EN_BANDERAS, 0)
+            l.pos = fin
+            si segura:
+                sin_comprobar(t, l)
+            devolver verdadero
     si op != 126 y sumar_en_sitio(t, fin, op, vars):
         l.pos = fin
         si segura:
@@ -6053,6 +6154,213 @@ func promover_campos(ins: lista[lista[entero]], k: entero, e: entero, base: ente
         j += 1
     mas[0] = largo(leer)
     devolver sacar_rango(ins, 0, k) + leer + sale + sacar_rango(ins, e + 1, largo(ins))
+
+# `x < 0 o x > K` (con K una constante que no es negativa) es una sola comparación sin signo, `x >ᵤ K`. Llega así:
+#     [local.get S; local.set V;] local.get V; i64.const 0; i64.lt_s; br_if 0;
+#     [local.get P; i64.eqz; if … end;] [local.get S; local.set W;] local.get W; i64.const K; i64.gt_s; i32.eqz;
+#     br_if 1; end
+# con V y W copias de lo mismo (o la misma variable). La comprobación de por medio (que P no sea nada) solo se
+# acepta si justo antes de todo esto está esa misma, con lo que sobra; se deja, que al traducir se quita sola.
+# Devuelve las instrucciones cambiadas, o nada si no hay ninguna de esas.
+func unir_rangos(ins: lista[lista[entero]]) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    quitar: diccionario[entero, booleano] = {}
+    a = 0
+    mientras a + 9 < largo(ins):
+        si ins[a][0] != 32 o ins[a + 1] != [66, 0] o ins[a + 2] != [83] o ins[a + 3] != [13, 0]:
+            a += 1
+            continuar
+        v = argumento_de(ins[a])
+        # De qué es copia V (si se acaba de copiar).
+        origen = v
+        antes = a
+        si a >= 2 y ins[a - 1][0] == 33 y argumento_de(ins[a - 1]) == v y ins[a - 2][0] == 32:
+            origen = argumento_de(ins[a - 2])
+            antes = a - 2
+        j = a + 4
+        si ins[j][0] == 32 y ins[j + 1] == [80] y ins[j + 2][0] == 4:
+            # ¿La misma comprobación, justo antes?
+            f = fin_de_bloque(ins, j + 2)
+            # (El `si` que acaba justo antes: el mismo `local.get P; i64.eqz; if`, que también sale.)
+            q = antes - 1
+            hondo = 0
+            mientras q >= 0:
+                o2 = ins[q][0]
+                si o2 == 11:
+                    hondo += 1
+                sino si o2 == 2 o o2 == 3 o o2 == 4:
+                    hondo -= 1
+                    si hondo <= 0:
+                        romper
+                q -= 1
+            igual = q >= 2 y hondo == 0 y antes >= 1 y ins[antes - 1] == [11] y ins[q][0] == 4 y ins[q - 1] == [80] y ins[q - 2] == ins[j]
+            si no igual o si_frio(ins, j + 2, 0) < 0 o si_frio(ins, q, 0) < 0:
+                a += 1
+                continuar
+            j = f + 1
+        si j + 6 >= largo(ins):
+            a += 1
+            continuar
+        w = argumento_de(ins[j])
+        si ins[j][0] == 32 y ins[j + 1][0] == 33 y ins[j + 2][0] == 32 y argumento_de(ins[j + 2]) == argumento_de(ins[j + 1]) y w == origen:
+            w = argumento_de(ins[j + 1])
+            j += 2
+        sino si ins[j][0] != 32 o (w != v y w != origen):
+            a += 1
+            continuar
+        si ins[j + 1][0] != 66 o ins[j + 2] != [85] o ins[j + 3] != [69] o ins[j + 4] != [13, 1] o ins[j + 5] != [11] o l_s(Lector(ins[j + 1], 1)) < 0:
+            a += 1
+            continuar
+        para q en rango(a, a + 4):
+            quitar[q] = verdadero
+        ins[j + 2] = [86]
+        a = j + 5
+    si largo(quitar) == 0:
+        devolver nada
+    sale: lista[lista[entero]] = []
+    para q en rango(largo(ins)):
+        si no tiene(quitar, q):
+            agregar(sale, ins[q])
+    devolver sale
+
+# ¿Está en el código (de `ini` a `fin`) `br 1; end` (el final de la primera rama de `unir_restas`)?
+func hay_resta(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 2):
+        si b[p] == 12 y b[p + 1] == 1 y b[p + 2] == 11:
+            devolver verdadero
+    devolver falso
+
+# ¿Está en el código (de `ini` a `fin`) `i64.const 0; i64.lt_s; br_if 0` (ver `unir_rangos`)?
+func hay_rango(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 4):
+        si b[p] == 66 y b[p + 1] == 0 y b[p + 2] == 83 y b[p + 3] == 13 y b[p + 4] == 0:
+            devolver verdadero
+    devolver falso
+
+# Una rama de `unir_restas` en `q`: `r = p - q` comprobada y `local.set R; br`. Devuelve [T, K, R] (la temporal de la
+# resta, a dónde salta el error, dónde queda el resultado) o nada.
+func rama_de_resta(ins: lista[lista[entero]], q: entero, p1: lista[entero], p2: lista[entero]) -> lista[entero]:
+    si q + 24 >= largo(ins):
+        devolver sin_bytes()
+    si ins[q] != p1 o ins[q + 1] != p2 o ins[q + 2] != [125] o ins[q + 3][0] != 33:
+        devolver sin_bytes()
+    tt = argumento_de(ins[q + 3])
+    gt = get_de(tt)
+    si ins[q + 4] != p1 o ins[q + 5] != p2 o ins[q + 6] != [133] o ins[q + 7] != p1 o ins[q + 8] != gt o ins[q + 9] != [133] o ins[q + 10] != [131] o ins[q + 11] != [66, 0] o ins[q + 12] != [83] o ins[q + 13] != [4, 64]:
+        devolver sin_bytes()
+    si ins[q + 14] != [32, 0] o ins[q + 15] != [66, 1] o ins[q + 16] != [55, 3, 0] o ins[q + 17] != [32, 0] o ins[q + 18][0] != 66 o ins[q + 19] != [55, 3, 16] o ins[q + 20][0] != 12 o ins[q + 21] != [11] o ins[q + 22] != gt o ins[q + 23][0] != 33 o ins[q + 24][0] != 12:
+        devolver sin_bytes()
+    devolver [tt, argumento_de(ins[q + 20]), argumento_de(ins[q + 23])]
+
+# `si a > b: r = a - b` / `sino: r = b - a` (la distancia entre dos números; con cualquier comparación) salta según
+# los datos, y el procesador no lo adivina. Es lo mismo elegir primero el minuendo y el sustraendo (sin saltar: dos
+# `select`, que son `cmov`) y restar una vez, con su comprobación (el sitio del error, también elegido):
+#     block; a; b; cmp; if; (r = p - q, comprobada); br 1; end; (r = q - p, comprobada); br 0; end
+# `base` es el número de la primera variable nueva (hacen falta dos). Devuelve las instrucciones cambiadas, o nada.
+func unir_restas(ins: lista[lista[entero]], base: entero) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    a = 0
+    mientras a + 57 < largo(ins):
+        si ins[a] != [2, 64] o ins[a + 1][0] != 32 o ins[a + 2][0] != 32 o largo(ins[a + 3]) != 1 o ins[a + 3][0] < 83 o ins[a + 3][0] > 90 o ins[a + 4] != [4, 64]:
+            a += 1
+            continuar
+        ga = ins[a + 1]
+        gb = ins[a + 2]
+        p1 = ga
+        p2 = gb
+        r1 = rama_de_resta(ins, a + 5, p1, p2)
+        si largo(r1) == 0:
+            p1 = gb
+            p2 = ga
+            r1 = rama_de_resta(ins, a + 5, p1, p2)
+        si largo(r1) == 0 o ga == gb o ins[a + 29] != [12, 1] o ins[a + 30] != [11]:
+            a += 1
+            continuar
+        r2 = rama_de_resta(ins, a + 31, p2, p1)
+        si largo(r2) == 0 o ins[a + 55] != [12, 0] o ins[a + 56] != [11] o r2[2] != r1[2] o r2[1] != r1[1] - 1 o r1[0] == r2[0]:
+            a += 1
+            continuar
+        # La temporal de la primera rama no se lee en ningún otro sitio.
+        lecturas = 0
+        para q en rango(largo(ins)):
+            si ins[q] == get_de(r1[0]):
+                lecturas += 1
+        si lecturas != 2:
+            a += 1
+            continuar
+        gx = get_de(base)
+        gy = get_de(base + 1)
+        t2 = r2[0]
+        cmp = [ga, gb, ins[a + 3], [27]]
+        nuevo: lista[lista[entero]] = [[2, 64], p1, p2] + cmp + [set_de(base), p2, p1] + cmp + [set_de(base + 1)]
+        nuevo += [gx, gy, [125], set_de(t2), gx, gy, [133], gx, get_de(t2), [133], [131], [66, 0], [83], [4, 64]]
+        nuevo += [[32, 0], [66, 1], [55, 3, 0], [32, 0], ins[a + 23], ins[a + 49]] + cmp + [[55, 3, 16], ins[a + 51], [11], get_de(t2), set_de(r2[2]), [11]]
+        devolver sacar_rango(ins, 0, a) + nuevo + sacar_rango(ins, a + 57, largo(ins))
+    devolver nada
+
+# La función `i` de `m` (ya limpia: tras `quitar_escrituras_muertas`) con sus `x < 0 o x > K` unidos (ver
+# `unir_rangos`) y sus distancias sin saltos (`unir_restas`), o `m` tal cual si no hay nada de eso. Solo en el
+# programa.
+func rangos_unidos(m: ModuloW, i: entero) -> ModuloW:
+    si m.numero == 0:
+        devolver m
+    l = Lector(m.b, m.cuerpo_ini[i])
+    grupos = l_u(l)
+    decl = l.pos
+    n = m.tipo_params[m.func_tipo[i]]
+    para g en rango(grupos):
+        n += l_u(l)
+        l.pos += 1
+    ini = l.pos
+    fin = m.cuerpo_fin[i]
+    con_rango = hay_rango(m.b, ini, fin)
+    con_resta = hay_resta(m.b, ini, fin)
+    si fin - ini > 20000 o (no con_rango y no con_resta):
+        devolver m
+    ins: lista[lista[entero]] = []
+    mientras l.pos < fin:
+        desde = l.pos
+        op = m.b[l.pos]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino:
+            saltar_ins(l, op)
+        uno = sin_bytes()
+        para k en rango(desde, l.pos):
+            agregar(uno, m.b[k])
+        agregar(ins, uno)
+    unidos: lista[lista[entero]] = []
+    si con_rango:
+        unidos = unir_rangos(ins)
+    si largo(unidos) == 0:
+        unidos = ins
+    # (Cada distancia gasta dos variables nuevas.)
+    nuevas = 0
+    mientras con_resta y nuevas < 16:
+        otra = unir_restas(unidos, n + nuevas)
+        si largo(otra) == 0:
+            romper
+        unidos = otra
+        nuevas += 2
+    si largo(unidos) == largo(ins) y nuevas == 0:
+        devolver m
+    cuerpo = sin_bytes()
+    si nuevas > 0:
+        w_leb(cuerpo, grupos + 1)
+    sino:
+        w_leb(cuerpo, grupos)
+    para k en rango(decl, ini):
+        agregar(cuerpo, m.b[k])
+    si nuevas > 0:
+        cuerpo += [nuevas, 126]
+    para x en unidos:
+        cuerpo += x
+    inis = m.cuerpo_ini + sin_bytes()
+    fines = m.cuerpo_fin + sin_bytes()
+    inis[i] = 0
+    fines[i] = largo(cuerpo)
+    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, inis, fines, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan, m.tipo_resultado)
 
 # ¿Está en el código (de `ini` a `fin`) el final de un `agregar` en el sitio: `i32.const 1; i32.add; i32.store 4`?
 func hay_agregar(b: lista[entero], ini: entero, fin: entero) -> booleano:
@@ -8974,6 +9282,8 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 leer_decimal_a(t, l, d)
             sino si op == 41 y cargar_en_fija(t, l, d, 1):
                 pasar
+            sino si op == 41 y cargar_para_sumar(t, l, d):
+                pasar
             sino si op == 40 y cargar_en_fija(t, l, d, 0):
                 pasar
             sino si op == 41:
@@ -9761,7 +10071,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             propia = m.numero * MODULO + largo(m.imp_tipo) + i
             si tiene(nat.parametro_constante, propia) y nat.parametro_constante[propia] >= 0:
                 parametro = nat.parametro_constante[propia]
-            traducir_funcion(nat, quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i, en_linea)
+            traducir_funcion(nat, rangos_unidos(quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i), i, en_linea)
     funciones_de_bibliotecas(nat)
     para k en rango(largo(nat.llamadas_pos)):
         si tiene(nat.dir_funcion, nat.llamadas_a[k]):
