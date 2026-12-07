@@ -85,6 +85,9 @@ mientras i < largo(lineas):
             motivo = "acaba con un error:\n{leer_archivo(errores)}"
         sino si leer_archivo(salida) != esperado:
             motivo = "escribe:\n{leer_archivo(salida)}y se esperaba:\n{esperado}"
+        sino si "sin liberar" en leer_archivo(errores):
+            # El aviso de memoria que da un ejecutable al acabar: un fallo del compilador o del runtime.
+            motivo = "deja memoria sin liberar:\n{leer_archivo(errores)}"
     sino:
         mensaje = leer_archivo(errores)
         si codigo == 0:

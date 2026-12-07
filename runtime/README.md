@@ -50,7 +50,7 @@ línea. Si a este le faltara alguna, quedaría como una función que para el pro
 
 - `herramientas/construir.sh` lo compila con el compilador escrito en Rau, y la CI comprueba que es el que hay
   guardado en `runtime/wasm/` y dentro de la orden (`compilador/runtime_incrustado.rau`);
-- todas las pruebas del repositorio corren sobre él: los 461 casos de `pruebas/casos.txt` (decimales escritos y
+- todas las pruebas del repositorio corren sobre él: los 463 casos de `pruebas/casos.txt` (decimales escritos y
   leídos, potencias, Unicode, fechas, diccionarios, ordenaciones y cada error), los programas de `ejemplos/`,
   `bench/` y `pruebas/` en código máquina y en WebAssembly (`herramientas/probar-ejemplos.sh`, y en Chromium con
   `herramientas/probar-navegador.mjs`, que además mira que no queden objetos vivos);

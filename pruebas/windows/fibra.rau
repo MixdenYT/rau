@@ -1,0 +1,19 @@
+# Un error en una función que llama una DLL acaba el programa con su mensaje, también si la llamó una fibra (al
+# volver de ella se cerraría el hilo sin decir nada). La segunda fibra lee fuera de la lista adrede.
+# Lo compila y lo ejecuta `herramientas/probar-windows.sh`; lo que escribe está en `fibra.txt` y su error, en
+# `fibra.error`.
+externa "kernel32.dll" func ConvertThreadToFiber(dato: entero) -> entero
+externa "kernel32.dll" func CreateFiber(pila: entero, inicio: entero, dato: entero) -> entero
+externa "kernel32.dll" func SwitchToFiber(fibra: entero)
+
+global principal = 0
+
+func trabajo(dato: entero):
+    l = [1, 2]
+    imprimir(l[dato])
+    SwitchToFiber(principal)
+
+principal = ConvertThreadToFiber(0)
+SwitchToFiber(CreateFiber(0, retrollamada(trabajo), 1))
+SwitchToFiber(CreateFiber(0, retrollamada(trabajo), 5))
+imprimir("no llega")

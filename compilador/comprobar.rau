@@ -2364,12 +2364,13 @@ func comprobar(c: Comprobador, prog: Programa):
     c.h.funciones += de_clases
     # El código de nivel superior es una función más, la última. Al acabar suelta las globales. En un juego (un
     # programa con clases) no: el código principal solo las inicia, y los objetos que el anfitrión crea después las
-    # siguen usando.
+    # siguen usando. Salvo que el programa sea su propio anfitrión (crea él los objetos, con `Clase(yo)`): entonces
+    # cuando acaba su código ya no queda nadie que las use.
     para s en prog.sentencias:
         h = c_sentencia(c, s, amb)
         si h >= 0:
             agregar(cuerpo, h)
-    si largo(prog.clases) == 0:
+    si largo(prog.clases) == 0 o c.juego.crea_objetos:
         para i en rango(largo(c.tipos_globales)):
             si es_contado(c.tipos, c.tipos_globales[i]):
                 agregar(cuerpo, hn(c.h, H.h_soltar_global, i, c.tipos_globales[i], 0, 0))

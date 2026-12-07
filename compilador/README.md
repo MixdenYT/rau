@@ -78,7 +78,7 @@ printf 'runtime runtime/wasm/rau_runtime.wasm\nwasm compilador/rau.rau rau.wasm\
 
 Hoy, con las pruebas escritas en Rau (`sh herramientas/probar-todo.sh`):
 
-- `pruebas/probar.rau` compila y ejecuta 461 casos del lenguaje (`pruebas/casos.txt`: su salida o su error) y compara 552 diagnósticos exactos (`pruebas/diagnosticos.txt`: mensaje, posición, etiqueta y nota);
+- `pruebas/probar.rau` compila y ejecuta 463 casos del lenguaje (`pruebas/casos.txt`: su salida o su error) y compara 552 diagnósticos exactos (`pruebas/diagnosticos.txt`: mensaje, posición, etiqueta y nota);
 - `herramientas/probar-ejemplos.sh` ejecuta los programas del repositorio en código máquina y en WebAssembly contra sus salidas guardadas, y comprueba el punto fijo: la orden se compila a sí misma igual byte a byte;
 - `pruebas/orden.rau` prueba la orden desde fuera y `pruebas/lsp.rau`, el servidor de lenguaje (368 respuestas guardadas).
 

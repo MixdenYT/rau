@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prueba las llamadas a DLL de Windows (docs/NATIVO.md) con los programas de `pruebas/windows/`: cada uno se compila
-# a un `.exe` (se puede desde cualquier sistema) y, en Windows, se ejecuta y tiene que escribir lo que dice su `.txt`.
+# a un `.exe` (se puede desde cualquier sistema) y, en Windows, se ejecuta y tiene que escribir lo que dice su `.txt` (y acabar con el error de su `.error`, si lo tiene).
 # Fuera de Windows solo se comprueba que compilan, y que para Linux se dice por qué no se puede.
 #
 # Uso: herramientas/probar-windows.sh [rau]     (por defecto, target/rau-propio/rau, con .exe en Windows)
@@ -42,16 +42,18 @@ for f in pruebas/windows/*.rau; do
 $salida
 $(cat "target/prueba_windows_$$_$n.err")"
         fi
+        # Los que acaban con un error adrede: su mensaje tiene que llevar lo que dice su `.error` (sin tildes, que
+        # la consola de Windows puede escribir de otra forma).
+        if [ -f "pruebas/windows/$n.error" ]; then
+            if grep -q "$(tr -d '\r\n' < "pruebas/windows/$n.error")" "target/prueba_windows_$$_$n.err"; then
+                bien=$((bien + 1))
+            else
+                fallo "$n no acaba con su error: $(cat "target/prueba_windows_$$_$n.err")"
+            fi
+        fi
     fi
 done
-# El búfer comprueba que cada escritura cabe: la última línea de `bufer.rau` acaba con este error.
-if [ -n "$windows" ]; then
-    if grep -q "los bytes 2 a 5 no caben en 4" "target/prueba_windows_$$_bufer.err"; then
-        bien=$((bien + 1))
-    else
-        fallo "bufer no acaba con el error de que no cabe: $(cat "target/prueba_windows_$$_bufer.err")"
-    fi
-else
+if [ -z "$windows" ]; then
     # Un ejecutable de Linux no puede llamar a una DLL: se dice, y cómo compilarlo para Windows.
     cp pruebas/windows/bibliotecas.rau "$obra.rau"
     if "$rau" compilar "$obra.rau" -o "target/prueba_windows_$$_linux" 2>&1 | grep -q "solo están en los ejecutables de Windows"; then

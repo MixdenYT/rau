@@ -5926,3 +5926,126 @@ mientras es_par(total):
 imprimir(total)
 === salida
 89
+=== caso 462
+externa tipo Nodo
+externa tipo Personaje2D extiende Nodo
+externa evento empieza()
+externa evento toca(otro: Nodo)
+externa propiedad Nodo.y: decimal
+externa func Nodo.mover(este, vx: decimal)
+externa func Nodo.mover(este, vx: decimal, vy: decimal)
+externa func nodo(nombre: texto) -> Nodo
+externa func puntos() -> entero
+externa func sin_cuerpo() -> entero
+
+clase Jugador extiende Personaje2D:
+    n = 0
+
+    cuando empieza():
+        mover(1.5)
+        yo.y = yo.y + 2.0
+        yo.y += 1.0
+        n += puntos()
+
+    cuando toca(otro):
+        si otro.y > 0.0:
+            n += 10
+        esperar(0.5)
+        n += 100
+
+    cuando toca(otro):
+        n += 1000
+
+global ys: lista[decimal] = [0.0, 3.0]
+global vx = 0.0
+
+externa func Nodo.mover(este, vx_: decimal):
+    vx = vx_
+
+externa func Nodo.y(este) -> decimal:
+    devolver ys[entero(este)]
+
+externa func Nodo.y(este, v: decimal):
+    ys[entero(este)] = v
+
+externa func nodo(nombre: texto) -> Nodo:
+    devolver Nodo(largo(nombre) - 1)
+
+externa func puntos() -> entero:
+    devolver 7
+
+externa func esperar(s: decimal):
+    imprimir("espera {s}")
+
+j = Jugador(Personaje2D(0))
+avisar(j, "empieza")
+imprimir(j.n, vx, ys[0])
+avisar(j, "toca", nodo("x"))
+avisar(j, "toca", nodo("xy"))
+imprimir(j.n)
+=== salida
+7 1.5 3.0
+espera 0.5
+espera 0.5
+2227
+=== caso 463
+externa tipo Nodo
+externa tipo Personaje2D extiende Nodo
+externa evento empieza()
+externa evento toca(otro: Nodo)
+externa propiedad Nodo.y: decimal
+externa func Nodo.mover(este, vx: decimal)
+externa func Nodo.mover(este, vx: decimal, vy: decimal)
+externa func nodo(nombre: texto) -> Nodo
+externa func puntos() -> entero
+externa func sin_cuerpo() -> entero
+
+clase Jugador extiende Personaje2D:
+    n = 0
+
+    cuando empieza():
+        mover(1.5)
+        yo.y = yo.y + 2.0
+        yo.y += 1.0
+        n += puntos()
+
+    cuando toca(otro):
+        si otro.y > 0.0:
+            n += 10
+        esperar(0.5)
+        n += 100
+
+    cuando toca(otro):
+        n += 1000
+
+global ys: lista[decimal] = [0.0, 3.0]
+global vx = 0.0
+
+externa func Nodo.mover(este, vx_: decimal):
+    vx = vx_
+
+externa func Nodo.y(este) -> decimal:
+    devolver ys[entero(este)]
+
+externa func Nodo.y(este, v: decimal):
+    ys[entero(este)] = v
+
+externa func nodo(nombre: texto) -> Nodo:
+    devolver Nodo(largo(nombre) - 1)
+
+externa func puntos() -> entero:
+    devolver 7
+
+externa func esperar(s: decimal):
+    imprimir("espera {s}")
+
+j = Jugador(Personaje2D(0))
+avisar(j, "empieza")
+imprimir(j.n, vx, ys[0])
+avisar(j, "toca", nodo("x"))
+avisar(j, "toca", nodo("xy"))
+imprimir(j.n)
+imprimir(sin_cuerpo())
+=== error
+el programa pide `sin_cuerpo` al anfitrión
+impleméntala en Rau
