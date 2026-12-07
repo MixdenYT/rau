@@ -123,7 +123,7 @@ De menor a mayor precedencia:
 | 1 | `o` | izquierda |
 | 2 | `y` | izquierda |
 | 3 | `no` (prefijo) | derecha |
-| 4 | `== != < <= > >=` | no asociativa: encadenar es un error |
+| 4 | `== != < <= > >=`, `en`, `no en` | no asociativa: encadenar es un error |
 | 5 | `+ -` | izquierda |
 | 6 | `* / // %` | izquierda |
 | 7 | `-` (prefijo) | derecha |
@@ -138,7 +138,7 @@ primaria = entero | decimal | texto | "verdadero" | "falso"
          | ident "(" [ expr { "," expr } [ "," ] ] ")"
 ```
 
-Las comparaciones encadenadas (`a < b < c`) se rechazan con una nota que sugiere `a < b y b < c`. Un texto interpolado se reescribe a una concatenación con `texto(expr)` de cada trozo (§5.4).
+Las comparaciones encadenadas (`a < b < c`) se rechazan con una nota que sugiere `a < b y b < c`. `valor en coleccion` da un booleano: con una lista equivale a `contiene(lista, valor)`, con un texto a `contiene(texto, trozo)` y con un diccionario a `tiene(diccionario, clave)`; `valor no en coleccion` es su negación. La colección se evalúa antes que el valor. Un texto interpolado se reescribe a una concatenación con `texto(expr)` de cada trozo (§5.4).
 
 ## 3. Tipos
 

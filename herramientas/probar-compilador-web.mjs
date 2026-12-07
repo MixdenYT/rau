@@ -107,7 +107,7 @@ const PISTAS = [
   ['func f():\n    l = [1, 2]\n    quitar(l, 0)\n', '`quitar` necesita un diccionario como primer argumento', 'para quitar un elemento de una lista: `sacar(lista, indice)`'],
   ['func f():\n    l = [1, 2]\n    imprimir(sacar(l, "a"))\n', 'el índice de una lista debe ser entero', null],
   ['func f():\n    l = [1, 2, 3]\n    imprimir(l[1:2])\n', null, 'Rau no tiene rebanadas `[a:b]`: usa `sublista(lista, a, b)` o, con un texto, `subtexto(texto, a, b)`'],
-  ['func f():\n    imprimir(5 en [1, 5])\n', null, 'para saber si un valor está en una lista o en un texto usa `contiene(lista, valor)`'],
+  ['func f():\n    imprimir(1 en [1] == verdadero)\n', null, 'usa paréntesis: `(a en b) == c`'],
   ['func f():\n    d = {"a": 1}\n    para k, v en d:\n        imprimir(k)\n', null, '`para` recorre con una sola variable: sobre un diccionario, `para clave en d:` y dentro `d[clave]`'],
   ['func f():\n    si verdadero\n        imprimir(1)\n', null, 'falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`'],
   ['func f():\n    t = "hola"\n    imprimir(t[0])\n', 'no se puede indexar un valor de tipo texto', 'para leer una letra de un texto: `letras(texto)[i]`'],

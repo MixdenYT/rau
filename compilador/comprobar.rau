@@ -644,7 +644,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             cual = LIB_INVERTIR
             c.t = T_NADA
         devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), c.t, 0, ar.ini[e], ar.fin[e])
-    si nombre == "contiene":
+    si nombre == "contiene" o nombre == "en":
         si n_args != 2:
             informar_en(c, "`contiene` espera 2 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
             devolver c_error(c)
@@ -653,18 +653,29 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         si t == T_ERROR:
             c_expr(c, ar.listas[args + 2], amb)
             devolver c_error(c)
-        # En un texto se busca otro texto; en una lista, un valor del tipo de sus elementos.
+        # En un texto se busca otro texto; en una lista, un valor del tipo de sus elementos; y `en`, además,
+        # una clave en un diccionario.
         cual = LIB_CONTIENE_TEXTO
         esperado = T_TEXTO
-        si t != T_TEXTO:
+        nota_tipo = ""
+        si nombre == "en" y c.tipos.clave[t] >= 0:
+            cual = LIB_TIENE
+            esperado = c.tipos.clave[t]
+            nota_tipo = "las claves de este diccionario son de tipo {nombre_tipo(c, esperado)}"
+        sino si t != T_TEXTO:
             cual = LIB_CONTIENE_LISTA
             esperado = c.tipos.elemento[t]
             si esperado < 0 o ((esperado < T_ENTERO o esperado > T_BOOLEANO) y c.tipos.enu[esperado] < 0):
-                informar_en(c, "`contiene` busca en un texto o en una lista de números, textos, booleanos o variantes", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                donde = "`contiene` busca en un texto o en una lista de números, textos, booleanos o variantes"
+                si nombre == "en":
+                    donde = "`en` busca en un texto, en un diccionario o en una lista de números, textos, booleanos o variantes"
+                informar_en(c, donde, ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
                 devolver c_error(c)
         valor = c_expr_esperado(c, ar.listas[args + 2], amb, esperado)
         si no encaja(c.tipos, c.t, esperado):
-            tipos_incompatibles(c, c.t, esperado, ar.listas[args + 2], "aquí se busca un valor de tipo {nombre_tipo(c, esperado)}")
+            si nota_tipo == "":
+                nota_tipo = "aquí se busca un valor de tipo {nombre_tipo(c, esperado)}"
+            tipos_incompatibles(c, c.t, esperado, ar.listas[args + 2], nota_tipo)
         valor = ajustar(c, valor, c.t, esperado)
         c.t = T_BOOLEANO
         devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h, valor]), T_BOOLEANO, 0, ar.ini[e], ar.fin[e])

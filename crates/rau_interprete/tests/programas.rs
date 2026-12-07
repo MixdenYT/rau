@@ -1368,6 +1368,35 @@ imprimir(s, m, sublista([P(\"x\"), P(\"y\")], 1, 2))
 }
 
 #[test]
+fn en_y_no_en_buscan_en_listas_textos_y_diccionarios() {
+    let src = "\
+enumeracion Color:
+    rojo
+    azul
+
+func contiene(a: entero, b: entero) -> booleano:
+    devolver falso
+
+l = [1, 2, 3]
+d = {\"a\": 1}
+colores = [Color.rojo]
+imprimir(2 en l, 5 en l, 5 no en l, 1 + 1 en l, no 2 en l)
+imprimir(\"ol\" en \"hola\", \"z\" no en \"hola\", \"a\" en d, \"b\" en d, \"b\" no en d)
+imprimir(Color.rojo en colores, Color.azul en colores, 2.5 en [1.0, 2.5], verdadero en [falso])
+si 1 en l y \"z\" no en d:
+    imprimir(\"ok\")
+para x en l:
+    si x en [2, 3]:
+        imprimir(x)
+";
+    assert_eq!(ok_jit(src), "verdadero falso verdadero verdadero falso\nverdadero verdadero verdadero falso verdadero\nverdadero falso verdadero falso\nok\n2\n3\n");
+    error_contiene("imprimir(1 en 5)\n", "`en` busca en un texto, en un diccionario o en una lista");
+    error_contiene("imprimir(\"a\" en [1])\n", "tipos incompatibles");
+    error_contiene("d = {\"a\": 1}\nimprimir(1 en d)\n", "tipos incompatibles");
+    error_contiene("imprimir(1 en [1] == verdadero)\n", "las comparaciones encadenadas");
+}
+
+#[test]
 fn letras_da_cada_caracter_de_un_texto() {
     let src = "\
 l = letras(\"año ñ€😀\")

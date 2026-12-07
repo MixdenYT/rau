@@ -170,7 +170,7 @@ pub fn pista_de_sintaxis(fuente: &str, ini: usize, fin: usize, mensaje: &str) ->
         return Some("Rau no tiene rebanadas `[a:b]`: usa `sublista(lista, a, b)` o, con un texto, `subtexto(texto, a, b)`".into());
     }
     if trozo == b"en" && !mensaje.starts_with("se esperaba `en`") {
-        return Some("para saber si un valor está en una lista o en un texto usa `contiene(lista, valor)`".into());
+        return Some("para saber si un valor está en una lista, un texto o un diccionario: `valor en coleccion`".into());
     }
     if mensaje.starts_with("se esperaba `en`") && trozo == b"," {
         return Some("`para` recorre con una sola variable: sobre un diccionario, `para clave en d:` y dentro `d[clave]`".into());

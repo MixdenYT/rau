@@ -107,6 +107,7 @@ module.exports = grammar({
         prec.left(1, seq($._expresion, "o", $._expresion)),
         prec.left(2, seq($._expresion, "y", $._expresion)),
         prec.left(4, seq($._expresion, choice("==", "!=", "<", "<=", ">", ">="), $._expresion)),
+        prec.left(4, seq($._expresion, choice("en", seq("no", "en")), $._expresion)),
         prec.left(5, seq($._expresion, choice("+", "-"), $._expresion)),
         prec.left(6, seq($._expresion, choice("*", "/", "//", "%"), $._expresion)),
       ),

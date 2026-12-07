@@ -166,7 +166,7 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     si empieza(mensaje, "se esperaba `]`") y trozo == ":":
         devolver "Rau no tiene rebanadas `[a:b]`: usa `sublista(lista, a, b)` o, con un texto, `subtexto(texto, a, b)`"
     si trozo == "en" y no empieza(mensaje, "se esperaba `en`"):
-        devolver "para saber si un valor está en una lista o en un texto usa `contiene(lista, valor)`"
+        devolver "para saber si un valor está en una lista, un texto o un diccionario: `valor en coleccion`"
     si empieza(mensaje, "se esperaba `en`") y trozo == ",":
         devolver "`para` recorre con una sola variable: sobre un diccionario, `para clave en d:` y dentro `d[clave]`"
     si contiene(mensaje, "antes del bloque"):

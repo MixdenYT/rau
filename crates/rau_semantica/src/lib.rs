@@ -1874,7 +1874,8 @@ impl Comprobador {
                     };
                     (Expr::Lib(l, vec![h], resultado, Pos::de(&e.span)), resultado)
                 }
-                "contiene" => {
+                "contiene" | "en" => {
+                    let es_en = nombre == "en";
                     if args.len() != 2 {
                         self.error(Diagnostico::new(format!("`contiene` espera 2 argumentos, pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
                         return error;
@@ -1884,12 +1885,18 @@ impl Comprobador {
                         self.expr(&args[1], amb);
                         return error;
                     }
+                    if let (true, Some((tk, _))) = (es_en, ta.dic_tipos()) {
+                        let (hk, tkk) = self.expr_con_esperado(&args[1], amb, Some(tk));
+                        let hk = self.coaccionar(hk, tkk, tk, &args[1].span, || format!("las claves de este diccionario son de tipo {tk}"));
+                        return (Expr::Lib(Lib::Tiene, vec![ha, hk], Tipo::Booleano, Pos::de(&e.span)), Tipo::Booleano);
+                    }
                     let (lib, esperado) = match ta {
                         Tipo::Texto => (Lib::ContieneTexto, Tipo::Texto),
                         t => match t.elemento() {
                             Some(el @ (Tipo::Entero | Tipo::Decimal | Tipo::Texto | Tipo::Booleano | Tipo::Enumeracion(_))) => (Lib::ContieneLista, el),
                             _ => {
-                                self.error(Diagnostico::new("`contiene` busca en un texto o en una lista de números, textos, booleanos o variantes", args[0].span.clone(), format!("esto es {ta}")));
+                                let donde = if es_en { "`en` busca en un texto, en un diccionario o en una lista de números, textos, booleanos o variantes" } else { "`contiene` busca en un texto o en una lista de números, textos, booleanos o variantes" };
+                                self.error(Diagnostico::new(donde, args[0].span.clone(), format!("esto es {ta}")));
                                 return error;
                             }
                         },

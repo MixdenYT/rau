@@ -7,3 +7,4 @@ Nombre: informe_final, extensión: txt
 Cola: ['Zoe', 'Ana', 'Iván', 'Luis', 'Eva']
 Atiendo a Zoe; quedan ['Ana', 'Iván', 'Luis', 'Eva']
 Los dos siguientes: ['Ana', 'Iván']
+Luis sigue en la cola y Zoe ya no

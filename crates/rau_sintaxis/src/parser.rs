@@ -738,10 +738,25 @@ impl Parser {
 
     fn comparacion(&mut self) -> R<Expr> {
         let izq = self.suma()?;
+        // `valor en coleccion` y `valor no en coleccion`: una llamada interna de nombre `en` (que nadie más
+        // puede usar, por ser palabra reservada); el comprobador elige entre lista, texto y diccionario.
+        let negado = self.es(&Tok::No) && self.ver_en(1) == &Tok::En;
+        if negado || self.es(&Tok::En) {
+            if negado { self.avanzar(); }
+            let nombre_span = self.avanzar().span.clone();
+            let der = self.suma()?;
+            if op_comparacion(self.ver()).is_some() || self.es(&Tok::En) {
+                return Err(Diagnostico::new("las comparaciones encadenadas aún no están soportadas", self.span(), "segunda comparación")
+                    .con_nota("usa paréntesis: `(a en b) == c`"));
+            }
+            let span = izq.span.start..der.span.end;
+            let en = Expr { kind: ExprK::Llamada { nombre: "en".into(), nombre_span, args: vec![der, izq] }, span: span.clone() };
+            return Ok(if negado { Expr { kind: ExprK::Unaria(OpUn::No, Box::new(en)), span } } else { en });
+        }
         let Some(op) = op_comparacion(self.ver()) else { return Ok(izq) };
         self.avanzar();
         let der = self.suma()?;
-        if op_comparacion(self.ver()).is_some() {
+        if op_comparacion(self.ver()).is_some() || self.es(&Tok::En) {
             return Err(Diagnostico::new("las comparaciones encadenadas aún no están soportadas", self.span(), "segunda comparación")
                 .con_nota("usa `a < b y b < c`"));
         }

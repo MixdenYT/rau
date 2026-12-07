@@ -846,12 +846,28 @@ func op_comparacion(t: Tok) -> entero:
 
 func p_comparacion(p: Analizador) -> entero:
     izq = p_suma(p)
+    # `valor en coleccion` y `valor no en coleccion`: una llamada interna de nombre `en` (que nadie más
+    # puede usar, por ser palabra reservada); el comprobador elige entre lista, texto y diccionario.
+    negado = es(p, Tok.t_no) y ver_en(p, 1) == Tok.t_en
+    si negado o es(p, Tok.t_en):
+        si negado:
+            avanzar(p)
+        i = p.pos
+        avanzar(p)
+        der = p_suma(p)
+        si op_comparacion(ver(p)) >= 0 o es(p, Tok.t_en):
+            error_aqui(p, "las comparaciones encadenadas aún no están soportadas", "segunda comparación", "usa paréntesis: `(a en b) == c`")
+            devolver 0
+        pertenece = nodo(p.ar, Nodo.n_llamada, p.ar.ini[izq], p.ar.fin[der], nodo_nombre_con(p, "en", ini_de(p, i), fin_de(p, i)), lista_de(p.ar, [der, izq]), 0, 0)
+        si negado:
+            devolver nodo(p.ar, Nodo.n_unaria, p.ar.ini[izq], p.ar.fin[der], UN_NO, pertenece, 0, 0)
+        devolver pertenece
     op = op_comparacion(ver(p))
     si op < 0:
         devolver izq
     avanzar(p)
     der = p_suma(p)
-    si op_comparacion(ver(p)) >= 0:
+    si op_comparacion(ver(p)) >= 0 o es(p, Tok.t_en):
         error_aqui(p, "las comparaciones encadenadas aún no están soportadas", "segunda comparación", "usa `a < b y b < c`")
         devolver 0
     devolver binaria(p, op, izq, der)

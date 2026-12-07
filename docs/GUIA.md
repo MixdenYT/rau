@@ -273,6 +273,7 @@ Una variable **no puede cambiar de tipo**. La única conversión automática es 
 | Aritmética | `+ - * / // %` | `/` siempre da `decimal`; `//` y `%` redondean hacia abajo, como en Python |
 | Texto | `+` | Concatena dos textos |
 | Comparación | `== != < <= > >=` | No se pueden encadenar: usa `a < b y b < c` |
+| Pertenencia | `en`, `no en` | `3 en lista`, `"ol" en "hola"`, `clave en diccionario`; da un booleano |
 | Lógica | `y`, `o`, `no` | Cortocircuito; solo con booleanos |
 
 Por eso `y` y `o` son palabras reservadas y no pueden usarse como nombres de variable.
@@ -362,7 +363,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `piso(x)`, `techo(x)`, `redondear(x)` | Redondean un decimal a `entero` (hacia abajo, hacia arriba, al más cercano; los empates van al par, como `round` de Python) |
 | `largo(x)` | Elementos de una lista o diccionario, o caracteres de un texto |
 | `mayusculas(t)`, `minusculas(t)`, `recortar(t)` | Cambia las mayúsculas/minúsculas; `recortar` quita los espacios de los extremos |
-| `contiene(t, sub)`, `contiene(lista, x)` | ¿Está el trozo en el texto? ¿Está el valor en la lista? (listas de números, textos o booleanos) |
+| `contiene(t, sub)`, `contiene(lista, x)` | ¿Está el trozo en el texto? ¿Está el valor en la lista? (listas de números, textos o booleanos). También se escribe `sub en t` y `x en lista` |
 | `reemplazar(t, viejo, nuevo)` | Sustituye todas las apariciones |
 | `dividir(t, separador)`, `unir(lista, separador)` | De un texto a una `lista[texto]` y al revés |
 | `empieza_con(t, principio)`, `termina_con(t, final)` | `verdadero` si el texto empieza o termina así |
@@ -378,7 +379,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `insertar(lista, indice, valor)` | Mete el valor en esa posición y corre los siguientes un sitio. `insertar(l, 0, x)` lo pone el primero; `insertar(l, largo(l), x)` es como `agregar` |
 | `sacar(lista, indice)` | Quita el elemento de esa posición y lo devuelve; los siguientes se corren un sitio. `sacar(l, 0)` quita el primero y `sacar(l, -1)` el último |
 | `claves(d)`, `valores(d)` | Una lista nueva con las claves o los valores del diccionario |
-| `tiene(d, clave)`, `quitar(d, clave)` | ¿Existe la clave? / la quita (error si no existe) |
+| `tiene(d, clave)`, `quitar(d, clave)` | ¿Existe la clave? (también `clave en d`) / la quita (error si no existe) |
 | `leer_archivo(ruta)` | Todo el contenido del archivo como `texto` |
 | `escribir_archivo(ruta, t)`, `agregar_archivo(ruta, t)` | Crea o reemplaza el archivo; o añade al final |
 | `existe_archivo(ruta)` | ¿Existe ese archivo? |

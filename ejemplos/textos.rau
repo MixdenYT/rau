@@ -33,3 +33,5 @@ imprimir("Cola: {cola}")
 atendido = sacar(cola, 0)
 imprimir("Atiendo a {atendido}; quedan {cola}")
 imprimir("Los dos siguientes: {sublista(cola, 0, 2)}")
+si "Luis" en cola y "Zoe" no en cola:
+    imprimir("Luis sigue en la cola y Zoe ya no")

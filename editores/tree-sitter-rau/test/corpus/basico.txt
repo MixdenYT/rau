@@ -243,3 +243,28 @@ externa func avance(dt: decimal):
           funcion: (identificador)
           (texto
             (escape)))))))
+
+================================================================================
+Pertenencia con en y no en
+================================================================================
+
+a = 1 en l
+b = "x" no en d y no a
+
+--------------------------------------------------------------------------------
+
+(programa
+  (asignacion
+    destino: (identificador)
+    (binaria
+      (entero)
+      (identificador)))
+  (asignacion
+    destino: (identificador)
+    (binaria
+      (binaria
+        (texto
+          (contenido))
+        (identificador))
+      (unaria
+        (identificador)))))
