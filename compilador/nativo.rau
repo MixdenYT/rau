@@ -7085,6 +7085,120 @@ func saltar_ins(l: Lector, op: entero):
     sino:
         saltar_instruccion(l, op)
 
+# ¿Empieza la función (su código, de `ini` a `fin`) por una salida que no necesita nada: `si parámetro ⋚ constante:
+# devolver (un parámetro o una constante)`, sin nada que soltar ni antes ni al salir? Devuelve [comparación (81 a 90,
+# las de i64), parámetro, constante, 1 si devuelve un parámetro o 0 si una constante, cuál] o nada.
+func salida_temprana(m: ModuloW, ini: entero, fin: entero, np: entero, con_profundidad: booleano) -> lista[entero]:
+    b = m.b
+    l = Lector(b, ini)
+    si con_profundidad:
+        # El límite de recursión (sin llamadas dentro: nada que soltar) y la cuenta de la profundidad.
+        l.pos = ini + 12
+        abiertos = 0
+        mientras l.pos < fin y no (b[l.pos] == 11 y abiertos == 0):
+            op = b[l.pos]
+            l.pos += 1
+            si op == 2 o op == 3 o op == 4:
+                abiertos += 1
+                l.pos += 1
+            sino si op == 11:
+                abiertos -= 1
+            sino si op == 16 o op == 17:
+                devolver sin_bytes()
+            sino:
+                saltar_ins(l, op)
+        l.pos += 1
+        si no sigue_con(b, l.pos, [32, 0, 32, 0, 41, 3, 8, 66, 1, 124, 55, 3, 8]):
+            devolver sin_bytes()
+        l.pos += 13
+    # El final: `end` del bloque de salida; [la profundidad;] local.get r; end
+    cola = fin - 3
+    si con_profundidad:
+        cola -= 13
+        si no sigue_con(b, cola, [32, 0, 32, 0, 41, 3, 8, 66, 1, 125, 55, 3, 8]):
+            devolver sin_bytes()
+    si b[fin - 1] != 11 o b[fin - 3] != 32 o b[fin - 2] >= 128 o b[cola - 1] != 11:
+        devolver sin_bytes()
+    resultado = b[fin - 2]
+    # Lo que vale cada variable y cada entrada de la pila: [0] no se sabe; [1, k] el parámetro k; [2, v] la constante
+    # v; [3, comparación, k, v] el parámetro k comparado con v.
+    vale: diccionario[entero, lista[entero]] = {}
+    pila: lista[lista[entero]] = []
+    bloques = 0
+    cond = sin_bytes()
+    mientras l.pos < cola:
+        op = b[l.pos]
+        l.pos += 1
+        si op == 32:
+            x = l_u(l)
+            si tiene(vale, x):
+                agregar(pila, vale[x])
+            sino si x >= 1 y x < np:
+                agregar(pila, [1, x])
+            sino:
+                agregar(pila, [0])
+        sino si op == 33 o op == 34:
+            x = l_u(l)
+            si x < np o largo(pila) == 0:
+                devolver sin_bytes()
+            vale[x] = pila[largo(pila) - 1]
+            si op == 33:
+                sacar(pila)
+        sino si op == 66:
+            agregar(pila, [2, l_s(l)])
+        sino si op >= 81 y op <= 90:
+            si largo(pila) < 2:
+                devolver sin_bytes()
+            d = sacar(pila)
+            a = sacar(pila)
+            si a[0] == 1 y d[0] == 2:
+                agregar(pila, [3, op, a[1], d[1]])
+            sino si a[0] == 2 y d[0] == 1:
+                # (Al revés: < es >, <= es >=.)
+                agregar(pila, [3, [81, 82, 85, 86, 83, 84, 89, 90, 87, 88][op - 81], d[1], a[1]])
+            sino:
+                agregar(pila, [0])
+        sino si op == 2 y b[l.pos] == 64 y bloques == 0 y largo(cond) == 0:
+            bloques = 1
+            l.pos += 1
+        sino si op == 4 y b[l.pos] == 64 y largo(cond) == 0 y largo(pila) == 1 y pila[0][0] == 3:
+            cond = sacar(pila)
+            l.pos += 1
+        sino si op == 12 y largo(cond) > 0 y bloques == 1 y b[l.pos] == 1 y largo(pila) == 0:
+            # Sale: ¿al final de la función? (El bloque de fuera acaba justo antes de la cola.)
+            s = Lector(b, l.pos + 1)
+            abiertos = 2
+            mientras s.pos < cola y abiertos > 0:
+                o2 = b[s.pos]
+                s.pos += 1
+                si o2 == 2 o o2 == 3 o o2 == 4:
+                    abiertos += 1
+                    s.pos += 1
+                sino si o2 == 11:
+                    abiertos -= 1
+                sino:
+                    saltar_ins(s, o2)
+            si abiertos != 0 o s.pos != cola o no tiene(vale, resultado):
+                devolver sin_bytes()
+            r = vale[resultado]
+            si cond[3] < -2147483648 o cond[3] > 2147483647:
+                devolver sin_bytes()
+            si r[0] == 1:
+                devolver [cond[1], cond[2], cond[3], 1, r[1]]
+            si r[0] == 2 y r[1] >= -2147483648 y r[1] <= 2147483647:
+                devolver [cond[1], cond[2], cond[3], 0, r[1]]
+            devolver sin_bytes()
+        sino:
+            devolver sin_bytes()
+    devolver sin_bytes()
+
+# ¿Están en `p` los bytes de `patron`?
+func sigue_con(b: lista[entero], p: entero, patron: lista[entero]) -> booleano:
+    para k en rango(largo(patron)):
+        si b[p + k] != patron[k]:
+            devolver falso
+    devolver verdadero
+
 # Tras la llamada en `pos`: `[local.set x | drop] local.get 0; i64.load 0; i64.const 0; i64.ne; if; br K; end` (si
 # hubo un error, a K). Devuelve [K, dónde empieza la comprobación, dónde acaba] o nada.
 func comprobacion_tras_llamar(b: lista[entero], pos: entero) -> lista[entero]:
@@ -7400,6 +7514,34 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     # (Solo donde hay decimales que viven en registros: en las demás no suele haber nada que buscar, y mirar cuesta.)
     si largo(fijas_xmm) > 0:
         constantes_de_bucles(t, l.pos, fin)
+    # Si la función empieza por `si parámetro < constante: devolver parámetro` (o parecido), eso va antes de montar
+    # nada: cmp r9, 10000; jge normal; cmp parámetro, constante; j(no) normal; mov rax, …; ret
+    pronto = salida_temprana(m, l.pos, fin, np, t.con_profundidad)
+    si nr != 1 o (largo(pronto) > 0 y pronto[3] == 1 y (pronto[4] >= np_reg o es_constante[pronto[4]])):
+        pronto = sin_bytes()
+    si largo(pronto) > 0 y pronto[1] < np_reg y no es_constante[pronto[1]]:
+        rp = registros_argumentos()[pronto[1]]
+        lista_c: lista[entero] = []
+        si t.con_profundidad:
+            lista_c += [73, 129, 249, 16, 39, 0, 0, 125, 0]
+        a_normal = largo(lista_c) - 1
+        x_ri(lista_c, 1, 7, rp, pronto[2])
+        lista_c += [112 + contraria([4, 5, 12, 2, 15, 7, 14, 6, 13, 3][pronto[0] - 81]), 0]
+        a_normal_2 = largo(lista_c) - 1
+        si pronto[3] == 1:
+            x_rr(lista_c, 1, 139, 0, registros_argumentos()[pronto[4]])
+        sino:
+            lista_c += [72, 199, 192]
+            n32(lista_c, pronto[4])
+        lista_c += [194, (np - np_reg) * 8 % 256, (np - np_reg) * 8 // 256]
+        si a_normal >= 0:
+            lista_c[a_normal] = largo(lista_c) - a_normal - 1
+        lista_c[a_normal_2] = largo(lista_c) - a_normal_2 - 1
+        # (Entero en un trozo de 32 bytes, si cabe: ver `alinear_salto`.)
+        si largo(c) % 32 + largo(lista_c) > 32:
+            relleno(c, 32 - largo(c) % 32)
+            nat.dir_funcion[m.numero * MODULO + largo(m.imp_tipo) + i] = largo(c)
+        c += lista_c
     # push rbp; mov rbp, rsp; push (cada registro fijo); sub rsp, (lo que ocupen las variables y los huecos: se sabe
     # al final)
     c += [85, 72, 137, 229]
