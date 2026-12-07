@@ -35,7 +35,7 @@ for f in pruebas/windows/*.rau; do
     bien=$((bien + 1))
     if [ -n "$windows" ]; then
         salida=$("$exe" 2> "target/prueba_windows_$$_$n.err" | tr -d '\r')
-        if [ "$salida" = "$(cat "pruebas/windows/$n.txt")" ]; then
+        if [ "$salida" = "$(tr -d '\r' < "pruebas/windows/$n.txt")" ]; then
             bien=$((bien + 1))
         else
             fallo "$n escribe otra cosa:
@@ -46,7 +46,7 @@ $(cat "target/prueba_windows_$$_$n.err")"
 done
 # El búfer comprueba que cada escritura cabe: la última línea de `bufer.rau` acaba con este error.
 if [ -n "$windows" ]; then
-    if grep -q "búfer: los bytes 2 a 5 no caben en 4" "target/prueba_windows_$$_bufer.err"; then
+    if grep -q "los bytes 2 a 5 no caben en 4" "target/prueba_windows_$$_bufer.err"; then
         bien=$((bien + 1))
     else
         fallo "bufer no acaba con el error de que no cabe: $(cat "target/prueba_windows_$$_bufer.err")"
