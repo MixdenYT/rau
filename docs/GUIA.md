@@ -87,6 +87,8 @@ si tiene(edades, "luis"):
     quitar(edades, "luis")
 para nombre en edades:        # recorre las claves
     imprimir(nombre, edades[nombre])
+para nombre, edad en edades:  # la clave y su valor a la vez
+    imprimir(nombre, edad)
 imprimir(claves(edades), valores(edades))
 ```
 

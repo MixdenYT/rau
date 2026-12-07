@@ -230,7 +230,7 @@ Si alguna variante lleva datos (`circulo(radio: decimal)`), los valores de la en
 
 ### 4.9 Bucles
 
-`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. `rango` solo es válido en la cabecera de un `para`. `para x en lista` recorre sus elementos; `para k en diccionario`, sus claves. Un `para` introduce la variable del bucle, que sigue viva al terminar.
+`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. `rango` solo es válido en la cabecera de un `para`. `para x en lista` recorre sus elementos; `para k en diccionario`, sus claves. `para k, v en diccionario` recorre las claves (las que había al empezar) y pone en `v` el valor de cada una, leído al principio de la vuelta; quitar dentro del bucle una clave aún no recorrida es un error de ejecución. No vale con listas ni con `paralelo para`. Un `para` introduce la variable del bucle, que sigue viva al terminar.
 
 ### 4.10 Llamadas
 

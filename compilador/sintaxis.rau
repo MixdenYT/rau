@@ -742,8 +742,17 @@ func p_sentencia(p: Analizador) -> entero:
             avanzar(p)
         avanzar(p)
         variable = nodo_nombre(p, ident(p, "el nombre de la variable del bucle"))
+        # `para clave, valor en d:`: lo que se recorre pasa a ser una llamada interna de nombre `para`
+        # (nadie más puede usarlo, por ser palabra reservada) con la segunda variable y el diccionario.
+        segunda = -1
+        si no paralelo y es(p, Tok.t_coma):
+            avanzar(p)
+            segunda = ident(p, "el nombre de la segunda variable del bucle")
         exigir(p, Tok.t_en, "`en`")
         recorrido = p_expr(p)
+        si segunda >= 0 y no p.err.hay:
+            leida = nodo(p.ar, Nodo.n_var, ini_de(p, segunda), fin_de(p, segunda), texto_en(p.ar, nombre_de(p, segunda)), 0, 0, 0)
+            recorrido = nodo(p.ar, Nodo.n_llamada, p.ar.ini[recorrido], p.ar.fin[recorrido], nodo_nombre_con(p, "para", ini_de(p, segunda), fin_de(p, segunda)), lista_de(p.ar, [leida, recorrido]), 0, 0)
         n = nodo(p.ar, Nodo.n_para, 0, 0, variable, recorrido, p_bloque(p), entero(paralelo))
     sino si t == Tok.t_devolver:
         avanzar(p)

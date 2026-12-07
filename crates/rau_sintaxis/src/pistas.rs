@@ -173,7 +173,7 @@ pub fn pista_de_sintaxis(fuente: &str, ini: usize, fin: usize, mensaje: &str) ->
         return Some("para saber si un valor está en una lista, un texto o un diccionario: `valor en coleccion`".into());
     }
     if mensaje.starts_with("se esperaba `en`") && trozo == b"," {
-        return Some("`para` recorre con una sola variable: sobre un diccionario, `para clave en d:` y dentro `d[clave]`".into());
+        return Some("un bucle `paralelo para` recorre con una sola variable: `paralelo para i en rango(n):`".into());
     }
     if mensaje.contains("antes del bloque") {
         if trozo == b"=" {

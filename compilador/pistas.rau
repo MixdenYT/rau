@@ -168,7 +168,7 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     si trozo == "en" y no empieza(mensaje, "se esperaba `en`"):
         devolver "para saber si un valor está en una lista, un texto o un diccionario: `valor en coleccion`"
     si empieza(mensaje, "se esperaba `en`") y trozo == ",":
-        devolver "`para` recorre con una sola variable: sobre un diccionario, `para clave en d:` y dentro `d[clave]`"
+        devolver "un bucle `paralelo para` recorre con una sola variable: `paralelo para i en rango(n):`"
     si contiene(mensaje, "antes del bloque"):
         si trozo == "=":
             devolver "para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor"

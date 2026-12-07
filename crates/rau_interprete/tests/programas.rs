@@ -1397,6 +1397,35 @@ para x en l:
 }
 
 #[test]
+fn para_con_clave_y_valor_recorre_un_diccionario() {
+    let src = "\
+edades = {\"Ana\": 30, \"Luis\": 25}
+para nombre, edad en edades:
+    imprimir(\"{nombre} tiene {edad}\")
+
+func f(d: diccionario[entero, lista[texto]]) -> entero:
+    t = 0
+    para k, v en d:
+        si k == 1:
+            continuar
+        t += k * largo(v)
+        d[k + 10] = v
+    devolver t
+
+m = {1: [\"a\"], 2: [\"b\", \"c\"]}
+imprimir(f(m), m)
+vacio: diccionario[texto, decimal] = {}
+para a, b en vacio:
+    imprimir(a, b)
+";
+    assert_eq!(ok_jit(src), "Ana tiene 30\nLuis tiene 25\n4 {1: ['a'], 2: ['b', 'c'], 12: ['b', 'c']}\n");
+    error_contiene("para i, x en [1, 2]:\n    pasar\n", "`para` con dos variables recorre las claves y los valores de un diccionario");
+    error_contiene("d = {\"a\": 1}\npara k, k en d:\n    pasar\n", "las dos variables de `para` deben tener nombres distintos");
+    error_contiene("d = {\"a\": 1}\nv = \"x\"\npara k, v en d:\n    pasar\n", "la variable `v` es de tipo texto");
+    error_jit("d = {1: 1, 2: 2}\npara k, v en d:\n    quitar(d, 2)\n", "clave");
+}
+
+#[test]
 fn letras_da_cada_caracter_de_un_texto() {
     let src = "\
 l = letras(\"año ñ€😀\")

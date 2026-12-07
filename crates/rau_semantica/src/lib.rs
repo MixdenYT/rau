@@ -1228,7 +1228,32 @@ impl Comprobador {
             SentenciaK::Para { var, iter, cuerpo, paralelo: true, .. } => return self.para_paralelo(s, var, iter, cuerpo, amb),
             SentenciaK::Para { var, var_span, iter, cuerpo, paralelo: false } => {
                 enum Iteracion { Rango(Expr, Expr), Lista(Expr, Tipo) }
+                // `para clave, valor en d:`: el diccionario (en una variable oculta), la segunda variable y su tipo.
+                let mut pares: Option<(u32, Expr, &String, &Span, Tipo)> = None;
                 let iteracion = match &iter.kind {
+                    ExprK::Llamada { nombre, nombre_span, args } if nombre == "para" => {
+                        let ExprK::Var(segunda) = &args[0].kind else { unreachable!("el parser pone ahí la segunda variable") };
+                        let (h, t) = self.expr(&args[1], amb);
+                        match t.dic_tipos() {
+                            Some(_) if segunda == var => {
+                                self.error(Diagnostico::new("las dos variables de `para` deben tener nombres distintos", nombre_span.clone(), format!("`{var}` otra vez")));
+                                None
+                            }
+                            Some((tk, tv)) => {
+                                let oculto = amb.declarar(&format!("%dic{}", amb.tipos.len()), t);
+                                pares = Some((oculto, h, segunda, nombre_span, tv));
+                                let claves = Tipo::lista_de(tk).expect("las claves son entero o texto");
+                                Some(Iteracion::Lista(Expr::Lib(Lib::Claves, vec![Expr::Local(oculto)], claves, Pos::de(&iter.span)), claves))
+                            }
+                            None => {
+                                if t != Tipo::Error {
+                                    let nota = if t.es_lista() { "con una lista: `para i en rango(largo(lista)):` y dentro `lista[i]`" } else { "ejemplo: `para nombre, edad en edades:`" };
+                                    self.error(Diagnostico::new("`para` con dos variables recorre las claves y los valores de un diccionario", args[1].span.clone(), format!("esto es {t}")).con_nota(nota));
+                                }
+                                None
+                            }
+                        }
+                    }
                     ExprK::Llamada { nombre, args, .. } if nombre == "rango" && (1..=2).contains(&args.len()) => {
                         let mut hs: Vec<Expr> = args.iter().map(|a| {
                             let (h, t) = self.expr(a, amb);
@@ -1277,14 +1302,30 @@ impl Comprobador {
                     }
                     None => amb.declarar(var, tipo_var),
                 };
+                let ranura_valor = pares.as_ref().map(|(_, _, segunda, segunda_span, tv)| match amb.locales.get(*segunda).copied() {
+                    Some((r, t)) if t == *tv || t == Tipo::Error => r,
+                    Some((r, t)) => {
+                        self.error(Diagnostico::new(format!("la variable `{segunda}` es de tipo {t}"), (*segunda_span).clone(), format!("aquí debe ser {tv}, como los valores del diccionario")));
+                        r
+                    }
+                    None => amb.declarar(segunda, *tv),
+                });
                 amb.bucles += 1;
-                let cuerpo = self.bloque(cuerpo, amb);
+                let mut cuerpo = self.bloque(cuerpo, amb);
                 amb.bucles -= 1;
                 match iteracion? {
                     Iteracion::Rango(desde, hasta) => Sent::ParaRango { var: ranura, desde, hasta, cuerpo },
                     Iteracion::Lista(lista, t) => {
                         let oculta = amb.declarar(&format!("%para{}", amb.tipos.len()), t);
-                        Sent::Bloque(vec![Sent::Asignar(oculta, lista), Sent::ParaLista { var: ranura, oculta, cuerpo }])
+                        let mut previas = Vec::new();
+                        if let (Some((oculto, dic, _, _, tv)), Some(valor)) = (pares, ranura_valor) {
+                            // Cada vuelta empieza con `valor = d[clave]`.
+                            let leer = Expr::Indice(Box::new(Expr::Local(oculto)), Box::new(Expr::Local(ranura)), tv, Pos::de(&iter.span));
+                            cuerpo.insert(0, Sent::Asignar(valor, leer));
+                            previas.push(Sent::Asignar(oculto, dic));
+                        }
+                        previas.extend([Sent::Asignar(oculta, lista), Sent::ParaLista { var: ranura, oculta, cuerpo }]);
+                        Sent::Bloque(previas)
                     }
                 }
             }

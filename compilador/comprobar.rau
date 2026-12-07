@@ -1475,6 +1475,11 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
     hasta = -1
     lista = -1
     t_lista = T_ERROR
+    dic = -1
+    dic_oculto = -1
+    segunda = ""
+    segunda_n = -1
+    t_valor = T_ERROR
     si ar.tipo[recorrido] == Nodo.n_llamada y texto_de_nodo(ar, ar.a[recorrido]) == "rango":
         args = ar.b[recorrido]
         n = ar.listas[args]
@@ -1489,6 +1494,25 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 desde = hn(c.h, H.h_entero, 0, 0, 0, 0)
         sino:
             informar_en(c, "`rango` espera 1 o 2 argumentos, pero recibe {n}", recorrido, "número de argumentos incorrecto", "ejemplos: `rango(10)` o `rango(2, 10)`")
+    sino si ar.tipo[recorrido] == Nodo.n_llamada y texto_de_nodo(ar, ar.a[recorrido]) == "para":
+        # `para clave, valor en d:`: el diccionario se guarda en una variable oculta.
+        segunda_n = ar.listas[ar.b[recorrido] + 1]
+        dic_n = ar.listas[ar.b[recorrido] + 2]
+        dic = c_expr(c, dic_n, amb)
+        t_dic = c.t
+        segunda = texto_de_nodo(ar, segunda_n)
+        si c.tipos.clave[t_dic] >= 0 y segunda == texto_de_nodo(ar, ar.a[s]):
+            informar_en(c, "las dos variables de `para` deben tener nombres distintos", segunda_n, "`{segunda}` otra vez", "")
+        sino si c.tipos.clave[t_dic] >= 0:
+            dic_oculto = declarar(amb, "%dic{largo(amb.tipos)}", t_dic)
+            t_valor = c.tipos.valor[t_dic]
+            t_lista = tipo_lista_de(c.tipos, c.tipos.clave[t_dic])
+            lista = hp(c.h, H.h_lib, LIB_CLAVES, h_lista(c.h, [hn(c.h, H.h_local, dic_oculto, 0, 0, 0)]), t_lista, 0, ar.ini[recorrido], ar.fin[recorrido])
+        sino si t_dic != T_ERROR:
+            nota_de_pares = "ejemplo: `para nombre, edad en edades:`"
+            si es_lista(c.tipos, t_dic):
+                nota_de_pares = "con una lista: `para i en rango(largo(lista)):` y dentro `lista[i]`"
+            informar_en(c, "`para` con dos variables recorre las claves y los valores de un diccionario", dic_n, "esto es {nombre_tipo(c, t_dic)}", nota_de_pares)
     sino:
         h = c_expr(c, recorrido, amb)
         si es_lista(c.tipos, c.t):
@@ -1515,14 +1539,32 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
             informar_en(c, "la variable `{variable}` es de tipo {nombre_tipo(c, t)}", ar.a[s], "la variable de `para` debe ser {nombre_tipo(c, tipo_var)}", "")
     sino:
         ranura = declarar(amb, variable, tipo_var)
+    ranura_valor = -1
+    si dic_oculto >= 0:
+        si tiene(amb.locales, segunda):
+            ranura_valor = amb.locales[segunda]
+            t = amb.tipos[ranura_valor]
+            si t != t_valor y t != T_ERROR:
+                informar_en(c, "la variable `{segunda}` es de tipo {nombre_tipo(c, t)}", segunda_n, "aquí debe ser {nombre_tipo(c, t_valor)}, como los valores del diccionario", "")
+        sino:
+            ranura_valor = declarar(amb, segunda, t_valor)
     amb.bucles += 1
-    cuerpo = c_bloque(c, ar.c[s], amb)
+    sentencias = c_sentencias(c, ar.c[s], amb)
     amb.bucles -= 1
     # La lista se guarda en una variable oculta mientras dura el bucle.
     si lista >= 0:
         oculta = declarar(amb, "%para{largo(amb.tipos)}", t_lista)
-        guardar = hn(c.h, H.h_asignar, oculta, lista, 0, 0)
-        devolver hn(c.h, H.h_bloque, h_lista(c.h, [guardar, hn(c.h, H.h_para_lista, ranura, oculta, cuerpo, 0)]), 0, 0, 0)
+        previas = sin_nodos()
+        si dic_oculto >= 0:
+            # Cada vuelta empieza con `valor = d[clave]`.
+            leer = hp(c.h, H.h_indice, hn(c.h, H.h_local, dic_oculto, 0, 0, 0), hn(c.h, H.h_local, ranura, 0, 0, 0), t_valor, 0, ar.ini[recorrido], ar.fin[recorrido])
+            insertar(sentencias, 0, hn(c.h, H.h_asignar, ranura_valor, leer, 0, 0))
+            agregar(previas, hn(c.h, H.h_asignar, dic_oculto, dic, 0, 0))
+        cuerpo = h_lista(c.h, sentencias)
+        agregar(previas, hn(c.h, H.h_asignar, oculta, lista, 0, 0))
+        agregar(previas, hn(c.h, H.h_para_lista, ranura, oculta, cuerpo, 0))
+        devolver hn(c.h, H.h_bloque, h_lista(c.h, previas), 0, 0, 0)
+    cuerpo = h_lista(c.h, sentencias)
     si hasta < 0:
         devolver -1
     devolver hn(c.h, H.h_para_rango, ranura, desde, hasta, cuerpo)

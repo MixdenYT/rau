@@ -625,8 +625,21 @@ impl Parser {
                 }
                 self.avanzar();
                 let (var, var_span) = self.ident("el nombre de la variable del bucle")?;
+                // `para clave, valor en d:`: lo que se recorre pasa a ser una llamada interna de nombre `para`
+                // (nadie más puede usarlo, por ser palabra reservada) con la segunda variable y el diccionario.
+                let segunda = if !paralelo && self.es(&Tok::Coma) {
+                    self.avanzar();
+                    Some(self.ident("el nombre de la segunda variable del bucle")?)
+                } else {
+                    None
+                };
                 self.esperar(Tok::En, "`en`")?;
-                let iter = self.expr()?;
+                let mut iter = self.expr()?;
+                if let Some((nombre, nombre_span)) = segunda {
+                    let span = iter.span.clone();
+                    let variable = Expr { kind: ExprK::Var(nombre), span: nombre_span.clone() };
+                    iter = Expr { kind: ExprK::Llamada { nombre: "para".into(), nombre_span, args: vec![variable, iter] }, span };
+                }
                 SentenciaK::Para { var, var_span, iter, cuerpo: self.bloque()?, paralelo }
             }
             Tok::Devolver => {
