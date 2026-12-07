@@ -156,7 +156,7 @@ Lo único del repositorio que no es Rau, y por qué:
 
 - `runtime/js/rau.mjs` y `compilador.mjs`: un navegador solo puede cargar WebAssembly desde JavaScript.
 - `editores/`: la extensión de VS Code y la gramática tree-sitter, que los editores piden en JavaScript.
-- `herramientas/probar-navegador.mjs` y `probar-compilador-web.mjs` (prueban lo anterior en Node y Chromium), `sistema-windows.mjs` y `sistema-arm64.mjs` (ensamblan con las herramientas de Microsoft) y el ensamblador `sistema_*.s` / `.asm`.
+- `herramientas/probar-navegador.mjs`, `probar-compilador-web.mjs` y `probar-juegos.mjs` (prueban lo anterior en Node y Chromium), `sistema-windows.mjs` y `sistema-arm64.mjs` (ensamblan con las herramientas de Microsoft) y el ensamblador `sistema_*.s` / `.asm`.
 - `bench/rust/*.rs` y `bench/*.py`: los mismos benchmarks en Rust y en Python. No son parte del lenguaje: solo sirven para medir Rau contra ellos (`rustc` solo hace falta para `bench/contra-rust.sh`).
 
 ### Binarios y editor
@@ -302,7 +302,7 @@ Las pruebas están escritas en Rau y las ejecuta la propia `rau`:
 - `pruebas/probar.rau`: 461 casos del lenguaje (`pruebas/casos.txt`) y 552 diagnósticos exactos (`pruebas/diagnosticos.txt`);
 - `pruebas/red.rau` (TCP y HTTP), `pruebas/orden.rau` (la orden `rau` desde fuera), `pruebas/lsp.rau` (368 respuestas del servidor de lenguaje) y `pruebas/documentacion.rau` (las 88 funciones integradas están documentadas);
 - `web/construir.rau`, que falla si la web tiene un enlace interno roto;
-- con Node: `herramientas/probar-navegador.mjs` (31 programas en Chromium, con Playwright) y `probar-compilador-web.mjs` (el compilador para JavaScript).
+- con Node: `herramientas/probar-navegador.mjs` (31 programas en Chromium, con Playwright) , `probar-compilador-web.mjs` (el compilador para JavaScript) y `probar-juegos.mjs` (las clases de juego, con un motor de juguete).
 
 Las ideas, los errores y los programas de ejemplo son bienvenidos: abre un *issue* o un *pull request*.
 

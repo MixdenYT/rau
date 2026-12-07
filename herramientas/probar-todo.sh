@@ -29,6 +29,7 @@ paso "el servidor de lenguaje" target/rau-propio/rau pruebas/lsp.rau
 paso "la web (y sus enlaces)" target/rau-propio/rau web/construir.rau target/pruebas_web
 paso "programas en el navegador" node herramientas/probar-navegador.mjs
 paso "compilador para JavaScript" node herramientas/probar-compilador-web.mjs
+paso "las clases de juego, con un motor de juguete" node herramientas/probar-juegos.mjs
 rm -f target/probar-todo.txt
 if [ -n "$fallos" ]; then
     printf '\nFALLAN:%s\n' "$fallos"

@@ -37,6 +37,8 @@ jobs:
         run: |
           sh herramientas/compilador-rau.sh
           node herramientas/probar-compilador-web.mjs
+      - name: Las clases de juego, con un motor de juguete
+        run: node herramientas/probar-juegos.mjs
       - name: La rau de Windows, compilada desde Linux
         run: target/rau-propio/rau compilar compilador/orden.rau -o rau.exe
       - uses: actions/upload-artifact@v4

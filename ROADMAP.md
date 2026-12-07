@@ -145,7 +145,8 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] Retirar el compilador, el runtime y el JIT de Rust: se borraron `crates/` y `Cargo.toml`. Todo se construye con `sh herramientas/construir.sh` a partir de una `rau` ya compilada (la de `semilla/`), hasta el punto fijo
 - [x] Las pruebas, en Rau: `pruebas/probar.rau` (461 casos y 552 diagnósticos), `pruebas/red.rau`, `pruebas/orden.rau`, `pruebas/lsp.rau` y `pruebas/documentacion.rau`; y el generador de la web (`web/construir.rau`)
 - [ ] Probar el runtime en Rau dentro de Falcon
-- [ ] Volver a escribir en Rau las pruebas que se fueron con la implementación en Rust: la FFI de Windows y las clases de juego con un motor de juguete
+- [x] Recuperadas las pruebas de las clases de juego con un motor de juguete (`herramientas/probar-juegos.mjs`, sobre el compilador para JavaScript)
+- [ ] Volver a escribir las pruebas de la FFI de Windows, que se fueron con la implementación en Rust
 - [ ] Un generador en Rau de las tablas de Unicode (`runtime/unicode_tablas.rau` salió de la biblioteca de Rust)
 - [x] Foto de la memoria en el cargador (`foto`, `rau.foto()`, `rau.restaurar()`): guardar y cargar el estado entero de un juego, y arrancar de un nivel ya construido
 - [x] Fotos más pequeñas: sin los ceros y, con el runtime en Rau, sin la memoria libre
