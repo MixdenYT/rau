@@ -45,6 +45,8 @@ jobs:
           mkdir "$carpeta"
           if [ -n "${{ matrix.propio }}" ]; then
             cp "target/rau-propio/${{ matrix.propio }}" "$carpeta/rau-propio${{ matrix.propio == 'rau.exe' && '.exe' || '' }}"
+            # Y suelto, para descargarlo sin desempaquetar nada (`instalar.sh`, un Dockerfile).
+            cp "target/rau-propio/${{ matrix.propio }}" "rau-propio-${{ matrix.nombre }}${{ matrix.propio == 'rau.exe' && '.exe' || '' }}"
           fi
           cp "target/release/${{ matrix.exe }}" README.md LICENSE "$carpeta"/
           cp -r docs ejemplos "$carpeta"/
@@ -57,7 +59,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.nombre }}
-          path: ${{ env.PAQUETE }}
+          path: |
+            ${{ env.PAQUETE }}
+            rau-propio-${{ matrix.nombre }}*
 
   publicar:
     name: Publicar en GitHub

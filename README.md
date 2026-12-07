@@ -120,11 +120,17 @@ Ejemplos: [`ventana_triangulo.rau`](ejemplos/ventana_triangulo.rau) (ventana Win
 
 ## Instalación
 
-Necesitas [Rust](https://rustup.rs) 1.85 o superior.
+En Linux (x86-64), una línea y sin instalar nada más: descarga la orden `rau` escrita en Rau (un ejecutable de unos 3 MB, sin dependencias) de la última publicación y la deja en `~/.local/bin`.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MixdenYT/ara/main/instalar.sh | sh
+```
+
+Para Windows y macOS, los paquetes de cada [publicación](https://github.com/MixdenYT/ara/releases). Y desde las fuentes, con [Rust](https://rustup.rs) 1.85 o superior (así tienes además el intérprete con JIT):
 
 ```bash
 git clone https://github.com/MixdenYT/ara.git
-cd rau
+cd ara
 cargo install --path crates/rau_cli
 ```
 
@@ -142,7 +148,7 @@ Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. Y con u
 
 ### Binarios y editor
 
-Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `rau` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación. Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
+Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `rau` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación, y suelta la `rau` sin Rust (`rau-propio-linux-x86_64` y `rau-propio-windows-x86_64.exe`), que es lo que descarga [`instalar.sh`](instalar.sh). Con ella una imagen de Docker no necesita compilar Rust: [`sitio_mixden/Dockerfile.sin-rust`](sitio_mixden/Dockerfile.sin-rust). Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
 
 ## Uso
 
@@ -157,11 +163,11 @@ rau lsp                            # servidor de lenguaje para editores
 rau --tiempo bench/primos.rau      # ver cuánto tarda cada fase
 ```
 
-Para generar un ejecutable con el backend propio se usa el compilador escrito en Rau. Las órdenes le llegan por la entrada estándar (en Windows, desde Git Bash):
+La `rau` sin Rust (la del instalador, o `rau-propio` en los paquetes) tiene las mismas órdenes y genera los ejecutables con el backend propio, sin Cranelift; con `-o programa.exe` sale un ejecutable de Windows desde cualquier sistema:
 
 ```bash
-R=crates/rau_wasm/runtime/rau_runtime.wasm
-printf "runtime $R\nwasm programa.rau p.wasm\nnativo p.wasm $R programa.exe\n" | rau compilador/rau.rau
+rau compilar programa.rau                  # ./programa (Linux)
+rau compilar programa.rau -o programa.exe  # para Windows
 ```
 
 Detalles en [`compilador/README.md`](compilador/README.md).
