@@ -719,6 +719,10 @@ estructura Traduccion:
     # código), cuál; y dónde deja de valer (el final del bloque de la comprobación), cuál.
     guardas: diccionario[entero, entero]
     revocar: diccionario[entero, entero]
+    # El registro que se acaba de leer de la memoria con 32 bits o menos (su mitad alta es cero) y dónde acababa el
+    # código entonces: si no se ha escrito nada más, recortarlo a 32 bits sobra.
+    limpio_pos: entero
+    limpio_reg: entero
 
 # Dónde estaba cada cosa en un momento de la traducción.
 estructura Copia:
@@ -2120,25 +2124,40 @@ func leer_memoria(t: Traduccion, w: entero, op: entero, d: entero):
         r = tomar(t, -1, -1)
         x_memoria(t.c, w, op, r, -1, fija)
         empujar(t, EN_REG, r)
+        si w == 0:
+            t.limpio_pos = largo(t.c)
+            t.limpio_reg = r
         devolver
     ra = leer_registro(t, k, -1)
     si t.v_que[k] == EN_REG:
         x_memoria(t.c, w, op, ra, ra, d)
+        si w == 0:
+            t.limpio_pos = largo(t.c)
+            t.limpio_reg = ra
         devolver
     soltar(t)
     r = tomar(t, ra, -1)
     x_memoria(t.c, w, op, r, ra, d)
     empujar(t, EN_REG, r)
+    si w == 0:
+        t.limpio_pos = largo(t.c)
+        t.limpio_reg = r
 
 # `i64.load d; local.set x` con x en un registro fijo: se lee directo a su registro (mov p, [r15 + dirección + d]), sin
 # pasar por otro. Devuelve si lo hizo.
-func cargar_en_fija(t: Traduccion, l: Lector, d: entero) -> booleano:
+func cargar_en_fija(t: Traduccion, l: Lector, d: entero, w: entero) -> booleano:
     b = t.m.b
-    si b[l.pos] != 33 o b[l.pos + 1] >= 128:
+    # (La de 32 bits: `i32.load d; i64.extend_i32_u; local.set x`.)
+    p0 = l.pos
+    si w == 0:
+        si b[p0] != 173:
+            devolver falso
+        p0 += 1
+    si b[p0] != 33 o b[p0 + 1] >= 128:
         devolver falso
-    x = b[l.pos + 1]
+    x = b[p0 + 1]
     k = largo(t.v_que) - 1
-    si no es_fija(t, x) o t.copia_de[x] >= 0 o t.es_constante[x] o t.v_que[k] == EN_CONST o (d == 8 y es_contexto(t, k)):
+    si no es_fija(t, x) o t.copia_de[x] >= 0 o t.es_constante[x] o t.v_que[k] == EN_CONST o (w == 1 y d == 8 y es_contexto(t, k)):
         devolver falso
     # Como en `asignar_local`: lo que quede en la pila de x (o de otra con su registro) se lee antes de cambiarla.
     olvidar_envuelta(t, x)
@@ -2149,10 +2168,10 @@ func cargar_en_fija(t: Traduccion, l: Lector, d: entero) -> booleano:
             en_registro(t, j, -1, -1)
     ra = leer_registro(t, k, -1)
     p = t.local_reg[x]
-    x_memoria(t.c, 1, 139, p, ra, d)
+    x_memoria(t.c, w, 139, p, ra, d)
     soltar(t)
     t.cc_reg = -1
-    l.pos += 2
+    l.pos = p0 + 2
     devolver verdadero
 
 # Escribe en la memoria la entrada de arriba (`bytes` de ella); la dirección es la de debajo.
@@ -2682,7 +2701,10 @@ func volver(t: Traduccion, vivo: booleano):
             x_fuente(t, 1, 139, 0, k)
     para j en rango(largo(t.guardados)):
         x_marco(t.c, 1, 139, t.guardados[j], -8 * (j + 1))
-    t.c += [201, 194, (t.np - t.np_reg) * 8 % 256, (t.np - t.np_reg) * 8 // 256]
+    si t.np == t.np_reg:
+        t.c += [201, 195]
+    sino:
+        t.c += [201, 194, (t.np - t.np_reg) * 8 % 256, (t.np - t.np_reg) * 8 // 256]
 
 # Qué variables (parámetros incluidos) van en registros fijos: las que más se usan, contando mucho más lo que está
 # dentro de bucles. Devuelve sus números, de la más usada a la menos.
@@ -4631,8 +4653,12 @@ func division_de_rau(t: Traduccion, l: Lector) -> booleano:
         # `x % 2^k == 0`: test x, 2^k - 1, y la comparación queda en las banderas (sin copiar x).
         soltar(t)
         r = leer_registro(t, arriba - 1, -1)
-        c += [72 + r // 8, 247, 192 + r % 8]
-        n32(c, d - 1)
+        si d <= 128:
+            # (test r8, imm8: los bits de arriba de la máscara son cero.)
+            c += [64 + r // 8, 246, 192 + r % 8, d - 1]
+        sino:
+            c += [72 + r // 8, 247, 192 + r % 8]
+            n32(c, d - 1)
         soltar(t)
         descontar_lecturas_hasta(t, l, fin_cero)
         t.cc_reg = -1
@@ -4672,6 +4698,24 @@ func division_de_rau(t: Traduccion, l: Lector) -> booleano:
         n32(c, d)
         t.reg_de[0] = DE_PILA
         t.reg_de[2] = DE_PILA
+        # Si va a una variable de registro fijo (`local.set v`), se calcula ya en su registro.
+        si t.m.b[fin] == 33 y t.m.b[fin + 1] < 128 y es_fija(t, t.m.b[fin + 1]):
+            v = t.m.b[fin + 1]
+            p = t.local_reg[v]
+            si p != x y p != 0 y p != 2:
+                # (Como en `asignar_local`.)
+                t.alias_de[v] = -1
+                romper_alias(t, v)
+                para j en rango(largo(t.v_que)):
+                    si t.v_que[j] == EN_LOCAL y mismo_fijo(t, t.v_dato[j], v):
+                        en_registro(t, j, -1, -1)
+                x_rr(c, 1, 139, p, x)
+                x_rr(c, 1, 43, p, 2)
+                t.reg_de[0] = LIBRE
+                t.reg_de[2] = LIBRE
+                t.cc_reg = -1
+                l.pos = fin + 2
+                devolver verdadero
         r = tomar(t, x, 2)
         x_rr(c, 1, 139, r, x)
         x_rr(c, 1, 43, r, 2)
@@ -5724,10 +5768,33 @@ func restar_cuenta(t: Traduccion, l: Lector) -> booleano:
         k += 4
     devolver falso
 
+# `i32.wrap_i64; i32.const k; i32.add`: lea r32, [x + k], sin copiar x antes. Devuelve si lo hizo.
+func suma_corta(t: Traduccion, l: Lector) -> booleano:
+    s = Lector(t.m.b, l.pos + 1)
+    k = l_s(s)
+    arriba = largo(t.v_que) - 1
+    si t.m.b[s.pos] != 106 o k < -2147483648 o k > 2147483647 o t.v_que[arriba] == EN_XMM o xmm_de_entrada(t, arriba) >= 0:
+        devolver falso
+    ra = leer_registro(t, arriba, -1)
+    soltar(t)
+    r = tomar(t, ra, -1)
+    x_lea32(t.c, r, ra, -1, 0, k)
+    empujar(t, EN_REG, r)
+    l.pos = s.pos + 1
+    devolver verdadero
+
 # `i64.add` (o `i64.sub` de una constante) cuyo resultado solo se recorta a 32 bits (`i32.wrap_i64` justo detrás):
 # `lea r32, [a + b]`, sin tocar a ni b.
 func sumar_y_recortar(t: Traduccion, l: Lector, op: entero) -> booleano:
-    si t.m.b[l.pos] != 167:
+    b = t.m.b
+    # (O con una temporal por medio que solo se lee ahí: `local.set T; local.get T; i32.wrap_i64`.)
+    salto = 1
+    si b[l.pos] == 33 y b[l.pos + 1] < 128 y b[l.pos + 2] == 32 y b[l.pos + 3] == b[l.pos + 1] y b[l.pos + 4] == 167:
+        x = b[l.pos + 1]
+        si no t.temporal[x] o t.lecturas[x] != 1 o t.copia_de[x] >= 0 o t.es_constante[x] o es_fija(t, x) o t.fija_xmm[x]:
+            devolver falso
+        salto = 5
+    sino si b[l.pos] != 167:
         devolver falso
     k = largo(t.v_que) - 1
     si op == 125 y (t.v_que[k] != EN_CONST o no cabe32(0 - t.v_dato[k])):
@@ -5749,7 +5816,9 @@ func sumar_y_recortar(t: Traduccion, l: Lector, op: entero) -> booleano:
     soltar(t)
     soltar(t)
     empujar(t, EN_REG, r)
-    l.pos += 1
+    si salto == 5:
+        t.lecturas[b[l.pos + 1]] = 0
+    l.pos += salto
     devolver verdadero
 
 # ---------- Lo que no cambia dentro de un bucle ----------
@@ -5875,6 +5944,123 @@ func bucle_quieto(ins: lista[lista[entero]], k: entero, e: entero, escritas: dic
 func desplazamiento_de(i: lista[entero]) -> entero:
     devolver l_u(Lector(i, 2))
 
+# `agregar(l, x)` en un bucle lee el largo de la lista de la memoria y lo vuelve a guardar, más uno: cada vuelta
+# espera a la escritura de la anterior (unos cinco ciclos). Si en el bucle `ins[k]` (hasta `e`) se agrega a una sola
+# lista L (una variable que el bucle no cambia), su largo, su capacidad y sus datos pasan a variables nuevas, que
+# vivirán en registros: se leen antes de entrar y tras cada llamada (que puede cambiarlos: la que amplía la lista),
+# cada lectura del campo es leer la variable, y al guardar el largo nuevo se guarda también en la suya. La memoria
+# queda siempre al día. Vale porque en el código de un programa la cabecera de una lista solo la cambian esas
+# escrituras de 32 bits y el runtime (las demás escrituras van a elementos, campos de objetos o cuentas de
+# referencias). Devuelve las instrucciones nuevas (y en `mas`, cuántas hay delante del bucle), o nada.
+func promover_campos(ins: lista[lista[entero]], k: entero, e: entero, base: entero, tipos_nuevas: lista[entero], mas: lista[entero]) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    escritas: diccionario[entero, booleano] = {}
+    guardan: diccionario[entero, booleano] = {}
+    lista_v = -1
+    llamadas = 0
+    j = k + 1
+    mientras j < e:
+        x = ins[j]
+        op = x[0]
+        si op == 33 o op == 34:
+            escritas[argumento_de(x)] = verdadero
+        sino si op == 252 o op == 64 o op == 59 o op == 61 o op == 62:
+            devolver nada
+        sino si op == 16 o op == 17:
+            llamadas += 1
+        sino si op == 54 y desplazamiento_de(x) != 0:
+            # local.get L; i32.wrap_i64; local.get X; i32.wrap_i64; i32.const 1; i32.add; i32.store 4
+            si desplazamiento_de(x) != 4 o j - 6 <= k:
+                devolver nada
+            si ins[j - 6][0] != 32 o ins[j - 5][0] != 167 o ins[j - 4][0] != 32 o ins[j - 3][0] != 167 o largo(ins[j - 2]) != 2 o ins[j - 2][0] != 65 o ins[j - 2][1] != 1 o ins[j - 1][0] != 106:
+                devolver nada
+            v = argumento_de(ins[j - 6])
+            si lista_v >= 0 y lista_v != v:
+                devolver nada
+            lista_v = v
+            guardan[j - 6] = verdadero
+        j += 1
+    si lista_v < 0 o tiene(escritas, lista_v) o llamadas > 2 * largo(guardan) + 1:
+        devolver nada
+    # Los campos que se leen (y el largo, que se guarda): de cada desplazamiento, su variable nueva.
+    nuevas: diccionario[entero, entero] = {}
+    nuevas[4] = base + largo(tipos_nuevas)
+    agregar(tipos_nuevas, 126)
+    j = k + 1
+    mientras j + 3 < e:
+        si ins[j][0] == 32 y argumento_de(ins[j]) == lista_v y ins[j + 1][0] == 167 y ins[j + 2][0] == 40 y ins[j + 3][0] == 173:
+            d = desplazamiento_de(ins[j + 2])
+            si (d == 8 o d == 12) y no tiene(nuevas, d):
+                nuevas[d] = base + largo(tipos_nuevas)
+                agregar(tipos_nuevas, 126)
+        j += 1
+    # El largo se suele leer a una variable T (`…; local.set T`) que solo se usa de ahí a guardar el largo nuevo
+    # (compararlo con la capacidad, la dirección del elemento, T + 1): entonces T sobra, es la variable del largo.
+    es_largo: diccionario[entero, booleano] = {}
+    j = k + 1
+    mientras j + 4 < e:
+        si ins[j][0] == 32 y argumento_de(ins[j]) == lista_v y ins[j + 1][0] == 167 y ins[j + 2][0] == 40 y desplazamiento_de(ins[j + 2]) == 4 y ins[j + 3][0] == 173 y ins[j + 4][0] == 33:
+            v = argumento_de(ins[j + 4])
+            # Hasta el siguiente guardar, sin llamadas ni bucles por medio.
+            g = j + 5
+            vale = v != lista_v y no tiene(es_largo, v)
+            mientras vale y g < e y no tiene(guardan, g):
+                si ins[g][0] == 16 o ins[g][0] == 17 o ins[g][0] == 3:
+                    vale = falso
+                g += 1
+            si vale y g < e y argumento_de(ins[g + 2]) == v:
+                # Todo lo que se hace con T en la función: escribirla aquí y leerla en ese tramo.
+                para q en rango(largo(ins)):
+                    o2 = ins[q][0]
+                    si (o2 == 33 o o2 == 34) y q != j + 4 y argumento_de(ins[q]) == v:
+                        vale = falso
+                    si o2 == 32 y (q < j + 5 o q > g + 2) y argumento_de(ins[q]) == v:
+                        vale = falso
+                si vale:
+                    es_largo[v] = verdadero
+        j += 1
+    # Leer los campos: antes del bucle y tras cada llamada.
+    leer: lista[lista[entero]] = []
+    para d en [4, 8, 12]:
+        si tiene(nuevas, d):
+            leer += [get_de(lista_v), [167], [40, 2, d], [173], set_de(nuevas[d])]
+    sale: lista[lista[entero]] = []
+    j = k
+    mientras j <= e:
+        x = ins[j]
+        op = x[0]
+        si tiene(guardan, j):
+            suma = ins[j + 2]
+            si tiene(es_largo, argumento_de(suma)):
+                suma = get_de(nuevas[4])
+            sale += [suma, [66, 1], [124], set_de(nuevas[4]), x, [167], get_de(nuevas[4]), [167], ins[j + 6]]
+            j += 7
+            continuar
+        si op == 32 y j + 3 < e y argumento_de(x) == lista_v y ins[j + 1][0] == 167 y ins[j + 2][0] == 40 y ins[j + 3][0] == 173 y tiene(nuevas, desplazamiento_de(ins[j + 2])):
+            si desplazamiento_de(ins[j + 2]) == 4 y ins[j + 4][0] == 33 y tiene(es_largo, argumento_de(ins[j + 4])):
+                j += 5
+                continuar
+            agregar(sale, get_de(nuevas[desplazamiento_de(ins[j + 2])]))
+            j += 4
+            continuar
+        si op == 32 y tiene(es_largo, argumento_de(x)):
+            agregar(sale, get_de(nuevas[4]))
+            j += 1
+            continuar
+        agregar(sale, x)
+        si op == 16 o op == 17:
+            sale += leer
+        j += 1
+    mas[0] = largo(leer)
+    devolver sacar_rango(ins, 0, k) + leer + sale + sacar_rango(ins, e + 1, largo(ins))
+
+# ¿Está en el código (de `ini` a `fin`) el final de un `agregar` en el sitio: `i32.const 1; i32.add; i32.store 4`?
+func hay_agregar(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 5):
+        si b[p] == 65 y b[p + 1] == 1 y b[p + 2] == 106 y b[p + 3] == 54 y b[p + 4] == 2 y b[p + 5] == 4:
+            devolver verdadero
+    devolver falso
+
 # La función `i` de `m` con lo que no cambia sacado de sus bucles (o `m` tal cual, si no hay nada que sacar).
 func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
     l = Lector(m.b, m.cuerpo_ini[i])
@@ -5894,7 +6080,9 @@ func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
         para k en rango(n):
             agregar(tipo_de, m.b[l.pos])
         l.pos += 1
-    si no vale_la_pena_sacar(m.b, l.pos, m.cuerpo_fin[i], m.sueltan):
+    # (Solo en el programa: el runtime toca las cabeceras de las listas a su manera.)
+    con_agregar = m.numero != 0 y m.cuerpo_fin[i] - l.pos < 20000 y hay_agregar(m.b, l.pos, m.cuerpo_fin[i])
+    si no con_agregar y no vale_la_pena_sacar(m.b, l.pos, m.cuerpo_fin[i], m.sueltan):
         devolver m
     ins = instrucciones_de(m.b, l.pos, m.cuerpo_fin[i])
     tipos_nuevas = sin_bytes()
@@ -5911,6 +6099,13 @@ func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
         escritas: diccionario[entero, booleano] = {}
         en_frio: diccionario[entero, booleano] = {}
         si no bucle_quieto(ins, k, e, escritas, en_frio, m.sueltan):
+            si con_agregar y e - k < 600:
+                mas = [0]
+                promovido = promover_campos(ins, k, e, np + nl, tipos_nuevas, mas)
+                si largo(promovido) > 0:
+                    ins = promovido
+                    nuevas = largo(tipos_nuevas)
+                    k += mas[0]
             k += 1
             continuar
         # Lo que se lee de algo quieto, hasta que no quede nada nuevo.
@@ -7601,7 +7796,8 @@ func saltar_ins(l: Lector, op: entero):
 
 # ¿Empieza la función (su código, de `ini` a `fin`) por una salida que no necesita nada: `si parámetro ⋚ constante:
 # devolver (un parámetro o una constante)`, sin nada que soltar ni antes ni al salir? Devuelve [comparación (81 a 90,
-# las de i64), parámetro, constante, 1 si devuelve un parámetro o 0 si una constante, cuál] o nada.
+# las de i64), parámetro, constante, 1 si devuelve un parámetro o 0 si una constante, cuál, dónde empieza la
+# condición (o -1) y dónde acaba el `si`] o nada.
 func salida_temprana(m: ModuloW, ini: entero, fin: entero, np: entero, con_profundidad: booleano) -> lista[entero]:
     b = m.b
     l = Lector(b, ini)
@@ -7640,9 +7836,16 @@ func salida_temprana(m: ModuloW, ini: entero, fin: entero, np: entero, con_profu
     pila: lista[lista[entero]] = []
     bloques = 0
     cond = sin_bytes()
+    # Dónde empieza la condición (tras el `block`), si las variables que se escriben de ahí al `si` no se leen
+    # fuera: en el cuerpo, todo eso sobra (ver [5] y [6]).
+    cond_ini = -1
+    puestas = sin_bytes()
     mientras l.pos < cola:
         op = b[l.pos]
         l.pos += 1
+        si (op == 33 o op == 34) y largo(cond) == 0 y cond_ini >= 0:
+            s = Lector(b, l.pos)
+            agregar(puestas, l_u(s))
         si op == 32:
             x = l_u(l)
             si tiene(vale, x):
@@ -7675,6 +7878,8 @@ func salida_temprana(m: ModuloW, ini: entero, fin: entero, np: entero, con_profu
         sino si op == 2 y b[l.pos] == 64 y bloques == 0 y largo(cond) == 0:
             bloques = 1
             l.pos += 1
+            si cond_ini == -1 y largo(pila) == 0:
+                cond_ini = l.pos
         sino si op == 4 y b[l.pos] == 64 y largo(cond) == 0 y largo(pila) == 1 y pila[0][0] == 3:
             cond = sacar(pila)
             l.pos += 1
@@ -7697,10 +7902,43 @@ func salida_temprana(m: ModuloW, ini: entero, fin: entero, np: entero, con_profu
             r = vale[resultado]
             si cond[3] < -2147483648 o cond[3] > 2147483647:
                 devolver sin_bytes()
+            # Dónde acaba el `si`.
+            s = Lector(b, l.pos + 1)
+            abiertos = 1
+            mientras s.pos < cola y abiertos > 0:
+                o2 = b[s.pos]
+                s.pos += 1
+                si o2 == 2 o o2 == 3 o o2 == 4:
+                    abiertos += 1
+                    s.pos += 1
+                sino si o2 == 11:
+                    abiertos -= 1
+                sino si o2 == 5 y abiertos == 1:
+                    # (Con `sino`: eso no sobra.)
+                    cond_ini = -1
+                sino:
+                    saltar_ins(s, o2)
+            si cond_ini < 0 o abiertos != 0:
+                cond_ini = -1
+            si cond_ini >= 0 y largo(puestas) > 0:
+                fin_si = s.pos
+                s = Lector(b, ini)
+                mientras s.pos < fin - 1:
+                    o2 = b[s.pos]
+                    s.pos += 1
+                    si o2 == 2 o o2 == 3 o o2 == 4:
+                        s.pos += 1
+                    sino si o2 == 32:
+                        donde = s.pos
+                        si contiene(puestas, l_u(s)) y (donde < cond_ini o donde >= fin_si):
+                            cond_ini = -1
+                    sino si o2 != 11 y o2 != 5:
+                        saltar_ins(s, o2)
+                s.pos = fin_si
             si r[0] == 1:
-                devolver [cond[1], cond[2], cond[3], 1, r[1]]
+                devolver [cond[1], cond[2], cond[3], 1, r[1], cond_ini, s.pos]
             si r[0] == 2 y r[1] >= -2147483648 y r[1] <= 2147483647:
-                devolver [cond[1], cond[2], cond[3], 0, r[1]]
+                devolver [cond[1], cond[2], cond[3], 0, r[1], cond_ini, s.pos]
             devolver sin_bytes()
         sino:
             devolver sin_bytes()
@@ -8014,7 +8252,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     envueltas: lista[booleano] = []
     # Los registros para lo demás: los que no pueden ser fijos (una función no tiene por qué devolverlos como
     # estaban); rax, rcx y rdx, los últimos.
-    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {})
+    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1)
     para k en rango(16):
         agregar(t.reg_de, LIBRE)
     para k en rango(np + nl):
@@ -8068,21 +8306,34 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     pronto = salida_temprana(m, l.pos, fin, np, t.con_profundidad)
     si nr != 1 o (largo(pronto) > 0 y pronto[3] == 1 y (pronto[4] >= np_reg o es_constante[pronto[4]])):
         pronto = sin_bytes()
+    # En el cuerpo, la condición de la salida temprana sobra: allí se llega porque no se cumple, o con la recursión
+    # agotada, y eso se mira antes y no sigue.
+    pronto_ini = -1
+    pronto_fin = -1
     si largo(pronto) > 0 y pronto[1] < np_reg y no es_constante[pronto[1]]:
         rp = registros_argumentos()[pronto[1]]
         lista_c: lista[entero] = []
-        si t.con_profundidad:
-            lista_c += [73, 129, 249, 16, 39, 0, 0, 125, 0]
-        a_normal = largo(lista_c) - 1
+        si pronto[5] >= 0:
+            pronto_ini = pronto[5]
+            pronto_fin = pronto[6]
+        # cmp parámetro, constante; j(no) normal; [cmp r9, 10000; jge normal;] mov rax, …; ret
         x_ri(lista_c, 1, 7, rp, pronto[2])
         lista_c += [112 + contraria([4, 5, 12, 2, 15, 7, 14, 6, 13, 3][pronto[0] - 81]), 0]
         a_normal_2 = largo(lista_c) - 1
+        si t.con_profundidad:
+            lista_c += [73, 129, 249, 16, 39, 0, 0, 125, 0]
+        a_normal = -1
+        si t.con_profundidad:
+            a_normal = largo(lista_c) - 1
         si pronto[3] == 1:
             x_rr(lista_c, 1, 139, 0, registros_argumentos()[pronto[4]])
         sino:
             lista_c += [72, 199, 192]
             n32(lista_c, pronto[4])
-        lista_c += [194, (np - np_reg) * 8 % 256, (np - np_reg) * 8 // 256]
+        si np == np_reg:
+            agregar(lista_c, 195)
+        sino:
+            lista_c += [194, (np - np_reg) * 8 % 256, (np - np_reg) * 8 // 256]
         si a_normal >= 0:
             lista_c[a_normal] = largo(lista_c) - a_normal - 1
         lista_c[a_normal_2] = largo(lista_c) - a_normal_2 - 1
@@ -8199,6 +8450,9 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         si l.pos == sobra_ini:
             l.pos = sobra_fin
             sobra_ini = -1
+            continuar
+        si l.pos == pronto_ini:
+            l.pos = pronto_fin
             continuar
         si vivo y tiene(fatales, l.pos):
             llamar(nat, A_FATAL)
@@ -8718,7 +8972,9 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 si op == 41:
                     l.pos += 1
                 leer_decimal_a(t, l, d)
-            sino si op == 41 y cargar_en_fija(t, l, d):
+            sino si op == 41 y cargar_en_fija(t, l, d, 1):
+                pasar
+            sino si op == 40 y cargar_en_fija(t, l, d, 0):
                 pasar
             sino si op == 41:
                 leer_memoria(t, 1, 139, d)
@@ -8863,6 +9119,14 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         sino si op == 167:
             si t.v_que[arriba] == EN_CONST:
                 t.v_dato[arriba] = t.v_dato[arriba] % 4294967296
+            sino si largo(c) == t.limpio_pos y ((t.v_que[arriba] == EN_REG y t.v_dato[arriba] == t.limpio_reg) o (t.v_que[arriba] == EN_LOCAL y t.local_reg[t.v_dato[arriba]] == t.limpio_reg y no es_fija(t, t.v_dato[arriba]) y xmm_de_entrada(t, arriba) < 0)):
+                # Recién leído de la memoria con 32 bits o menos: ya está recortado.
+                pasar
+            sino si m.b[l.pos] == 65 y suma_corta(t, l):
+                pasar
+            sino si m.b[l.pos] == 54 y t.v_que[arriba] != EN_XMM y xmm_de_entrada(t, arriba) < 0:
+                # Lo que se va a guardar con 32 bits: se guardan los de abajo, sin recortar antes.
+                pasar
             sino si t.v_que[arriba] == EN_LOCAL y t.envuelta[t.v_dato[arriba]] >= 0:
                 envolver(t, arriba, l.pos)
             sino si t.v_que[arriba] == EN_REG:
