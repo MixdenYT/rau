@@ -894,6 +894,8 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
         nota = "para repetir un texto usa `repetir(texto, veces)`"
     sino si (op == OP_IGUAL o op == OP_DISTINTO) y ta == tb y (es_lista(c.tipos, ta) o c.tipos.estr[ta] >= 0 o c.tipos.clave[ta] >= 0):
         nota = "los diccionarios no se comparan con `==`, ni las listas o estructuras que los contienen"
+    sino si (ta == T_TEXTO y (tb == T_ENTERO o tb == T_DECIMAL)) o (tb == T_TEXTO y (ta == T_ENTERO o ta == T_DECIMAL)):
+        nota = "un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`"
     informar(c, "no se puede usar `{simbolo_op(op)}` entre {nombre_tipo(c, ta)} y {nombre_tipo(c, tb)}", ini, fin, "tipos incompatibles", nota)
     devolver c_error(c)
 
@@ -1040,7 +1042,10 @@ func c_campo(c: Comprobador, obj: entero, nombre_n: entero, amb: Ambito) -> ente
         c.contenedor = to
         devolver ho
     si c.tipos.estr[to] < 0:
-        informar_en(c, "solo las estructuras tienen campos, y esto es {nombre_tipo(c, to)}", obj, "no tiene campos", nota_de_miembro(texto_de_nodo(c.ar, nombre_n)))
+        nota_campo = nota_de_miembro(texto_de_nodo(c.ar, nombre_n))
+        si c.tipos.clave[to] == T_TEXTO y funcion_de_miembro(texto_de_nodo(c.ar, nombre_n)) == "":
+            nota_campo = "el valor de una clave se lee con corchetes: `diccionario[\"{texto_de_nodo(c.ar, nombre_n)}\"]`"
+        informar_en(c, "solo las estructuras tienen campos, y esto es {nombre_tipo(c, to)}", obj, "no tiene campos", nota_campo)
         devolver -1
     est = c.estructuras[c.tipos.estr[to]]
     si largo(est.variantes) > 0:
@@ -1940,7 +1945,7 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
             t = c.t
             si r == T_NADA:
                 informar_en(c, "esta función no declara un valor de retorno", ar.a[s], "valor inesperado", "declara el tipo de retorno, por ejemplo: `func nombre(...) -> entero:`")
-            si no encaja(c.tipos, t, r):
+            sino si no encaja(c.tipos, t, r):
                 tipos_incompatibles(c, t, r, ar.a[s], "la función devuelve {nombre_tipo(c, r)}")
             devolver hn(c.h, H.h_devolver, ajustar(c, h, t, r), 0, 0, 0)
         caso Nodo.n_romper, Nodo.n_continuar:

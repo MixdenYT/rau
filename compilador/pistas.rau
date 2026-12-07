@@ -159,6 +159,14 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     t = traduccion_de_sentencia(primera)
     si t != "":
         devolver "en Rau, `{primera}` se escribe `{t}`"
+    si empieza(mensaje, "se esperaba el final de la línea"):
+        j = fin_de_palabra(cs, linea)
+        mientras j < largo(cs) y cs[j] == 32:
+            j += 1
+        si j == ini:
+            para f en funciones_comunes():
+                si f == primera:
+                    devolver "las funciones se llaman con paréntesis: `{primera}(...)`"
     trozo = texto_de_bytes(cs, ini, fin)
     nota = nota_de_traduccion(trozo)
     si nota != "":

@@ -3683,6 +3683,7 @@ error: no se puede usar `==` entre entero y texto
   |
 1 | x = 1 == "a"
   |     ^^^^^^^^ tipos incompatibles
+  = ayuda: un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`
 1 error encontrado
 === caso 313
 x = verdadero + 1
@@ -4031,13 +4032,7 @@ error: esta función no declara un valor de retorno
 2 |     devolver 1
   |              ^ valor inesperado
   = ayuda: declara el tipo de retorno, por ejemplo: `func nombre(...) -> entero:`
-error: tipos incompatibles
-  --> target/pruebas_casos/caso.rau:2:14
-  |
-2 |     devolver 1
-  |              ^ se esperaba nada, pero esto es entero
-  = ayuda: la función devuelve nada
-2 errores encontrados
+1 error encontrado
 === caso 345
 func f() -> entero:
     devolver "a"
@@ -5326,6 +5321,7 @@ error: no se puede usar `==` entre entero y texto
   |
 3 |     caso "a":
   |          ^^^ tipos incompatibles
+  = ayuda: un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`
 1 error encontrado
 === caso 450
 segun q:
@@ -8952,6 +8948,7 @@ error: no se puede usar `!=` entre texto y entero
    |
 23 |     cuando pulsa(1):
    |                  ^ tipos incompatibles
+   = ayuda: un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`
 error: en un `cuando` van nombres para los datos del evento (o un literal el primero)
   --> target/pruebas_casos/caso.rau:26:18
    |
@@ -9389,4 +9386,36 @@ error: `afirmar` espera 2 argumentos, pero recibe 1
 1 | afirmar(verdadero)
   | ^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
   = ayuda: se llama así: `afirmar(booleano, texto)`
+1 error encontrado
+=== caso 554
+d = {"a": 1}
+imprimir(d.a)
+=== diagnostico
+error: solo las estructuras tienen campos, y esto es diccionario[texto, entero]
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(d.a)
+  |          ^ no tiene campos
+  = ayuda: el valor de una clave se lee con corchetes: `diccionario["a"]`
+1 error encontrado
+=== caso 555
+imprimir "hola"
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró un texto
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | imprimir "hola"
+  |          ^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: las funciones se llaman con paréntesis: `imprimir(...)`
+=== caso 556
+x = leer()
+si x > 3:
+    imprimir(x)
+=== diagnostico
+error: no se puede usar `>` entre texto y entero
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si x > 3:
+  |    ^^^^^ tipos incompatibles
+  = ayuda: un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`
 1 error encontrado
