@@ -970,7 +970,10 @@ func c_lista_literal(c: Comprobador, e: entero, amb: Ambito, esperado: entero) -
         devolver c_error(c)
     para k en rango(n):
         si no encaja(c.tipos, ts[k], elem):
-            tipos_incompatibles(c, ts[k], elem, ar.listas[l + 1 + k], "los elementos de esta lista son de tipo {nombre_tipo(c, elem)}")
+            contexto = "todos los elementos de una lista son del mismo tipo, y el primero es {nombre_tipo(c, elem)}"
+            si esperado >= 0 o elem != ts[0]:
+                contexto = "los elementos de esta lista son de tipo {nombre_tipo(c, elem)}"
+            tipos_incompatibles(c, ts[k], elem, ar.listas[l + 1 + k], contexto)
         hs[k] = ajustar(c, hs[k], ts[k], elem)
     c.t = tipo
     devolver hn(c.h, H.h_crear_lista, h_lista(c.h, hs), tipo, 0, 0)

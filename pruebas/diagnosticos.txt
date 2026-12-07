@@ -4362,7 +4362,7 @@ error: tipos incompatibles
   |
 1 | x = [1, "a"]
   |         ^^^ se esperaba entero, pero esto es texto
-  = ayuda: los elementos de esta lista son de tipo entero; para convertir el texto en número usa `entero(...)`
+  = ayuda: todos los elementos de una lista son del mismo tipo, y el primero es entero; para convertir el texto en número usa `entero(...)`
 1 error encontrado
 === caso 373
 x = [1.5, 2, verdadero]
@@ -4372,7 +4372,7 @@ error: tipos incompatibles
   |
 1 | x = [1.5, 2, verdadero]
   |              ^^^^^^^^^ se esperaba decimal, pero esto es booleano
-  = ayuda: los elementos de esta lista son de tipo decimal
+  = ayuda: todos los elementos de una lista son del mismo tipo, y el primero es decimal
 1 error encontrado
 === caso 374
 x = [imprimir(1)]
