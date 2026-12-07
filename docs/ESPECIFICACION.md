@@ -294,6 +294,7 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 - **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
 - **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`, `letras`, `empieza_con`, `termina_con`, `posicion`.
   `posicion(texto, trozo)` dice en qué letra empieza `trozo` por primera vez (la primera es la 0), o -1 si no está.
+  `subtexto(texto, desde, hasta)` da las letras desde `desde` hasta justo antes de `hasta`: `subtexto("hola", 1, 3)` es `"ol"`.
   `letras(texto)` da una lista con cada letra (cada carácter Unicode, aunque ocupe varios bytes):
   `letras("año")` es `["a", "ñ", "o"]`. Un texto no se indexa ni se recorre directamente: se usa
   `letras(texto)[i]` o `para letra en letras(texto):`.

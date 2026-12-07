@@ -2966,5 +2966,6 @@ fn nombre_lib(l: Lib) -> &'static str {
         Lib::EmpiezaCon => "rau_lib_empieza_con",
         Lib::TerminaCon => "rau_lib_termina_con",
         Lib::Posicion => "rau_lib_posicion",
+        Lib::Subtexto => "rau_lib_subtexto",
     }
 }

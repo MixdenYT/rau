@@ -1271,8 +1271,9 @@ fn empieza_con_termina_con_y_posicion() {
     let src = "\
 imprimir(empieza_con(\"año nuevo\", \"añ\"), empieza_con(\"a\", \"ab\"), empieza_con(\"x\", \"\"), termina_con(\"año nuevo\", \"evo\"), termina_con(\"o\", \"año\"))
 imprimir(posicion(\"año ñu\", \"ñu\"), posicion(\"abc\", \"z\"), posicion(\"abc\", \"\"), posicion(\"€😀x\", \"x\"))
+imprimir(subtexto(\"hola\", 1, 3) + \"|\" + subtexto(\"año €😀\", 1, 5) + \"|\" + subtexto(\"año €😀\", 4, 99) + \"|\" + subtexto(\"hola\", 3, 1) + \"|\" + subtexto(\"hola\", -5, 4) + \"|\" + subtexto(\"hola\", 9, 12) + \"|\" + subtexto(\"\", 0, 2))
 ";
-    let esperado = "verdadero falso verdadero verdadero falso\n4 -1 0 2\n";
+    let esperado = "verdadero falso verdadero verdadero falso\n4 -1 0 2\nol|ño €|€😀||hola||\n";
     assert_eq!(ok_jit(src), esperado);
     error_contiene("imprimir(empieza_con(\"a\", 1))\n", "tipos incompatibles");
 }

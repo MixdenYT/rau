@@ -110,7 +110,7 @@ pub const FUNCIONES_COMUNES: &[&str] = &[
     "imprimir", "texto", "entero", "decimal", "rango", "largo", "agregar", "leer", "abs", "raiz", "potencia", "minimo", "maximo", "piso",
     "techo", "redondear", "sen", "cos", "tan", "leer_archivo", "escribir_archivo", "agregar_archivo", "existe_archivo", "mayusculas",
     "minusculas", "recortar", "contiene", "reemplazar", "dividir", "unir", "ordenar", "invertir", "sacar", "claves", "valores", "tiene",
-    "quitar", "aleatorio", "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion",
+    "quitar", "aleatorio", "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion", "subtexto",
 ];
 
 /// La palabra (letras ASCII) que empieza en `i`.
@@ -165,6 +165,15 @@ pub fn pista_de_sintaxis(fuente: &str, ini: usize, fin: usize, mensaje: &str) ->
         if let Some(nota) = nota_de_traduccion(palabra) {
             return Some(nota);
         }
+    }
+    if mensaje.starts_with("se esperaba `]`") && trozo == b":" {
+        return Some("Rau no tiene rebanadas `[a:b]`: para un trozo de un texto usa `subtexto(texto, a, b)`".into());
+    }
+    if trozo == b"en" && !mensaje.starts_with("se esperaba `en`") {
+        return Some("para saber si un valor está en una lista o en un texto usa `contiene(lista, valor)`".into());
+    }
+    if mensaje.starts_with("se esperaba `en`") && trozo == b"," {
+        return Some("`para` recorre con una sola variable: sobre un diccionario, `para clave en d:` y dentro `d[clave]`".into());
     }
     if mensaje.contains("antes del bloque") {
         if trozo == b"=" {

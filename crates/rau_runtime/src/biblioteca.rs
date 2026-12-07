@@ -502,6 +502,12 @@ pub fn posicion(s: &str, trozo: &str) -> i64 {
     s.find(trozo).map_or(-1, |b| s[..b].chars().count() as i64)
 }
 
+/// Las letras de `s` desde `desde` hasta justo antes de `hasta` (lo que se salga del texto se recorta).
+pub fn subtexto(s: &str, desde: i64, hasta: i64) -> String {
+    let desde = desde.max(0) as usize;
+    s.chars().skip(desde).take((hasta.max(0) as usize).saturating_sub(desde)).collect()
+}
+
 pub fn largo_texto(s: &str) -> i64 {
     s.chars().count() as i64
 }

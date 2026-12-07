@@ -244,6 +244,8 @@ pub enum Lib {
     Letras,
     /// `empieza_con(texto, principio)`, `termina_con(texto, final)` y `posicion(texto, trozo)` (en letras; -1 si no está).
     EmpiezaCon, TerminaCon, Posicion,
+    /// `subtexto(texto, desde, hasta)`: las letras desde `desde` hasta justo antes de `hasta`.
+    Subtexto,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

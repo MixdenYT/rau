@@ -126,6 +126,29 @@ func rau_lib_posicion(ctx: entero, t: entero, sub: entero) -> entero:
     rau_soltar(sub)
     devolver r
 
+# `subtexto(texto, desde, hasta)`: las letras desde `desde` hasta justo antes de `hasta`; lo que se salga se recorta.
+func rau_lib_subtexto(ctx: entero, t: entero, desde: entero, hasta: entero) -> entero:
+    p = t + TX_BYTES
+    fin = p + largo_de_texto(t)
+    letra = 0
+    ini = fin
+    corte = fin
+    mientras p < fin:
+        # Los bytes 10xxxxxx continúan una letra: no empiezan otra.
+        si bits_y(leer8(p), 192) != 128:
+            si letra == desde o (letra == 0 y desde < 0):
+                ini = p
+            si letra == hasta:
+                corte = p
+                p = fin
+            letra += 1
+        p += 1
+    si hasta <= 0 o corte < ini:
+        corte = ini
+    r = texto_copiado(ini, corte - ini)
+    rau_soltar(t)
+    devolver r
+
 # `letras(texto)`: una lista con cada letra (cada carácter Unicode: de 1 a 4 bytes en UTF-8) del texto.
 func rau_lib_letras(ctx: entero, t: entero) -> entero:
     l = rau_lista_nueva(ELEM_TEXTO, 0)
