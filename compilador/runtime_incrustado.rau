@@ -1,4 +1,4 @@
-# Lo escribe `herramientas/incrustar-runtime.mjs`: no lo cambies a mano.
+# Lo escribe `herramientas/incrustar_runtime.rau`: no lo cambies a mano.
 #
 # El runtime de consola (`rau_runtime_sistema.wasm`, 105088 bytes) en base64. Con él la orden `rau` escrita en
 # Rau sabe qué funciones tiene el runtime y lo traduce a código máquina junto a cada programa.

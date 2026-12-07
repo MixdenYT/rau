@@ -54,6 +54,17 @@ mientras verdadero:
             volcar_tokens(toks, "")
     sino si que == "runtime":
         rt = leer_runtime(leer_bytes(ruta))
+    sino si que == "firmas":
+        # Las firmas del runtime, de un texto (`runtime/firmas.txt`) en vez de un runtime ya compilado.
+        mal: lista[texto] = []
+        rt = leer_firmas(leer_archivo(ruta), mal)
+        para linea en mal:
+            imprimir("error no se entiende la firma: {linea}")
+    sino si que == "firmas_de":
+        # Dos rutas: un runtime compilado y dónde escribir sus firmas en texto.
+        rutas = dividir(ruta, " ")
+        escribir_archivo(rutas[1], firmas_a_texto(leer_runtime(leer_bytes(rutas[0]))))
+        imprimir("hecho")
     sino si que == "arm64":
         rutas = dividir(ruta, " ")
         sin_arm64: lista[texto] = []

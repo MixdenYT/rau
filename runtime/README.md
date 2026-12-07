@@ -17,14 +17,17 @@ explica qué tiene de especial. No hay textos ni listas porque aquí es donde se
 
 ```
 herramientas/runtime-rau.sh          # deja los dos runtimes en crates/rau_wasm/runtime/
+herramientas/sin-rust.sh             # lo mismo sin Rust ni Node (con una rau escrita en Rau), y rehace la orden rau
 
 # o a mano:
-printf 'runtime crates/rau_wasm/runtime/rust/rau_runtime.wasm\nnucleo runtime/runtime.rau mi_runtime.wasm\n' | rau compilador/rau.rau
+printf 'firmas runtime/firmas.txt\nnucleo runtime/runtime.rau mi_runtime.wasm\n' | rau compilador/rau.rau
 node crates/rau_wasm/js/rau.mjs programa.wasm mi_runtime.wasm
 ```
 
-La orden `runtime` da el runtime de referencia (el de Rust): de él salen las firmas de las funciones. Si a
-este le faltara alguna, quedaría como una función que para el programa, y `nucleo` diría cuál.
+La orden `firmas` da las funciones que tiene que exportar el runtime, con sus tipos: están en
+[`firmas.txt`](firmas.txt), una por línea (`rau_nombre(i64, i32) -> f64`), y son las del runtime de referencia (el de
+Rust; la orden `runtime` las saca de un runtime ya compilado). Para añadir una función al runtime se añade ahí su
+línea. Si a este le faltara alguna, quedaría como una función que para el programa, y `nucleo` diría cuál.
 
 | Archivo | Qué hay |
 | --- | --- |

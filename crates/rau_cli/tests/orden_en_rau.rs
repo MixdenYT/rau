@@ -42,8 +42,24 @@ fn el_runtime_incrustado_esta_al_dia() {
         // (El cargador, con los saltos de línea de este sistema: `git` puede haberlos cambiado.)
         let esperado = std::fs::read(raiz().join(archivo)).unwrap();
         let igual = decodificar_base64(b64) == esperado || String::from_utf8_lossy(&decodificar_base64(b64)).replace("\r\n", "\n") == String::from_utf8_lossy(&esperado).replace("\r\n", "\n");
-        assert!(igual, "{nombre} incrustado está viejo: ejecuta `node herramientas/incrustar-runtime.mjs`");
+        assert!(igual, "{nombre} incrustado está viejo: ejecuta `rau herramientas/incrustar_runtime.rau`");
     }
+}
+
+/// `runtime/firmas.txt` (con lo que se compila el runtime escrito en Rau sin tener el de Rust) dice lo mismo que el
+/// runtime de referencia.
+#[test]
+fn las_firmas_del_runtime_estan_al_dia() {
+    let salida = std::env::temp_dir().join(format!("rau_firmas_{}.txt", std::process::id()));
+    for runtime in ["rau_runtime_sistema.wasm", "rau_runtime.wasm"] {
+        let orden = format!("firmas_de {} {}\n", raiz().join("crates/rau_wasm/runtime/rust").join(runtime).display(), salida.display());
+        let mut semilla = Command::new(env!("CARGO_BIN_EXE_rau")).arg(raiz().join("compilador/rau.rau")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        std::io::Write::write_all(&mut semilla.stdin.take().unwrap(), orden.as_bytes()).unwrap();
+        assert!(String::from_utf8(semilla.wait_with_output().unwrap().stdout).unwrap().contains("hecho"));
+        let (hay, esperado) = (std::fs::read_to_string(raiz().join("runtime/firmas.txt")).unwrap(), std::fs::read_to_string(&salida).unwrap());
+        assert!(hay.replace("\r\n", "\n") == esperado, "runtime/firmas.txt no dice lo mismo que {runtime}: ejecuta `sh herramientas/runtime-wasm.sh`");
+    }
+    let _ = std::fs::remove_file(&salida);
 }
 
 /// Con `.exe` el compilador en Rau hace un ejecutable de Windows; sin él, de Linux.

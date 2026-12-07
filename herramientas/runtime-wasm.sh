@@ -35,3 +35,6 @@ for ruta in sorted(glob.glob('crates/rau_runtime/src/*.rs')) + ['crates/rau_runt
         h = ((h ^ b) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
 open('crates/rau_wasm/runtime/rust/huella.txt', 'w').write(f'{h:016x}\n')
 PY
+# Las firmas de sus funciones, en texto: con ellas se compila el runtime escrito en Rau (`runtime-rau.sh`).
+printf '%s\n' "firmas_de crates/rau_wasm/runtime/rust/rau_runtime_sistema.wasm runtime/firmas.txt" |
+    cargo run --release -q -p rau_cli -- compilador/rau.rau | grep -v '^=== fin$\|^hecho$' || true
