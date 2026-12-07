@@ -1159,7 +1159,9 @@ fn matematicas_errores() {
     error_contiene("imprimir(redondear(0.0 / 0.0))\n", "división entre cero");
     error_contiene("imprimir(abs(\"x\"))\n", "solo funciona con números");
     error_contiene("imprimir(raiz(1, 2))\n", "espera 1 argumento, pero recibe 2");
-    error_contiene("imprimir(minimo(1))\n", "espera 2 argumentos, pero recibe 1");
+    error_contiene("imprimir(minimo(1))\n", "`minimo` espera 2 números o una lista de números");
+    error_contiene("imprimir(minimo(1, 2, 3))\n", "espera 2 argumentos, pero recibe 3");
+    error_contiene("imprimir(potencia(2))\n", "espera 2 argumentos, pero recibe 1");
 }
 
 #[test]
