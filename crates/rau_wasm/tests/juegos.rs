@@ -170,12 +170,12 @@ clase Reloj extiende Nodo:
 #[test]
 fn errores_de_compilacion_de_juegos() {
     error_de("clase A extiende Nodo:\n    cuando salta():\n        pasar\n", "el evento `salta` no existe");
-    error_de("clase A extiende Nodo:\n    cuando toca(a, b):\n        pasar\n", "da 1 dato(s), pero aquí se nombran 2");
+    error_de("clase A extiende Nodo:\n    cuando toca(a, b):\n        pasar\n", "da 1 dato, pero aquí se nombran 2");
     error_de("clase A extiende Nodo:\n    exportar l = [1]\n", "solo se pueden exportar números, textos y booleanos");
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        yo = yo\n", "`yo` no se puede cambiar");
     error_de("clase A extiende Texto:\n    x2 = 1\n", "no es un tipo del anfitrión");
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        imprimir(yo)\n", "objeto del anfitrión");
-    error_de("externa func se_pulsa(a: texto) -> booleano\n", "ya está declarada con 1 parámetro(s)");
+    error_de("externa func se_pulsa(a: texto) -> booleano\n", "ya está declarada con 1 parámetro");
     error_de("externa propiedad Cosa.x: decimal\n", "`Cosa` no es un tipo externo");
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        yo.volar()\n", "el tipo `Nodo` no tiene el método `volar`");
     error_de("clase A extiende Nodo:\n    cuando empieza():\n        saltar()\n", "la función `saltar` no existe");

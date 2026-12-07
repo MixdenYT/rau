@@ -737,7 +737,7 @@ pub extern "C" fn rau_lista_soltar(l: *mut Lista) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_error_indice(ctx: PCtx, i: i64, largo: i64) {
-    unsafe { (*ctx).fallar(format!("índice {i} fuera de rango: la lista tiene {largo} elemento(s)")) }
+    unsafe { (*ctx).fallar(format!("índice {i} fuera de rango: {}", elementos_de_la_lista(largo))) }
 }
 
 /// Convierte la lista a texto y la consume.
@@ -1462,7 +1462,7 @@ pub extern "C" fn rau_lib_bytes(_ctx: PCtx, t: *mut Texto) -> *mut Lista {
 pub extern "C" fn rau_lib_texto_de_bytes(ctx: PCtx, l: *mut Lista, desde: i64, hasta: i64) -> *mut Texto {
     let elementos = unsafe { &*l }.elementos();
     let r = if desde < 0 || desde > hasta || hasta > elementos.len() as i64 {
-        Err(format!("el tramo de {desde} a {hasta} no está dentro de la lista, que tiene {} elemento(s)", elementos.len()))
+        Err(format!("el tramo de {desde} a {hasta} no está dentro de la lista, que tiene {}", cuantos_elementos(elementos.len() as i64)))
     } else {
         bytes_de_lista(&elementos[desde as usize..hasta as usize])
             .and_then(|b| String::from_utf8(b).map_err(|_| "esos bytes no forman un texto (no son UTF-8 válido)".to_string()))
@@ -1893,4 +1893,14 @@ pub extern "C" fn rau_imprimir_fin(ctx: PCtx) {
         c.fallar(format!("no se pudo escribir la salida: {e}"));
     }
     c.linea.clear();
+}
+
+/// «1 elemento», «3 elementos».
+fn cuantos_elementos(n: i64) -> String {
+    if n == 1 { "1 elemento".into() } else { format!("{n} elementos") }
+}
+
+/// «la lista tiene 3 elementos», o «la lista está vacía».
+fn elementos_de_la_lista(n: i64) -> String {
+    if n == 0 { "la lista está vacía".into() } else { format!("la lista tiene {}", cuantos_elementos(n)) }
 }

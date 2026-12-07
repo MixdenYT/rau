@@ -263,6 +263,7 @@ Se detectan antes de ejecutar nada y se muestran todos los de la fase semántica
 - **Léxicos:** carácter inesperado, texto sin cerrar, escape desconocido, sangría inconsistente, número demasiado grande, llaves de interpolación mal cerradas.
 - **Sintácticos:** se esperaba X pero se encontró Y; sangría inesperada; construcciones fuera de lugar; comparaciones encadenadas.
 - **Semánticos:** nombre no definido, tipos incompatibles, argumentos de más o de menos, función sin `devolver` en alguna ruta, `romper`/`continuar` fuera de bucle, `segun` no exhaustivo, asignación a constante, nombres duplicados, módulos que no existen o con sentencias sueltas.
+- **Pistas:** cuando se puede, el error lleva una ayuda: el nombre parecido ante una errata («¿quisiste decir `imprimir`?»), cómo se escribe en Rau una palabra de otro lenguaje (`if`, `else`, `while`, `def`, `return`, `print`, `true`, `and`, `int`…), `==` cuando se usa `=` para comparar, y que los bloques van con `:` y sangría, sin llaves ni `;`. Las dan igual los dos compiladores y las dos órdenes `rau`.
 
 ### 6.2 Errores de ejecución
 

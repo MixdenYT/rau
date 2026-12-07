@@ -19,7 +19,6 @@ rau_wasm = { path = "crates/rau_wasm" }
 rau_web = { path = "crates/rau_web" }
 rau_lsp = { path = "crates/rau_lsp" }
 rau_paquetes = { path = "crates/rau_paquetes" }
-ariadne = "0.6"
 
 [profile.release]
 lto = "thin"

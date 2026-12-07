@@ -6,6 +6,7 @@
 # devuelven a partir de ahí (el nodo 0, listas vacías) no se usa.
 importar lexico
 importar arbol
+importar pistas
 
 estructura Analizador:
     toks: Tokens
@@ -1018,12 +1019,21 @@ func desplazar_tokens(toks: Tokens, base: entero):
 # Como `analizar`, pero con todas las posiciones desplazadas `base` bytes (un archivo dentro de un programa de
 # varios).
 func analizar_desde(fuente: texto, base: entero, ar: Arbol, err: Diagnostico) -> Programa:
+    ya_habia = err.hay
     lx = lexico_nuevo(fuente, err)
     toks = tokens_nuevos()
     si no tokenizar(lx, 0, largo(lx.cs), toks):
+        con_pista(err, lx.cs, 0, ya_habia)
         err.ini += base
         err.fin += base
         devolver programa_nuevo()
     si base > 0:
         desplazar_tokens(toks, base)
-    devolver p_programa(Analizador(toks, 0, ar, err))
+    programa = p_programa(Analizador(toks, 0, ar, err))
+    con_pista(err, lx.cs, base, ya_habia)
+    devolver programa
+
+# Un error sin nota se lleva la pista que le corresponda (una palabra de otro lenguaje, un `=` por `==`…).
+func con_pista(err: Diagnostico, cs: lista[entero], base: entero, ya_habia: booleano):
+    si err.hay y no ya_habia y err.nota == "":
+        err.nota = pista_de_sintaxis(cs, err.ini - base, err.fin - base, err.mensaje)

@@ -4,7 +4,6 @@ use rau_interprete::ErrorEjecucion;
 use rau_sintaxis::modulos::Fuentes;
 use rau_sintaxis::Diagnostico;
 
-use ariadne::{Color, Config, IndexType, Label, Report, ReportKind, Source};
 use std::fs::File;
 use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -44,16 +43,29 @@ fn mostrar_como(fuentes: &Fuentes, d: &Diagnostico, es_error: bool) {
         eprintln!("{}: {}", if es_error { "error" } else { "aviso" }, d.mensaje);
         return;
     };
-    let nombre = f.nombre.as_str();
-    let (clase, color) = if es_error { (ReportKind::Error, Color::Red) } else { (ReportKind::Custom("Aviso", Color::Yellow), Color::Yellow) };
-    let mut r = Report::build(clase, (nombre, span.clone()))
-        .with_config(Config::default().with_index_type(IndexType::Byte))
-        .with_message(&d.mensaje)
-        .with_label(Label::new((nombre, span)).with_message(&d.etiqueta).with_color(color));
-    if let Some(n) = &d.nota {
-        r = r.with_help(n);
+    // El mismo aspecto que da la orden escrita en Rau (`compilador/orden.rau`): sin colores ni adornos.
+    if d.mensaje.starts_with("error en ejecución: ") {
+        eprintln!("{}", d.mensaje);
+    } else {
+        eprintln!("{}: {}", if es_error { "error" } else { "aviso" }, d.mensaje);
     }
-    let _ = r.finish().eprint((nombre, Source::from(f.texto.as_str())));
+    let letras = f.texto.as_bytes();
+    let pos = span.start.min(letras.len());
+    let fin = span.end.clamp(pos, letras.len());
+    let inicio_linea = letras[..pos].iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+    let fin_linea = letras[pos..].iter().position(|&b| b == b'\n' || b == b'\r').map_or(letras.len(), |i| pos + i);
+    let numero = 1 + letras[..inicio_linea].iter().filter(|&&b| b == b'\n').count();
+    let caracteres = |a: usize, b: usize| letras[a..b].iter().filter(|&&x| !(128..192).contains(&x)).count();
+    let columna = caracteres(inicio_linea, pos) + 1;
+    eprintln!("  --> {}:{numero}:{columna}", f.nombre);
+    let margen = " ".repeat(numero.to_string().len());
+    eprintln!("{margen} |");
+    eprintln!("{numero} | {}", String::from_utf8_lossy(&letras[inicio_linea..fin_linea]));
+    let marcas = caracteres(pos, fin.min(fin_linea)).max(1);
+    eprintln!("{margen} | {}{} {}", " ".repeat(columna - 1), "^".repeat(marcas), d.etiqueta);
+    if let Some(n) = &d.nota {
+        eprintln!("{margen} = ayuda: {n}");
+    }
 }
 
 /// Marca al final de un ejecutable generado: `[archivos][longitud u64][MARCA]`.
@@ -118,7 +130,7 @@ fn cargar(clave: &str, nombre: &str, texto: String, leer: rau_sintaxis::modulos:
         Ok(h) => (fuentes, Some(h)),
         Err(errores) => {
             for d in &errores { mostrar(&fuentes, d); }
-            eprintln!("{} error(es) encontrados", errores.len());
+            eprintln!("{}", if errores.len() == 1 { "1 error encontrado".to_string() } else { format!("{} errores encontrados", errores.len()) });
             (fuentes, None)
         }
     }

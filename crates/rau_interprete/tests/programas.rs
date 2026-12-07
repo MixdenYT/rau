@@ -127,7 +127,7 @@ fn imprimir_error_no_va_a_la_salida_normal() {
     rau_interprete::ejecutar(&hir, &mut salida).map_err(|e| e.0).unwrap();
     assert_eq!(String::from_utf8(salida).unwrap(), "a\nb\n");
     error_jit("imprimir_error(1)\n", "tipos incompatibles");
-    error_jit("imprimir_error(\"a\", \"b\")\n", "espera 1 argumento(s)");
+    error_jit("imprimir_error(\"a\", \"b\")\n", "espera 1 argumento");
 }
 
 /// El recolector de ciclos: los datos que se apuntan en círculo se liberan (con `liberar_ciclos()`, solos al crear
@@ -144,7 +144,7 @@ fn los_ciclos_se_liberan() {
     let cuentas: Vec<i64> = salida.split_whitespace().filter_map(|p| p.parse().ok()).collect();
     assert_eq!(cuentas[0], cuentas[1] * 3, "{salida}");
     assert!(cuentas[1] >= 8, "{salida}");
-    error_jit("liberar_ciclos(1)\n", "espera 0 argumento(s)");
+    error_jit("liberar_ciclos(1)\n", "espera 0 argumentos");
     error_jit("x: texto = liberar_ciclos()\n", "tipos incompatibles");
 }
 
@@ -754,13 +754,13 @@ imprimir(p.x)
 fn estructuras_errores_al_comprobar() {
     let base = "estructura P:\n    x: entero\n    n: texto\n\n    func m(este, k: entero) -> entero:\n        devolver este.x + k\n\n";
     let con = |resto: &str| format!("{base}{resto}");
-    error_jit(&con("p = P(1)\n"), "tiene 2 campo(s)");
+    error_jit(&con("p = P(1)\n"), "tiene 2 campos");
     error_jit(&con("p = P(1, 2)\n"), "tipos incompatibles");
     error_jit(&con("p = P(1, \"a\")\nimprimir(p.z)\n"), "no tiene el campo `z`");
     error_jit(&con("p = P(1, \"a\")\np.z = 3\n"), "no tiene el campo `z`");
     error_jit(&con("p = P(1, \"a\")\np.x = \"hola\"\n"), "tipos incompatibles");
     error_jit(&con("p = P(1, \"a\")\np.q(1)\n"), "no tiene el método `q`");
-    error_jit(&con("p = P(1, \"a\")\np.m()\n"), "espera 1 argumento(s), pero recibe 0");
+    error_jit(&con("p = P(1, \"a\")\np.m()\n"), "espera 1 argumento, pero recibe 0");
     error_jit(&con("p = P(1, \"a\")\np.m(\"x\")\n"), "tipos incompatibles");
     error_jit(&con("p = P(1, \"a\")\np = 5\n"), "tipos incompatibles");
     error_jit(&con("p = P(1, \"a\")\nimprimir(p < p)\n"), "no se puede usar `<`");
@@ -1142,7 +1142,7 @@ imprimir(seno(30))
          0.7853981633974483 2.356194490192345 -2.356194490192345 -0.7853981633974483 0.0 3.141592653589793 -3.141592653589793 0.0 1.5707963267948966 -1.5707963267948966\n\
          3544.669346927149\n0.49999999999999994\n"
     );
-    error_contiene("imprimir(atan2(1))\n", "espera 2 argumento(s), pero recibe 1");
+    error_contiene("imprimir(atan2(1))\n", "espera 2 argumentos, pero recibe 1");
     error_contiene("imprimir(sen(\"x\"))\n", "solo funciona con números");
 }
 
@@ -1158,8 +1158,8 @@ fn matematicas_errores() {
     error_contiene("imprimir(piso(1e30))\n", "no se puede convertir");
     error_contiene("imprimir(redondear(0.0 / 0.0))\n", "división entre cero");
     error_contiene("imprimir(abs(\"x\"))\n", "solo funciona con números");
-    error_contiene("imprimir(raiz(1, 2))\n", "espera 1 argumento(s), pero recibe 2");
-    error_contiene("imprimir(minimo(1))\n", "espera 2 argumento(s), pero recibe 1");
+    error_contiene("imprimir(raiz(1, 2))\n", "espera 1 argumento, pero recibe 2");
+    error_contiene("imprimir(minimo(1))\n", "espera 2 argumentos, pero recibe 1");
 }
 
 #[test]
@@ -1310,7 +1310,7 @@ fn biblioteca_de_textos_y_listas_errores() {
     error_contiene("imprimir(leer_archivo(\"/no/existe/rau.txt\"))\n", "no existe");
     error_contiene("escribir_archivo(\"/no/existe/rau.txt\", \"x\")\n", "no se pudo escribir el archivo");
     error_contiene("imprimir(mayusculas(5))\n", "tipos incompatibles");
-    error_contiene("imprimir(reemplazar(\"a\", \"b\"))\n", "espera 3 argumento(s)");
+    error_contiene("imprimir(reemplazar(\"a\", \"b\"))\n", "espera 3 argumentos");
     error_contiene("imprimir(contiene(5, 5))\n", "busca en un texto o en una lista");
     error_contiene("imprimir(contiene([1], \"a\"))\n", "tipos incompatibles");
     error_contiene("imprimir(contiene(1))\n", "espera 2 argumentos");
@@ -2127,7 +2127,7 @@ imprimir(b.origen.x)
 #[test]
 fn constructores_propios_errores() {
     let r = "estructura R:\n    a: entero\n    func crear(este, a: entero):\n        este.a = a\n";
-    error_jit(&format!("{r}imprimir(R(1, 2))\n"), "`R` espera 1 argumento(s), pero recibe 2");
+    error_jit(&format!("{r}imprimir(R(1, 2))\n"), "`R` espera 1 argumento, pero recibe 2");
     error_jit(&format!("{r}imprimir(R(\"x\"))\n"), "tipos incompatibles");
     error_jit("estructura R:\n    a: entero\n    func crear(este) -> entero:\n        devolver 1\n", "el constructor `crear` no devuelve nada");
     // Un campo de estructura que `crear` no rellena queda sin valor: usarlo es un error de ejecución.
@@ -2193,8 +2193,8 @@ imprimir(formas[3])
 #[test]
 fn enumeraciones_con_datos_errores() {
     let f = "enumeracion F:\n    c(r: decimal)\n    v\n";
-    error_jit(&format!("{f}x = F.c()\n"), "lleva 1 dato(s) (r), pero recibe 0");
-    error_jit(&format!("{f}x = F.c\n"), "lleva 1 dato(s)");
+    error_jit(&format!("{f}x = F.c()\n"), "lleva 1 dato (r), pero recibe 0");
+    error_jit(&format!("{f}x = F.c\n"), "lleva 1 dato");
     error_jit(&format!("{f}x = F.v(1)\n"), "no lleva datos");
     error_jit(&format!("{f}x = F.c(\"a\")\n"), "tipos incompatibles");
     error_jit(&format!("{f}x = F.z\n"), "no tiene la variante `z`");

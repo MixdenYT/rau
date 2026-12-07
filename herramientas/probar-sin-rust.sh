@@ -74,7 +74,7 @@ for f in ejemplos/*.rau ejemplos/modulos/*.rau; do
     if "$rau" formato "$f" --comprobar > /dev/null 2>&1; then bien=$((bien + 1)); else fallo "$f no está formateado"; fi
 done
 # Los errores: sale con 1 y los cuenta.
-if "$rau" comprobar ejemplos/errores.rau 2>&1 | grep -q '3 error(es) encontrados'; then bien=$((bien + 1)); else fallo "ejemplos/errores.rau no da sus 3 errores"; fi
+if "$rau" comprobar ejemplos/errores.rau 2>&1 | grep -q '3 errores encontrados'; then bien=$((bien + 1)); else fallo "ejemplos/errores.rau no da sus 3 errores"; fi
 # El punto fijo: se compila a sí misma dos veces y sale lo mismo.
 if "$rau" compilar compilador/orden.rau -o "$tmp/etapa1$ext" > /dev/null && "$tmp/etapa1$ext" compilar compilador/orden.rau -o "$tmp/etapa2$ext" > /dev/null && cmp -s "$tmp/etapa1$ext" "$tmp/etapa2$ext"; then
     bien=$((bien + 1))

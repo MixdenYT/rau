@@ -56,7 +56,7 @@ for (const nombre of (await readdir(join(raiz, 'compilador'))).sort()) {
 // Los módulos del compilador que no importan a los demás, cada uno por su cuenta (el proyecto entero tarda más).
 for (const m of modulosCompilador) if (!/^importar /m.test(m[1])) programas.push([m]);
 
-const PALABRAS = ['si', 'sino', 'mientras', 'para', 'en', 'devolver', 'func', 'estructura', 'y', 'o', 'no', 'verdadero', 'falso', 'romper', 'continuar', 'pasar', 'segun', 'caso', 'entero', 'texto', 'decimal', 'booleano', 'lista', 'nada'];
+const PALABRAS = ['if', 'else', 'elif', 'while', 'for', 'def', 'return', 'print', 'true', 'and', 'len', 'int', 'si', 'sino', 'mientras', 'para', 'en', 'devolver', 'func', 'estructura', 'y', 'o', 'no', 'verdadero', 'falso', 'romper', 'continuar', 'pasar', 'segun', 'caso', 'entero', 'texto', 'decimal', 'booleano', 'lista', 'nada'];
 const TROZOS = ['(', ')', '[', ']', '{', '}', ':', ',', '.', '"', "'", '=', '==', '+', '-', '*', '/', '//', '%', '->', '#', ' ', '\t', '1', '0', '1.5', '"a"', 'ñ', '\\', '\n', '    '];
 /** Estropea un texto de una de varias maneras. */
 function estropear(texto) {

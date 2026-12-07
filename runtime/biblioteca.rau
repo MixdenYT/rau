@@ -154,8 +154,7 @@ func rau_lib_texto_de_bytes(ctx: entero, l: entero, desde: entero, hasta: entero
         tira_dato(m, dato(" a "))
         tira_entero(m, hasta)
         tira_dato(m, dato(" no está dentro de la lista, que tiene "))
-        tira_entero(m, n)
-        tira_dato(m, dato(" elemento(s)"))
+        tira_elementos(m, n)
         devolver 0
     si desde == hasta:
         devolver 0

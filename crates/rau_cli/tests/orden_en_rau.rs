@@ -136,7 +136,7 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
     let errores = String::from_utf8([s.stdout, s.stderr].concat()).unwrap().replace("\r\n", "\n");
     assert!(errores.contains("error: no se puede usar `+` entre texto y entero\n  --> ejemplos/errores.rau:6:10\n"), "{errores}");
     assert!(errores.contains("^^^^^^^^^^^^^^^ tipos incompatibles"), "{errores}");
-    assert!(errores.contains("3 error(es) encontrados"), "{errores}");
+    assert!(errores.contains("3 errores encontrados"), "{errores}");
     // Una función con nombre de integrada: un aviso al comprobar, y al ejecutar se usa la del programa.
     let propia = c.join("propia.rau");
     std::fs::write(&propia, "func largo(x: lista[entero]) -> entero:\n    devolver 42\n\nimprimir(largo([1]))\n").unwrap();
@@ -385,6 +385,9 @@ imprimir("[" + http_pedir("GET", u, "", "mal nombre: x") + "]", "[" + http_pedir
             ("crear_carpeta(d + \"/a.txt\")", "no se pudo crear la carpeta \"D/a.txt\""),
             ("borrar_archivo(d + \"/nada.txt\")", "no se pudo borrar el archivo \"D/nada.txt\""),
             ("imprimir(decimal(largo(d) > 0) + potencia(2.5, 2.5), potencia(2147483648, 2.5))", "10.882117688026185 2.137099112502523e+23"),
+            ("l = [largo(d)]\nimprimir(l[4])", "índice 4 fuera de rango: la lista tiene 1 elemento"),
+            ("l = [largo(d), 2, 3]\nimprimir(l[3])", "índice 3 fuera de rango: la lista tiene 3 elementos"),
+            ("l: lista[texto] = []\nimprimir(l[largo(d) - largo(d)])", "índice 0 fuera de rango: la lista está vacía"),
         ];
         for (k, (codigo, esperado)) in casos.iter().enumerate() {
             let programa = c.join(format!("archivos{k}.rau"));

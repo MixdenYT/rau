@@ -11,7 +11,7 @@ mod paralelo;
 pub mod tipos;
 
 use rau_sintaxis::ast::{self, ExprK, OpBin, OpUn, SentenciaK, Span};
-use rau_sintaxis::Diagnostico;
+use rau_sintaxis::{pistas, Diagnostico};
 use hir::{Arit, Cmp, Expr, Lib, Mat, Op, Pos, Sent};
 use std::collections::{HashMap, HashSet};
 use tipos::Tipo;
@@ -613,7 +613,7 @@ impl Comprobador {
             let d = if usados.is_empty() {
                 Diagnostico::new(format!("la variante `{}.{v}` no lleva datos", en.nombre), span.clone(), "quita los paréntesis")
             } else {
-                Diagnostico::new(format!("la variante `{}.{v}` lleva {} dato(s) ({}), pero recibe {n_args}", en.nombre, usados.len(), datos.join(", ")), span.clone(), "número de datos incorrecto")
+                Diagnostico::new(format!("la variante `{}.{v}` lleva {} ({}), pero recibe {n_args}", en.nombre, pistas::cuantos(usados.len(), "dato"), datos.join(", ")), span.clone(), "número de datos incorrecto")
                     .con_nota(format!("se crea así: `{}.{v}({})`", en.nombre, datos.join(", ")))
             };
             self.error(d);
@@ -711,8 +711,10 @@ impl Comprobador {
 
     fn tipo_anot(&mut self, t: &ast::TipoAnot) -> Tipo {
         self.buscar_tipo(&t.nombre).unwrap_or_else(|| {
-            self.error(Diagnostico::new(format!("tipo desconocido `{}`", t.nombre), t.span.clone(), "este tipo no existe")
-                .con_nota("los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)"));
+            let nota = pistas::nota_de_traduccion(&t.nombre).unwrap_or_else(|| {
+                "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)".into()
+            });
+            self.error(Diagnostico::new(format!("tipo desconocido `{}`", t.nombre), t.span.clone(), "este tipo no existe").con_nota(nota));
             Tipo::Error
         })
     }
@@ -972,7 +974,7 @@ impl Comprobador {
                     let d = if usados.is_empty() {
                         Diagnostico::new(format!("la variante `{}.{v}` no lleva datos", en.nombre), p.span.clone(), "quita los paréntesis")
                     } else {
-                        Diagnostico::new(format!("la variante `{}.{v}` lleva {} dato(s) ({}), pero el patrón nombra {}", en.nombre, usados.len(), datos.join(", "), args.len()), p.span.clone(), "número de datos incorrecto")
+                        Diagnostico::new(format!("la variante `{}.{v}` lleva {} ({}), pero el patrón nombra {}", en.nombre, pistas::cuantos(usados.len(), "dato"), datos.join(", "), args.len()), p.span.clone(), "número de datos incorrecto")
                             .con_nota("usa `_` para los datos que no necesites")
                     };
                     self.error(d);
@@ -1454,7 +1456,7 @@ impl Comprobador {
     /// Comprueba que una función matemática recibe `n` argumentos numéricos.
     fn args_numericos(&mut self, nombre: &str, args: &[ast::Expr], n: usize, span: &Span, amb: &mut Ambito) -> Option<Vec<(Expr, Tipo)>> {
         if args.len() != n {
-            self.error(Diagnostico::new(format!("`{nombre}` espera {n} argumento(s), pero recibe {}", args.len()), span.clone(), "número de argumentos incorrecto"));
+            self.error(Diagnostico::new(format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(n, "argumento"), args.len()), span.clone(), "número de argumentos incorrecto"));
             return None;
         }
         let a: Vec<_> = args.iter().map(|x| (self.expr(x, amb), &x.span)).collect();
@@ -1529,6 +1531,13 @@ impl Comprobador {
                         d = d.con_nota(format!("`{n}` es una función; para llamarla escribe `{n}(...)`"));
                     } else if self.modulos.contains_key(n) {
                         d = d.con_nota(format!("`{n}` es un módulo; para usar algo de él escribe `{n}.nombre`"));
+                    } else if let Some(nota) = pistas::nota_de_traduccion(n) {
+                        d = d.con_nota(nota);
+                    } else if let Some(nota) = pistas::nota_de_parecido(
+                        n,
+                        amb.locales.keys().chain(self.consts.keys()).chain(self.globales.keys()).map(String::as_str).chain(CONSTANTES_ESTANDAR.iter().map(|(c, _)| *c)),
+                    ) {
+                        d = d.con_nota(nota);
                     } else if !amb.es_principal {
                         d = d.con_nota("las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`");
                     }
@@ -1542,7 +1551,7 @@ impl Comprobador {
                 "esperar" if self.ext.esperar.is_some() => {
                     // La implementa el programa: es una función más.
                     if args.len() != 1 {
-                        self.error(Diagnostico::new(format!("`esperar` espera 1 argumento(s), pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
+                        self.error(Diagnostico::new(format!("`esperar` espera 1 argumento, pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
                         return error;
                     }
                     let (h, t) = self.expr_con_esperado(&args[0], amb, Some(Tipo::Decimal));
@@ -1712,7 +1721,7 @@ impl Comprobador {
                         _ => (Lib::Unir, &[Tipo::ListaTexto, Tipo::Texto], Tipo::Texto),
                     };
                     if args.len() != params.len() {
-                        self.error(Diagnostico::new(format!("`{nombre}` espera {} argumento(s), pero recibe {}", params.len(), args.len()), e.span.clone(), "número de argumentos incorrecto"));
+                        self.error(Diagnostico::new(format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(params.len(), "argumento"), args.len()), e.span.clone(), "número de argumentos incorrecto"));
                         return error;
                     }
                     let hs = args.iter().zip(params).enumerate().map(|(i, (a, &tp))| {
@@ -1825,7 +1834,7 @@ impl Comprobador {
                         let params = self.firmas[&format!("{nombre}.crear")].params[1..].to_vec();
                         if args.len() != params.len() {
                             self.error(Diagnostico::new(
-                                format!("`{nombre}` espera {} argumento(s), pero recibe {}", params.len(), args.len()),
+                                format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(params.len(), "argumento"), args.len()),
                                 e.span.clone(), "número de argumentos incorrecto")
                                 .con_nota(format!("`{nombre}` tiene constructor propio: recibe los argumentos de `crear`, sin `este`")));
                             return error;
@@ -1841,7 +1850,7 @@ impl Comprobador {
                         if args.len() != est.campos.len() {
                             let campos: Vec<&str> = est.campos.iter().map(|(n, _)| n.as_str()).collect();
                             self.error(Diagnostico::new(
-                                format!("`{nombre}` tiene {} campo(s) ({}), pero recibe {} valor(es)", est.campos.len(), campos.join(", "), args.len()),
+                                format!("`{nombre}` tiene {} ({}), pero recibe {}", pistas::cuantos(est.campos.len(), "campo"), campos.join(", "), pistas::cuantos(args.len(), "valor")),
                                 e.span.clone(), "número de valores incorrecto")
                                 .con_nota(format!("se crea con todos sus campos, en orden: `{nombre}({})`", campos.join(", "))));
                             return error;
@@ -1853,12 +1862,19 @@ impl Comprobador {
                         return (Expr::Nueva(est.indice, hs, Tipo::Estructura(est.nombre)), Tipo::Estructura(est.nombre));
                     }
                     let Some(firma) = self.firmas.get(nombre).cloned() else {
-                        self.error(Diagnostico::new(format!("la función `{nombre}` no existe"), nombre_span.clone(), "nombre desconocido"));
+                        let mut d = Diagnostico::new(format!("la función `{nombre}` no existe"), nombre_span.clone(), "nombre desconocido");
+                        let nota = pistas::nota_de_traduccion(nombre).or_else(|| {
+                            pistas::nota_de_parecido(nombre, self.firmas.keys().map(String::as_str).chain(pistas::FUNCIONES_COMUNES.iter().copied()))
+                        });
+                        if let Some(nota) = nota {
+                            d = d.con_nota(nota);
+                        }
+                        self.error(d);
                         return error;
                     };
                     if args.len() != firma.params.len() {
                         self.error(Diagnostico::new(
-                            format!("`{nombre}` espera {} argumento(s), pero recibe {}", firma.params.len(), args.len()),
+                            format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(firma.params.len(), "argumento"), args.len()),
                             e.span.clone(), "número de argumentos incorrecto"));
                         return error;
                     }
@@ -1924,7 +1940,7 @@ impl Comprobador {
                 };
                 if args.len() + 1 != firma.params.len() {
                     self.error(Diagnostico::new(
-                        format!("`{nombre}` espera {} argumento(s), pero recibe {}", firma.params.len() - 1, args.len()),
+                        format!("`{nombre}` espera {}, pero recibe {}", pistas::cuantos(firma.params.len() - 1, "argumento"), args.len()),
                         e.span.clone(), "número de argumentos incorrecto"));
                     return error;
                 }

@@ -61,15 +61,25 @@ Python es el lenguaje más querido para aprender y para escribir rápido, pero t
 **🩺 Errores que te enseñan.** Rau muestra *todos* los errores a la vez, en español, apuntando al lugar exacto:
 
 ```
-Error: no se puede usar `+` entre texto y entero
-   ╭─[ ejemplos/errores.rau:6:10 ]
-   │
- 6 │ imprimir("Edad: " + edad)
-   │          ───────┬───────
-   │                 ╰───────── tipos incompatibles
-   │
-   │ Help: inserta el valor dentro del texto, por ejemplo: `"edad: {edad}"`
-───╯
+error: no se puede usar `+` entre texto y entero
+  --> ejemplos/errores.rau:6:10
+  |
+6 | imprimir("Edad: " + edad)
+  |          ^^^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: inserta el valor dentro del texto, por ejemplo: `"edad: {edad}"`
+```
+
+Y cuando el fallo es una errata o una costumbre de otro lenguaje, te dice qué escribir:
+
+```
+error: la función `imprimr` no existe
+  = ayuda: ¿quisiste decir `imprimir`?
+
+error: se esperaba `:` antes del bloque, pero se encontró `=`
+  = ayuda: para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor
+
+error: se esperaba el final de la línea, pero se encontró `x`
+  = ayuda: en Rau, `while` se escribe `mientras`
 ```
 
 **🔒 Seguro por defecto.** Ni conversiones mágicas a verdadero/falso (`si x:` exige un booleano), ni variables que cambian de tipo, ni desbordamientos silenciosos. La aritmética decimal y la trigonometría dan el mismo resultado, bit a bit, en el JIT, en WebAssembly y en código máquina.

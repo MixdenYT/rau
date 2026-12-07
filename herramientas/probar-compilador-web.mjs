@@ -98,6 +98,30 @@ const suelto = compilar('código suelto', [['a.rau', 'func f():\n    pasar\n'], 
 comprobar('los scripts no pueden tener código suelto', suelto.errores[0]?.archivo === 'b.rau' && suelto.errores[0].mensaje.includes('un módulo solo puede tener') && suelto.errores[0].nota !== null, JSON.stringify(suelto.errores));
 const falta = compilar('módulo que no está', [['a.rau', 'importar nada\n\nfunc f():\n    pasar\n']]);
 comprobar('un módulo que no está', falta.errores[0]?.mensaje === 'no se encontró el módulo `nada`' && falta.errores[0].archivo === 'a.rau', JSON.stringify(falta.errores));
+
+// Las pistas: cada error común explica qué hacer, con las mismas palabras en los dos compiladores.
+const PISTAS = [
+  ['func f():\n    imprimr("hola")\n', 'la función `imprimr` no existe', '¿quisiste decir `imprimir`?'],
+  ['func f():\n    contador = 5\n    imprimir(contdor)\n', 'la variable `contdor` no está definida', '¿quisiste decir `contador`?'],
+  ['func sumar(a: entero) -> entero:\n    devolver a\nfunc f():\n    imprimir(sumr(1))\n', 'la función `sumr` no existe', '¿quisiste decir `sumar`?'],
+  ['func f():\n    print("hola")\n', 'la función `print` no existe', 'en Rau, `print` se escribe `imprimir`'],
+  ['func f():\n    x = true\n', 'la variable `true` no está definida', 'en Rau, `true` se escribe `verdadero`'],
+  ['func f(a: int):\n    pasar\n', 'tipo desconocido `int`', 'en Rau, `int` se escribe `entero`'],
+  ['func f(x: entero):\n    if x > 1:\n        pasar\n', null, 'en Rau, `if` se escribe `si`'],
+  ['func f(x: entero):\n    si x > 1:\n        pasar\n    else:\n        pasar\n', null, 'en Rau, `else` se escribe `sino`'],
+  ['def f():\n    pasar\n', null, 'en Rau, `def` se escribe `func`'],
+  ['func f(x: entero):\n    si x > 1 and x < 3:\n        pasar\n', null, 'en Rau, `and` se escribe `y`'],
+  ['func f(x: entero):\n    si x = 1:\n        pasar\n', null, 'para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor'],
+  ['func f(x: entero) {\n    pasar\n}\n', null, 'en Rau los bloques empiezan con `:` y sangría, sin llaves'],
+  ['func f():\n    x = 5;\n', 'carácter inesperado `;`', 'en Rau las líneas no terminan en `;`: quítalo'],
+  ['func f():\n    imprimir("hola"\n', null, 'revisa que cada `(` tenga su `)`'],
+  ['func g(a: entero):\n    pasar\nfunc f():\n    g(1, 2)\n', '`g` espera 1 argumento, pero recibe 2', null],
+  ['func g(a: entero, b: entero):\n    pasar\nfunc f():\n    g(1)\n', '`g` espera 2 argumentos, pero recibe 1', null],
+];
+for (const [codigo, mensaje, nota] of PISTAS) {
+  const e = compilar(`pista «${nota ?? mensaje}»`, [['a.rau', codigo]]).errores[0];
+  comprobar(`pista «${nota ?? mensaje}»`, e !== undefined && (mensaje === null || e.mensaje === mensaje) && (nota === null ? !e.nota : e.nota === nota), JSON.stringify(e));
+}
 const vacio = compilar('proyecto vacío', []);
 comprobar('un proyecto vacío compila', vacio.ok && vacio.archivos.length === 0);
 // Tras los errores, el compilador sigue sirviendo.

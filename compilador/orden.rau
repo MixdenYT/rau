@@ -140,7 +140,10 @@ func comprobar_archivo(ruta: texto) -> Comprobado:
     si largo(c.errores) > 0:
         para e en c.errores:
             mostrar_error(e, fs)
-        imprimir_error("{largo(c.errores)} error(es) encontrados")
+        si largo(c.errores) == 1:
+            imprimir_error("1 error encontrado")
+        sino:
+            imprimir_error("{largo(c.errores)} errores encontrados")
         devolver vacio
     devolver Comprobado(verdadero, c, fs)
 

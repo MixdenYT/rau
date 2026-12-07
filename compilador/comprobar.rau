@@ -11,6 +11,7 @@
 importar lexico
 importar arbol
 importar sintaxis
+importar pistas
 importar tipos
 importar hir
 importar paralelo
@@ -231,7 +232,10 @@ func tipo_anot(c: Comprobador, n: entero) -> entero:
     t = buscar_tipo(c.tipos, nombre)
     si t >= 0:
         devolver t
-    informar_en(c, "tipo desconocido `{nombre}`", n, "este tipo no existe", "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)")
+    nota = nota_de_traduccion(nombre)
+    si nota == "":
+        nota = "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)"
+    informar_en(c, "tipo desconocido `{nombre}`", n, "este tipo no existe", nota)
     devolver T_ERROR
 
 # ¿Vale un valor de tipo `de` donde se espera `a`? La única conversión automática es de entero a decimal.
@@ -332,8 +336,19 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
         nota = "`{n}` es una función; para llamarla escribe `{n}(...)`"
     sino si tiene(c.tipos.modulos, n):
         nota = "`{n}` es un módulo; para usar algo de él escribe `{n}.nombre`"
-    sino si no amb.es_principal:
-        nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
+    sino:
+        nota = nota_de_traduccion(n)
+        si nota == "":
+            candidatos = claves(amb.locales)
+            para nombre en claves(c.const_valor):
+                agregar(candidatos, nombre)
+            para nombre en claves(c.globales):
+                agregar(candidatos, nombre)
+            agregar(candidatos, "PI")
+            agregar(candidatos, "E")
+            nota = nota_de_parecido(n, candidatos)
+        si nota == "" y no amb.es_principal:
+            nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
     informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
     devolver c_error(c)
 
@@ -357,7 +372,7 @@ func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
     si nombre == "potencia" o nombre == "minimo" o nombre == "maximo" o nombre == "atan2":
         n = 2
     si ar.listas[args] != n:
-        informar_en(c, "`{nombre}` espera {n} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` espera {cuantos_de(n, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
         devolver c_error(c)
     hs = sin_nodos()
     ts = sin_nodos()
@@ -441,7 +456,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si nombre == "esperar" y c.juego.esperar >= 0:
         # La implementa el programa: es una función más.
         si n_args != 1:
-            informar_en(c, "`esperar` espera 1 argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`esperar` espera 1 argumento, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
             devolver c_error(c)
         hs = sin_nodos()
         c_argumentos(c, nombre, args, [T_DECIMAL], 0, hs, amb)
@@ -600,7 +615,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si tiene(c.libs, nombre):
         lib = c.libs[nombre]
         si n_args != largo(lib.params):
-            informar_en(c, "`{nombre}` espera {largo(lib.params)} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`{nombre}` espera {cuantos_de(largo(lib.params), "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
             devolver c_error(c)
         hs = sin_nodos()
         para k en rango(n_args):
@@ -654,7 +669,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si tiene(c.constructores, nombre):
         crear = c.firmas["{nombre}.crear"]
         si n_args != largo(crear.params) - 1:
-            informar_en(c, "`{nombre}` espera {largo(crear.params) - 1} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "`{nombre}` tiene constructor propio: recibe los argumentos de `crear`, sin `este`")
+            informar_en(c, "`{nombre}` espera {cuantos_de(largo(crear.params) - 1, "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", "`{nombre}` tiene constructor propio: recibe los argumentos de `crear`, sin `este`")
             devolver c_error(c)
         c_argumentos(c, nombre, args, crear.params, 1, hs, amb)
         c.t = c.estructuras[i_estr].tipo
@@ -664,7 +679,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         est = c.estructuras[i_estr]
         si n_args != largo(est.campos):
             campos = unir(est.campos, ", ")
-            informar_en(c, "`{nombre}` tiene {largo(est.campos)} campo(s) ({campos}), pero recibe {n_args} valor(es)", e, "número de valores incorrecto", "se crea con todos sus campos, en orden: `{nombre}({campos})`")
+            informar_en(c, "`{nombre}` tiene {cuantos_de(largo(est.campos), "campo")} ({campos}), pero recibe {cuantos_de(n_args, "valor")}", e, "número de valores incorrecto", "se crea con todos sus campos, en orden: `{nombre}({campos})`")
             devolver c_error(c)
         para k en rango(n_args):
             a = ar.listas[args + 1 + k]
@@ -684,11 +699,17 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
     args = ar.b[e]
     n_args = ar.listas[args]
     si no tiene(c.firmas, nombre):
-        informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", "")
+        nota = nota_de_traduccion(nombre)
+        si nota == "":
+            candidatos = claves(c.firmas)
+            para comun en funciones_comunes():
+                agregar(candidatos, comun)
+            nota = nota_de_parecido(nombre, candidatos)
+        informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", nota)
         devolver c_error(c)
     firma = c.firmas[nombre]
     si n_args != largo(firma.params):
-        informar_en(c, "`{nombre}` espera {largo(firma.params)} argumento(s), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params), "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
         devolver c_error(c)
     c_argumentos(c, nombre, args, firma.params, 0, hs, amb)
     c.t = firma.retorno
@@ -937,7 +958,7 @@ func c_variante(c: Comprobador, i_estr: entero, v_n: entero, args: entero, e: en
             informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", e, "quita los paréntesis", "")
         sino:
             datos = datos_de(est, i)
-            informar_en(c, "la variante `{est.nombre}.{v}` lleva {largo(usados)} dato(s) ({datos}), pero recibe {n_args}", e, "número de datos incorrecto", "se crea así: `{est.nombre}.{v}({datos})`")
+            informar_en(c, "la variante `{est.nombre}.{v}` lleva {cuantos_de(largo(usados), "dato")} ({datos}), pero recibe {n_args}", e, "número de datos incorrecto", "se crea así: `{est.nombre}.{v}({datos})`")
         devolver c_error(c)
     valores = sin_nodos()
     para campo en est.campos:
@@ -1052,7 +1073,7 @@ func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver c_error(c)
     firma = c.firmas[completo]
     si ar.listas[args] + 1 != largo(firma.params):
-        informar_en(c, "`{nombre}` espera {largo(firma.params) - 1} argumento(s), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params) - 1, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
         devolver c_error(c)
     hs = [ho]
     c_argumentos(c, nombre, args, firma.params, 1, hs, amb)
@@ -1585,7 +1606,7 @@ func c_segun_datos(c: Comprobador, s: entero, i_estr: entero, ranura: entero, am
                 si largo(usados) == 0:
                     informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", p, "quita los paréntesis", "")
                 sino:
-                    informar_en(c, "la variante `{est.nombre}.{v}` lleva {largo(usados)} dato(s) ({datos_de(est, i)}), pero el patrón nombra {ar.listas[args]}", p, "número de datos incorrecto", "usa `_` para los datos que no necesites")
+                    informar_en(c, "la variante `{est.nombre}.{v}` lleva {cuantos_de(largo(usados), "dato")} ({datos_de(est, i)}), pero el patrón nombra {ar.listas[args]}", p, "número de datos incorrecto", "usa `_` para los datos que no necesites")
             sino:
                 para d en rango(largo(usados)):
                     a = ar.listas[args + 1 + d]

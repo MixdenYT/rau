@@ -191,9 +191,19 @@ func rau_error_indice(ctx: entero, i: entero, n: entero):
     m = fallo(ctx)
     tira_dato(m, dato("índice "))
     tira_entero(m, i)
+    si n == 0:
+        tira_dato(m, dato(" fuera de rango: la lista está vacía"))
+        devolver
     tira_dato(m, dato(" fuera de rango: la lista tiene "))
+    tira_elementos(m, n)
+
+# Añade «1 elemento» o «n elementos» al mensaje `m`.
+func tira_elementos(m: entero, n: entero):
     tira_entero(m, n)
-    tira_dato(m, dato(" elemento(s)"))
+    si n == 1:
+        tira_dato(m, dato(" elemento"))
+    sino:
+        tira_dato(m, dato(" elementos"))
 
 # Añade a `destino` los `n` primeros elementos de `origen`, con referencias propias. Pueden ser la misma lista.
 func lista_copiar(destino: entero, origen: entero, n: entero, elem: entero):
