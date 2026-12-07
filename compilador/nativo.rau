@@ -51,6 +51,8 @@ const A_TRUNCAR = 2000007
 const A_LLAMADA = 2000008
 # `esperar(segundos)` del anfitrión: en un ejecutable la hace el runtime (`rau_lib_esperar`).
 const A_ESPERAR = 2000009
+# Un error del programa: escribe su mensaje y acaba, desde donde esté (ver `salidas_fatales`).
+const A_FATAL = 2000010
 # Las funciones de bibliotecas (ver `de_biblioteca`): A_BIBLIOTECA + k.
 const A_BIBLIOTECA = 2000100
 # Las «bibliotecas» que no son DLL (ver `de_rau`): leer y escribir en la memoria de la máquina (ver
@@ -2244,6 +2246,7 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
             x_sse_marco(c, 242, 17, r, d_local(t, t.xmm_local[r]))
         sino si t.xmm_local[r] >= 0:
             soltar_xmm_local(t, t.xmm_local[r])
+    alinear_salto(c, 5)
     llamar(t.nat, a)
     para x en rango(16):
         si t.xmm_local[x] >= 0:
@@ -2523,6 +2526,55 @@ func llamada_largo_texto(t: Traduccion, a: entero):
 
 # Salta al bloque que está `profundidad` niveles por encima (con la condición `cc`, o siempre si es -1), con todo
 # ya en su sitio.
+# (Antes, `alinear_salto`: en los procesadores de Intel con el arreglo del «JCC erratum», un salto que cruza una
+# frontera de 32 bytes, o acaba justo en ella, saca todo ese trozo de la caché de instrucciones ya decodificadas, y un
+# bucle con un salto así va casi el doble de lento. Con unos `nop` delante, el salto entero cae en el trozo siguiente.
+# El código empieza en una dirección múltiplo de 32: la posición en `c` dice ya dónde cae.)
+func alinear_salto(c: lista[entero], n: entero):
+    p = largo(c) % 32
+    si p + n >= 32:
+        relleno(c, 32 - p)
+
+# Lo mismo para una comparación y su salto, que el procesador funde en una sola instrucción: la comparación está ya
+# escrita desde `ini`, y el salto, de `n` bytes, viene ahora. Si el par cruzara, la comparación se pasa al otro lado.
+func alinear_par(c: lista[entero], ini: entero, n: entero):
+    si ini // 32 == (largo(c) + n) // 32 o largo(c) - ini > 16:
+        devolver
+    cola: lista[entero] = []
+    mientras largo(c) > ini:
+        agregar(cola, sacar(c))
+    relleno(c, 32 - ini % 32)
+    mientras largo(cola) > 0:
+        agregar(c, sacar(cola))
+
+# `n` bytes que no hacen nada, en las instrucciones `nop` más largas que haya.
+func relleno(c: lista[entero], n: entero):
+    mientras n > 0:
+        si n >= 8:
+            c += [15, 31, 132, 0, 0, 0, 0, 0]
+            n -= 8
+        sino si n == 7:
+            c += [15, 31, 128, 0, 0, 0, 0]
+            n = 0
+        sino si n == 6:
+            c += [102, 15, 31, 68, 0, 0]
+            n = 0
+        sino si n == 5:
+            c += [15, 31, 68, 0, 0]
+            n = 0
+        sino si n == 4:
+            c += [15, 31, 64, 0]
+            n = 0
+        sino si n == 3:
+            c += [15, 31, 0]
+            n = 0
+        sino si n == 2:
+            c += [102, 144]
+            n = 0
+        sino:
+            agregar(c, 144)
+            n = 0
+
 func saltar_a(t: Traduccion, profundidad: entero, cc: entero):
     c = t.c
     marco = t.marco
@@ -2531,8 +2583,10 @@ func saltar_a(t: Traduccion, profundidad: entero, cc: entero):
         agregar(t.nat.errores, "un salto que lleva un valor")
     volcar(t, SIEMPRE)
     si cc < 0:
+        alinear_salto(c, 5)
         agregar(c, 233)
     sino:
+        alinear_salto(c, 6)
         c += [15, 128 + cc]
     si marco.que[k] == 3:
         n32(c, marco.inicio[k] - largo(c) - 4)
@@ -6943,6 +6997,94 @@ func salidas_de_error(ins: lista[lista[entero]]) -> lista[entero]:
                     devolver no_
     devolver errores
 
+# Los errores de ejecución no se pueden capturar: el programa acaba con el primero. En WebAssembly cada función
+# vuelve con el error apuntado en el contexto y quien la llamó lo mira y sale también, hasta el arranque; en código
+# máquina, las funciones del programa saltan del error directamente al final (`A_FATAL`), y tras llamar a una de ellas
+# no hace falta mirar nada. Las formas de `generar.rau`, siempre dentro de un `si`:
+#
+#     contexto.error = código; [contexto.posición = p;] …; salir               (el error nace aquí)
+#     rau_error_…(contexto, …); [contexto.posición = p;] salir                 (lo apunta el runtime)
+#     si contexto.error != 0: [contexto.posición = p;] br K                    (lo dejó una llamada)
+#
+# Devuelve, de cada una, dónde acaban sus escrituras en el contexto (ahí va el salto) y dónde acaba el `si`. En
+# `raros[0]` cuenta los errores fuera de un `si`: si hay alguno, no se hace nada de esto.
+func salidas_fatales(m: ModuloW, ini: entero, fin: entero, raros: lista[entero]) -> diccionario[entero, entero]:
+    b = m.b
+    fatales: diccionario[entero, entero] = {}
+    # Dónde empiezan las cuatro últimas instrucciones.
+    antes = [-1, -1, -1, -1]
+    # Los bloques abiertos (si es un `si`), y las salidas que esperan a saber dónde acaba el suyo (de 2 en 2: dónde
+    # y cuántos bloques había abiertos).
+    es_si: lista[booleano] = []
+    esperan = sin_bytes()
+    l = Lector(b, ini)
+    mientras l.pos < fin:
+        aqui = l.pos
+        op = b[l.pos]
+        l.pos += 1
+        clave = -1
+        si op == 2 o op == 3 o op == 4:
+            agregar(es_si, op == 4)
+            l.pos += 1
+            mira = antes[0] == aqui - 8 y b[aqui - 8] == 32 y b[aqui - 7] == 0 y b[aqui - 6] == 41 y b[aqui - 5] == 3 y b[aqui - 4] == 0 y b[aqui - 3] == 66 y b[aqui - 2] == 0 y b[aqui - 1] == 82
+            si op == 4 y mira y b[l.pos] == 12:
+                clave = l.pos
+        sino si op == 11:
+            n = largo(es_si)
+            mientras largo(esperan) > 0 y esperan[largo(esperan) - 1] == n:
+                sacar(esperan)
+                fatales[sacar(esperan)] = aqui
+            si n > 0:
+                sacar(es_si)
+        sino si op == 32 y tras_guardar_contexto(b, aqui, 0) >= 0:
+            l.pos = tras_guardar_contexto(b, aqui, 0)
+            clave = l.pos
+        sino si op == 32 y tras_guardar_contexto(b, aqui, 16) >= 0:
+            l.pos = tras_guardar_contexto(b, aqui, 16)
+            clave = l.pos
+        sino si op == 16:
+            f = l_u(l)
+            si f < largo(m.imp_tipo) y (m.imp_nombre[f] == "rau_error_indice" o m.imp_nombre[f] == "rau_error_sin_valor"):
+                clave = l.pos
+        sino:
+            saltar_ins(l, op)
+        si clave >= 0:
+            si tras_guardar_contexto(b, clave, 16) >= 0:
+                clave = tras_guardar_contexto(b, clave, 16)
+                l.pos = clave
+            n = largo(es_si)
+            si n == 0 o no es_si[n - 1]:
+                raros[0] += 1
+            sino si largo(esperan) == 0 o esperan[largo(esperan) - 1] != n:
+                agregar(esperan, clave)
+                agregar(esperan, n)
+        antes = [antes[1], antes[2], antes[3], aqui]
+    devolver fatales
+
+# Si en `p` está `local.get 0; i64.const n; i64.store desplazamiento` (con n distinto de cero si es el error), dónde
+# acaba; si no, -1.
+func tras_guardar_contexto(b: lista[entero], p: entero, desplazamiento: entero) -> entero:
+    si b[p] != 32 o b[p + 1] != 0 o b[p + 2] != 66 o (desplazamiento == 0 y b[p + 3] == 0):
+        devolver -1
+    l = Lector(b, p + 3)
+    saltar_numero(l)
+    si b[l.pos] != 55 o b[l.pos + 1] != 3 o b[l.pos + 2] != desplazamiento:
+        devolver -1
+    devolver l.pos + 3
+
+# Como `saltar_instruccion`, con las que esa no espera: call_indirect, br_table y f32.const.
+func saltar_ins(l: Lector, op: entero):
+    si op == 17:
+        saltar_numero(l)
+        saltar_numero(l)
+    sino si op == 14:
+        para k en rango(l_u(l) + 1):
+            saltar_numero(l)
+    sino si op == 67:
+        l.pos += 4
+    sino:
+        saltar_instruccion(l, op)
+
 # Tras la llamada en `pos`: `[local.set x | drop] local.get 0; i64.load 0; i64.const 0; i64.ne; if; br K; end` (si
 # hubo un error, a K). Devuelve [K, dónde empieza la comprobación, dónde acaba] o nada.
 func comprobacion_tras_llamar(b: lista[entero], pos: entero) -> lista[entero]:
@@ -7352,7 +7494,26 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     condiciones = [4, 5, 12, 2, 15, 7, 14, 6, 13, 3]
     si m.numero == 1:
         guardas_no_negativas(t, l.pos, fin, np + nl)
+    # Las salidas por error que acaban el programa desde aquí (ver `salidas_fatales`), y la comprobación que sobra
+    # tras llamar a una función del programa (de dónde a dónde).
+    fatales: diccionario[entero, entero] = {}
+    si m.numero == 1 y tiene(nat.dir_funcion, A_FATAL):
+        raros = [0]
+        fatales = salidas_fatales(m, l.pos, fin, raros)
+        si raros[0] > 0:
+            agregar(nat.errores, "un error con una forma que no se esperaba")
+    sobra_ini = -1
+    sobra_fin = -1
     mientras l.pos < fin:
+        si l.pos == sobra_ini:
+            l.pos = sobra_fin
+            sobra_ini = -1
+            continuar
+        si vivo y tiene(fatales, l.pos):
+            llamar(nat, A_FATAL)
+            l.pos = fatales[l.pos]
+            vivo = falso
+            continuar
         # (Y la variable de la que es copia, si lo es: sus lecturas se traducen como lecturas de esa.)
         si tiene(t.guardas, l.pos):
             x = t.guardas[l.pos]
@@ -7401,6 +7562,15 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 muertos -= 1
             sino:
                 saltar_instruccion(l, op)
+            continuar
+        # `si contexto.error != 0: br K`, tras una llamada: derecho al final del programa.
+        si op == 4 y m.b[l.pos + 1] == 12 y tiene(fatales, l.pos + 1) y fatales[l.pos + 1] == l.pos + 3:
+            l.pos += 4
+            cc = condicion(t)
+            alinear_salto(c, 6)
+            c += [15, 128 + cc]
+            n32(c, nat.dir_funcion[A_FATAL] - largo(c) - 4)
+            t.cc_reg = -1
             continuar
         # `si: br N; fin` (con N > 0) es `br_if N - 1`: un salto condicional, sin bloque.
         si op == 4 y m.b[l.pos] == 64 y m.b[l.pos + 1] == 12 y m.b[l.pos + 2] >= 1 y m.b[l.pos + 2] < 128 y m.b[l.pos + 3] == 11:
@@ -7539,6 +7709,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                     copia = largo(t.copias) - 1
                 sino:
                     volcar(t, SIEMPRE)
+                alinear_salto(c, 6)
                 c += [15, 128 + contraria(cc), 0, 0, 0, 0]
                 condicion_pendiente = largo(c) - 4
                 t.cc_reg = -1
@@ -7672,12 +7843,14 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             info = marco.rotar[ultimo]
             volcar(t, SIEMPRE)
             p = t.local_reg[info[0]]
+            ini_par = largo(c)
             si info[1] == 0:
                 x_ri(c, 1, 7, p, info[2])
             sino si info[1] == 1:
                 x_marco(c, 1, 59, p, d_local(t, info[2]))
             sino:
                 x_rr(c, 1, 59, p, t.local_reg[info[2]])
+            alinear_par(c, ini_par, 6)
             c += [15, 128 + contraria(condiciones[info[3] - 81])]
             n32(c, info[4] - largo(c) - 4)
             t.cc_reg = -1
@@ -7702,6 +7875,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             sino:
                 cc = condicion(t)
                 volcar(t, SIEMPRE)
+                alinear_salto(c, 6)
                 c += [15, 128 + contraria(cc)]
                 n32(c, cuerpo - largo(c) - 4)
             t.cc_reg = -1
@@ -7732,6 +7906,11 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             sino:
                 tipo = m.func_tipo[indice - largo(m.imp_tipo)]
             llamada(t, resolver(nat, m, indice), m.tipo_params[tipo], m.tipo_res[tipo])
+            si m.numero == 1 y indice >= largo(m.imp_tipo) y tiene(nat.dir_funcion, A_FATAL):
+                sobra = comprobacion_tras_llamar(m.b, l.pos)
+                si largo(sobra) > 0:
+                    sobra_ini = sobra[1]
+                    sobra_fin = sobra[2]
         sino si op == 26:
             soltar(t)
         sino si op == 27:
@@ -8461,13 +8640,11 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             agregar(m.dir_datos, BASE + CABECERA + largo(datos))
             para j en rango(m.dato_ini[k], m.dato_fin[k]):
                 agregar(datos, m.b[j])
-    # Si el programa usa `esperar`, 8 bytes para el contexto (ver `A_ESPERAR`).
-    para i en rango(largo(prog.imp_modulo)):
-        si prog.imp_modulo[i] == "anfitrion" y prog.imp_nombre[i] == "esperar":
-            mientras largo(datos) % 8 != 0:
-                agregar(datos, 0)
-            nat.dir_ctx = BASE + CABECERA + largo(datos)
-            n64(datos, 0)
+    # 8 bytes para el contexto (ver `A_ESPERAR` y `A_FATAL`).
+    mientras largo(datos) % 8 != 0:
+        agregar(datos, 0)
+    nat.dir_ctx = BASE + CABECERA + largo(datos)
+    n64(datos, 0)
     # Si el programa da funciones suyas a una DLL, 24 bytes para lo que necesitan al entrar (ver `codigo_retrollamada`).
     si windows y contiene(prog.imp_modulo, RETROLLAMADA):
         mientras largo(datos) % 8 != 0:
@@ -8481,6 +8658,9 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
                 de_biblioteca(nat, prog, i)
     # (En Windows el código empieza en una página propia, que no se escribe: ver `ejecutable_windows`.)
     mientras largo(datos) % 16 != 0:
+        agregar(datos, 0)
+    # (El código, en una dirección múltiplo de 32: ver `alinear_salto`.)
+    mientras (CABECERA + largo(datos)) % 32 != 0:
         agregar(datos, 0)
     si windows:
         mientras (CABECERA + largo(datos)) % 4096 != 0:
@@ -8583,6 +8763,21 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     al_sistema(nat)
 
     funciones_propias(nat)
+    # Los errores del programa acaban desde donde estén, si todos tienen la forma que se espera (ver
+    # `salidas_fatales`): mov r14, [dir_ctx]; and rsp, -16; jmp al error del arranque
+    raros = [0]
+    para i en rango(largo(prog.func_tipo)):
+        l = Lector(prog.b, prog.cuerpo_ini[i])
+        para g en rango(l_u(l)):
+            l_u(l)
+            l.pos += 1
+        salidas_fatales(prog, l.pos, prog.cuerpo_fin[i], raros)
+    si raros[0] == 0:
+        nat.dir_funcion[A_FATAL] = largo(c)
+        c += [76, 139, 52, 37]
+        n32(c, nat.dir_ctx)
+        c += [72, 131, 228, 240, 233]
+        n32(c, nat.dir_error - (largo(c) + 4))
     para i en rango(largo(prog.func_tipo)):
         l = Lector(prog.b, prog.cuerpo_ini[i])
         para g en rango(l_u(l)):
