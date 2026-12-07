@@ -10033,6 +10033,60 @@ func escribir_error(nat: Nativo, direccion: entero, n: entero):
 
 # El ejecutable (x86-64; ELF de Linux o, con `windows`, PE de Windows) con el programa y el runtime, dos módulos de
 # WebAssembly. Lo que no se pueda traducir queda en `errores`.
+# Traduce la función propia `i` de `m`, con lo que se le puede hacer antes (copiar en el sitio las pequeñas a las
+# que llama, sacar de los bucles lo que no cambia…).
+func traducir_propia(nat: Nativo, m: ModuloW, i: entero, cand: diccionario[entero, EnLinea]):
+    copiada = copiar_en_linea(m, i, cand)
+    # (Si se copió algo en el sitio, el cuerpo es nuevo y empieza en 0.)
+    en_linea = copiada.cuerpo_ini[i] == 0 y m.cuerpo_ini[i] != 0
+    parametro = -1
+    propia = m.numero * MODULO + largo(m.imp_tipo) + i
+    si tiene(nat.parametro_constante, propia) y nat.parametro_constante[propia] >= 0:
+        parametro = nat.parametro_constante[propia]
+    traducir_funcion(nat, rangos_unidos(quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i), i, en_linea)
+
+# Añade a `destinos` las funciones (por su número en `m`) a las que llama la función propia `i` de `m`.
+func llamadas_de(m: ModuloW, i: entero, destinos: lista[entero]):
+    l = Lector(m.b, m.cuerpo_ini[i])
+    para g en rango(l_u(l)):
+        l_u(l)
+        l.pos += 1
+    mientras l.pos < m.cuerpo_fin[i]:
+        op = m.b[l.pos]
+        l.pos += 1
+        si op == 16:
+            agregar(destinos, l_u(l))
+        sino si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino:
+            saltar_ins(l, op)
+
+# Las funciones del runtime (por su número en él) a las que se llega: desde el arranque y el código del sistema,
+# desde el programa, y desde ellas mismas. Las demás no van en el ejecutable.
+func funciones_vivas(nat: Nativo, rt: ModuloW, prog: ModuloW) -> diccionario[entero, booleano]:
+    vivas: diccionario[entero, booleano] = {}
+    pendientes = sin_bytes()
+    para propia en claves(nat.por_la_pila):
+        si propia // MODULO == rt.numero:
+            agregar(pendientes, propia % MODULO)
+    para nombre en ["rau_lib_esperar", "rau_wasm_reservar"]:
+        si tiene(rt.exportadas, nombre):
+            agregar(pendientes, rt.exportadas[nombre])
+    destinos = sin_bytes()
+    para i en rango(largo(prog.func_tipo)):
+        si no es_envoltura(prog, i):
+            llamadas_de(prog, i, destinos)
+    para d en destinos:
+        si d < largo(prog.imp_tipo) y prog.imp_modulo[d] == "rau" y tiene(rt.exportadas, prog.imp_nombre[d]):
+            agregar(pendientes, rt.exportadas[prog.imp_nombre[d]])
+    mientras largo(pendientes) > 0:
+        f = sacar(pendientes)
+        si f < largo(rt.imp_tipo) o tiene(vivas, f):
+            continuar
+        vivas[f] = verdadero
+        llamadas_de(rt, f - largo(rt.imp_tipo), pendientes)
+    devolver vivas
+
 func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: lista[texto], windows: booleano) -> lista[entero]:
     rt = leer_modulo(runtime, 0)
     prog = leer_modulo(programa, 1)
@@ -10220,6 +10274,8 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
         si es_de_generar(prog, l.pos, prog.tipo_params[prog.func_tipo[i]]):
             nat.con_contexto[prog.numero * MODULO + largo(prog.imp_tipo) + i] = verdadero
     parametros_constantes(nat, prog)
+    # Del runtime solo van en el ejecutable las funciones a las que llega el programa.
+    vivas = funciones_vivas(nat, rt, prog)
     para m en [rt, prog]:
         cand = candidatas_en_linea(m)
         para i en rango(largo(m.func_tipo)):
@@ -10228,14 +10284,17 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
             # función de Rau (ver `codigo_retrollamada`).
             si m.numero == prog.numero y es_envoltura(prog, i):
                 continuar
-            copiada = copiar_en_linea(m, i, cand)
-            # (Si se copió algo en el sitio, el cuerpo es nuevo y empieza en 0.)
-            en_linea = copiada.cuerpo_ini[i] == 0 y m.cuerpo_ini[i] != 0
-            parametro = -1
-            propia = m.numero * MODULO + largo(m.imp_tipo) + i
-            si tiene(nat.parametro_constante, propia) y nat.parametro_constante[propia] >= 0:
-                parametro = nat.parametro_constante[propia]
-            traducir_funcion(nat, rangos_unidos(quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i), i, en_linea)
+            si m.numero == rt.numero y no tiene(vivas, largo(rt.imp_tipo) + i):
+                continuar
+            traducir_propia(nat, m, i, cand)
+    # (Por si el traductor llama a alguna del runtime que no estaba en el código del programa.)
+    sin_candidatas: diccionario[entero, EnLinea] = {}
+    k = 0
+    mientras k < largo(nat.llamadas_a):
+        a = nat.llamadas_a[k]
+        si a >= rt.numero * MODULO + largo(rt.imp_tipo) y a < rt.numero * MODULO + largo(rt.imp_tipo) + largo(rt.func_tipo) y no tiene(nat.dir_funcion, a):
+            traducir_propia(nat, rt, a - rt.numero * MODULO - largo(rt.imp_tipo), sin_candidatas)
+        k += 1
     funciones_de_bibliotecas(nat)
     para k en rango(largo(nat.llamadas_pos)):
         si tiene(nat.dir_funcion, nat.llamadas_a[k]):
