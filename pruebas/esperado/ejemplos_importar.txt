@@ -1,0 +1,3 @@
+rectángulo: 12
+área doble: 24
+calificado: 10

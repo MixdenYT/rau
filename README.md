@@ -138,7 +138,7 @@ La orden `rau` también está escrita en Rau ([`compilador/orden.rau`](compilado
 rau-propio compilar compilador/orden.rau -o rau
 ```
 
-Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. Y con una `rau-propio` ya hecha (la de una publicación) no hace falta Rust ni Node para nada de eso: `sh herramientas/sin-rust.sh rau-propio` rehace el runtime y la orden a partir de sus fuentes en Rau, y sale el mismo ejecutable byte a byte. Los servidores TCP (`tcp_*`) funcionan en esos ejecutables en Linux: [`sitio_mixden/servidor.rau`](sitio_mixden/servidor.rau) compilado con `rau-propio` sirve la web sin nada de Rust. El servidor para editores (`rau lsp`) también está escrito en Rau ([`compilador/lsp.rau`](compilador/lsp.rau)); lo único que sigue solo en la orden de Rust es el intérprete con JIT (y `rau lsp` en Windows).
+Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. Y con una `rau-propio` ya hecha (la de una publicación) no hace falta Rust ni Node para nada de eso: `sh herramientas/sin-rust.sh rau-propio` rehace el runtime y la orden a partir de sus fuentes en Rau, y sale el mismo ejecutable byte a byte; `sh herramientas/probar-sin-rust.sh` la prueba (los ejemplos y los programas de `bench/` contra sus salidas guardadas, también en WebAssembly, y el punto fijo). Los servidores TCP (`tcp_*`) funcionan en esos ejecutables en Linux: [`sitio_mixden/servidor.rau`](sitio_mixden/servidor.rau) compilado con `rau-propio` sirve la web sin nada de Rust. El servidor para editores (`rau lsp`) también está escrito en Rau ([`compilador/lsp.rau`](compilador/lsp.rau)); lo único que sigue solo en la orden de Rust es el intérprete con JIT (y `rau lsp` en Windows).
 
 ### Binarios y editor
 

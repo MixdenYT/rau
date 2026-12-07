@@ -52,6 +52,9 @@ jobs:
           sh herramientas/sin-rust.sh
           cmp rau_con_rust target/rau-propio/rau
           git diff --exit-code -- crates/rau_wasm/runtime compilador/runtime_incrustado.rau
+      - name: Pruebas sin Rust
+        if: runner.os == 'Linux'
+        run: sh herramientas/probar-sin-rust.sh
 
   tree-sitter:
     name: Gramática tree-sitter

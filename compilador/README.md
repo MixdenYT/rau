@@ -33,7 +33,7 @@ Esa `rau` no necesita Rust ni nada más para hacer casi todo lo que hace la de R
 
 Las publicaciones del repositorio llevan esta orden ya compilada para Linux y Windows x64 (`rau-propio`), y con ella se rehace a sí misma: `rau-propio compilar compilador/orden.rau -o rau`.
 
-Sin Rust: `sh herramientas/sin-rust.sh [rau de partida]` hace lo mismo con una `rau` escrita en Rau ya compilada en vez de con la semilla: compila este compilador, con él el runtime (`runtime/`, con las firmas de `runtime/firmas.txt`), lo incrusta (`herramientas/incrustar_runtime.rau`) y rehace la orden hasta el punto fijo. Da el mismo ejecutable que partiendo de Rust.
+Sin Rust: `sh herramientas/sin-rust.sh [rau de partida]` hace lo mismo con una `rau` escrita en Rau ya compilada en vez de con la semilla: compila este compilador, con él el runtime (`runtime/`, con las firmas de `runtime/firmas.txt`), lo incrusta (`herramientas/incrustar_runtime.rau`) y rehace la orden hasta el punto fijo. Da el mismo ejecutable que partiendo de Rust. Y `sh herramientas/probar-sin-rust.sh` la prueba sin Rust: cada programa de `ejemplos/` y `bench/` tiene que escribir lo que hay en `pruebas/esperado/` (también compilado a WebAssembly), los ejemplos tienen que estar formateados y la orden tiene que compilarse a sí misma igual byte a byte.
 
 La semilla (este compilador ejecutado una vez con la orden de Rust) hace la primera `rau`; esa se compila a sí misma, y la siguiente vez sale el mismo ejecutable byte a byte (`crates/rau_cli/tests/orden_en_rau.rs`). Para leer lo que se escribe detrás de la orden, Rau tiene `argumentos_del_programa()`.
 

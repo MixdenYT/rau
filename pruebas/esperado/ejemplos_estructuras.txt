@@ -1,0 +1,6 @@
+Punto(col=3, fila=4) 25
+4 5
+fin: 10,5
+[Punto(col=2, fila=1), Punto(col=3, fila=2), Punto(col=4, fila=3)]
+verdadero verdadero
+Cuadrado(lado=4, area=16)

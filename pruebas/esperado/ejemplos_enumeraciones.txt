@@ -1,0 +1,11 @@
+Color.rojo verdadero Color.verde
+Semaforo(luz=Color.azul, segundos=30)
+la luz es Color.azul
+0 cero
+1 pocos
+2 pocos
+3 pocos
+4 muchos
+[Color.rojo, Color.verde, Color.azul] verdadero
+Forma.circulo(radio=1.0) 3.0
+Forma.rect(ancho=2.0, alto=3.0) 6.0

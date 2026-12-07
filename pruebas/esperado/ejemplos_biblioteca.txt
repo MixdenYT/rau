@@ -1,0 +1,15 @@
+7 1.4142135623730951 1024 0.5
+3 8.5
+2 3 2 4
+área de un círculo de radio 3: 28.274333882308138
+¿Cómo te llamas? Hola, mundo
+['la', 'marrón', 'rápida', 'zorra'] 4 LA
+la, marrón, rápida, zorra verdadero   la rápida tortuga marrón  
+quitada: zorra quedan: ['la', 'marrón', 'rápida']
+- primera línea
+- segunda línea
+verdadero falso
+dado: 2 azar: verdadero
+pasó el tiempo: verdadero
+sábado 07 de noviembre de 2026, 19:30
+dentro de 100 días: 2027-02-15

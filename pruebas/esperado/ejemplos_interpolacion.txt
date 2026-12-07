@@ -1,0 +1,5 @@
+Hola Lucía, tienes 25 años
+El año que viene tendrás 26 y medirás 175.0 cm
+¿Mayor de edad? verdadero
+¡Hola Lucía! ¡Hola Lucía! 
+Un conjunto: {1, 2, 3}
