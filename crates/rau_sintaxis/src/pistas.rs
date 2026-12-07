@@ -53,6 +53,9 @@ pub fn traduccion(palabra: &str) -> &'static str {
 
 /// La nota para una palabra de otro lenguaje, o `None`.
 pub fn nota_de_traduccion(palabra: &str) -> Option<String> {
+    if matches!(palabra, "null" | "None" | "nil" | "NULL" | "nulo" | "undefined") {
+        return Some("Rau no tiene un valor nulo: una variable siempre tiene un valor de su tipo".into());
+    }
     let t = traduccion(palabra);
     if t.is_empty() { None } else { Some(format!("en Rau, `{palabra}` se escribe `{t}`")) }
 }
@@ -127,6 +130,23 @@ pub fn pista_de_sintaxis(fuente: &str, ini: usize, fin: usize, mensaje: &str) ->
     if mensaje.starts_with("carácter inesperado `;`") {
         return Some("en Rau las líneas no terminan en `;`: quítalo".into());
     }
+    if mensaje.starts_with("carácter inesperado `&`") {
+        return Some("en Rau, `&&` se escribe `y`".into());
+    }
+    if mensaje.starts_with("carácter inesperado `|`") {
+        return Some("en Rau, `||` se escribe `o`".into());
+    }
+    if mensaje.starts_with("carácter inesperado `!`") {
+        return Some("en Rau, `!` se escribe `no` (y «distinto de» es `!=`)".into());
+    }
+    if mensaje.starts_with("se esperaba una expresión") {
+        if ini >= 1 && cs[ini - 1] == b'+' && cs.get(ini) == Some(&b'+') {
+            return Some("para sumar 1 a una variable se escribe `x += 1`".into());
+        }
+        if ini >= 2 && cs[ini - 1] == b'-' && cs[ini - 2] == b'-' {
+            return Some("para restar 1 a una variable se escribe `x -= 1`".into());
+        }
+    }
     let mut linea = ini;
     while linea > 0 && cs[linea - 1] != b'\n' {
         linea -= 1;
@@ -171,5 +191,50 @@ pub fn cuantos(n: usize, cosa: &str) -> String {
         format!("{n} {cosa}es")
     } else {
         format!("{n} {cosa}s")
+    }
+}
+
+/// La función de Rau que hace lo que en otros lenguajes es un método o un campo (`lista.append`, `texto.length`).
+fn funcion_de_miembro(nombre: &str) -> &'static str {
+    match nombre {
+        "length" | "len" | "size" | "count" | "largo" | "longitud" => "largo",
+        "append" | "push" | "add" | "agregar" | "añadir" => "agregar",
+        "upper" | "toUpperCase" | "mayusculas" => "mayusculas",
+        "lower" | "toLowerCase" | "minusculas" => "minusculas",
+        "strip" | "trim" | "recortar" => "recortar",
+        "replace" | "reemplazar" => "reemplazar",
+        "split" | "dividir" => "dividir",
+        "join" | "unir" => "unir",
+        "sort" | "ordenar" => "ordenar",
+        "reverse" | "invertir" => "invertir",
+        "keys" | "claves" => "claves",
+        "values" | "valores" => "valores",
+        "pop" | "sacar" => "sacar",
+        "contains" | "includes" | "contiene" => "contiene",
+        "remove" | "quitar" => "quitar",
+        _ => "",
+    }
+}
+
+/// La nota para `valor.nombre` cuando el valor no es una estructura.
+pub fn nota_de_miembro(nombre: &str) -> String {
+    let f = funcion_de_miembro(nombre);
+    if f.is_empty() {
+        "en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`".into()
+    } else {
+        let resto = if matches!(f, "agregar" | "reemplazar" | "dividir" | "unir" | "contiene" | "quitar") { ", ..." } else { "" };
+        format!("en Rau se escribe `{f}(valor{resto})` en vez de `valor.{nombre}`")
+    }
+}
+
+/// Qué conversión hace falta cuando se esperaba un tipo básico y llega otro; vacío si no hay una directa.
+/// Los tipos van como números: 2 entero, 3 decimal, 4 texto, 5 booleano (los de `compilador/tipos.rau`).
+pub fn pista_de_conversion(esperado: u8, recibido: u8) -> &'static str {
+    match (esperado, recibido) {
+        (2, 3) => "para quitarle los decimales usa `entero(...)`, o `redondear(...)` para redondearlo",
+        (2, 4) => "para convertir el texto en número usa `entero(...)`",
+        (3, 4) => "para convertir el texto en número usa `decimal(...)`",
+        (4, 2) | (4, 3) | (4, 5) => "para convertirlo en texto usa `texto(...)`, o insértalo en un texto: `\"{valor}\"`",
+        _ => "",
     }
 }

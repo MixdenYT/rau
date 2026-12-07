@@ -31,6 +31,8 @@ func traduccion(palabra: texto) -> texto:
 
 # La nota para una palabra de otro lenguaje, o vacío.
 func nota_de_traduccion(palabra: texto) -> texto:
+    si palabra == "null" o palabra == "None" o palabra == "nil" o palabra == "NULL" o palabra == "nulo" o palabra == "undefined":
+        devolver "Rau no tiene un valor nulo: una variable siempre tiene un valor de su tipo"
     t = traduccion(palabra)
     si t == "":
         devolver ""
@@ -137,6 +139,17 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     fin = minimo(maximo(fin_error, ini), largo(cs))
     si empieza(mensaje, "carácter inesperado `;`"):
         devolver "en Rau las líneas no terminan en `;`: quítalo"
+    si empieza(mensaje, "carácter inesperado `&`"):
+        devolver "en Rau, `&&` se escribe `y`"
+    si empieza(mensaje, "carácter inesperado `|`"):
+        devolver "en Rau, `||` se escribe `o`"
+    si empieza(mensaje, "carácter inesperado `!`"):
+        devolver "en Rau, `!` se escribe `no` (y «distinto de» es `!=`)"
+    si empieza(mensaje, "se esperaba una expresión"):
+        si ini >= 1 y cs[ini - 1] == 43 y ini < largo(cs) y cs[ini] == 43:
+            devolver "para sumar 1 a una variable se escribe `x += 1`"
+        si ini >= 2 y cs[ini - 1] == 45 y cs[ini - 2] == 45:
+            devolver "para restar 1 a una variable se escribe `x -= 1`"
     linea = ini
     mientras linea > 0 y cs[linea - 1] != 10:
         linea -= 1
@@ -169,3 +182,43 @@ func cuantos_de(n: entero, cosa: texto) -> texto:
     si largo(letras) > 0 y letras[largo(letras) - 1] == 114:
         devolver "{n} {cosa}es"
     devolver "{n} {cosa}s"
+
+# La función de Rau que hace lo que en otros lenguajes es un método o un campo (`lista.append`, `texto.length`).
+func funcion_de_miembro(nombre: texto) -> texto:
+    miembros = {
+        "length": "largo", "len": "largo", "size": "largo", "count": "largo", "largo": "largo", "longitud": "largo",
+        "append": "agregar", "push": "agregar", "add": "agregar", "agregar": "agregar", "añadir": "agregar",
+        "upper": "mayusculas", "toUpperCase": "mayusculas", "mayusculas": "mayusculas", "lower": "minusculas",
+        "toLowerCase": "minusculas", "minusculas": "minusculas", "strip": "recortar", "trim": "recortar",
+        "recortar": "recortar", "replace": "reemplazar", "reemplazar": "reemplazar", "split": "dividir",
+        "dividir": "dividir", "join": "unir", "unir": "unir", "sort": "ordenar", "ordenar": "ordenar",
+        "reverse": "invertir", "invertir": "invertir", "keys": "claves", "claves": "claves", "values": "valores",
+        "valores": "valores", "pop": "sacar", "sacar": "sacar", "contains": "contiene", "includes": "contiene",
+        "contiene": "contiene", "remove": "quitar", "quitar": "quitar"
+    }
+    si tiene(miembros, nombre):
+        devolver miembros[nombre]
+    devolver ""
+
+# La nota para `valor.nombre` cuando el valor no es una estructura.
+func nota_de_miembro(nombre: texto) -> texto:
+    f = funcion_de_miembro(nombre)
+    si f == "":
+        devolver "en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`"
+    resto = ""
+    si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar":
+        resto = ", ..."
+    devolver "en Rau se escribe `{f}(valor{resto})` en vez de `valor.{nombre}`"
+
+# Qué conversión hace falta cuando se esperaba un tipo básico y llega otro; vacío si no hay una directa.
+# Los tipos van como números: 2 entero, 3 decimal, 4 texto, 5 booleano (los de `tipos.rau`).
+func pista_de_conversion(esperado: entero, recibido: entero) -> texto:
+    si esperado == 2 y recibido == 3:
+        devolver "para quitarle los decimales usa `entero(...)`, o `redondear(...)` para redondearlo"
+    si esperado == 2 y recibido == 4:
+        devolver "para convertir el texto en número usa `entero(...)`"
+    si esperado == 3 y recibido == 4:
+        devolver "para convertir el texto en número usa `decimal(...)`"
+    si esperado == 4 y (recibido == 2 o recibido == 3 o recibido == 5):
+        devolver "para convertirlo en texto usa `texto(...)`, o insértalo en un texto: `\"{{valor}}\"`"
+    devolver ""

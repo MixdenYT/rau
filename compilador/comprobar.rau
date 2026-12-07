@@ -297,7 +297,14 @@ func a_texto_si_enum(c: Comprobador, h: entero, t: entero) -> entero:
     devolver h
 
 func tipos_incompatibles(c: Comprobador, de: entero, a: entero, n: entero, contexto: texto):
-    informar_en(c, "tipos incompatibles", n, "se esperaba {nombre_tipo(c, a)}, pero esto es {nombre_tipo(c, de)}", contexto)
+    nota = contexto
+    pista = pista_de_conversion(a, de)
+    si pista != "":
+        si contexto == "":
+            nota = pista
+        sino:
+            nota = "{contexto}; {pista}"
+    informar_en(c, "tipos incompatibles", n, "se esperaba {nombre_tipo(c, a)}, pero esto es {nombre_tipo(c, de)}", nota)
 
 # ---------- Expresiones ----------
 
@@ -655,7 +662,8 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si ext_de(c, nombre) >= 0:
         h = un_argumento(c, nombre, e, amb)
         si c.t != T_ENTERO y c.t != T_ERROR:
-            tipos_incompatibles(c, c.t, T_ENTERO, ar.listas[args + 1], "`{nombre}(...)` recibe un manejador (`entero`)")
+            # (Sin la pista de conversión: un manejador no sale de convertir nada.)
+            informar_en(c, "tipos incompatibles", ar.listas[args + 1], "se esperaba entero, pero esto es {nombre_tipo(c, c.t)}", "`{nombre}(...)` recibe un manejador (`entero`)")
         c.t = ext_de(c, nombre)
         devolver h
     i_estr = estr_de(c, nombre)
@@ -915,7 +923,7 @@ func c_campo(c: Comprobador, obj: entero, nombre_n: entero, amb: Ambito) -> ente
         c.contenedor = to
         devolver ho
     si c.tipos.estr[to] < 0:
-        informar_en(c, "solo las estructuras tienen campos, y esto es {nombre_tipo(c, to)}", obj, "no tiene campos", "")
+        informar_en(c, "solo las estructuras tienen campos, y esto es {nombre_tipo(c, to)}", obj, "no tiene campos", nota_de_miembro(texto_de_nodo(c.ar, nombre_n)))
         devolver -1
     est = c.estructuras[c.tipos.estr[to]]
     si largo(est.variantes) > 0:
@@ -1056,7 +1064,7 @@ func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si c.tipos.base[to] != -1:
         devolver metodo_externo(c, ho, to, e, amb)
     si c.tipos.estr[to] < 0:
-        informar_en(c, "solo las estructuras tienen métodos, y esto es {nombre_tipo(c, to)}", objeto, "no tiene métodos", "")
+        informar_en(c, "solo las estructuras tienen métodos, y esto es {nombre_tipo(c, to)}", objeto, "no tiene métodos", nota_de_miembro(texto_de_nodo(ar, nombre_n)))
         devolver c_error(c)
     est = c.estructuras[c.tipos.estr[to]]
     nombre = texto_de_nodo(ar, nombre_n)

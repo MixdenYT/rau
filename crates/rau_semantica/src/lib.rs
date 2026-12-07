@@ -731,7 +731,16 @@ impl Comprobador {
         } else if de == Tipo::Entero && a == Tipo::Decimal {
             entero_a_decimal(e)
         } else {
-            self.error(Diagnostico::new("tipos incompatibles", span.clone(), format!("se esperaba {a}, pero esto es {de}")).con_nota(contexto()));
+            let numero = |t: Tipo| match t {
+                Tipo::Entero => 2,
+                Tipo::Decimal => 3,
+                Tipo::Texto => 4,
+                Tipo::Booleano => 5,
+                _ => 0,
+            };
+            let (contexto, pista) = (contexto(), pistas::pista_de_conversion(numero(a), numero(de)));
+            let nota = if pista.is_empty() { contexto } else if contexto.is_empty() { pista.to_string() } else { format!("{contexto}; {pista}") };
+            self.error(Diagnostico::new("tipos incompatibles", span.clone(), format!("se esperaba {a}, pero esto es {de}")).con_nota(nota));
             e
         }
     }
@@ -1331,7 +1340,7 @@ impl Comprobador {
             return Some(Acceso::Propiedad(ho, to, leer, poner, tp));
         }
         let Tipo::Estructura(estr) = to else {
-            self.error(Diagnostico::new(format!("solo las estructuras tienen campos, y esto es {to}"), obj.span.clone(), "no tiene campos"));
+            self.error(Diagnostico::new(format!("solo las estructuras tienen campos, y esto es {to}"), obj.span.clone(), "no tiene campos").con_nota(pistas::nota_de_miembro(nombre)));
             return None;
         };
         if self.estructuras[estr].con_datos() {
@@ -1920,7 +1929,7 @@ impl Comprobador {
                     return self.metodo_externo(ho, t, nombre, nombre_span, args, &e.span, amb);
                 }
                 let Tipo::Estructura(estr) = to else {
-                    self.error(Diagnostico::new(format!("solo las estructuras tienen métodos, y esto es {to}"), objeto.span.clone(), "no tiene métodos"));
+                    self.error(Diagnostico::new(format!("solo las estructuras tienen métodos, y esto es {to}"), objeto.span.clone(), "no tiene métodos").con_nota(pistas::nota_de_miembro(nombre)));
                     return error;
                 };
                 if self.estructuras[estr].con_datos() {
