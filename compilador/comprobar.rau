@@ -2077,8 +2077,8 @@ func c_global(c: Comprobador, k: entero, amb: Ambito) -> entero:
     ar = c.ar
     nombre = texto_de_nodo(ar, ar.a[k])
     si es_integrado(c, nombre):
+        # Se declara igualmente: así sus usos no dan, además, «la variable no está definida».
         informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "")
-        devolver -1
     si tiene(c.globales, nombre) o tiene(c.const_valor, nombre) o estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o tiene(c.firmas, nombre):
         informar_en(c, "`{nombre}` ya está definido", ar.a[k], "nombre repetido", "")
         devolver -1

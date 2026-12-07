@@ -9360,3 +9360,18 @@ error: tipos incompatibles
    |              ^^^ se esperaba entero, pero esto es texto
    = ayuda: `Nodo(...)` recibe un manejador (`entero`)
 18 errores encontrados
+=== caso 552
+global raiz = ""
+
+func f() -> texto:
+    raiz = "a"
+    devolver raiz + "/x"
+
+imprimir(f(), raiz)
+=== diagnostico
+error: `raiz` es un nombre integrado
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | global raiz = ""
+  |        ^^^^ elige otro nombre
+1 error encontrado

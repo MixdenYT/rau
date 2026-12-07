@@ -545,8 +545,8 @@ impl Comprobador {
     fn global(&mut self, k: &ast::Constante, amb: &mut Ambito) -> Option<Sent> {
         let nombre = k.nombre.as_str();
         if INTEGRADAS.contains(&nombre) || TIPOS_INTEGRADOS.contains(&nombre) {
+            // Se declara igualmente: así sus usos no dan, además, «la variable no está definida».
             self.error(Diagnostico::new(format!("`{nombre}` es un nombre integrado"), k.nombre_span.clone(), "elige otro nombre"));
-            return None;
         }
         if self.globales.contains_key(nombre) || self.consts.contains_key(nombre) || self.estructuras.contains_key(nombre) || self.enums.contains_key(nombre) || self.firmas.contains_key(nombre) {
             self.error(Diagnostico::new(format!("`{nombre}` ya está definido"), k.nombre_span.clone(), "nombre repetido"));
