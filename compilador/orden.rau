@@ -36,8 +36,9 @@ func mostrar_ayuda():
     imprimir("                                             `argumentos_del_programa()`)")
     imprimir("    rau ejecutar <archivo.rau> [argumentos]  Ejecuta un programa")
     imprimir("    rau comprobar <archivo.rau>              Solo comprueba sintaxis y tipos")
-    imprimir("    rau probar <archivo.rau>                 Ejecuta sus pruebas: las funciones `prueba_...()`, que")
-    imprimir("                                             comprueban con `afirmar(condición, mensaje)`")
+    imprimir("    rau probar <archivo.rau> [texto]         Ejecuta sus pruebas: las funciones `prueba_...()`, que")
+    imprimir("                                             comprueban con `afirmar(condición, mensaje)`; con un texto,")
+    imprimir("                                             solo las que lo llevan en el nombre")
     imprimir("    rau compilar <archivo.rau> [-o salida]   Genera un ejecutable de código máquina (de Windows si la salida")
     imprimir("                                             acaba en .exe; si no se indica, el del sistema en el que estás)")
     imprimir("    rau wasm <archivo.rau> [-o carpeta]      Compila a WebAssembly (para el navegador, Node o Falcon Engine)")
@@ -274,7 +275,7 @@ func pruebas_de(fuente: texto) -> lista[texto]:
 
 # `rau probar archivo.rau`: ejecuta cada prueba del programa, una a una (cada una en su propia ejecución, así que
 # un error en una no para las demás), y dice cuáles pasan. Devuelve con qué código hay que salir.
-func probar_archivo(ruta: texto) -> entero:
+func probar_archivo(ruta: texto, filtro: texto) -> entero:
     si en_windows():
         imprimir_error("error: en Windows esta orden todavía no sabe ejecutar un programa directamente, así que tampoco sus pruebas")
         devolver 2
@@ -289,6 +290,16 @@ func probar_archivo(ruta: texto) -> entero:
         imprimir_error("      func prueba_suma():")
         imprimir_error("          afirmar(2 + 2 == 4, \"la suma\")")
         devolver 1
+    si filtro != "":
+        elegidas: lista[texto] = []
+        para nombre en nombres:
+            si contiene(nombre, filtro):
+                agregar(elegidas, nombre)
+        si largo(elegidas) == 0:
+            imprimir_error("error: ninguna prueba de `{ruta}` lleva `{filtro}` en el nombre")
+            imprimir_error("  nota: sus pruebas son: {unir(nombres, ", ")}")
+            devolver 1
+        nombres = elegidas
     # El programa, con la elección de la prueba al final: se compila una sola vez.
     anadido = "\nrau_prueba_elegida = argumentos_del_programa()\n"
     para nombre en nombres:
@@ -405,7 +416,9 @@ sino si orden == "ejecutar" y largo(args) >= 2:
 sino si es_programa(orden):
     salir(ejecutar_archivo(orden, resto(args, 1), con_tiempo))
 sino si orden == "probar" y largo(args) == 2:
-    salir(probar_archivo(args[1]))
+    salir(probar_archivo(args[1], ""))
+sino si orden == "probar" y largo(args) == 3:
+    salir(probar_archivo(args[1], args[2]))
 sino si orden == "comprobar" y largo(args) == 2:
     si comprobar_archivo(args[1]).bien:
         imprimir("✔ `{args[1]}` no tiene errores")

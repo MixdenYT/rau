@@ -466,7 +466,7 @@ func prueba_mitad_de_un_par():
 1 prueba, y pasa
 ```
 
-Si una falla, se ve su error (el mensaje de `afirmar`, o cualquier otro error de ejecución, con su línea) y las demás siguen: cada prueba se ejecuta por separado. La orden acaba con el código 1 si alguna falla, así que sirve en un script o en la integración continua. El código suelto del archivo se ejecuta antes de cada prueba, así que lo habitual es tener las pruebas en un archivo aparte que importa lo que prueba. Hay un ejemplo en [`ejemplos/pruebas.rau`](../ejemplos/pruebas.rau).
+Si una falla, se ve su error (el mensaje de `afirmar`, o cualquier otro error de ejecución, con su línea) y las demás siguen: cada prueba se ejecuta por separado. La orden acaba con el código 1 si alguna falla, así que sirve en un script o en la integración continua. El código suelto del archivo se ejecuta antes de cada prueba, así que lo habitual es tener las pruebas en un archivo aparte que importa lo que prueba. Con un texto detrás, `rau probar programa.rau mitad`, solo se ejecutan las pruebas que lo llevan en el nombre. Hay un ejemplo en [`ejemplos/pruebas.rau`](../ejemplos/pruebas.rau).
 
 ## Formato del código
 
