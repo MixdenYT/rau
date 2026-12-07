@@ -1,6 +1,5 @@
 # `http_obtener` y `http_pedir` en los ejecutables de Linux: la petición la hace el `curl` del sistema (como
-# `rau instalar` usa `git`), que es quien sabe de TLS, de certificados y de proxies. Devuelven lo mismo que con el
-# runtime de Rust (`crates/rau_runtime/src/biblioteca.rs`): el cuerpo de la respuesta, o el texto vacío si algo no es
+# `rau instalar` usa `git`), que es quien sabe de TLS, de certificados y de proxies. Devuelven el cuerpo de la respuesta, o el texto vacío si algo no es
 # válido o no se puede (sin red, sin `curl`, más de 1 MiB, un cuerpo que no es UTF-8…).
 #
 # A `curl` no se le pasa nada por la línea de órdenes (cualquiera la ve con `ps`, y las cabeceras suelen llevar

@@ -3,7 +3,7 @@
 #
 #     rau pruebas/red.rau [rau]        (por defecto, target/rau-propio/rau)
 #
-# Necesita `sh` para lanzar el servidor en segundo plano y `curl`, que es con lo que piden las `rau` sin Rust.
+# Necesita `sh` para lanzar el servidor en segundo plano y `curl`, que es con lo que piden los programas de Rau en Linux.
 
 const CARPETA = "target/pruebas_red"
 

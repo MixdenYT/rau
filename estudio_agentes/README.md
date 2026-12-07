@@ -48,12 +48,12 @@ Dockerfile          para Railway o cualquier plataforma con contenedores
 
 ## Ejecutarlo en tu PC
 
-Desde esta carpeta, con Rau compilado (`cargo build --release` en la raíz):
+Desde esta carpeta, con Rau construido (`sh herramientas/construir.sh` en la raíz):
 
 ```bash
 mkdir datos
-NUMERO=0 ../target/release/rau trabajador.rau &    # uno o más trabajadores (NUMERO = 0, 1, 2...)
-TRABAJADORES=1 ../target/release/rau servidor.rau  # http://localhost:8080
+NUMERO=0 ../target/rau-propio/rau trabajador.rau &    # uno o más trabajadores (NUMERO = 0, 1, 2...)
+TRABAJADORES=1 ../target/rau-propio/rau servidor.rau  # http://localhost:8080
 ```
 
 O con los ejecutables compilados: `rau compilar servidor.rau -o servidor`, `rau compilar trabajador.rau -o trabajador` y `sh arrancar.sh`.

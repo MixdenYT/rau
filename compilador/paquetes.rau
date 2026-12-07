@@ -6,7 +6,7 @@
 #
 # Con eso, `importar mates.vectores` carga `vectores.rau` de la carpeta de `mates`. Las dependencias por git se
 # descargan con `rau instalar` en `.rau/paquetes/<nombre>`. No hay registro central: cada dependencia es una carpeta
-# con archivos `.rau`. (Lo mismo que hace `crates/rau_paquetes` en la orden de Rust.)
+# con archivos `.rau`.
 
 estructura Manifiesto:
     # ¿Se encontró un `rau.toml`? Y si no se pudo entender, por qué.

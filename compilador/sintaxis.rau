@@ -135,7 +135,7 @@ func simbolo_de(t: Tok) -> texto:
             devolver texto_de_bytes(nombre, 6, largo(nombre))
 
 # Un decimal como aparece en los mensajes: `1` y no `1.0`.
-# shortcut: con exponente (1e+30) no se escribe igual que en el compilador en Rust; igualarlo si ese mensaje importa.
+# shortcut: con exponente (1e+30) se escribe en esa forma, no con todas sus cifras.
 func decimal_corto(x: decimal) -> texto:
     s = bytes(texto(x))
     n = largo(s)

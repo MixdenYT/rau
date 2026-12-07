@@ -20,11 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked -p rau_cli
       - name: Generar el sitio (falla si hay enlaces internos rotos)
-        run: ./target/release/rau web/construir.rau web/sitio
+        run: semilla/rau-linux-x86_64 web/construir.rau web/sitio
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/sitio

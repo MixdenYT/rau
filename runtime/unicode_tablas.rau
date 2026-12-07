@@ -1,4 +1,4 @@
-# Generado por `herramientas/tablas_unicode.rs` (no tocar a mano): las tablas de Unicode de la biblioteca de Rust.
+# Las tablas de Unicode (generadas: no tocar a mano).
 # Cada número va en 4 letras; `unicode.rau` dice cómo se leen.
 
 # Tramos de caracteres que son letras.

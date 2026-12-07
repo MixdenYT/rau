@@ -1,6 +1,6 @@
 #!/bin/sh
-# Instala la orden `rau` sin compilar nada: descarga de la última publicación el ejecutable escrito en Rau y
-# compilado por sí mismo (un solo archivo de unos 3 MB, sin dependencias) y lo deja en ~/.local/bin.
+# Instala la orden `rau` sin compilar nada: descarga de la última publicación el ejecutable (escrito en Rau y
+# compilado por sí mismo: un solo archivo de unos 3 MB, sin dependencias) y lo deja en ~/.local/bin.
 #
 #     curl -fsSL https://raw.githubusercontent.com/MixdenYT/rau/main/instalar.sh | sh
 #
@@ -10,9 +10,9 @@ set -eu
 repositorio="MixdenYT/rau"
 destino="${RAU_DESTINO:-$HOME/.local/bin}"
 case "$(uname -s) $(uname -m)" in
-    "Linux x86_64" | "Linux amd64") archivo=rau-propio-linux-x86_64 ;;
+    "Linux x86_64" | "Linux amd64") archivo=rau-linux-x86_64 ;;
     *)
-        echo "error: por ahora este instalador solo tiene la rau sin Rust de Linux x86-64." >&2
+        echo "error: por ahora este instalador solo tiene la rau de Linux x86-64." >&2
         echo "Para $(uname -s) $(uname -m) descarga el paquete de https://github.com/$repositorio/releases" >&2
         exit 1
         ;;

@@ -22,7 +22,7 @@ sobre todo el arranque. Aquí, dos medidas:
 import ctypes, os, shutil, statistics, struct, subprocess, sys, tempfile
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RUNTIME = os.path.join(RAIZ, "crates/rau_wasm/runtime/rau_runtime.wasm")
+RUNTIME = os.path.join(RAIZ, "runtime/wasm/rau_runtime.wasm")
 VECES = int(os.environ.get("VECES", "21"))
 # El último núcleo: el primero suele llevar más interrupciones del sistema.
 NUCLEO = max(os.sched_getaffinity(0))
@@ -30,8 +30,9 @@ NUCLEO = max(os.sched_getaffinity(0))
 
 def construir(nombres, carpeta):
     """Los ejecutables de Rau (código máquina propio) y de Rust de cada benchmark, más los dos vacíos."""
-    subprocess.run(["cargo", "build", "--release", "-q", "-p", "rau_cli"], cwd=RAIZ, check=True)
-    rau = os.path.join(RAIZ, "target/release/rau")
+    rau = os.environ.get("RAU", os.path.join(RAIZ, "target/rau-propio/rau"))
+    if not os.path.exists(rau):
+        raise SystemExit(f"falta {rau}: hazla con herramientas/construir.sh")
     ordenes = [f"runtime {RUNTIME}"]
     vacio_rau = os.path.join(carpeta, "vacio.rau")
     with open(vacio_rau, "w") as f:

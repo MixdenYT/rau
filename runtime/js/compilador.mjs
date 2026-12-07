@@ -8,17 +8,15 @@
 //   if (!r.ok) mostrar(r.errores);           // [{ archivo, linea, columna, linea_fin, columna_fin, mensaje, nota, ... }]
 //   else await cargar(r.modulo, { runtime: rau.runtime, ... });
 //
-// El compilador puede ser cualquiera de los dos, que hacen lo mismo y dan los mismos módulos byte a byte:
-//   - `rau_compilador.wasm`: el escrito en Rau (`compilador/web.rau`, con `herramientas/compilador-rau.sh`). No
-//     necesita Rust para nada.
-//   - `rau_web.wasm`: el de referencia, escrito en Rust (`crates/rau_web`, con `herramientas/compilador-wasm.sh`).
+// El compilador es `rau_compilador.wasm`: el escrito en Rau (`compilador/web.rau`), compilado a WebAssembly por sí
+// mismo con `herramientas/compilador-rau.sh`.
 
 import { cargar } from './rau.mjs';
 
-/** Instancia el compilador (los bytes de `rau_compilador.wasm` o de `rau_web.wasm`, o el módulo ya compilado). */
+/** Instancia el compilador (los bytes de `rau_compilador.wasm`, o el módulo ya compilado). */
 export async function crearCompilador(bytes) {
   const modulo = bytes instanceof WebAssembly.Module ? bytes : await WebAssembly.compile(bytes);
-  return WebAssembly.Module.exports(modulo).some((e) => e.name === 'rau_web_compilar') ? deRust(modulo) : deRau(modulo);
+  return deRau(modulo);
 }
 
 /**
@@ -77,42 +75,6 @@ async function deRau(modulo) {
       } catch (e) {
         return { ok: false, texto: e.message };
       }
-    },
-  };
-}
-
-/** El compilador de referencia, escrito en Rust (`rau_web.wasm`). */
-async function deRust(modulo) {
-  // El compilador lleva dentro el runtime (que importa estas dos funciones), pero no las usa para compilar.
-  const instance = await WebAssembly.instantiate(modulo, { anfitrion: { escribir: () => {}, ahora: () => 0 } });
-  const x = instance.exports;
-  const codificador = new TextEncoder();
-  const decodificador = new TextDecoder();
-  const copiar = (p, n) => new Uint8Array(x.memory.buffer, p, n).slice();
-  const texto = () => decodificador.decode(copiar(x.rau_web_texto_puntero(), x.rau_web_texto_largo()));
-  const conEntrada = (cadena, f) => {
-    const bytes = codificador.encode(cadena);
-    const p = x.rau_web_reservar(bytes.length);
-    new Uint8Array(x.memory.buffer, p, bytes.length).set(bytes);
-    try { return f(p, bytes.length); } finally { x.rau_web_liberar(p, bytes.length); }
-  };
-  return {
-    /** Bytes de `rau_runtime.wasm`, para `cargar(modulo, { runtime })`. */
-    runtime: copiar(x.rau_web_runtime_puntero(), x.rau_web_runtime_largo()),
-    /**
-     * Compila varios archivos (clave y texto) como un solo programa.
-     * @returns {{ ok: boolean, errores: object[], archivos: {clave: string, base: number}[], modulo: Uint8Array | null }}
-     */
-    compilar(archivos) {
-      const ok = conEntrada(JSON.stringify({ archivos }), (p, n) => x.rau_web_compilar(p, n));
-      const r = JSON.parse(texto());
-      r.modulo = ok ? copiar(x.rau_web_modulo_puntero(), x.rau_web_modulo_largo()) : null;
-      return r;
-    },
-    /** Da formato a un archivo: `{ ok, texto }` (si no es válido, `texto` es el error). */
-    formatear(codigo) {
-      const ok = conEntrada(codigo, (p, n) => x.rau_web_formatear(p, n));
-      return { ok: ok === 1, texto: texto() };
     },
   };
 }

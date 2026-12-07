@@ -1,5 +1,4 @@
-# Optimizaciones sobre la HIR, antes de generar código. Son las de `crates/rau_semantica/src/optimizar.rs`, y dan
-# exactamente la misma HIR:
+# Optimizaciones sobre la HIR, antes de generar código:
 #
 # - Plegado de constantes: `2 * 3 + 1` pasa a `7`, `"a" + "b"` a `"ab"`, `no falso` a `verdadero`...
 # - Código muerto: `si verdadero` se queda con su rama, `mientras falso` desaparece y lo que sigue a un

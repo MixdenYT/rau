@@ -1,18 +1,16 @@
 # Estudio de agentes: construye Rau, compila el servidor, el trabajador y el gitero a ejecutables y los sirve con la web.
 # Se construye desde la raíz del repositorio:  docker build -f estudio_agentes/Dockerfile -t estudio .
 # En Railway: variable RAILWAY_DOCKERFILE_PATH=estudio_agentes/Dockerfile y un volumen montado en /data.
-# (Sin compilar Rust, cuando haya una publicación con `rau-propio-linux-x86_64`: en esta primera etapa basta una
-# `debian:bookworm-slim` con curl, `RAU_DESTINO=/usr/local/bin sh instalar.sh` y las mismas tres órdenes
-# `rau compilar`; ver `sitio_mixden/Dockerfile.sin-rust`.)
-FROM rust:slim-bookworm AS construir
+# No hay que instalar nada para construir: la `rau` de partida del repositorio (`semilla/`) rehace la orden.
+FROM debian:bookworm-slim AS construir
 WORKDIR /rau
 COPY . .
-RUN cargo build --release -p rau_cli \
+RUN sh herramientas/construir.sh \
     && mkdir -p /estudio \
     && cd estudio_agentes \
-    && ../target/release/rau compilar servidor.rau -o /estudio/servidor \
-    && ../target/release/rau compilar trabajador.rau -o /estudio/trabajador \
-    && ../target/release/rau compilar gitero.rau -o /estudio/gitero
+    && ../target/rau-propio/rau compilar servidor.rau -o /estudio/servidor \
+    && ../target/rau-propio/rau compilar trabajador.rau -o /estudio/trabajador \
+    && ../target/rau-propio/rau compilar gitero.rau -o /estudio/gitero
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl jq procps zstd \

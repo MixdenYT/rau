@@ -1,13 +1,12 @@
 #!/bin/sh
-# Rehace todo lo que se genera, en orden, después de cambiar el runtime o el compilador:
-# el código de sistema de Linux (si hay `as`), el runtime de referencia (Rust → WebAssembly), el runtime en Rau,
-# y la orden `rau` sin Rust (el punto fijo).
+# Rehace todo lo que se genera, en orden, después de cambiar el runtime o el compilador: el runtime y la orden
+# `rau` (el punto fijo), el código de sistema de Linux (si hay `as`) y el compilador para JavaScript.
 set -e
 cd "$(dirname "$0")/.."
-cargo build --release -q -p rau_cli
+sh herramientas/construir.sh
 if command -v as >/dev/null && [ "$(uname -s)" = Linux ]; then
-    RAU=./target/release/rau sh herramientas/sistema-linux.sh > /dev/null
+    sh herramientas/sistema-linux.sh > /dev/null
+    # Si el código de sistema cambió, la orden se rehace con él dentro.
+    git diff --quiet -- compilador/nativo.rau 2>/dev/null || sh herramientas/construir.sh
 fi
-sh herramientas/runtime-wasm.sh
-sh herramientas/runtime-rau.sh
-sh herramientas/rau-propio.sh
+sh herramientas/compilador-rau.sh

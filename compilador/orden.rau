@@ -1,6 +1,5 @@
-# La orden `rau` escrita en Rau: lo mismo que `crates/rau_cli` (la de Rust), pero hecha solo con el compilador de
-# esta carpeta. Compilada a código máquina por sí misma (`herramientas/rau-propio.sh`) es un `rau` que no necesita
-# Rust ni nada más: lleva dentro el runtime (`runtime_incrustado.rau`) y escribe ejecutables sin enlazador.
+# La orden `rau`, escrita en Rau y hecha solo con el compilador de esta carpeta. Se compila a código máquina a sí
+# misma (`herramientas/construir.sh`) y no necesita nada más: lleva dentro el runtime (`runtime_incrustado.rau`) y escribe ejecutables sin enlazador.
 #
 #     rau programa.rau [argumentos]       ejecuta un programa (lo compila a un ejecutable temporal y lo lanza)
 #     rau comprobar programa.rau          comprueba sintaxis y tipos
@@ -30,7 +29,7 @@ const VERSION = "0.4.0"
 
 func mostrar_ayuda():
     imprimir("Rau — un lenguaje de programación en español, con sintaxis tipo Python y tipos estáticos.")
-    imprimir("Esta orden `rau` está escrita en Rau y compilada por sí misma: no necesita Rust.")
+    imprimir("Esta orden `rau` está escrita en Rau y compilada por sí misma.")
     imprimir("")
     imprimir("USO:")
     imprimir("    rau <archivo.rau> [argumentos]           Ejecuta un programa (lo de detrás lo recibe con")
@@ -65,7 +64,7 @@ func caracteres(letras: lista[entero], desde: entero, hasta: entero) -> entero:
             n += 1
     devolver n
 
-# Muestra un error con su archivo, su línea y el código subrayado, como la orden de Rust.
+# Muestra un error con su archivo, su línea y el código subrayado.
 func mostrar_error(d: Diagnostico, fs: Fuentes):
     mostrar_como("error", d, fs)
 

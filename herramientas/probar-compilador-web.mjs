@@ -1,33 +1,23 @@
 // Prueba el compilador de Rau para JavaScript escrito en Rau (`compilador/web.rau`, hecho con
-// `herramientas/compilador-rau.sh`) a través de `crates/rau_wasm/js/compilador.mjs`: compila proyectos de varios
-// archivos, sitúa los errores, da formato y ejecuta lo compilado. Si también está el de referencia en Rust
-// (`target/rau_web.wasm`, de `herramientas/compilador-wasm.sh`), comprueba que los dos dan lo mismo: los mismos
-// módulos byte a byte y los mismos errores.
+// `herramientas/compilador-rau.sh`) a través de `runtime/js/compilador.mjs`: compila proyectos de varios
+// archivos, sitúa los errores, da formato y ejecuta lo compilado.
 //
-// Uso: node herramientas/probar-compilador-web.mjs [rau_compilador.wasm] [rau_web.wasm]
+// Uso: node herramientas/probar-compilador-web.mjs [rau_compilador.wasm]
 import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { crearCompilador, situar } from '../crates/rau_wasm/js/compilador.mjs';
-import { cargar } from '../crates/rau_wasm/js/rau.mjs';
+import { crearCompilador, situar } from '../runtime/js/compilador.mjs';
+import { cargar } from '../runtime/js/rau.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const rutaRau = process.argv[2] ?? join(raiz, 'target/rau_compilador.wasm');
-const rutaRust = process.argv[3] ?? join(raiz, 'target/rau_web.wasm');
 if (!existsSync(rutaRau)) {
   console.error(`no está ${rutaRau}: hazlo con herramientas/compilador-rau.sh`);
   process.exit(2);
 }
 const enRau = await crearCompilador(await readFile(rutaRau));
-let enRust = existsSync(rutaRust) ? await crearCompilador(await readFile(rutaRust)) : null;
-// Un `rau_web.wasm` de antes de cambiar el runtime o el compilador no sirve para comparar: se avisa y se sigue sin él.
 const iguales = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-let aviso = '';
-if (enRust && !iguales(enRau.runtime, enRust.runtime)) {
-  enRust = null;
-  aviso = ` (${rutaRust} lleva otro runtime: no se compara con él; rehazlo con herramientas/compilador-wasm.sh)`;
-}
 
 let pruebas = 0;
 const fallos = [];
@@ -35,16 +25,7 @@ const comprobar = (nombre, condicion, detalle = '') => {
   pruebas++;
   if (!condicion) fallos.push(`${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
-/** Compila con el compilador en Rau y, si está el de Rust, comprueba que da lo mismo. */
-const compilar = (nombre, archivos) => {
-  const r = enRau.compilar(archivos);
-  if (enRust) {
-    const s = enRust.compilar(archivos);
-    comprobar(`${nombre}: mismos errores y archivos que el de Rust`, JSON.stringify({ ...r, modulo: null }, Object.keys(r.errores[0] ?? {}).concat(['ok', 'errores', 'archivos', 'clave', 'base']).sort()) === JSON.stringify({ ...s, modulo: null }, Object.keys(r.errores[0] ?? {}).concat(['ok', 'errores', 'archivos', 'clave', 'base']).sort()), `\n  Rau:  ${JSON.stringify({ ...r, modulo: null })}\n  Rust: ${JSON.stringify({ ...s, modulo: null })}`);
-    comprobar(`${nombre}: mismo módulo que el de Rust`, (r.modulo === null) === (s.modulo === null) && (r.modulo === null || iguales(r.modulo, s.modulo)));
-  }
-  return r;
-};
+const compilar = (nombre, archivos) => enRau.compilar(archivos);
 
 comprobar('el runtime es un módulo de WebAssembly', WebAssembly.validate(enRau.runtime));
 
@@ -153,10 +134,6 @@ comprobar('después de los errores compila igual', otraVez.ok && iguales(otraVez
 // Dar formato.
 for (const [nombre, codigo] of [['desordenado', 'func  f( a:entero,b:entero )->entero:\n    devolver a+b\n\n\n\n\nx=f(1,2)\n'], ['con un error', 'func f(:\n'], ['vacío', '']]) {
   const f = enRau.formatear(codigo);
-  if (enRust) {
-    const g = enRust.formatear(codigo);
-    comprobar(`formato de un texto ${nombre}: igual que el de Rust`, f.ok === g.ok && f.texto === g.texto, `\n  Rau:  ${JSON.stringify(f)}\n  Rust: ${JSON.stringify(g)}`);
-  }
   comprobar(`formato de un texto ${nombre}`, f.ok === (nombre !== 'con un error') && (f.ok || f.texto !== ''), JSON.stringify(f));
 }
 
@@ -184,4 +161,4 @@ if (fallos.length > 0) {
   console.error(`${fallos.length} de ${pruebas} comprobaciones fallaron`);
   process.exit(1);
 }
-console.log(`✔ ${pruebas} comprobaciones${enRust ? ', iguales que el compilador en Rust' : aviso || ' (sin el compilador en Rust para comparar)'}; el compilador (${modulos.length} módulos) en ${Math.round(tardo)} ms`);
+console.log(`✔ ${pruebas} comprobaciones; el compilador (${modulos.length} módulos) en ${Math.round(tardo)} ms`);

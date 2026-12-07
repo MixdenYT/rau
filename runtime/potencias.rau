@@ -1,6 +1,6 @@
 # La potencia de decimales, `potencia(2.0, 0.5)`.
 #
-# Es la de fdlibm (la de Sun, la misma que usa el runtime de Rust en WebAssembly), cuenta por cuenta: da el mismo
+# Es la de fdlibm (la de Sun), cuenta por cuenta: da el mismo
 # resultado bit a bit. Calcula x^e como 2^(e × log2(x)), con el logaritmo y el producto en dos trozos (alto y bajo)
 # para no perder precisión. El exponente se llama `e` (en los libros, `y`).
 importar textos

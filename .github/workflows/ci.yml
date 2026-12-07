@@ -6,55 +6,64 @@ on:
   pull_request:
 
 jobs:
+  # Todo está escrito en Rau: la `rau` de partida del repositorio (`semilla/`) rehace el runtime y la orden, y la
+  # orden nueva se compila a sí misma igual byte a byte.
   pruebas:
-    name: Pruebas (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+    name: Construir y probar (Linux)
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release
-      - run: cargo test
-      - name: Ejecutar los ejemplos
-        shell: bash
+      - name: Construir rau con Rau
+        run: sh herramientas/construir.sh
+      - name: Lo generado que va en el repositorio está al día
+        run: git diff --exit-code -- runtime/wasm compilador/runtime_incrustado.rau
+      - name: Los ejemplos y el punto fijo
+        run: sh herramientas/probar-ejemplos.sh
+      - name: Casos del lenguaje
+        run: target/rau-propio/rau pruebas/probar.rau
+      - name: Diagnósticos
+        run: target/rau-propio/rau pruebas/probar.rau target/rau-propio/rau pruebas/diagnosticos.txt
+      - name: La red
+        run: target/rau-propio/rau pruebas/red.rau
+      - name: La documentación de las integradas
+        run: target/rau-propio/rau pruebas/documentacion.rau
+      - name: La orden rau, desde fuera
+        run: target/rau-propio/rau pruebas/orden.rau
+      - name: El servidor de lenguaje
+        run: target/rau-propio/rau pruebas/lsp.rau
+      - name: La web (y sus enlaces)
+        run: target/rau-propio/rau web/construir.rau target/pruebas_web
+      - name: El compilador para JavaScript
         run: |
-          for f in ejemplos/*.rau; do
-            [ "$f" = "ejemplos/errores.rau" ] && continue
-            # Los que llaman a DLL del sistema solo son ejecutables de Windows x64 (docs/NATIVO.md); el intérprete no los ejecuta.
-            grep -q '^externa "' "$f" && continue
-            echo "== $f" && ./target/release/rau "$f"
-          done
-      - name: Comprobar el formato de los ejemplos
-        shell: bash
-        run: |
-          for f in ejemplos/*.rau ejemplos/modulos/*.rau; do
-            [ "$f" = "ejemplos/errores.rau" ] && continue
-            ./target/release/rau formato "$f" --comprobar
-          done
-      - name: Compilar a ejecutable
-        shell: bash
-        run: |
-          ./target/release/rau compilar ejemplos/hola.rau -o hola_compilado
-          ./hola_compilado
-          # Un programa con módulos lleva todos sus archivos dentro del ejecutable
-          ./target/release/rau compilar ejemplos/importar.rau -o importar_compilado
-          mkdir sin_modulos && mv importar_compilado sin_modulos/ && ./sin_modulos/importar_compilado
+          sh herramientas/compilador-rau.sh
+          node herramientas/probar-compilador-web.mjs
+      - name: La rau de Windows, compilada desde Linux
+        run: target/rau-propio/rau compilar compilador/orden.rau -o rau.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rau-windows
+          path: rau.exe
 
-      # La orden `rau` escrita en Rau se rehace a sí misma, y a su runtime, sin Rust: tiene que salir lo mismo.
-      - name: Rehacer rau sin Rust
-        if: runner.os == 'Linux'
+  windows:
+    name: Probar (Windows)
+    needs: pruebas
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rau-windows
+      - name: Compilar y ejecutar un programa
+        shell: bash
         run: |
-          sh herramientas/rau-propio.sh
-          cp target/rau-propio/rau rau_con_rust
-          sh herramientas/sin-rust.sh
-          cmp rau_con_rust target/rau-propio/rau
-          git diff --exit-code -- crates/rau_wasm/runtime compilador/runtime_incrustado.rau
-      - name: Pruebas sin Rust
-        if: runner.os == 'Linux'
-        run: sh herramientas/probar-sin-rust.sh
+          ./rau.exe version
+          ./rau.exe compilar ejemplos/hola.rau -o hola.exe
+          ./hola.exe
+      - name: Se compila a sí misma igual byte a byte
+        shell: bash
+        run: |
+          ./rau.exe compilar compilador/orden.rau -o rau2.exe
+          cmp rau.exe rau2.exe
 
   tree-sitter:
     name: Gramática tree-sitter

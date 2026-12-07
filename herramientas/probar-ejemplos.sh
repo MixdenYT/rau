@@ -1,15 +1,16 @@
 #!/bin/sh
-# Prueba la orden `rau` escrita en Rau sin Rust: no hace falta más que ella (y `node`, si está, para WebAssembly).
+# Prueba la orden `rau` con los programas del repositorio: no hace falta más que ella (y `node`, si está, para
+# WebAssembly).
 #
 # - cada programa de `ejemplos/`, `bench/` y `bench/memoria/` escribe lo que dice `pruebas/esperado/`;
 # - los ejemplos están bien formateados, y `ejemplos/errores.rau` da sus 3 errores;
 # - compilados a WebAssembly escriben lo mismo (los que no usan el sistema);
 # - la orden se compila a sí misma y sale igual byte a byte.
 #
-# Uso: herramientas/probar-sin-rust.sh [rau]          (por defecto, target/rau-propio/rau)
-#      herramientas/probar-sin-rust.sh [rau] --guardar  apunta en `pruebas/esperado/` lo que escriben ahora
+# Uso: herramientas/probar-ejemplos.sh [rau]          (por defecto, target/rau-propio/rau)
+#      herramientas/probar-ejemplos.sh [rau] --guardar  apunta en `pruebas/esperado/` lo que escriben ahora
 #
-# (La batería completa, que compara con el compilador y el runtime de referencia, es `cargo test`.)
+# (La batería completa es `herramientas/probar-todo.sh`.)
 cd "$(dirname "$0")/.."
 case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN* | Windows_NT) ext=.exe ;;
@@ -24,7 +25,7 @@ for a in "$@"; do
     esac
 done
 if [ ! -x "$rau" ]; then
-    echo "error: no hay una rau en $rau (herramientas/sin-rust.sh o herramientas/rau-propio.sh la hacen)" >&2
+    echo "error: no hay una rau en $rau (herramientas/construir.sh la hace)" >&2
     exit 1
 fi
 tmp="${TMPDIR:-/tmp}/rau_probar_$$"

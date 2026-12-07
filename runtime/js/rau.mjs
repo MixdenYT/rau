@@ -21,7 +21,7 @@
 /** Disposición de memoria que da por supuesta el compilador (`rau_wasm::DISPOSICION`). */
 const DISPOSICION = 4 | 8 << 8 | 12 << 16 | 8 << 24;
 
-// Lo que acepta `str::parse::<f64>` de Rust (sin espacios: el runtime ya los quita).
+// Lo que se acepta como decimal (sin espacios: el runtime ya los quita).
 const DECIMAL = /^[+-]?(?:inf|infinity|nan|(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)$/i;
 /** Un decimal como lo escribe Rau (como `repr` de Python): `2.0`, `0.1`, `1e+16`, `1.5e-05`, `nan`, `inf`. */
 function decimalATexto(x) {
@@ -143,7 +143,7 @@ export async function cargar(programa, opciones = {}) {
   const delRuntime = {
     escribir: (p, n) => escribir(decodificador.decode(new Uint8Array(memoria.buffer, p, n), { stream: true })),
     ahora,
-    // El runtime «ligero» (ver rau_runtime/src/wasm.rs) deja a JavaScript lo que en Rust lleva tablas grandes:
+    // El runtime «ligero» deja a JavaScript lo que llevaría tablas grandes:
     // mayúsculas y minúsculas de Unicode (op 0 y 1) y el decimal `x` como texto (op 2). Devuelve `puntero << 32 | largo`.
     __rau_convertir: (op, p, n, x) => {
       const s = op === 2 ? decimalATexto(x) : textoDeMemoria(p, n);
@@ -153,7 +153,7 @@ export async function cargar(programa, opciones = {}) {
       new Uint8Array(memoria.buffer, destino, datos.length).set(datos);
       return (BigInt(destino) << 32n) | BigInt(datos.length);
     },
-    // Un decimal como lo lee Rust (`str::parse::<f64>`): 1 y el valor en `salida`, o 0 si el texto no es un decimal.
+    // Un decimal: 1 y el valor en `salida`, o 0 si el texto no es un decimal.
     __rau_a_decimal: (p, n, salida) => {
       const s = textoDeMemoria(p, n);
       if (!DECIMAL.test(s)) return 0;
@@ -163,7 +163,7 @@ export async function cargar(programa, opciones = {}) {
       return 1;
     },
   };
-  // El runtime de consola (característica `sistema`, ver rau_runtime/src/wasm.rs) pide aquí los archivos y la entrada.
+  // El runtime de consola (`runtime/runtime_sistema.rau`) pide aquí los archivos y la entrada.
   // Devuelve `puntero << 32 | largo` con los bytes leídos, 0 o 1, o todo unos si no se puede.
   const NO_SE_PUEDE = 0xffffffffffffffffn;
   delRuntime.__rau_sistema = (op, pRuta, nRuta, pDatos, nDatos) => {

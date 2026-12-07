@@ -1,7 +1,6 @@
 # La trigonometría en radianes: `sen`, `cos`, `tan`, `asen`, `acos`, `atan` y `atan2`.
 #
-# Es la de fdlibm tal como la tiene el crate `libm` de Rust (el que usan el JIT y el runtime de Rust), cuenta por
-# cuenta: da el mismo resultado bit a bit. Seno, coseno y tangente llevan el ángulo a [-π/4, π/4] restando un
+# Es la de fdlibm, cuenta por cuenta: da el mismo resultado bit a bit. Seno, coseno y tangente llevan el ángulo a [-π/4, π/4] restando un
 # múltiplo de π/2 (`reducir`, con π/2 partido en trozos para no perder precisión; los ángulos enormes, con los bits
 # de 2/π: `reducir_grande`) y allí usan polinomios (`seno_k`, `coseno_k`, `tangente_k`).
 importar decimales

@@ -2,10 +2,10 @@
 #
 # El módulo no lleva el runtime dentro: importa del runtime de Rau (`rau_runtime.wasm`) la memoria y las funciones
 # `rau_*`, y exporta `iniciar(ctx)`, que crea los literales de texto y los descriptores, y `principal(ctx)`, que
-# ejecuta el código de nivel superior. Es, byte a byte, lo mismo que genera `crates/rau_wasm`:
-# - los mismos valores (enteros, punteros y la «forma cruda» de 64 bits al cruzar funciones);
-# - el mismo conteo de referencias;
-# - las mismas comprobaciones (desbordamiento, división entre cero, índices, recursión), con su posición.
+# ejecuta el código de nivel superior. Lo que fija el formato:
+# - los valores (enteros, punteros y la «forma cruda» de 64 bits al cruzar funciones);
+# - el conteo de referencias;
+# - las comprobaciones (desbordamiento, división entre cero, índices, recursión), con su posición.
 #
 # Cada expresión deja su valor en una variable nueva de la función de WebAssembly; `g_expr` devuelve cuál.
 importar lexico

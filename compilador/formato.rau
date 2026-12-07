@@ -1,5 +1,4 @@
 # El formateador de `rau formato`, escrito en Rau: deja el código con el estilo de siempre sin cambiar lo que hace.
-# Hace lo mismo que el de Rust (`crates/rau_sintaxis/src/formato.rs`).
 #
 # Trabaja sobre las líneas del texto (así conserva los comentarios, que el árbol no guarda) y se apoya en los
 # tokens para saber qué es un texto, qué es una coma y qué líneas continúan dentro de unos paréntesis. Lo que

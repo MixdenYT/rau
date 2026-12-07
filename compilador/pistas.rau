@@ -1,5 +1,5 @@
 # Pistas para los errores más comunes: palabras de otros lenguajes, erratas en un nombre, símbolos que Rau no
-# usa. (Lo mismo que `crates/rau_sintaxis/src/pistas.rs`: los dos compiladores tienen que dar las mismas.)
+# usa.
 
 # Cómo se escribe en Rau una palabra que empieza una sentencia en otros lenguajes; vacío si no es ninguna.
 func traduccion_de_sentencia(palabra: texto) -> texto:

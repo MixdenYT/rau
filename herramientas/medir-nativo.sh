@@ -9,22 +9,23 @@ set -e
 cd "$(dirname "$0")/.."
 command -v valgrind >/dev/null || { echo "falta valgrind (callgrind cuenta las instrucciones)"; exit 2; }
 BASE=bench/nativo-base.txt
-R=crates/rau_wasm/runtime/rau_runtime.wasm
+R=runtime/wasm/rau_runtime.wasm
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
-cargo build --release -q -p rau_cli
+RAU=${RAU:-target/rau-propio/rau}
+[ -x "$RAU" ] || { echo "falta $RAU: hazla con herramientas/construir.sh"; exit 2; }
 
 # Cada benchmark, a WebAssembly (`rau wasm`) y de ahí a un ejecutable (el compilador en Rau, orden `nativo`).
 ordenes="runtime $R"
 nombres=""
 for f in bench/*.rau bench/memoria/*.rau; do
     n=$(echo "$f" | sed 's#^bench/##; s#/#_#; s#\.rau$##')
-    ./target/release/rau wasm "$f" -o "$T/w_$n" >/dev/null
+    "$RAU" wasm "$f" -o "$T/w_$n" >/dev/null
     ordenes="$ordenes
 nativo $T/w_$n/programa.wasm $R $T/$n"
     nombres="$nombres $n"
 done
-printf '%s\n' "$ordenes" | ./target/release/rau compilador/rau.rau | grep -v '^=== fin$' | grep -v '^hecho$' || true
+printf '%s\n' "$ordenes" | "$RAU" compilador/rau.rau | grep -v '^=== fin$' | grep -v '^hecho$' || true
 
 for n in $nombres; do
     chmod +x "$T/$n"
