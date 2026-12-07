@@ -723,6 +723,13 @@ estructura Traduccion:
     # código entonces: si no se ha escrito nada más, recortarlo a 32 bits sobra.
     limpio_pos: entero
     limpio_reg: entero
+    # La última comparación de dos registros (`cmp a, b`): dónde acababa el código tras ella, y dónde tras el
+    # `select` que la usó sin tocar ni las banderas ni a ni b. Si lo siguiente es esa misma comparación, sobra
+    # (dos `select` seguidos con la misma condición).
+    cmp_pos: entero
+    cmp_a: entero
+    cmp_b: entero
+    cmp_fin: entero
 
 # Dónde estaba cada cosa en un momento de la traducción.
 estructura Copia:
@@ -1726,7 +1733,21 @@ func comparar(t: Traduccion, w: entero, cc: entero):
     sino:
         si t.v_que[k] == EN_CONST:
             en_registro(t, k, rx, -1)
-        x_fuente(t, w, 59, rx, k)
+        ry = -1
+        si t.v_que[k] == EN_REG:
+            ry = t.v_dato[k]
+        sino si t.v_que[k] == EN_LOCAL y t.local_reg[t.v_dato[k]] >= 0 y xmm_de_entrada(t, k) < 0:
+            ry = t.local_reg[t.v_dato[k]]
+        si w == 1 y ry >= 0 y largo(t.c) == t.cmp_fin y t.cmp_a == rx y t.cmp_b == ry:
+            # La misma comparación de antes, con las banderas intactas.
+            pasar
+        sino:
+            x_fuente(t, w, 59, rx, k)
+        t.cmp_pos = -1
+        si w == 1 y ry >= 0:
+            t.cmp_pos = largo(t.c)
+            t.cmp_a = rx
+            t.cmp_b = ry
     soltar(t)
     soltar(t)
     empujar(t, EN_BANDERAS, cc)
@@ -8691,7 +8712,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     envueltas: lista[booleano] = []
     # Los registros para lo demás: los que no pueden ser fijos (una función no tiene por qué devolverlos como
     # estaban); rax, rcx y rdx, los últimos.
-    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1)
+    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1)
     para k en rango(16):
         agregar(t.reg_de, LIBRE)
     para k en rango(np + nl):
@@ -9304,6 +9325,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             soltar(t)
         sino si op == 27:
             # select: si la condición es cero, el segundo; cmov(contraria) primero, segundo
+            tras_cmp = largo(c) == t.cmp_pos
             cc = condicion(t)
             arriba = largo(t.v_que) - 1
             r = en_registro(t, arriba - 1, -1, -1)
@@ -9312,6 +9334,9 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             x_fuente(t, 1, 3904 + contraria(cc), r, arriba)
             soltar(t)
             t.cc_reg = -1
+            t.cmp_fin = -1
+            si tras_cmp y r != t.cmp_a y r != t.cmp_b:
+                t.cmp_fin = largo(c)
         sino si op == 32:
             indice = l_u(l)
             si t.es_constante[indice]:
