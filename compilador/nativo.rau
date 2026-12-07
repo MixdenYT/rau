@@ -3728,8 +3728,23 @@ func descontar_lecturas(t: Traduccion, patron: lista[entero], vars: lista[entero
 # ¿Es la entrada `k` de la pila el valor de la variable `i`?
 func es_la_variable(t: Traduccion, k: entero, i: entero) -> booleano:
     si t.v_que[k] == EN_LOCAL:
-        devolver t.v_dato[k] == i o t.copia_de[i] == t.v_dato[k] o t.alias_de[i] == t.v_dato[k]
+        si t.v_dato[k] == i o t.copia_de[i] == t.v_dato[k] o t.alias_de[i] == t.v_dato[k]:
+            devolver verdadero
+        # (Copias de copias: las dos son, al final, la misma variable.)
+        devolver variable_de_fondo(t, t.v_dato[k]) == variable_de_fondo(t, i)
     devolver t.v_que[k] == EN_CONST y t.es_constante[i] y t.constante[i] == t.v_dato[k]
+
+# La variable de la que `i` es copia o alias (o copia de una copia…); ella misma si no lo es.
+func variable_de_fondo(t: Traduccion, i: entero) -> entero:
+    r = i
+    para vuelta en rango(8):
+        si t.copia_de[r] >= 0:
+            r = t.copia_de[r]
+        sino si t.alias_de[r] >= 0:
+            r = t.alias_de[r]
+        sino:
+            devolver r
+    devolver r
 
 # Lo que escribe `generar` detrás de `i64.mul` para comprobar que no desbordó (las variables: a, b, el producto y
 # si desbordó).
@@ -6405,13 +6420,21 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
     pos = sin_bytes()
     ops = sin_bytes()
     var = sin_bytes()
+    # De cada salto (`br`, `br_if`), a cuántos bloques de distancia; -2 en un `br_table`; -1 en lo demás.
+    saltos = sin_bytes()
     mientras l.pos < fin:
         agregar(pos, l.pos)
         op = b[l.pos]
         agregar(ops, op)
+        agregar(saltos, -1)
         l.pos += 1
         v = -1
-        si op == 32:
+        si op == 12 o op == 13:
+            saltos[largo(saltos) - 1] = l_u(l)
+        sino si op == 14:
+            saltos[largo(saltos) - 1] = -2
+            saltar_ins(l, op)
+        sino si op == 32:
             v = l_u(l)
             leidas[v] += 1
         sino si op == 33 o op == 34:
@@ -6429,13 +6452,14 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
     agregar(pos, fin)
     agregar(ops, 11)
     agregar(var, -1)
+    agregar(saltos, -1)
     ni = largo(ops) - 1
     # Lo que se hace con cada instrucción: -1 dejarla, -2 quitarla, -3 un `drop`, j >= 0 poner la instrucción j, y
     # -10 - x leer la variable x (`local.get x`).
     que = sin_bytes()
     para k en rango(ni + 1):
         agregar(que, -1)
-    hay = releer_cerca(ops, var, que, leidas, escritas, np)
+    hay = releer_cerca(ops, var, saltos, que, leidas, escritas, np)
     para j en rango(ni):
         op = ops[j]
         si op == 1:
@@ -6508,65 +6532,187 @@ const MAX_PURAS = 16
 
 # Lo cerca (en instrucciones) que tiene que estar una lectura de un campo de la anterior para reutilizarla (ver
 # `releer_cerca`): más lejos, el valor ocupa un registro durante más tiempo y estorba a lo demás.
-const CERCA = 24
+const CERCA = 64
 
 # Un campo que se acaba de leer (`get B; i32.wrap; i64.load d; local.set T`, T escrita una sola vez) no se vuelve a leer
 # de la memoria poco después (`CERCA`) en el mismo tramo: la segunda lectura pasa a ser `local.get T`. Entre las dos
 # solo puede haber cosas que no escriben en la memoria, B ni T, saltos condicionales hacia fuera y `si` fríos (acaban
 # saliendo: detrás solo se llega sin entrar). Es `si b.x < 0 o b.x > 1000`. Marca en `que` lo que cambia (ver
 # `quitar_escrituras_muertas`) y corrige `leidas`. Devuelve si cambió algo.
-func releer_cerca(ops: lista[entero], var: lista[entero], que: lista[entero], leidas: lista[entero], escritas: lista[entero], np: entero) -> booleano:
+func releer_cerca(ops: lista[entero], var: lista[entero], saltos: lista[entero], que: lista[entero], leidas: lista[entero], escritas: lista[entero], np: entero) -> booleano:
     ni = largo(ops) - 1
     cambio = falso
+    # Las copias: Y es lo mismo que X desde `get X; set Y` (en `copia_en[Y]`, la única escritura de Y) hasta que se
+    # cierra el bloque en que está (`copia_hasta[Y]`), si X no se escribe o se escribe una sola vez, antes.
+    nv = largo(escritas)
+    escrita_en = sin_bytes()
+    copia_x = sin_bytes()
+    copia_en = sin_bytes()
+    copia_hasta = sin_bytes()
+    para v en rango(nv):
+        agregar(escrita_en, -1)
+        agregar(copia_x, -1)
+        agregar(copia_en, -1)
+        agregar(copia_hasta, -1)
+    para k en rango(ni):
+        si (ops[k] == 33 o ops[k] == 34) y var[k] >= 0:
+            escrita_en[var[k]] = k
+    pendientes: lista[lista[entero]] = [sin_bytes()]
+    para k en rango(ni):
+        op = ops[k]
+        si op == 2 o op == 3 o op == 4:
+            agregar(pendientes, sin_bytes())
+        sino si op == 11 o op == 5:
+            para v en pendientes[largo(pendientes) - 1]:
+                copia_hasta[v] = k
+            si op == 11 y largo(pendientes) > 1:
+                sacar(pendientes)
+            sino:
+                pendientes[largo(pendientes) - 1] = sin_bytes()
+        sino si op == 33 y k > 0 y ops[k - 1] == 32 y que[k - 1] == -1:
+            v = var[k]
+            x = var[k - 1]
+            si v >= np y v != x y escritas[v] == 1 y (escritas[x] == 0 o (escritas[x] == 1 y escrita_en[x] < k - 1 y x >= np)):
+                copia_x[v] = x
+                copia_en[v] = k
+                copia_hasta[v] = ni
+                agregar(pendientes[largo(pendientes) - 1], v)
     # La última lectura de un campo que vale (j de su `local.set T`), o -1; y dónde empezó lo que se va viendo.
     para j en rango(3, ni):
         si ops[j] != 41 o ops[j - 1] != 167 o ops[j - 2] != 32 o que[j - 2] != -1:
             continuar
-        base = var[j - 2]
+        base = raiz_de(var[j - 2], j - 2, copia_x, copia_en, copia_hasta)
         d = var[j]
         # Hacia atrás: la anterior, con nada entre medias que lo impida.
         q = j - 3
         hallada = -1
-        mientras q >= 3 y j - q <= CERCA:
+        # (Lo cerca se cuenta en instrucciones que se ejecutan: un `si` frío que se salta cuenta como una.)
+        pasos = 0
+        mientras q >= 3 y pasos <= CERCA:
+            pasos += 1
             op = ops[q]
-            si op == 33 y ops[q - 1] == 41 y ops[q - 2] == 167 y ops[q - 3] == 32 y var[q - 3] == base y var[q - 1] == d y que[q - 3] == -1 y que[q - 1] == -1:
+            si op == 33 y ops[q - 1] == 41 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y var[q - 1] == d y que[q - 3] == -1 y que[q - 1] == -1:
                 t = var[q]
                 si escritas[t] == 1 y t >= np y t != base:
                     hallada = t
                 romper
-            si op == 11:
-                # El final de un `si` frío (acaba en `br`): se salta entero hacia atrás.
-                si ops[q - 1] != 12:
+            # Lo que se acaba de guardar ahí (`get B; i32.wrap; get V; i64.store d`): V, si no cambia hasta aquí.
+            # Y lo que se guarda en otro campo del mismo objeto no estorba.
+            si op == 55 y ops[q - 1] == 32 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y que[q - 3] == -1 y que[q - 1] == -1:
+                si var[q] == d:
+                    t = var[q - 1]
+                    si t != base:
+                        hallada = t
                     romper
+                si var[q] >= d + 8 o var[q] + 8 <= d:
+                    q -= 4
+                    continuar
+                romper
+            si op == 11:
+                # El final de un `si` frío (acaba en `br`): se salta entero hacia atrás. Y un `si` o un `block` que no
+                # lo es, si dentro no hay nada que pueda cambiar el campo: ni llamadas, ni bucles, ni escrituras en la
+                # memoria que no sean en otro campo del mismo objeto, ni en B.
+                frio = ops[q - 1] == 12
+                # (Un `block` a cuyo final nadie salta solo agrupa: se sigue mirando dentro.)
+                si no frio y bloque_sin_saltos(ops, saltos, q):
+                    q -= 1
+                    continuar
                 abiertos = 1
-                q -= 1
+                # (El `br` del final de uno frío no hace falta mirarlo.)
+                si frio:
+                    q -= 1
                 mientras q > 0 y abiertos > 0:
                     q -= 1
-                    si ops[q] == 11:
+                    o3 = ops[q]
+                    si o3 == 11 y no frio y ops[q - 1] == 12:
+                        # (Un `si` frío dentro: entero, sin mirarlo.)
+                        q = principio_de_frio(ops, q)
+                        si q < 0:
+                            abiertos = -1
+                            q = 0
+                    sino si o3 == 11:
                         abiertos += 1
-                    sino si ops[q] == 2 o ops[q] == 3 o ops[q] == 4:
+                    sino si o3 == 2 o o3 == 3 o o3 == 4:
                         abiertos -= 1
-                    sino si ops[q] == 5:
-                        abiertos = -1
-                si abiertos != 0 o ops[q] != 4:
+                        si o3 == 3 y no frio:
+                            abiertos = -1
+                    sino si o3 == 5:
+                        si frio:
+                            abiertos = -1
+                    sino si no frio:
+                        si o3 == 16 o o3 == 17 o o3 == 64 o o3 == 252 o o3 == 14 o o3 == 15 o ((o3 == 33 o o3 == 34) y var[q] == base):
+                            abiertos = -1
+                        sino si o3 >= 54 y o3 <= 62:
+                            otro_campo = o3 == 55 y q >= 3 y ops[q - 1] == 32 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y (var[q] >= d + 8 o var[q] + 8 <= d)
+                            si no otro_campo:
+                                abiertos = -1
+                si abiertos != 0 o (ops[q] != 4 y (frio o ops[q] != 2)):
                     romper
-            sino si op == 2 o op == 3 o op == 4 o op == 5 o op == 12 o op == 14 o op == 15:
+            sino si op == 3 o op == 5 o op == 12 o op == 14 o op == 15:
+                # (Al principio de un `block` o de un `si` solo se llega desde arriba: se sigue mirando.)
                 romper
             sino si (op == 33 o op == 34) y (var[q] == base):
                 romper
             sino si (op >= 54 y op <= 62) o op == 16 o op == 17 o op == 64 o op == 252:
                 romper
             q -= 1
+        # (T no se escribe entre medias.)
+        para w en rango(q + 1, j):
+            si hallada >= 0 y (ops[w] == 33 o ops[w] == 34) y var[w] == hallada:
+                hallada = -1
         si hallada < 0:
             continuar
-        # (T no se escribe entre medias: se escribe una sola vez, en la anterior.)
         que[j - 2] = -10 - hallada
         que[j - 1] = -2
         que[j] = -2
-        leidas[base] -= 1
+        leidas[var[j - 2]] -= 1
         leidas[hallada] += 1
         cambio = verdadero
     devolver cambio
+
+# ¿Es el `end` de `fin` el de un `block` al que no salta nadie de dentro? (A su final solo se llega pasando por todo.)
+func bloque_sin_saltos(ops: lista[entero], saltos: lista[entero], fin: entero) -> booleano:
+    q = fin
+    nivel = 0
+    mientras q > 0:
+        q -= 1
+        op = ops[q]
+        si op == 11:
+            nivel += 1
+        sino si op == 2 o op == 3 o op == 4:
+            si nivel == 0:
+                devolver op == 2
+            nivel -= 1
+        sino si op == 5 y nivel == 0:
+            devolver falso
+        sino si saltos[q] == nivel o saltos[q] == -2:
+            devolver falso
+    devolver falso
+
+# Dónde empieza el `si` frío (sin `sino`, acaba en `br`) que acaba en el `end` de `q`, o -1 si no es un `si` así.
+func principio_de_frio(ops: lista[entero], fin: entero) -> entero:
+    q = fin - 1
+    abiertos = 1
+    mientras q > 0 y abiertos > 0:
+        q -= 1
+        si ops[q] == 11:
+            abiertos += 1
+        sino si ops[q] == 2 o ops[q] == 3 o ops[q] == 4:
+            abiertos -= 1
+        sino si ops[q] == 5:
+            devolver -1
+    si abiertos != 0 o ops[q] != 4:
+        devolver -1
+    devolver q
+
+# La variable de la que `v`, leída en la instrucción `u`, es copia (o copia de copia…); `v` misma si no lo es ahí.
+func raiz_de(v: entero, u: entero, copia_x: lista[entero], copia_en: lista[entero], copia_hasta: lista[entero]) -> entero:
+    r = v
+    para vuelta en rango(8):
+        si copia_x[r] < 0 o u <= copia_en[r] o u >= copia_hasta[r]:
+            devolver r
+        r = copia_x[r]
+    devolver r
 
 # ¿Qué hace con la pila una instrucción sin efectos que no puede fallar (sin leer la memoria, que puede cambiar)?
 # Devuelve cuántos valores saca menos cuántos pone (-1, 0, 1 o 2), o -9 si no es de esas.
