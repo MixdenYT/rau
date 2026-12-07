@@ -42,10 +42,14 @@ func mostrar_ayuda():
     imprimir("    rau wasm <archivo.rau> [-o carpeta]      Compila a WebAssembly (para el navegador, Node o Falcon Engine)")
     imprimir("    rau formato <archivo.rau> [--comprobar | --stdout]")
     imprimir("                                             Da formato al código (con --comprobar solo avisa si hace falta)")
+    imprimir("    rau instalar                             Descarga las dependencias por git de rau.toml")
     imprimir("    rau lsp                                  Servidor de lenguaje (errores en vivo, formato, completar e ir")
     imprimir("                                             a la definición) para editores")
     imprimir("    rau version                              Muestra la versión")
     imprimir("    rau ayuda                                Muestra esta ayuda")
+    imprimir("")
+    imprimir("OPCIONES:")
+    imprimir("    --tiempo                                 Al ejecutar, muestra cuánto tardó en compilar y en ejecutarse")
 
 # ¿Estamos en Windows? Linux tiene `/proc/self/cmdline`; Windows no.
 func en_windows() -> booleano:
@@ -182,7 +186,23 @@ func sin_extension(ruta: texto) -> texto:
 
 # Compila el programa a un ejecutable temporal, lo ejecuta con `argumentos` y lo borra. Devuelve con qué código
 # hay que salir.
-func ejecutar_archivo(ruta: texto, argumentos: lista[texto]) -> entero:
+# Un tiempo en segundos, como `1.25s`, `3.40ms` o `120.00µs`.
+func duracion(s: decimal) -> texto:
+    unidad = "s"
+    si s < 0.001:
+        s = s * 1000000.0
+        unidad = "µs"
+    sino si s < 1.0:
+        s = s * 1000.0
+        unidad = "ms"
+    centesimas = entero(redondear(s * 100.0))
+    resto_c = texto(centesimas % 100)
+    si largo(resto_c) < 2:
+        resto_c = "0" + resto_c
+    devolver "{centesimas // 100}.{resto_c}{unidad}"
+
+# Con `tiempo`, dice al final cuánto tardó en compilar el programa y cuánto en ejecutarse.
+func ejecutar_archivo(ruta: texto, argumentos: lista[texto], tiempo: booleano) -> entero:
     si en_windows():
         imprimir("error: en Windows esta orden todavía no sabe ejecutar un programa directamente: usa `rau compilar {ruta}` y ejecuta el .exe")
         devolver 2
@@ -190,9 +210,13 @@ func ejecutar_archivo(ruta: texto, argumentos: lista[texto]) -> entero:
     si carpeta == "":
         carpeta = "/tmp"
     temporal = "{carpeta}/rau_{entero(ahora() * 1000000.0)}_{aleatorio_entre(0, 999999999)}"
+    t0 = ahora()
     si no compilar_archivo(ruta, temporal, verdadero):
         devolver 1
+    t1 = ahora()
     codigo = ejecutar_programa(temporal, argumentos)
+    si tiempo:
+        imprimir("[rau] compilación: {duracion(t1 - t0)} · ejecución: {duracion(ahora() - t1)}")
     borrar_archivo(temporal)
     devolver codigo
 
@@ -262,6 +286,11 @@ func resto(args: lista[texto], desde: entero) -> lista[texto]:
     devolver r
 
 args = argumentos_del_programa()
+# `--tiempo` solo cuenta delante: detrás del programa, es un argumento suyo.
+con_tiempo = falso
+mientras largo(args) > 0 y args[0] == "--tiempo":
+    con_tiempo = verdadero
+    args = resto(args, 1)
 orden = ""
 si largo(args) > 0:
     orden = args[0]
@@ -270,9 +299,9 @@ si orden == "" o (largo(args) == 1 y (orden == "ayuda" o orden == "--help" o ord
 sino si largo(args) == 1 y (orden == "version" o orden == "--version" o orden == "-V"):
     imprimir("rau {VERSION} (escrito en Rau)")
 sino si orden == "ejecutar" y largo(args) >= 2:
-    salir(ejecutar_archivo(args[1], resto(args, 2)))
+    salir(ejecutar_archivo(args[1], resto(args, 2), con_tiempo))
 sino si es_programa(orden):
-    salir(ejecutar_archivo(orden, resto(args, 1)))
+    salir(ejecutar_archivo(orden, resto(args, 1), con_tiempo))
 sino si orden == "comprobar" y largo(args) == 2:
     si comprobar_archivo(args[1], verdadero).bien:
         imprimir("✔ `{args[1]}` no tiene errores")
