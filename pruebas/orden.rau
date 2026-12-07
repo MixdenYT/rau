@@ -1,0 +1,155 @@
+# Prueba la orden `rau` desde fuera: códigos de salida, por dónde sale cada cosa, `compilar`, `formato`, `wasm`,
+# las dependencias de `rau.toml` y dónde sitúa los errores de ejecución.
+#
+#     rau pruebas/orden.rau [rau]        (por defecto, target/rau-propio/rau; desde la raíz del repositorio)
+#
+# Necesita `sh` para guardar lo que escribe cada orden y, para las dependencias por git, `git`.
+
+const C = "target/pruebas_orden"
+
+global bien = 0
+global mal = 0
+global rau = ""
+global base = ""
+
+func comillas(t: texto) -> texto:
+    devolver "'" + reemplazar(t, "'", "'\\''") + "'"
+
+# Ejecuta `orden` (de `sh`) en `carpeta` (dentro de `C`); deja lo que escribe en `salida.txt` y `errores.txt`.
+# En la orden, `RAU` es la `rau` que se prueba.
+func correr(carpeta: texto, orden: texto) -> entero:
+    devolver ejecutar_programa("sh", ["-c", "cd {comillas("{base}/{C}/{carpeta}")} && RAU={comillas(rau)} && {{ {orden} ; }} > {comillas("{base}/{C}/salida.txt")} 2> {comillas("{base}/{C}/errores.txt")} < /dev/null"])
+
+func salida() -> texto:
+    devolver leer_archivo("{C}/salida.txt")
+
+func errores() -> texto:
+    devolver leer_archivo("{C}/errores.txt")
+
+func igual(que: texto, obtenido: texto, esperado: texto):
+    si obtenido == esperado:
+        bien += 1
+    sino:
+        mal += 1
+        imprimir("FALLA {que}: se obtuvo «{obtenido}» y se esperaba «{esperado}»")
+
+func codigo(que: texto, obtenido: entero, esperado: entero):
+    igual("{que} (código de salida)", texto(obtenido), texto(esperado))
+
+func dentro(que: texto, todo: texto, trozo: texto):
+    si trozo en todo:
+        bien += 1
+    sino:
+        mal += 1
+        imprimir("FALLA {que}: falta «{trozo}» en «{todo}»")
+
+args = argumentos_del_programa()
+rau = "target/rau-propio/rau"
+si largo(args) > 0:
+    rau = args[0]
+# La carpeta, limpia, y las rutas completas (las órdenes se lanzan desde otras carpetas).
+ejecutar_programa("sh", ["-c", "rm -rf {C} && mkdir -p {C}/p/app {C}/p/mates {C}/p/remoto {C}/falla && pwd > {C}/raiz.txt"])
+base = recortar(leer_archivo("{C}/raiz.txt"))
+si no empieza_con(rau, "/"):
+    rau = "{base}/{rau}"
+
+# Lo básico: versión, argumentos que no valen, un programa que no existe.
+codigo("version", correr(".", "\"$RAU\" version"), 0)
+dentro("version", salida(), "Rau")
+codigo("un argumento que no existe", correr(".", "\"$RAU\" --nada"), 2)
+codigo("un programa que no existe", correr(".", "\"$RAU\" no_existe.rau"), 1)
+
+# Los errores de compilación, con su archivo, su línea y el código subrayado.
+codigo("comprobar con errores", correr(".", "cd {comillas(base)} && \"$RAU\" comprobar ejemplos/errores.rau"), 1)
+dentro("errores de compilación", errores(), "error: no se puede usar `+` entre texto y entero\n  --> ejemplos/errores.rau:6:10\n")
+dentro("errores de compilación", errores(), "^^^^^^^^^^^^^^^ tipos incompatibles")
+dentro("errores de compilación", errores(), "3 errores encontrados")
+
+# Una función con nombre de integrada: un aviso al comprobar, y al ejecutar se usa la del programa.
+escribir_archivo("{C}/propia.rau", "func largo(x: lista[entero]) -> entero:\n    devolver 42\n\nimprimir(largo([1]))\n")
+codigo("un aviso no es un error", correr(".", "\"$RAU\" comprobar propia.rau"), 0)
+dentro("el aviso", errores(), "aviso: `largo` también es una función integrada\n")
+dentro("el aviso", errores(), "^^^^^ aquí se usa la del programa")
+codigo("con aviso, se ejecuta", correr(".", "\"$RAU\" propia.rau"), 0)
+igual("se usa la función del programa", salida(), "42\n")
+
+# `imprimir_error` va a la salida de errores.
+escribir_archivo("{C}/con_error.rau", "imprimir(\"a\")\nimprimir_error(\"por la de errores\")\nimprimir(\"b\")\n")
+codigo("imprimir_error", correr(".", "\"$RAU\" con_error.rau"), 0)
+igual("la salida normal", salida(), "a\nb\n")
+igual("la salida de errores", errores(), "por la de errores\n")
+
+# `salir(código)`: lo escrito antes sale y el código llega; al ejecutar y en un ejecutable.
+escribir_archivo("{C}/salir.rau", "imprimir(\"antes\")\nsalir(entero(argumentos_del_programa()[0]))\nimprimir(\"después\")\n")
+codigo("compilar", correr(".", "\"$RAU\" compilar salir.rau -o salir"), 0)
+para dado en ["7", "0", "300"]:
+    sale = entero(dado) % 256
+    codigo("salir({dado}) en un ejecutable", correr(".", "./salir {dado}"), sale)
+    igual("lo escrito antes de salir", salida(), "antes\n")
+    codigo("salir({dado}) con `rau programa`", correr(".", "\"$RAU\" salir.rau {dado}"), sale)
+    codigo("salir({dado}) con `rau ejecutar`", correr(".", "\"$RAU\" ejecutar salir.rau {dado}"), sale)
+    igual("lo escrito antes de salir", salida(), "antes\n")
+
+# `rau formato`: `--comprobar` avisa sin tocar, `--stdout` lo escribe y sin opciones cambia el archivo.
+desordenado = "si verdadero:\n\timprimir( 1 ,2 )   # dos\n"
+ordenado = "si verdadero:\n    imprimir( 1, 2 )  # dos\n"
+escribir_archivo("{C}/formato.rau", desordenado)
+codigo("formato --comprobar", correr(".", "\"$RAU\" formato formato.rau --comprobar"), 1)
+igual("formato --comprobar no toca el archivo", leer_archivo("{C}/formato.rau"), desordenado)
+codigo("formato --stdout", correr(".", "\"$RAU\" formato formato.rau --stdout"), 0)
+igual("formato --stdout", salida(), ordenado)
+codigo("formato", correr(".", "\"$RAU\" formato formato.rau"), 0)
+igual("formato cambia el archivo", leer_archivo("{C}/formato.rau"), ordenado)
+codigo("formato --comprobar, ya ordenado", correr(".", "\"$RAU\" formato formato.rau --comprobar"), 0)
+
+# `rau wasm`: el módulo, el runtime y el cargador.
+codigo("wasm", correr(".", "\"$RAU\" wasm propia.rau -o web && test -s web/programa.wasm && test -s web/rau_runtime.wasm"), 0)
+igual("un módulo de WebAssembly", texto_de_bytes(leer_bytes("{C}/web/programa.wasm"), 1, 4), "asm")
+
+# Un error de ejecución dice dónde ocurrió (también en un módulo) y enseña el código; si el archivo ya no está o
+# cambió, solo el sitio.
+escribir_archivo("{C}/falla/main.rau", "importar util\nimprimir(parte(10))\nñ = \"añó\"\nimprimir(ñ, \"→\", parte(largo(ñ) - 3))\n")
+escribir_archivo("{C}/falla/util.rau", "# utilidades\nfunc parte(n: entero) -> entero:\n    devolver 100 // n\n")
+completo = "error en ejecución: división entre cero\n  --> util.rau:3:14\n  |\n3 |     devolver 100 // n\n  |              ^^^^^^^^ falló aquí\n"
+solo_sitio = "error en ejecución: división entre cero\n  --> util.rau:3:14\n"
+codigo("compilar con un módulo", correr("falla", "\"$RAU\" compilar main.rau -o falla"), 0)
+codigo("un error de ejecución en un ejecutable", correr("falla", "./falla"), 1)
+igual("lo escrito antes del error", salida(), "10\n")
+igual("el error, con su código", errores(), completo)
+codigo("un error de ejecución con `rau programa`", correr("falla", "\"$RAU\" main.rau"), 1)
+igual("el error, con su código", errores(), completo)
+codigo("desde otra carpeta", correr(".", "falla/falla"), 1)
+igual("sin el archivo, solo el sitio", errores(), solo_sitio)
+escribir_archivo("{C}/falla/util.rau", "# utilidades, cambiadas\nfunc parte(n: entero) -> entero:\n    devolver 100 // n\n")
+codigo("con el archivo cambiado", correr("falla", "./falla"), 1)
+igual("con el archivo cambiado, solo el sitio", errores(), solo_sitio)
+# Con letras de varios bytes delante, la columna cuenta caracteres.
+escribir_archivo("{C}/falla/ñ.rau", "año = [1, 2]\nimprimir(10)\nimprimir(\"ñandú\", año[5])\n")
+codigo("compilar ñ.rau", correr("falla", "\"$RAU\" compilar ñ.rau -o falla"), 0)
+codigo("un índice fuera de rango", correr("falla", "./falla"), 1)
+dentro("la columna cuenta caracteres", errores(), "\n  --> ñ.rau:3:19\n  |\n3 | imprimir(\"ñandú\", año[5])\n  |                   ^")
+
+# Las dependencias de `rau.toml`: una carpeta y un repositorio de git, que `rau instalar` descarga.
+si correr(".", "git --version") == 0:
+    escribir_archivo("{C}/p/mates/vectores.rau", "func suma(a: entero, b: entero) -> entero:\n    devolver a + b\n")
+    escribir_archivo("{C}/p/remoto/saludo.rau", "func hola(n: texto) -> texto:\n    devolver \"hola, {{n}}\"\n")
+    codigo("preparar el repositorio", correr("p/remoto", "git init -q && git add . && git -c user.email=a@b.c -c user.name=Rau commit -q -m i"), 0)
+    escribir_archivo("{C}/p/app/rau.toml", "# Un proyecto\n[dependencias]\nmates = {{ ruta = \"../mates\" }}\nutiles = {{ git = \"file://{base}/{C}/p/remoto\" }}\n")
+    escribir_archivo("{C}/p/app/main.rau", "importar mates.vectores\nimportar utiles.saludo\nimprimir(vectores.suma(2, 3), saludo.hola(\"Rau\"))\n")
+    codigo("sin instalar, falta `utiles`", correr("p/app", "\"$RAU\" main.rau"), 1)
+    codigo("instalar", correr("p/app", "\"$RAU\" instalar"), 0)
+    dentro("instalar", salida(), "✔ mates (ruta ../mates)")
+    dentro("instalar", salida(), "✔ utiles descargada")
+    codigo("instalar otra vez", correr("p/app", "\"$RAU\" instalar"), 0)
+    dentro("instalar otra vez", salida(), "• utiles ya está instalada")
+    codigo("el programa con sus dependencias", correr("p/app", "\"$RAU\" main.rau"), 0)
+    igual("el programa con sus dependencias", salida(), "5 hola, Rau\n")
+    escribir_archivo("{C}/p/app/rau.toml", "[dependencias]\nmates = 3\n")
+    codigo("un rau.toml mal escrito", correr("p/app", "\"$RAU\" main.rau"), 1)
+    dentro("un rau.toml mal escrito", salida() + errores(), "la dependencia `mates` debe ser")
+sino:
+    imprimir("(sin git: no se prueban las dependencias)")
+
+imprimir("{bien} comprobaciones de la orden bien, {mal} mal")
+si mal > 0:
+    salir(1)

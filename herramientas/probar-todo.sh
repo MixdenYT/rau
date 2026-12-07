@@ -27,6 +27,7 @@ paso "casos del lenguaje, con la rau escrita en Rau" target/rau-propio/rau prueb
 paso "diagnósticos, con la rau escrita en Rau" target/rau-propio/rau pruebas/probar.rau target/rau-propio/rau pruebas/diagnosticos.txt
 paso "la red, con la rau escrita en Rau" target/rau-propio/rau pruebas/red.rau
 paso "la documentación de las integradas" target/rau-propio/rau pruebas/documentacion.rau
+paso "la orden rau, desde fuera" target/rau-propio/rau pruebas/orden.rau
 paso "programas en el navegador" node herramientas/probar-navegador.mjs
 paso "compilador para JavaScript" node herramientas/probar-compilador-web.mjs
 if [ "$1" != "--rapido" ]; then
