@@ -1,7 +1,7 @@
 // Prueba diferencial de los dos compiladores de Rau, el de Rust (`target/rau_web.wasm`) y el escrito en Rau
 // (`target/rau_compilador.wasm`): les da los mismos programas estropeados al azar (una línea que falta, un nombre
 // cambiado, un sangrado roto…) y comprueba que contestan lo mismo, los mismos errores en el mismo sitio o el mismo
-// módulo byte a byte. Los programas salen de `ejemplos/`, `bench/` y `compilador/`.
+// módulo byte a byte, y que dan el mismo formato. Los programas salen de `ejemplos/`, `bench/` y `compilador/`.
 //
 // Uso: node herramientas/comparar-compiladores.mjs [casos] [semilla]      (por defecto, 300 casos)
 // Antes: herramientas/compilador-rau.sh y herramientas/compilador-wasm.sh
@@ -118,7 +118,27 @@ for (let caso = 0; caso < casos; caso++) {
   }
   const a = enRust.compilar(proyecto), b = enRau.compilar(proyecto);
   if (!a.ok) conErrores++;
-  if (resumen(a) !== resumen(b) || !iguales(a.modulo, b.modulo)) {
+  // El formato: los dos lo dan igual, darlo dos veces no cambia nada y el programa formateado sigue compilando.
+  let formato = '';
+  for (const [clave, texto] of proyecto) {
+    const fa = enRust.formatear(texto), fb = enRau.formatear(texto);
+    if (fa.ok !== fb.ok || fa.texto !== fb.texto) formato = `${clave}: el formato es distinto (Rust ${JSON.stringify(fa).slice(0, 300)}, Rau ${JSON.stringify(fb).slice(0, 300)})`;
+    else if (fa.ok) {
+      const otra = enRau.formatear(fa.texto);
+      if (!otra.ok || otra.texto !== fa.texto) formato = `${clave}: dar formato dos veces no da lo mismo`;
+    } else if (a.ok) formato = `${clave}: compila pero no se le puede dar formato (${fa.texto.slice(0, 200)})`;
+  }
+  if (formato === '' && a.ok) {
+    const c = enRau.compilar(proyecto.map(([clave, texto]) => [clave, enRau.formatear(texto).texto]));
+    if (!c.ok) formato = `con formato ya no compila: ${resumen(c).slice(0, 300)}`;
+  }
+  if (formato !== '') {
+    distintos++;
+    if (distintos <= 5) {
+      console.error(`✘ caso ${caso} (semilla ${semillaDelCaso}): ${formato}`);
+      if (process.env.RAU_GUARDAR) (await import('node:fs')).writeFileSync(join(process.env.RAU_GUARDAR, `formato${caso}.rau`), proyecto[0][1]);
+    }
+  } else if (resumen(a) !== resumen(b) || !iguales(a.modulo, b.modulo)) {
     distintos++;
     if (distintos <= 5) {
       console.error(`✘ caso ${caso} (semilla ${semillaDelCaso}), ${proyecto.map((p) => p[0]).join(' ')}:`);
