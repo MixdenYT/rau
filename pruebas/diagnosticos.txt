@@ -9441,3 +9441,22 @@ error: el número de decimales de `redondear` debe ser entero
   |                         ^^^ esto es decimal
   = ayuda: por ejemplo: `redondear(3.14159, 2)` es 3.14
 1 error encontrado
+=== caso 559
+imprimir(posicion([1, 2], "a"))
+=== diagnostico
+error: tipos incompatibles
+  --> target/pruebas_casos/caso.rau:1:27
+  |
+1 | imprimir(posicion([1, 2], "a"))
+  |                           ^^^ se esperaba entero, pero esto es texto
+  = ayuda: aquí se busca un valor de tipo entero; para convertir el texto en número usa `entero(...)`
+1 error encontrado
+=== caso 560
+imprimir(posicion(5, 1))
+=== diagnostico
+error: `posicion` busca en un texto o en una lista de números, textos, booleanos o variantes
+  --> target/pruebas_casos/caso.rau:1:19
+  |
+1 | imprimir(posicion(5, 1))
+  |                   ^ esto es entero
+1 error encontrado

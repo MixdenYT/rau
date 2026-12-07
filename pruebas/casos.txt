@@ -6148,3 +6148,13 @@ n = -1
 imprimir(redondear(1.5, n))
 === error
 el número de decimales de `redondear` no puede ser negativo
+=== caso 473
+# `posicion` también busca un valor en una lista.
+enumeracion Color:
+    rojo
+    verde
+imprimir(posicion([1, 2, 3], 2), posicion(["a", "b"], "c"), posicion([1.5, 2.0], 2), posicion("hola", "la"))
+imprimir(posicion([Color.rojo, Color.verde], Color.verde), posicion([verdadero], verdadero), posicion(rango(5, 9), 8))
+=== salida
+1 -1 1 2
+1 0 3

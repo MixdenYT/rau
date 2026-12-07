@@ -384,6 +384,24 @@ func rau_lib_contiene_lista(ctx: entero, l: entero, x: entero) -> entero:
         rau_soltar(x)
     devolver entero(hay)
 
+# `posicion(lista, valor)`: el índice del primer elemento igual a `valor`, o -1 si no está.
+func rau_lib_posicion_lista(ctx: entero, l: entero, x: entero) -> entero:
+    elem = leer32(l + L_ELEM)
+    donde = -1
+    para i en rango(leer32(l + L_LARGO)):
+        z = elemento(l, i)
+        hay = z == x
+        si elem == ELEM_TEXTO:
+            hay = comparar_textos(z, x) == 0
+        sino si elem == ELEM_DECIMAL:
+            hay = decimal_de_bits(z) == decimal_de_bits(x)
+        si hay:
+            donde = i
+            romper
+    si elem == ELEM_TEXTO:
+        rau_soltar(x)
+    devolver donde
+
 # `sacar(l)`: quita el último elemento y lo entrega (la referencia pasa de la lista al resultado).
 func rau_lib_sacar(ctx: entero, l: entero) -> entero:
     n = leer32(l + L_LARGO)

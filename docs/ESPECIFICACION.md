@@ -296,7 +296,8 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
   `insertar(lista, indice, valor)` mete el valor en esa posición y corre los siguientes.
   `sublista(lista, desde, hasta)` da una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`.
 - **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`, `letras`, `empieza_con`, `termina_con`, `posicion`, `subtexto`, `repetir`.
-  `posicion(texto, trozo)` dice en qué letra empieza `trozo` por primera vez (la primera es la 0), o -1 si no está.
+  `posicion(texto, trozo)` dice en qué letra empieza `trozo` por primera vez (la primera es la 0), o -1 si no está;
+  `posicion(lista, valor)`, el índice del primer elemento igual a `valor`, o -1.
   `subtexto(texto, desde, hasta)` da las letras desde `desde` hasta justo antes de `hasta`: `subtexto("hola", 1, 3)` es `"ol"`.
   `letras(texto)` da una lista con cada letra (cada carácter Unicode, aunque ocupe varios bytes):
   `letras("año")` es `["a", "ñ", "o"]`. Un texto no se indexa ni se recorre directamente: se usa

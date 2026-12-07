@@ -669,6 +669,30 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             cual = LIB_INVERTIR
             c.t = T_NADA
         devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), c.t, 0, ar.ini[e], ar.fin[e])
+    si nombre == "posicion" y n_args == 2:
+        # En un texto, dónde empieza otro; en una lista de números, textos, booleanos o variantes, dónde está un valor.
+        h = c_expr(c, ar.listas[args + 1], amb)
+        t = c.t
+        si es_lista(c.tipos, t):
+            esperado = c.tipos.elemento[t]
+            si (esperado < T_ENTERO o esperado > T_BOOLEANO) y c.tipos.enu[esperado] < 0:
+                informar_en(c, "`posicion` busca en un texto o en una lista de números, textos, booleanos o variantes", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                devolver c_error(c)
+            valor = c_expr_esperado(c, ar.listas[args + 2], amb, esperado)
+            si no encaja(c.tipos, c.t, esperado):
+                tipos_incompatibles(c, c.t, esperado, ar.listas[args + 2], "aquí se busca un valor de tipo {nombre_tipo(c, esperado)}")
+            valor = ajustar(c, valor, c.t, esperado)
+            c.t = T_ENTERO
+            devolver hp(c.h, H.h_lib, LIB_POSICION_LISTA, h_lista(c.h, [h, valor]), T_ENTERO, 0, ar.ini[e], ar.fin[e])
+        si t != T_TEXTO y t != T_ERROR:
+            informar_en(c, "`posicion` busca en un texto o en una lista de números, textos, booleanos o variantes", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+        trozo = c_expr_esperado(c, ar.listas[args + 2], amb, T_TEXTO)
+        si t != T_TEXTO o c.t == T_ERROR:
+            devolver c_error(c)
+        si c.t != T_TEXTO:
+            tipos_incompatibles(c, c.t, T_TEXTO, ar.listas[args + 2], "en un texto se busca otro texto")
+        c.t = T_ENTERO
+        devolver hp(c.h, H.h_lib, LIB_POSICION, h_lista(c.h, [h, trozo]), T_ENTERO, 0, ar.ini[e], ar.fin[e])
     si nombre == "contiene" o nombre == "en":
         si n_args != 2:
             informar_en(c, "`contiene` espera 2 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
