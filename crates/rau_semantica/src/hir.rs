@@ -250,6 +250,8 @@ pub enum Lib {
     SacarEn,
     /// `insertar(lista, indice, valor)`: mete el valor en esa posición y corre los siguientes.
     Insertar,
+    /// `sublista(lista, desde, hasta)`: una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`.
+    Sublista,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

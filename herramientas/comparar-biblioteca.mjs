@@ -102,7 +102,7 @@ function expr(tipo, hondo, vars) {
       return `[${Array.from({ length: 1 + azar(4) }, () => (hoja ? uno(DECIMALES) : x('d'))).join(', ')}]`;
     case 'T':
       if (hoja) return `[${Array.from({ length: 1 + azar(4) }, () => uno(TEXTOS)).join(', ')}]`;
-      return uno([() => `dividir(${x('t')}, ${x('t')})`, () => `letras(${x('t')})`, () => `(${x('T')} + ${x('T')})`, () => `claves(${x('M')})`, () => `[${x('t')}, ${x('t')}]`])();
+      return uno([() => `dividir(${x('t')}, ${x('t')})`, () => `letras(${x('t')})`, () => `sublista(${x('T')}, ${x('e')}, ${x('e')})`, () => `(${x('T')} + ${x('T')})`, () => `claves(${x('M')})`, () => `[${x('t')}, ${x('t')}]`])();
     case 'L':
       return `[${Array.from({ length: 1 + azar(3) }, () => x('E')).join(', ')}]`;
     case 'N':

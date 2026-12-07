@@ -110,7 +110,7 @@ pub const FUNCIONES_COMUNES: &[&str] = &[
     "imprimir", "texto", "entero", "decimal", "rango", "largo", "agregar", "leer", "abs", "raiz", "potencia", "minimo", "maximo", "piso",
     "techo", "redondear", "sen", "cos", "tan", "leer_archivo", "escribir_archivo", "agregar_archivo", "existe_archivo", "mayusculas",
     "minusculas", "recortar", "contiene", "reemplazar", "dividir", "unir", "ordenar", "invertir", "sacar", "claves", "valores", "tiene",
-    "quitar", "aleatorio", "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion", "subtexto", "insertar",
+    "quitar", "aleatorio", "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion", "subtexto", "insertar", "sublista",
 ];
 
 /// La palabra (letras ASCII) que empieza en `i`.
@@ -167,7 +167,7 @@ pub fn pista_de_sintaxis(fuente: &str, ini: usize, fin: usize, mensaje: &str) ->
         }
     }
     if mensaje.starts_with("se esperaba `]`") && trozo == b":" {
-        return Some("Rau no tiene rebanadas `[a:b]`: para un trozo de un texto usa `subtexto(texto, a, b)`".into());
+        return Some("Rau no tiene rebanadas `[a:b]`: usa `sublista(lista, a, b)` o, con un texto, `subtexto(texto, a, b)`".into());
     }
     if trozo == b"en" && !mensaje.starts_with("se esperaba `en`") {
         return Some("para saber si un valor está en una lista o en un texto usa `contiene(lista, valor)`".into());

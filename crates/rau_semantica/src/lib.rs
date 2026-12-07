@@ -23,7 +23,7 @@ pub const INTEGRADAS: &[&str] = &[
     "sen", "cos", "tan", "asen", "acos", "atan", "atan2",
     "leer_archivo", "escribir_archivo", "agregar_archivo", "existe_archivo",
     "mayusculas", "minusculas", "recortar", "contiene", "reemplazar", "dividir", "unir",
-    "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar", "insertar",
+    "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar", "insertar", "sublista",
     "aleatorio", "aleatorio_entre", "semilla", "ahora", "esperar",
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
@@ -1629,6 +1629,27 @@ impl Comprobador {
                     };
                     let hv = self.coaccionar(hv, tv, elem, &args[1].span, || format!("la lista guarda valores de tipo {elem}"));
                     (Expr::Agregar(Box::new(hl), Box::new(hv)), Tipo::Nada)
+                }
+                "sublista" => {
+                    if args.len() != 3 {
+                        self.error(Diagnostico::new(format!("`sublista` espera 3 argumentos (la lista, desde dónde y hasta dónde), pero recibe {}", args.len()), e.span.clone(), "número de argumentos incorrecto"));
+                        return error;
+                    }
+                    let (hl, tl) = self.expr(&args[0], amb);
+                    let (hd, td) = self.expr(&args[1], amb);
+                    let (hh, th) = self.expr(&args[2], amb);
+                    if tl == Tipo::Error || td == Tipo::Error || th == Tipo::Error { return error; }
+                    if !tl.es_lista() {
+                        self.error(Diagnostico::new("`sublista` necesita una lista como primer argumento", args[0].span.clone(), format!("esto es {tl}")));
+                        return error;
+                    }
+                    for (k, t) in [(1, td), (2, th)] {
+                        if t != Tipo::Entero {
+                            self.error(Diagnostico::new("el índice de una lista debe ser entero", args[k].span.clone(), format!("esto es {t}")));
+                            return error;
+                        }
+                    }
+                    (Expr::Lib(Lib::Sublista, vec![hl, hd, hh], tl, Pos::de(&e.span)), tl)
                 }
                 "insertar" => {
                     if args.len() != 3 {

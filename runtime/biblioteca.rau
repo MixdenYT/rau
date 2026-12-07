@@ -425,6 +425,21 @@ func rau_lib_insertar(ctx: entero, l: entero, i: entero, x: entero) -> entero:
         poner64(datos + p * 8, x)
     devolver 0
 
+# `sublista(lista, desde, hasta)`: una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`
+# (lo que se salga de la lista se recorta). La lista llega prestada.
+func rau_lib_sublista(ctx: entero, l: entero, desde: entero, hasta: entero) -> entero:
+    elem = leer32(l + L_ELEM)
+    n = leer32(l + L_LARGO)
+    k = minimo(maximo(desde, 0), n)
+    fin = minimo(maximo(hasta, 0), n)
+    nueva = rau_lista_nueva(elem, 0)
+    mientras k < fin:
+        x = elemento(l, k)
+        retener_ranura(elem, x)
+        rau_lista_push(nueva, x)
+        k += 1
+    devolver nueva
+
 # ---------- Azar y tiempo ----------
 
 # El estado del generador de números aleatorios (SplitMix64). Sin `semilla`, arranca con la hora.

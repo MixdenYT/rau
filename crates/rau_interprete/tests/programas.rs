@@ -1334,6 +1334,30 @@ imprimir(m, fila, ps)
 }
 
 #[test]
+fn sublista_copia_un_trozo_de_una_lista() {
+    let src = "\
+estructura P:
+    n: texto
+l = [1, 2, 3, 4]
+imprimir(sublista(l, 1, 3), sublista(l, -2, 2), sublista(l, 2, 99), sublista(l, 3, 1), sublista(l, 0, 0), l)
+t = [\"a\", \"b\", \"c\"]
+u = sublista(t, 1, 3)
+agregar(u, \"d\")
+imprimir(u, t, sublista([verdadero, falso], 1, 2), sublista([1.5, 2.5], 0, 1))
+m = [[1], [2], [3]]
+s = sublista(m, 0, 2)
+agregar(s[0], 9)
+imprimir(s, m, sublista([P(\"x\"), P(\"y\")], 1, 2))
+";
+    assert_eq!(
+        ok_jit(src),
+        "[2, 3] [1, 2] [3, 4] [] [] [1, 2, 3, 4]\n['b', 'c', 'd'] ['a', 'b', 'c'] [falso] [1.5]\n[[1, 9], [2]] [[1, 9], [2], [3]] [P(n='y')]\n"
+    );
+    error_contiene("imprimir(sublista(\"hola\", 0, 1))\n", "`sublista` necesita una lista como primer argumento");
+    error_contiene("imprimir(sublista([1], 0))\n", "`sublista` espera 3 argumentos");
+}
+
+#[test]
 fn letras_da_cada_caracter_de_un_texto() {
     let src = "\
 l = letras(\"año ñ€😀\")

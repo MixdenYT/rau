@@ -147,6 +147,7 @@ const LIB_CONTIENE_LISTA = 14
 const LIB_SACAR = 15
 const LIB_SACAR_EN = 61
 const LIB_INSERTAR = 62
+const LIB_SUBLISTA = 63
 const LIB_CLAVES = 16
 const LIB_VALORES = 17
 const LIB_TIENE = 18

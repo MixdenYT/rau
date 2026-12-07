@@ -1953,6 +1953,21 @@ pub extern "C" fn rau_lib_insertar(ctx: PCtx, l: *mut Lista, i: i64, x: u64) -> 
     0
 }
 
+/// `sublista(lista, desde, hasta)`: una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`
+/// (lo que se salga de la lista se recorta). La lista llega prestada.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_sublista(_ctx: PCtx, l: *mut Lista, desde: i64, hasta: i64) -> *mut Lista {
+    let l = unsafe { &*l };
+    let n = l.len as i64;
+    let (desde, hasta) = (desde.clamp(0, n), hasta.clamp(0, n));
+    let nueva = rau_lista_nueva(l.elem, (hasta - desde).max(0));
+    for &x in l.elementos().iter().take(hasta as usize).skip(desde as usize) {
+        retener_ranura(l.elem, x);
+        rau_lista_push(nueva, x);
+    }
+    nueva
+}
+
 /// `leer(mensaje)`: consume el mensaje y devuelve la línea leída.
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_leer(ctx: PCtx, mensaje: *mut Texto) -> *mut Texto {
