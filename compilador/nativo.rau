@@ -259,6 +259,21 @@ func parchear(c: lista[entero], pos: entero, destino: entero):
         c[pos + k] = bajo
         n = (n - bajo) // 256
 
+# Los cuerpos de los `si` fríos (casi siempre, apuntar un error y salir) que se apartan del camino: en vez de saltarlos
+# cuando no hay error (un salto que se toma siempre), se escriben detrás del final de la función y solo se salta a
+# ellos cuando hace falta. De cada uno: sus bytes, dónde está el salto que lleva a él, sus llamadas ([dónde, a quién]
+# de dos en dos; dónde, contando desde su principio) y sus constantes de decimales ([dónde, cuál]). Y los saltos que
+# salen de ellos hacia el final de un bloque que aún no se ha cerrado: [de cuál, dónde, el destino cuando se sepa].
+estructura Frias:
+    bytes: lista[lista[entero]]
+    salto: lista[entero]
+    llamadas: lista[lista[entero]]
+    constantes: lista[lista[entero]]
+    refs: lista[lista[entero]]
+
+func frias_nuevas() -> Frias:
+    devolver Frias([], [], [], [], [])
+
 estructura Nativo:
     c: lista[entero]
     runtime: ModuloW
@@ -296,6 +311,8 @@ estructura Nativo:
     dir_error: entero
     # Dónde guarda el arranque el contexto para `esperar` (ver `A_ESPERAR`); -1 si el programa no la usa.
     dir_ctx: entero
+    # Los cuerpos fríos apartados de la función que se está traduciendo (ver `Frias`).
+    frias: Frias
 
 # Lo que hay abierto mientras se traduce una función: de cada bloque, qué es (2 bloque, 3 bucle, 4 `si`), cuánto
 # había en la pila al entrar, cuántos valores deja, dónde empieza (un bucle), dónde está el salto de su condición
@@ -314,6 +331,93 @@ estructura Marco:
     # De un bucle que se puede dar la vuelta (ver `cabecera_rotable`): la variable, el otro lado, la comparación y
     # dónde empieza su cuerpo; si no, vacío.
     rotar: lista[lista[entero]]
+    # Dónde empieza su cuerpo en el WebAssembly.
+    wasm: lista[entero]
+
+# ¿Se puede apartar el cuerpo del `si` frío que acaba de traducirse (de `ini` a `fin` en el WebAssembly)? Solo si es
+# código seguido: sin bloques dentro ni saltos a un bucle (esos ya llevan escrita su distancia).
+func cuerpo_apartable(t: Traduccion, ini: entero, fin: entero, ultimo: entero) -> booleano:
+    l = Lector(t.m.b, ini)
+    mientras l.pos < fin:
+        op = t.m.b[l.pos]
+        l.pos += 1
+        si (op >= 2 y op <= 5) o op == 14 o op == 11:
+            devolver falso
+        si op == 12 o op == 13:
+            d = l_u(l)
+            si d > ultimo o t.marco.que[ultimo - d] == 3:
+                devolver falso
+        sino:
+            saltar_instruccion(l, op)
+    devolver l.pos == fin
+
+# Aparta el cuerpo del `si` frío que acaba aquí (empieza en `ini` del código; `salto` es el hueco de su salto
+# condicional): lo quita del código, con lo que quedaba por rellenar dentro de él, y da la vuelta a la condición.
+func apartar_fria(t: Traduccion, ini: entero, salto: entero):
+    nat = t.nat
+    c = t.c
+    f = nat.frias
+    cual = largo(f.bytes)
+    cuerpo: lista[entero] = []
+    para k en rango(ini, largo(c)):
+        agregar(cuerpo, c[k])
+    llamadas: lista[entero] = []
+    mientras largo(nat.llamadas_pos) > 0 y nat.llamadas_pos[largo(nat.llamadas_pos) - 1] >= ini:
+        agregar(llamadas, sacar(nat.llamadas_pos) - ini)
+        agregar(llamadas, sacar(nat.llamadas_a))
+    constantes: lista[entero] = []
+    mientras largo(nat.constantes_pos) > 0 y nat.constantes_pos[largo(nat.constantes_pos) - 1] >= ini:
+        agregar(constantes, sacar(nat.constantes_pos) - ini)
+        agregar(constantes, sacar(nat.constantes_cual))
+    # Los saltos de dentro al final de un bloque de fuera: en su lista queda, en negativo, cuál es.
+    para salidas en t.marco.salidas:
+        para j en rango(largo(salidas)):
+            si salidas[j] >= ini:
+                agregar(f.refs, [cual, salidas[j] - ini, -1])
+                salidas[j] = -largo(f.refs)
+    agregar(f.bytes, cuerpo)
+    agregar(f.salto, salto)
+    agregar(f.llamadas, llamadas)
+    agregar(f.constantes, constantes)
+    mientras largo(c) > ini:
+        sacar(c)
+    # jcc ↔ jncc
+    si c[salto - 1] % 2 == 0:
+        c[salto - 1] += 1
+    sino:
+        c[salto - 1] -= 1
+    si largo(t.ultima_mul) > 0 y t.ultima_mul[1] > ini:
+        t.ultima_mul = []
+
+# Al final de la función: escribe los cuerpos fríos apartados y rellena lo que quedaba pendiente de ellos.
+func escribir_frias(nat: Nativo):
+    c = nat.c
+    f = nat.frias
+    bases: lista[entero] = []
+    para k en rango(largo(f.bytes)):
+        base = largo(c)
+        agregar(bases, base)
+        parchear(c, f.salto[k], base)
+        para b en f.bytes[k]:
+            agregar(c, b)
+        ll = f.llamadas[k]
+        j = largo(ll) - 2
+        mientras j >= 0:
+            agregar(nat.llamadas_pos, base + ll[j])
+            agregar(nat.llamadas_a, ll[j + 1])
+            j -= 2
+        cs = f.constantes[k]
+        j = largo(cs) - 2
+        mientras j >= 0:
+            agregar(nat.constantes_pos, base + cs[j])
+            agregar(nat.constantes_cual, cs[j + 1])
+            j -= 2
+    para r en f.refs:
+        si r[2] < 0:
+            agregar(nat.errores, "un salto de un `si` frío apartado se quedó sin destino")
+        sino:
+            parchear(c, bases[r[0]] + r[1], r[2])
+    nat.frias = frias_nuevas()
 
 func llamar(nat: Nativo, a: entero):
     agregar(nat.c, 232)
@@ -7031,7 +7135,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         para j en rango(cuantas):
             agregar(decimales, m.b[l.pos] == 124)
         l.pos += 1
-    marco = Marco([2], [0], [nr], [-1], [-1], [sin_bytes()], [-1], [sin_bytes()], [sin_bytes()])
+    marco = Marco([2], [0], [nr], [-1], [-1], [sin_bytes()], [-1], [sin_bytes()], [sin_bytes()], [0])
     a_cero = variables_a_cero(m, l.pos, fin, np, nl)
     es_constante: lista[booleano] = []
     constante = sin_bytes()
@@ -7458,6 +7562,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 si largo(rotacion) == 0:
                     rotacion = cabecera_abajo(t, l.pos)
             agregar(marco.rotar, rotacion)
+            agregar(marco.wasm, l.pos)
             si largo(rotacion) == 4:
                 # La cabecera se traduce al final del bucle: aquí, un salto a ella (una vez), y el cuerpo.
                 agregar(c, 233)
@@ -7487,13 +7592,17 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 c += [49, 192]
             llegan = largo(marco.salidas[ultimo]) > 0 o marco.salto_condicion[ultimo] >= 0
             si ultimo == 0:
-                # Fin de la función.
+                # Fin de la función; detrás, los cuerpos fríos apartados.
                 volver(t, vivo)
+                escribir_frias(nat)
             sino si marco.copia[ultimo] >= 0:
                 # Fin de un `si` frío: aquí solo se llega saltándolo, con todo como estaba entonces.
                 si vivo o largo(marco.salidas[ultimo]) > 0:
                     agregar(nat.errores, "un `si` frío al que se llega por dentro")
-                parchear(c, marco.salto_condicion[ultimo], largo(c))
+                si largo(t.al_fin_del_frio) == 0 y cuerpo_apartable(t, marco.wasm[ultimo], l.pos - 1, ultimo):
+                    apartar_fria(t, marco.inicio[ultimo], marco.salto_condicion[ultimo])
+                sino:
+                    parchear(c, marco.salto_condicion[ultimo], largo(c))
                 para pos en marco.al_final[ultimo]:
                     parchear(c, pos, largo(c))
                 # Las lecturas del cuerpo frío ya no ocurrirán por el camino que sigue: no se devuelven.
@@ -7513,7 +7622,10 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 si marco.salto_condicion[ultimo] >= 0:
                     parchear(c, marco.salto_condicion[ultimo], largo(c))
                 para pos en marco.salidas[ultimo]:
-                    parchear(c, pos, largo(c))
+                    si pos < 0:
+                        nat.frias.refs[-pos - 1][2] = largo(c)
+                    sino:
+                        parchear(c, pos, largo(c))
                 mientras largo(t.v_que) > marco.altura[ultimo]:
                     soltar(t)
                 para k en rango(marco.resultados[ultimo]):
@@ -7553,6 +7665,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             sacar(marco.copia)
             sacar(marco.al_final)
             sacar(marco.rotar)
+            sacar(marco.wasm)
         sino si op == 12 y m.b[l.pos] == 0 y largo(marco.rotar[ultimo]) == 5 y marco.rotar[ultimo][4] >= 0:
             # La vuelta de un bucle con la condición abajo: si sigue, al cuerpo (sin pasar por la cabecera); si no, fuera.
             l.pos += 1
@@ -8313,7 +8426,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     si no windows y sin_bibliotecas(prog) != "":
         agregar(errores, sin_bibliotecas(prog))
         devolver sin_bytes()
-    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1, -1, -1)
+    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1, -1, -1, frias_nuevas())
     # Las que llaman el arranque (aquí abajo) y el código del sistema (`rau_wasm_reservar`) siguen con la pila.
     para nombre en ["rau_wasm_ctx", "rau_wasm_mensaje", "rau_wasm_mensaje_puntero", "rau_wasm_reservar", "rau_wasm_vivos"]:
         si tiene(rt.exportadas, nombre):
