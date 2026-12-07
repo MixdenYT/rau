@@ -1,0 +1,5386 @@
+=== caso 1
+# Datos que se apuntan en círculo: el conteo de referencias no los libera nunca, así que de ellos se ocupa el
+# recolector de ciclos. Pasa solo cada cierto tiempo y al terminar; `liberar_ciclos()` lo llama en el momento.
+
+estructura Sala:
+    nombre: texto
+    puertas: lista[Sala]
+
+estructura Rama:
+    valor: entero
+    padre: lista[Rama]
+    hijas: lista[Rama]
+    indice: diccionario[texto, lista[Rama]]
+
+# Un pasillo de `n` salas en el que la última vuelve a la primera.
+func anillo(n: entero) -> Sala:
+    primera = Sala("sala 0", [])
+    anterior = primera
+    para i en rango(1, n):
+        nueva = Sala("sala {i}", [])
+        agregar(anterior.puertas, nueva)
+        anterior = nueva
+    agregar(anterior.puertas, primera)
+    devolver primera
+
+# Un árbol en el que cada rama conoce a su padre.
+func arbol(profundidad: entero) -> Rama:
+    r = Rama(profundidad, [], [], {})
+    si profundidad > 0:
+        para i en rango(2):
+            hija = arbol(profundidad - 1)
+            agregar(hija.padre, r)
+            agregar(r.hijas, hija)
+        r.indice["todas"] = r.hijas
+    devolver r
+
+func nivel():
+    mapa = anillo(10)
+    bosque = arbol(4)
+    imprimir(mapa.nombre, "→", mapa.puertas[0].nombre, "· ramas:", largo(bosque.hijas))
+
+imprimir("nada que liberar:", liberar_ciclos())
+casa = anillo(5)
+nivel()
+# Lo de `nivel` ya no lo usa nadie, pero se sostiene a sí mismo. `casa` sigue en uso y no se toca.
+imprimir("liberados:", liberar_ciclos())
+imprimir("otra vez:", liberar_ciclos())
+imprimir(casa.nombre, "→", casa.puertas[0].puertas[0].nombre)
+
+# Sin llamar a nada: el recolector pasa solo mientras el programa crea datos.
+puertas = 0
+para i en rango(30000):
+    puertas += largo(anillo(3).puertas)
+imprimir(puertas, "puertas; quedaban menos de 200000 objetos:", liberar_ciclos() < 200000)
+
+# Una sala que se apunta a sí misma, y un anillo que cuelga de un dato en uso.
+sola = Sala("sola", [])
+agregar(sola.puertas, sola)
+sola = Sala("otra", [])
+agregar(casa.puertas, anillo(4))
+imprimir("liberados:", liberar_ciclos(), "· puertas de la casa:", largo(casa.puertas))
+=== salida
+nada que liberar: 0
+sala 0 → sala 1 · ramas: 2
+liberados: 153
+otra vez: 0
+sala 0 → sala 2
+30000 puertas; quedaban menos de 200000 objetos: verdadero
+liberados: 2 · puertas de la casa: 2
+=== caso 2
+a = "año " + texto(2026)
+imprimir(a, entero(" 42 ") + 1, decimal("1.5"), entero(3.9), texto(verdadero))
+=== salida
+año 2026 43 1.5 3 verdadero
+=== caso 3
+a = 0
+imprimir(10 // a)
+=== error
+división entre cero
+=== caso 4
+a = [1, "x"]
+=== error
+tipos incompatibles
+=== caso 5
+a = [1, 2, 3]
+a[5] = 1
+=== error
+índice 5 fuera de rango: la lista tiene 3 elementos
+=== caso 6
+a = [1, 2, 3]
+b = [1, 2, 3]
+c = [1, 2]
+imprimir(a == b, a != b, a == c, c != a, a == a)
+imprimir([1, 2] == [1, 2], [1, 2] == [2, 1], [] == [1], [1] != [])
+vacia: lista[entero] = []
+imprimir(vacia == [], vacia != [])
+imprimir([1.5, 2.0] == [1.5, 2.0], [1.5] == [1.6])
+imprimir(["a", "b"] == ["a", "b"], ["a"] == ["b"], [""] == [""])
+imprimir([verdadero, falso] == [verdadero, falso], [verdadero] != [falso])
+m = [[1, 2], [3]]
+n = [[1, 2], [3]]
+imprimir(m == n, m == [[1, 2], [4]], m != [[1, 2]], [["x"]] == [["x"]])
+agregar(n[1], 4)
+imprimir(m == n)
+=== salida
+verdadero falso falso verdadero verdadero
+verdadero falso falso verdadero
+verdadero falso
+verdadero falso
+verdadero falso verdadero
+verdadero verdadero
+verdadero falso verdadero verdadero
+falso
+=== caso 7
+a = [1, 2, 3]
+imprimir(a[-4])
+=== error
+índice -4 fuera de rango: la lista tiene 3 elementos
+=== caso 8
+a = [1, 2, 3]
+imprimir(a[3])
+=== error
+índice 3 fuera de rango: la lista tiene 3 elementos
+=== caso 9
+a = [1, 2, 3]
+para x en a:
+    si x < 3:
+        agregar(a, x + 10)
+imprimir(a)
+b: lista[entero] = []
+para i en rango(200000):
+    agregar(b, i)
+s = 0
+para x en b:
+    s += x
+imprimir(s, largo(b), b[199999])
+=== salida
+[1, 2, 3, 11, 12]
+19999900000 200000 199999
+=== caso 10
+a = [1, 2]
+b = a
+agregar(b, 3)
+b[0] = 99
+imprimir(a, b)
+func tocar(xs: lista[entero]):
+    xs[0] = -1
+    agregar(xs, 4)
+tocar(a)
+imprimir(a)
+func nueva(n: entero) -> lista[entero]:
+    r: lista[entero] = []
+    para i en rango(n):
+        agregar(r, i * i)
+    devolver r
+imprimir(nueva(5), largo(nueva(3)), nueva(4)[2])
+=== salida
+[99, 2, 3] [99, 2, 3]
+[-1, 2, 3, 4]
+[0, 1, 4, 9, 16] 3 4
+=== caso 11
+a = [1, 2]
+m = [a, a]
+m[0][0] = 5
+imprimir(a, m)
+m[1] = [9]
+imprimir(a, m)
+b = m[0]
+b[1] = 7
+imprimir(a)
+t: lista[lista[texto]] = [["x" + "y"]]
+t[0] = ["z" + "z"]
+t = [["q"]]
+para fila en m:
+    para x en fila:
+        imprimir(x)
+=== salida
+[5, 2] [[5, 2], [5, 2]]
+[5, 2] [[5, 2], [9]]
+[5, 7]
+5
+7
+9
+=== caso 12
+a = [1.5]
+b = a[0]
+b = "x"
+=== error
+tipos incompatibles
+=== caso 13
+a = [1]
+a *= [2]
+=== error
+no se puede usar `*` entre lista[entero] y lista[entero]
+=== caso 14
+a = [1]
+a += ["x"]
+=== error
+no se puede usar `+` entre lista[entero] y lista[texto]
+=== caso 15
+a = [1]
+a = ["x"]
+=== error
+tipos incompatibles
+=== caso 16
+a = [1]
+a[0] //= 0
+=== error
+se esperaba una expresión, pero se encontró `=`
+=== caso 17
+a = [1]
+a[2] += 1
+=== error
+índice 2 fuera de rango: la lista tiene 1 elemento
+=== caso 18
+a = [1]
+agregar(a, "x")
+=== error
+tipos incompatibles
+=== caso 19
+a = [1]
+imprimir(a["0"])
+=== error
+el índice de una lista debe ser entero
+=== caso 20
+a = [3, 1, 4, 1, 5]
+imprimir(a, largo(a), a[0], a[-1], a[-5])
+a[1] = 10
+a[2] += 100
+a[3] *= 7
+agregar(a, 9)
+imprimir(a)
+total = 0
+para n en a:
+    total += n
+imprimir("total: {total}")
+d = [1, 2.5, 3]
+imprimir(d, d[0] * 2)
+t = ["ana", "o'b"]
+agregar(t, "eva")
+t[0] = t[0] + "!"
+imprimir(t, "{t[1]} {largo(t)}")
+v: lista[entero] = []
+agregar(v, 7)
+imprimir(v, [verdadero, falso], texto([1, 2]), largo(v))
+=== salida
+[3, 1, 4, 1, 5] 5 3 5 3
+[3, 10, 104, 7, 5, 9]
+total: 138
+[1.0, 2.5, 3.0] 2.0
+['ana!', 'o\'b', 'eva'] o'b 3
+[7] [verdadero, falso] [1, 2] 1
+=== caso 21
+a = [9223372036854775807]
+a[0] += 1
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 22
+a = [Nada]
+=== error
+la variable `Nada` no está definida
+=== caso 23
+a = []
+=== error
+no se puede saber el tipo de una lista vacía
+=== caso 24
+a: lista[entero] = [1.5]
+=== error
+tipos incompatibles
+=== caso 25
+a: lista[lista[entero]] = []
+imprimir(a)
+=== salida
+[]
+=== caso 26
+a: lista[nada] = []
+=== error
+no se puede saber el tipo de una lista vacía
+tipo desconocido `lista[nada]`
+=== caso 27
+agregar(5, 1)
+=== error
+`agregar` necesita una lista como primer argumento
+=== caso 28
+b = bytes("año ñ€ a")
+imprimir(b, largo(b))
+imprimir(texto_de_bytes(b, 0, 4), texto_de_bytes(b, 5, 10), texto_de_bytes(b, 0, 0) == "", bytes(""))
+imprimir(es_letra(241), es_letra(48), es_alfanumerico(48), es_letra(95), es_letra(-1), es_alfanumerico(178), es_letra(1114112))
+l = [72, 111]
+agregar(l, 108)
+imprimir(texto_de_bytes(l, 0, largo(l)) + "a", texto_de_bytes([0, 9, 65], 2, 3))
+=== salida
+[97, 195, 177, 111, 32, 195, 177, 226, 130, 172, 32, 97] 12
+año ñ€ verdadero []
+verdadero falso verdadero falso falso verdadero falso
+Hola A
+=== caso 29
+c = entero(ahora()) // 4000000000000
+func d(a: entero, b: entero, c: entero) -> entero:
+    devolver (a + c) // (b + c) + (a + c) % (b + c)
+imprimir(d(-5, 0, c))
+=== error
+división entre cero
+=== caso 30
+c = entero(ahora()) // 4000000000000
+func d(a: entero, b: entero, c: entero) -> entero:
+    devolver (a + c) // (b + c) + (a + c) % (b + c)
+imprimir(d(-9223372036854775807 - 1, -1, c))
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 31
+c = entero(ahora()) // 4000000000000
+func d(a: entero, b: entero, c: entero) -> entero:
+    devolver (a + c) // (b + c) + (a + c) % (b + c)
+imprimir(d(5, 0, c))
+=== error
+división entre cero
+=== caso 32
+c = entero(ahora()) // 4000000000000
+func dm(a: entero, b: entero, c: entero) -> texto:
+    devolver texto((a + c) // (b + c)) + " " + texto((a + c) % (b + c))
+imprimir(dm(0, 1, c))
+imprimir(dm(0, 2, c))
+imprimir(dm(0, 3, c))
+imprimir(dm(0, 7, c))
+imprimir(dm(0, -1, c))
+imprimir(dm(0, -2, c))
+imprimir(dm(0, -7, c))
+imprimir(dm(0, 1000, c))
+imprimir(dm(0, 2147483647, c))
+imprimir(dm(0, 2147483648, c))
+imprimir(dm(0, 4294967295, c))
+imprimir(dm(0, 4294967296, c))
+imprimir(dm(0, 4294967297, c))
+imprimir(dm(0, -4294967296, c))
+imprimir(dm(0, 1099511627779, c))
+imprimir(dm(0, -1099511627781, c))
+imprimir(dm(0, 9223372036854775807, c))
+imprimir(dm(0, -9223372036854775807, c))
+imprimir(dm(0, -9223372036854775807 - 1, c))
+imprimir(dm(1, 1, c))
+imprimir(dm(1, 2, c))
+imprimir(dm(1, 3, c))
+imprimir(dm(1, 7, c))
+imprimir(dm(1, -1, c))
+imprimir(dm(1, -2, c))
+imprimir(dm(1, -7, c))
+imprimir(dm(1, 1000, c))
+imprimir(dm(1, 2147483647, c))
+imprimir(dm(1, 2147483648, c))
+imprimir(dm(1, 4294967295, c))
+imprimir(dm(1, 4294967296, c))
+imprimir(dm(1, 4294967297, c))
+imprimir(dm(1, -4294967296, c))
+imprimir(dm(1, 1099511627779, c))
+imprimir(dm(1, -1099511627781, c))
+imprimir(dm(1, 9223372036854775807, c))
+imprimir(dm(1, -9223372036854775807, c))
+imprimir(dm(1, -9223372036854775807 - 1, c))
+imprimir(dm(2, 1, c))
+imprimir(dm(2, 2, c))
+imprimir(dm(2, 3, c))
+imprimir(dm(2, 7, c))
+imprimir(dm(2, -1, c))
+imprimir(dm(2, -2, c))
+imprimir(dm(2, -7, c))
+imprimir(dm(2, 1000, c))
+imprimir(dm(2, 2147483647, c))
+imprimir(dm(2, 2147483648, c))
+imprimir(dm(2, 4294967295, c))
+imprimir(dm(2, 4294967296, c))
+imprimir(dm(2, 4294967297, c))
+imprimir(dm(2, -4294967296, c))
+imprimir(dm(2, 1099511627779, c))
+imprimir(dm(2, -1099511627781, c))
+imprimir(dm(2, 9223372036854775807, c))
+imprimir(dm(2, -9223372036854775807, c))
+imprimir(dm(2, -9223372036854775807 - 1, c))
+imprimir(dm(3, 1, c))
+imprimir(dm(3, 2, c))
+imprimir(dm(3, 3, c))
+imprimir(dm(3, 7, c))
+imprimir(dm(3, -1, c))
+imprimir(dm(3, -2, c))
+imprimir(dm(3, -7, c))
+imprimir(dm(3, 1000, c))
+imprimir(dm(3, 2147483647, c))
+imprimir(dm(3, 2147483648, c))
+imprimir(dm(3, 4294967295, c))
+imprimir(dm(3, 4294967296, c))
+imprimir(dm(3, 4294967297, c))
+imprimir(dm(3, -4294967296, c))
+imprimir(dm(3, 1099511627779, c))
+imprimir(dm(3, -1099511627781, c))
+imprimir(dm(3, 9223372036854775807, c))
+imprimir(dm(3, -9223372036854775807, c))
+imprimir(dm(3, -9223372036854775807 - 1, c))
+imprimir(dm(7, 1, c))
+imprimir(dm(7, 2, c))
+imprimir(dm(7, 3, c))
+imprimir(dm(7, 7, c))
+imprimir(dm(7, -1, c))
+imprimir(dm(7, -2, c))
+imprimir(dm(7, -7, c))
+imprimir(dm(7, 1000, c))
+imprimir(dm(7, 2147483647, c))
+imprimir(dm(7, 2147483648, c))
+imprimir(dm(7, 4294967295, c))
+imprimir(dm(7, 4294967296, c))
+imprimir(dm(7, 4294967297, c))
+imprimir(dm(7, -4294967296, c))
+imprimir(dm(7, 1099511627779, c))
+imprimir(dm(7, -1099511627781, c))
+imprimir(dm(7, 9223372036854775807, c))
+imprimir(dm(7, -9223372036854775807, c))
+imprimir(dm(7, -9223372036854775807 - 1, c))
+imprimir(dm(-1, 1, c))
+imprimir(dm(-1, 2, c))
+imprimir(dm(-1, 3, c))
+imprimir(dm(-1, 7, c))
+imprimir(dm(-1, -1, c))
+imprimir(dm(-1, -2, c))
+imprimir(dm(-1, -7, c))
+imprimir(dm(-1, 1000, c))
+imprimir(dm(-1, 2147483647, c))
+imprimir(dm(-1, 2147483648, c))
+imprimir(dm(-1, 4294967295, c))
+imprimir(dm(-1, 4294967296, c))
+imprimir(dm(-1, 4294967297, c))
+imprimir(dm(-1, -4294967296, c))
+imprimir(dm(-1, 1099511627779, c))
+imprimir(dm(-1, -1099511627781, c))
+imprimir(dm(-1, 9223372036854775807, c))
+imprimir(dm(-1, -9223372036854775807, c))
+imprimir(dm(-1, -9223372036854775807 - 1, c))
+imprimir(dm(-2, 1, c))
+imprimir(dm(-2, 2, c))
+imprimir(dm(-2, 3, c))
+imprimir(dm(-2, 7, c))
+imprimir(dm(-2, -1, c))
+imprimir(dm(-2, -2, c))
+imprimir(dm(-2, -7, c))
+imprimir(dm(-2, 1000, c))
+imprimir(dm(-2, 2147483647, c))
+imprimir(dm(-2, 2147483648, c))
+imprimir(dm(-2, 4294967295, c))
+imprimir(dm(-2, 4294967296, c))
+imprimir(dm(-2, 4294967297, c))
+imprimir(dm(-2, -4294967296, c))
+imprimir(dm(-2, 1099511627779, c))
+imprimir(dm(-2, -1099511627781, c))
+imprimir(dm(-2, 9223372036854775807, c))
+imprimir(dm(-2, -9223372036854775807, c))
+imprimir(dm(-2, -9223372036854775807 - 1, c))
+imprimir(dm(-7, 1, c))
+imprimir(dm(-7, 2, c))
+imprimir(dm(-7, 3, c))
+imprimir(dm(-7, 7, c))
+imprimir(dm(-7, -1, c))
+imprimir(dm(-7, -2, c))
+imprimir(dm(-7, -7, c))
+imprimir(dm(-7, 1000, c))
+imprimir(dm(-7, 2147483647, c))
+imprimir(dm(-7, 2147483648, c))
+imprimir(dm(-7, 4294967295, c))
+imprimir(dm(-7, 4294967296, c))
+imprimir(dm(-7, 4294967297, c))
+imprimir(dm(-7, -4294967296, c))
+imprimir(dm(-7, 1099511627779, c))
+imprimir(dm(-7, -1099511627781, c))
+imprimir(dm(-7, 9223372036854775807, c))
+imprimir(dm(-7, -9223372036854775807, c))
+imprimir(dm(-7, -9223372036854775807 - 1, c))
+imprimir(dm(1000, 1, c))
+imprimir(dm(1000, 2, c))
+imprimir(dm(1000, 3, c))
+imprimir(dm(1000, 7, c))
+imprimir(dm(1000, -1, c))
+imprimir(dm(1000, -2, c))
+imprimir(dm(1000, -7, c))
+imprimir(dm(1000, 1000, c))
+imprimir(dm(1000, 2147483647, c))
+imprimir(dm(1000, 2147483648, c))
+imprimir(dm(1000, 4294967295, c))
+imprimir(dm(1000, 4294967296, c))
+imprimir(dm(1000, 4294967297, c))
+imprimir(dm(1000, -4294967296, c))
+imprimir(dm(1000, 1099511627779, c))
+imprimir(dm(1000, -1099511627781, c))
+imprimir(dm(1000, 9223372036854775807, c))
+imprimir(dm(1000, -9223372036854775807, c))
+imprimir(dm(1000, -9223372036854775807 - 1, c))
+imprimir(dm(2147483647, 1, c))
+imprimir(dm(2147483647, 2, c))
+imprimir(dm(2147483647, 3, c))
+imprimir(dm(2147483647, 7, c))
+imprimir(dm(2147483647, -1, c))
+imprimir(dm(2147483647, -2, c))
+imprimir(dm(2147483647, -7, c))
+imprimir(dm(2147483647, 1000, c))
+imprimir(dm(2147483647, 2147483647, c))
+imprimir(dm(2147483647, 2147483648, c))
+imprimir(dm(2147483647, 4294967295, c))
+imprimir(dm(2147483647, 4294967296, c))
+imprimir(dm(2147483647, 4294967297, c))
+imprimir(dm(2147483647, -4294967296, c))
+imprimir(dm(2147483647, 1099511627779, c))
+imprimir(dm(2147483647, -1099511627781, c))
+imprimir(dm(2147483647, 9223372036854775807, c))
+imprimir(dm(2147483647, -9223372036854775807, c))
+imprimir(dm(2147483647, -9223372036854775807 - 1, c))
+imprimir(dm(2147483648, 1, c))
+imprimir(dm(2147483648, 2, c))
+imprimir(dm(2147483648, 3, c))
+imprimir(dm(2147483648, 7, c))
+imprimir(dm(2147483648, -1, c))
+imprimir(dm(2147483648, -2, c))
+imprimir(dm(2147483648, -7, c))
+imprimir(dm(2147483648, 1000, c))
+imprimir(dm(2147483648, 2147483647, c))
+imprimir(dm(2147483648, 2147483648, c))
+imprimir(dm(2147483648, 4294967295, c))
+imprimir(dm(2147483648, 4294967296, c))
+imprimir(dm(2147483648, 4294967297, c))
+imprimir(dm(2147483648, -4294967296, c))
+imprimir(dm(2147483648, 1099511627779, c))
+imprimir(dm(2147483648, -1099511627781, c))
+imprimir(dm(2147483648, 9223372036854775807, c))
+imprimir(dm(2147483648, -9223372036854775807, c))
+imprimir(dm(2147483648, -9223372036854775807 - 1, c))
+imprimir(dm(4294967295, 1, c))
+imprimir(dm(4294967295, 2, c))
+imprimir(dm(4294967295, 3, c))
+imprimir(dm(4294967295, 7, c))
+imprimir(dm(4294967295, -1, c))
+imprimir(dm(4294967295, -2, c))
+imprimir(dm(4294967295, -7, c))
+imprimir(dm(4294967295, 1000, c))
+imprimir(dm(4294967295, 2147483647, c))
+imprimir(dm(4294967295, 2147483648, c))
+imprimir(dm(4294967295, 4294967295, c))
+imprimir(dm(4294967295, 4294967296, c))
+imprimir(dm(4294967295, 4294967297, c))
+imprimir(dm(4294967295, -4294967296, c))
+imprimir(dm(4294967295, 1099511627779, c))
+imprimir(dm(4294967295, -1099511627781, c))
+imprimir(dm(4294967295, 9223372036854775807, c))
+imprimir(dm(4294967295, -9223372036854775807, c))
+imprimir(dm(4294967295, -9223372036854775807 - 1, c))
+imprimir(dm(4294967296, 1, c))
+imprimir(dm(4294967296, 2, c))
+imprimir(dm(4294967296, 3, c))
+imprimir(dm(4294967296, 7, c))
+imprimir(dm(4294967296, -1, c))
+imprimir(dm(4294967296, -2, c))
+imprimir(dm(4294967296, -7, c))
+imprimir(dm(4294967296, 1000, c))
+imprimir(dm(4294967296, 2147483647, c))
+imprimir(dm(4294967296, 2147483648, c))
+imprimir(dm(4294967296, 4294967295, c))
+imprimir(dm(4294967296, 4294967296, c))
+imprimir(dm(4294967296, 4294967297, c))
+imprimir(dm(4294967296, -4294967296, c))
+imprimir(dm(4294967296, 1099511627779, c))
+imprimir(dm(4294967296, -1099511627781, c))
+imprimir(dm(4294967296, 9223372036854775807, c))
+imprimir(dm(4294967296, -9223372036854775807, c))
+imprimir(dm(4294967296, -9223372036854775807 - 1, c))
+imprimir(dm(4294967297, 1, c))
+imprimir(dm(4294967297, 2, c))
+imprimir(dm(4294967297, 3, c))
+imprimir(dm(4294967297, 7, c))
+imprimir(dm(4294967297, -1, c))
+imprimir(dm(4294967297, -2, c))
+imprimir(dm(4294967297, -7, c))
+imprimir(dm(4294967297, 1000, c))
+imprimir(dm(4294967297, 2147483647, c))
+imprimir(dm(4294967297, 2147483648, c))
+imprimir(dm(4294967297, 4294967295, c))
+imprimir(dm(4294967297, 4294967296, c))
+imprimir(dm(4294967297, 4294967297, c))
+imprimir(dm(4294967297, -4294967296, c))
+imprimir(dm(4294967297, 1099511627779, c))
+imprimir(dm(4294967297, -1099511627781, c))
+imprimir(dm(4294967297, 9223372036854775807, c))
+imprimir(dm(4294967297, -9223372036854775807, c))
+imprimir(dm(4294967297, -9223372036854775807 - 1, c))
+imprimir(dm(-4294967296, 1, c))
+imprimir(dm(-4294967296, 2, c))
+imprimir(dm(-4294967296, 3, c))
+imprimir(dm(-4294967296, 7, c))
+imprimir(dm(-4294967296, -1, c))
+imprimir(dm(-4294967296, -2, c))
+imprimir(dm(-4294967296, -7, c))
+imprimir(dm(-4294967296, 1000, c))
+imprimir(dm(-4294967296, 2147483647, c))
+imprimir(dm(-4294967296, 2147483648, c))
+imprimir(dm(-4294967296, 4294967295, c))
+imprimir(dm(-4294967296, 4294967296, c))
+imprimir(dm(-4294967296, 4294967297, c))
+imprimir(dm(-4294967296, -4294967296, c))
+imprimir(dm(-4294967296, 1099511627779, c))
+imprimir(dm(-4294967296, -1099511627781, c))
+imprimir(dm(-4294967296, 9223372036854775807, c))
+imprimir(dm(-4294967296, -9223372036854775807, c))
+imprimir(dm(-4294967296, -9223372036854775807 - 1, c))
+imprimir(dm(1099511627779, 1, c))
+imprimir(dm(1099511627779, 2, c))
+imprimir(dm(1099511627779, 3, c))
+imprimir(dm(1099511627779, 7, c))
+imprimir(dm(1099511627779, -1, c))
+imprimir(dm(1099511627779, -2, c))
+imprimir(dm(1099511627779, -7, c))
+imprimir(dm(1099511627779, 1000, c))
+imprimir(dm(1099511627779, 2147483647, c))
+imprimir(dm(1099511627779, 2147483648, c))
+imprimir(dm(1099511627779, 4294967295, c))
+imprimir(dm(1099511627779, 4294967296, c))
+imprimir(dm(1099511627779, 4294967297, c))
+imprimir(dm(1099511627779, -4294967296, c))
+imprimir(dm(1099511627779, 1099511627779, c))
+imprimir(dm(1099511627779, -1099511627781, c))
+imprimir(dm(1099511627779, 9223372036854775807, c))
+imprimir(dm(1099511627779, -9223372036854775807, c))
+imprimir(dm(1099511627779, -9223372036854775807 - 1, c))
+imprimir(dm(-1099511627781, 1, c))
+imprimir(dm(-1099511627781, 2, c))
+imprimir(dm(-1099511627781, 3, c))
+imprimir(dm(-1099511627781, 7, c))
+imprimir(dm(-1099511627781, -1, c))
+imprimir(dm(-1099511627781, -2, c))
+imprimir(dm(-1099511627781, -7, c))
+imprimir(dm(-1099511627781, 1000, c))
+imprimir(dm(-1099511627781, 2147483647, c))
+imprimir(dm(-1099511627781, 2147483648, c))
+imprimir(dm(-1099511627781, 4294967295, c))
+imprimir(dm(-1099511627781, 4294967296, c))
+imprimir(dm(-1099511627781, 4294967297, c))
+imprimir(dm(-1099511627781, -4294967296, c))
+imprimir(dm(-1099511627781, 1099511627779, c))
+imprimir(dm(-1099511627781, -1099511627781, c))
+imprimir(dm(-1099511627781, 9223372036854775807, c))
+imprimir(dm(-1099511627781, -9223372036854775807, c))
+imprimir(dm(-1099511627781, -9223372036854775807 - 1, c))
+imprimir(dm(9223372036854775807, 1, c))
+imprimir(dm(9223372036854775807, 2, c))
+imprimir(dm(9223372036854775807, 3, c))
+imprimir(dm(9223372036854775807, 7, c))
+imprimir(dm(9223372036854775807, -1, c))
+imprimir(dm(9223372036854775807, -2, c))
+imprimir(dm(9223372036854775807, -7, c))
+imprimir(dm(9223372036854775807, 1000, c))
+imprimir(dm(9223372036854775807, 2147483647, c))
+imprimir(dm(9223372036854775807, 2147483648, c))
+imprimir(dm(9223372036854775807, 4294967295, c))
+imprimir(dm(9223372036854775807, 4294967296, c))
+imprimir(dm(9223372036854775807, 4294967297, c))
+imprimir(dm(9223372036854775807, -4294967296, c))
+imprimir(dm(9223372036854775807, 1099511627779, c))
+imprimir(dm(9223372036854775807, -1099511627781, c))
+imprimir(dm(9223372036854775807, 9223372036854775807, c))
+imprimir(dm(9223372036854775807, -9223372036854775807, c))
+imprimir(dm(9223372036854775807, -9223372036854775807 - 1, c))
+imprimir(dm(-9223372036854775807, 1, c))
+imprimir(dm(-9223372036854775807, 2, c))
+imprimir(dm(-9223372036854775807, 3, c))
+imprimir(dm(-9223372036854775807, 7, c))
+imprimir(dm(-9223372036854775807, -1, c))
+imprimir(dm(-9223372036854775807, -2, c))
+imprimir(dm(-9223372036854775807, -7, c))
+imprimir(dm(-9223372036854775807, 1000, c))
+imprimir(dm(-9223372036854775807, 2147483647, c))
+imprimir(dm(-9223372036854775807, 2147483648, c))
+imprimir(dm(-9223372036854775807, 4294967295, c))
+imprimir(dm(-9223372036854775807, 4294967296, c))
+imprimir(dm(-9223372036854775807, 4294967297, c))
+imprimir(dm(-9223372036854775807, -4294967296, c))
+imprimir(dm(-9223372036854775807, 1099511627779, c))
+imprimir(dm(-9223372036854775807, -1099511627781, c))
+imprimir(dm(-9223372036854775807, 9223372036854775807, c))
+imprimir(dm(-9223372036854775807, -9223372036854775807, c))
+imprimir(dm(-9223372036854775807, -9223372036854775807 - 1, c))
+imprimir(dm(-9223372036854775807 - 1, 1, c))
+imprimir(dm(-9223372036854775807 - 1, 2, c))
+imprimir(dm(-9223372036854775807 - 1, 3, c))
+imprimir(dm(-9223372036854775807 - 1, 7, c))
+imprimir(dm(-9223372036854775807 - 1, -2, c))
+imprimir(dm(-9223372036854775807 - 1, -7, c))
+imprimir(dm(-9223372036854775807 - 1, 1000, c))
+imprimir(dm(-9223372036854775807 - 1, 2147483647, c))
+imprimir(dm(-9223372036854775807 - 1, 2147483648, c))
+imprimir(dm(-9223372036854775807 - 1, 4294967295, c))
+imprimir(dm(-9223372036854775807 - 1, 4294967296, c))
+imprimir(dm(-9223372036854775807 - 1, 4294967297, c))
+imprimir(dm(-9223372036854775807 - 1, -4294967296, c))
+imprimir(dm(-9223372036854775807 - 1, 1099511627779, c))
+imprimir(dm(-9223372036854775807 - 1, -1099511627781, c))
+imprimir(dm(-9223372036854775807 - 1, 9223372036854775807, c))
+imprimir(dm(-9223372036854775807 - 1, -9223372036854775807, c))
+imprimir(dm(-9223372036854775807 - 1, -9223372036854775807 - 1, c))
+=== salida
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+0 0
+1 0
+0 1
+0 1
+0 1
+-1 0
+-1 -1
+-1 -6
+0 1
+0 1
+0 1
+0 1
+0 1
+0 1
+-1 -4294967295
+0 1
+-1 -1099511627780
+0 1
+-1 -9223372036854775806
+-1 -9223372036854775807
+2 0
+1 0
+0 2
+0 2
+-2 0
+-1 0
+-1 -5
+0 2
+0 2
+0 2
+0 2
+0 2
+0 2
+-1 -4294967294
+0 2
+-1 -1099511627779
+0 2
+-1 -9223372036854775805
+-1 -9223372036854775806
+3 0
+1 1
+1 0
+0 3
+-3 0
+-2 -1
+-1 -4
+0 3
+0 3
+0 3
+0 3
+0 3
+0 3
+-1 -4294967293
+0 3
+-1 -1099511627778
+0 3
+-1 -9223372036854775804
+-1 -9223372036854775805
+7 0
+3 1
+2 1
+1 0
+-7 0
+-4 -1
+-1 0
+0 7
+0 7
+0 7
+0 7
+0 7
+0 7
+-1 -4294967289
+0 7
+-1 -1099511627774
+0 7
+-1 -9223372036854775800
+-1 -9223372036854775801
+-1 0
+-1 1
+-1 2
+-1 6
+1 0
+0 -1
+0 -1
+-1 999
+-1 2147483646
+-1 2147483647
+-1 4294967294
+-1 4294967295
+-1 4294967296
+0 -1
+-1 1099511627778
+0 -1
+-1 9223372036854775806
+0 -1
+0 -1
+-2 0
+-1 0
+-1 1
+-1 5
+2 0
+1 0
+0 -2
+-1 998
+-1 2147483645
+-1 2147483646
+-1 4294967293
+-1 4294967294
+-1 4294967295
+0 -2
+-1 1099511627777
+0 -2
+-1 9223372036854775805
+0 -2
+0 -2
+-7 0
+-4 1
+-3 2
+-1 0
+7 0
+3 -1
+1 0
+-1 993
+-1 2147483640
+-1 2147483641
+-1 4294967288
+-1 4294967289
+-1 4294967290
+0 -7
+-1 1099511627772
+0 -7
+-1 9223372036854775800
+0 -7
+0 -7
+1000 0
+500 0
+333 1
+142 6
+-1000 0
+-500 0
+-143 -1
+1 0
+0 1000
+0 1000
+0 1000
+0 1000
+0 1000
+-1 -4294966296
+0 1000
+-1 -1099511626781
+0 1000
+-1 -9223372036854774807
+-1 -9223372036854774808
+2147483647 0
+1073741823 1
+715827882 1
+306783378 1
+-2147483647 0
+-1073741824 -1
+-306783379 -6
+2147483 647
+1 0
+0 2147483647
+0 2147483647
+0 2147483647
+0 2147483647
+-1 -2147483649
+0 2147483647
+-1 -1097364144134
+0 2147483647
+-1 -9223372034707292160
+-1 -9223372034707292161
+2147483648 0
+1073741824 0
+715827882 2
+306783378 2
+-2147483648 0
+-1073741824 0
+-306783379 -5
+2147483 648
+1 1
+1 0
+0 2147483648
+0 2147483648
+0 2147483648
+-1 -2147483648
+0 2147483648
+-1 -1097364144133
+0 2147483648
+-1 -9223372034707292159
+-1 -9223372034707292160
+4294967295 0
+2147483647 1
+1431655765 0
+613566756 3
+-4294967295 0
+-2147483648 -1
+-613566757 -4
+4294967 295
+2 1
+1 2147483647
+1 0
+0 4294967295
+0 4294967295
+-1 -1
+0 4294967295
+-1 -1095216660486
+0 4294967295
+-1 -9223372032559808512
+-1 -9223372032559808513
+4294967296 0
+2147483648 0
+1431655765 1
+613566756 4
+-4294967296 0
+-2147483648 0
+-613566757 -3
+4294967 296
+2 2
+2 0
+1 1
+1 0
+0 4294967296
+-1 0
+0 4294967296
+-1 -1095216660485
+0 4294967296
+-1 -9223372032559808511
+-1 -9223372032559808512
+4294967297 0
+2147483648 1
+1431655765 2
+613566756 5
+-4294967297 0
+-2147483649 -1
+-613566757 -2
+4294967 297
+2 3
+2 1
+1 2
+1 1
+1 0
+-2 -4294967295
+0 4294967297
+-1 -1095216660484
+0 4294967297
+-1 -9223372032559808510
+-1 -9223372032559808511
+-4294967296 0
+-2147483648 0
+-1431655766 2
+-613566757 3
+4294967296 0
+2147483648 0
+613566756 -4
+-4294968 704
+-3 2147483645
+-2 0
+-2 4294967294
+-1 0
+-1 1
+1 0
+-1 1095216660483
+0 -4294967296
+-1 9223372032559808511
+0 -4294967296
+0 -4294967296
+1099511627779 0
+549755813889 1
+366503875926 1
+157073089682 5
+-1099511627779 0
+-549755813890 -1
+-157073089683 -2
+1099511627 779
+512 515
+512 3
+256 259
+256 3
+255 4294967044
+-257 -4294967293
+1 0
+-1 -2
+0 1099511627779
+-1 -9223370937343148028
+-1 -9223370937343148029
+-1099511627781 0
+-549755813891 1
+-366503875927 0
+-157073089683 0
+1099511627781 0
+549755813890 -1
+157073089683 0
+-1099511628 219
+-513 2147483130
+-513 2147483643
+-257 4294967034
+-257 4294967291
+-256 251
+256 -5
+-2 1099511627777
+1 0
+-1 9223370937343148026
+0 -1099511627781
+0 -1099511627781
+9223372036854775807 0
+4611686018427387903 1
+3074457345618258602 1
+1317624576693539401 0
+-9223372036854775807 0
+-4611686018427387904 -1
+-1317624576693539401 0
+9223372036854775 807
+4294967298 1
+4294967295 2147483647
+2147483648 2147483647
+2147483647 4294967295
+2147483647 2147483648
+-2147483648 -1
+8388607 1099486461954
+-8388608 -41943041
+1 0
+-1 0
+-1 -1
+-9223372036854775807 0
+-4611686018427387904 1
+-3074457345618258603 2
+-1317624576693539401 0
+9223372036854775807 0
+4611686018427387903 -1
+1317624576693539401 0
+-9223372036854776 193
+-4294967299 2147483646
+-4294967296 1
+-2147483649 2147483648
+-2147483648 1
+-2147483648 2147483649
+2147483647 -4294967295
+-8388608 25165825
+8388607 -1099469684740
+-1 0
+1 0
+0 -9223372036854775807
+-9223372036854775808 0
+-4611686018427387904 0
+-3074457345618258603 1
+-1317624576693539402 6
+4611686018427387904 0
+1317624576693539401 -1
+-9223372036854776 192
+-4294967299 2147483645
+-4294967296 0
+-2147483649 2147483647
+-2147483648 0
+-2147483648 2147483648
+2147483648 0
+-8388608 25165824
+8388607 -1099469684741
+-2 9223372036854775806
+1 -1
+1 0
+=== caso 33
+c = entero(ahora()) // 4000000000000
+func f(a: entero) -> entero:
+    devolver a % 0
+imprimir(f(5 + c))
+=== error
+división entre cero
+=== caso 34
+c = entero(ahora()) // 4000000000000
+func f(a: entero) -> entero:
+    devolver a // -1
+imprimir(f(-9223372036854775807 - 1 + c))
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 35
+c = entero(ahora()) // 4000000000000
+func f0(a: entero) -> texto:
+    devolver texto(a // 1) + " " + texto(a % 1)
+func f1(a: entero) -> texto:
+    devolver texto(a // 2) + " " + texto(a % 2)
+func f2(a: entero) -> texto:
+    devolver texto(a // 3) + " " + texto(a % 3)
+func f3(a: entero) -> texto:
+    devolver texto(a // (-2)) + " " + texto(a % (-2))
+func f4(a: entero) -> texto:
+    devolver texto(a // (-3)) + " " + texto(a % (-3))
+func f5(a: entero) -> texto:
+    devolver texto(a // 7) + " " + texto(a % 7)
+func f6(a: entero) -> texto:
+    devolver texto(a // 1000) + " " + texto(a % 1000)
+func f7(a: entero) -> texto:
+    devolver texto(a // (-1000)) + " " + texto(a % (-1000))
+func f8(a: entero) -> texto:
+    devolver texto(a // 4294967301) + " " + texto(a % 4294967301)
+func f9(a: entero) -> texto:
+    devolver texto(a // (-9223372036854775807 - 1)) + " " + texto(a % (-9223372036854775807 - 1))
+func f10(a: entero) -> texto:
+    devolver texto(a // 9223372036854775807) + " " + texto(a % 9223372036854775807)
+imprimir(f0(0 + c))
+imprimir(f0(1 + c))
+imprimir(f0(2 + c))
+imprimir(f0(3 + c))
+imprimir(f0(7 + c))
+imprimir(f0(-1 + c))
+imprimir(f0(-2 + c))
+imprimir(f0(-7 + c))
+imprimir(f0(1000 + c))
+imprimir(f0(-1001 + c))
+imprimir(f0(4294967296 + c))
+imprimir(f0(9223372036854775807 + c))
+imprimir(f0(-9223372036854775807 + c))
+imprimir(f0(-9223372036854775807 - 1 + c))
+imprimir(f1(0 + c))
+imprimir(f1(1 + c))
+imprimir(f1(2 + c))
+imprimir(f1(3 + c))
+imprimir(f1(7 + c))
+imprimir(f1(-1 + c))
+imprimir(f1(-2 + c))
+imprimir(f1(-7 + c))
+imprimir(f1(1000 + c))
+imprimir(f1(-1001 + c))
+imprimir(f1(4294967296 + c))
+imprimir(f1(9223372036854775807 + c))
+imprimir(f1(-9223372036854775807 + c))
+imprimir(f1(-9223372036854775807 - 1 + c))
+imprimir(f2(0 + c))
+imprimir(f2(1 + c))
+imprimir(f2(2 + c))
+imprimir(f2(3 + c))
+imprimir(f2(7 + c))
+imprimir(f2(-1 + c))
+imprimir(f2(-2 + c))
+imprimir(f2(-7 + c))
+imprimir(f2(1000 + c))
+imprimir(f2(-1001 + c))
+imprimir(f2(4294967296 + c))
+imprimir(f2(9223372036854775807 + c))
+imprimir(f2(-9223372036854775807 + c))
+imprimir(f2(-9223372036854775807 - 1 + c))
+imprimir(f3(0 + c))
+imprimir(f3(1 + c))
+imprimir(f3(2 + c))
+imprimir(f3(3 + c))
+imprimir(f3(7 + c))
+imprimir(f3(-1 + c))
+imprimir(f3(-2 + c))
+imprimir(f3(-7 + c))
+imprimir(f3(1000 + c))
+imprimir(f3(-1001 + c))
+imprimir(f3(4294967296 + c))
+imprimir(f3(9223372036854775807 + c))
+imprimir(f3(-9223372036854775807 + c))
+imprimir(f3(-9223372036854775807 - 1 + c))
+imprimir(f4(0 + c))
+imprimir(f4(1 + c))
+imprimir(f4(2 + c))
+imprimir(f4(3 + c))
+imprimir(f4(7 + c))
+imprimir(f4(-1 + c))
+imprimir(f4(-2 + c))
+imprimir(f4(-7 + c))
+imprimir(f4(1000 + c))
+imprimir(f4(-1001 + c))
+imprimir(f4(4294967296 + c))
+imprimir(f4(9223372036854775807 + c))
+imprimir(f4(-9223372036854775807 + c))
+imprimir(f4(-9223372036854775807 - 1 + c))
+imprimir(f5(0 + c))
+imprimir(f5(1 + c))
+imprimir(f5(2 + c))
+imprimir(f5(3 + c))
+imprimir(f5(7 + c))
+imprimir(f5(-1 + c))
+imprimir(f5(-2 + c))
+imprimir(f5(-7 + c))
+imprimir(f5(1000 + c))
+imprimir(f5(-1001 + c))
+imprimir(f5(4294967296 + c))
+imprimir(f5(9223372036854775807 + c))
+imprimir(f5(-9223372036854775807 + c))
+imprimir(f5(-9223372036854775807 - 1 + c))
+imprimir(f6(0 + c))
+imprimir(f6(1 + c))
+imprimir(f6(2 + c))
+imprimir(f6(3 + c))
+imprimir(f6(7 + c))
+imprimir(f6(-1 + c))
+imprimir(f6(-2 + c))
+imprimir(f6(-7 + c))
+imprimir(f6(1000 + c))
+imprimir(f6(-1001 + c))
+imprimir(f6(4294967296 + c))
+imprimir(f6(9223372036854775807 + c))
+imprimir(f6(-9223372036854775807 + c))
+imprimir(f6(-9223372036854775807 - 1 + c))
+imprimir(f7(0 + c))
+imprimir(f7(1 + c))
+imprimir(f7(2 + c))
+imprimir(f7(3 + c))
+imprimir(f7(7 + c))
+imprimir(f7(-1 + c))
+imprimir(f7(-2 + c))
+imprimir(f7(-7 + c))
+imprimir(f7(1000 + c))
+imprimir(f7(-1001 + c))
+imprimir(f7(4294967296 + c))
+imprimir(f7(9223372036854775807 + c))
+imprimir(f7(-9223372036854775807 + c))
+imprimir(f7(-9223372036854775807 - 1 + c))
+imprimir(f8(0 + c))
+imprimir(f8(1 + c))
+imprimir(f8(2 + c))
+imprimir(f8(3 + c))
+imprimir(f8(7 + c))
+imprimir(f8(-1 + c))
+imprimir(f8(-2 + c))
+imprimir(f8(-7 + c))
+imprimir(f8(1000 + c))
+imprimir(f8(-1001 + c))
+imprimir(f8(4294967296 + c))
+imprimir(f8(9223372036854775807 + c))
+imprimir(f8(-9223372036854775807 + c))
+imprimir(f8(-9223372036854775807 - 1 + c))
+imprimir(f9(0 + c))
+imprimir(f9(1 + c))
+imprimir(f9(2 + c))
+imprimir(f9(3 + c))
+imprimir(f9(7 + c))
+imprimir(f9(-1 + c))
+imprimir(f9(-2 + c))
+imprimir(f9(-7 + c))
+imprimir(f9(1000 + c))
+imprimir(f9(-1001 + c))
+imprimir(f9(4294967296 + c))
+imprimir(f9(9223372036854775807 + c))
+imprimir(f9(-9223372036854775807 + c))
+imprimir(f9(-9223372036854775807 - 1 + c))
+imprimir(f10(0 + c))
+imprimir(f10(1 + c))
+imprimir(f10(2 + c))
+imprimir(f10(3 + c))
+imprimir(f10(7 + c))
+imprimir(f10(-1 + c))
+imprimir(f10(-2 + c))
+imprimir(f10(-7 + c))
+imprimir(f10(1000 + c))
+imprimir(f10(-1001 + c))
+imprimir(f10(4294967296 + c))
+imprimir(f10(9223372036854775807 + c))
+imprimir(f10(-9223372036854775807 + c))
+imprimir(f10(-9223372036854775807 - 1 + c))
+=== salida
+0 0
+1 0
+2 0
+3 0
+7 0
+-1 0
+-2 0
+-7 0
+1000 0
+-1001 0
+4294967296 0
+9223372036854775807 0
+-9223372036854775807 0
+-9223372036854775808 0
+0 0
+0 1
+1 0
+1 1
+3 1
+-1 1
+-1 0
+-4 1
+500 0
+-501 1
+2147483648 0
+4611686018427387903 1
+-4611686018427387904 1
+-4611686018427387904 0
+0 0
+0 1
+0 2
+1 0
+2 1
+-1 2
+-1 1
+-3 2
+333 1
+-334 1
+1431655765 1
+3074457345618258602 1
+-3074457345618258603 2
+-3074457345618258603 1
+0 0
+-1 -1
+-1 0
+-2 -1
+-4 -1
+0 -1
+1 0
+3 -1
+-500 0
+500 -1
+-2147483648 0
+-4611686018427387904 -1
+4611686018427387903 -1
+4611686018427387904 0
+0 0
+-1 -2
+-1 -1
+-1 0
+-3 -2
+0 -1
+0 -2
+2 -1
+-334 -2
+333 -2
+-1431655766 -2
+-3074457345618258603 -2
+3074457345618258602 -1
+3074457345618258602 -2
+0 0
+0 1
+0 2
+0 3
+1 0
+-1 6
+-1 5
+-1 0
+142 6
+-143 0
+613566756 4
+1317624576693539401 0
+-1317624576693539401 0
+-1317624576693539402 6
+0 0
+0 1
+0 2
+0 3
+0 7
+-1 999
+-1 998
+-1 993
+1 0
+-2 999
+4294967 296
+9223372036854775 807
+-9223372036854776 193
+-9223372036854776 192
+0 0
+-1 -999
+-1 -998
+-1 -997
+-1 -993
+0 -1
+0 -2
+0 -7
+-1 0
+1 -1
+-4294968 -704
+-9223372036854776 -193
+9223372036854775 -807
+9223372036854775 -808
+0 0
+0 1
+0 2
+0 3
+0 7
+-1 4294967300
+-1 4294967299
+-1 4294967294
+0 1000
+-1 4294966300
+0 4294967296
+2147483645 2147483662
+-2147483646 2147483639
+-2147483646 2147483638
+0 0
+-1 -9223372036854775807
+-1 -9223372036854775806
+-1 -9223372036854775805
+-1 -9223372036854775801
+0 -1
+0 -2
+0 -7
+-1 -9223372036854774808
+0 -1001
+-1 -9223372032559808512
+-1 -1
+0 -9223372036854775807
+1 0
+0 0
+0 1
+0 2
+0 3
+0 7
+-1 9223372036854775806
+-1 9223372036854775805
+-1 9223372036854775800
+0 1000
+-1 9223372036854774806
+0 4294967296
+1 0
+-1 0
+-2 9223372036854775806
+=== caso 36
+claves(5)
+=== error
+`claves` necesita un diccionario
+=== caso 37
+const A
+=== error
+a la constante `A` le falta su valor
+=== caso 38
+const A = 1
+A += 2
+=== error
+`A` es una constante y no se puede cambiar
+=== caso 39
+const A = 1
+A = 2
+=== error
+`A` es una constante y no se puede cambiar
+=== caso 40
+const A = 1
+const A = 2
+=== error
+`A` ya está definido
+=== caso 41
+const A = 1
+func A() -> entero:
+    devolver 1
+=== error
+`A` ya es el nombre de una estructura, enumeración o constante
+=== caso 42
+const A = 1
+func f():
+    A = 2
+f()
+=== error
+`A` es una constante y no se puede cambiar
+=== caso 43
+const A = 1
+global A = 2
+=== error
+`A` ya está definido
+=== caso 44
+const A = 1 + "x"
+=== error
+no se puede usar `+` entre entero y texto
+=== caso 45
+const A = B
+const B = 1
+=== error
+el valor de una constante no puede depender de esto
+=== caso 46
+const A = [1]
+=== error
+el valor de una constante no puede depender de esto
+=== caso 47
+const A: Nada = 1
+=== error
+tipo desconocido `Nada`
+=== caso 48
+const A: texto = 1
+=== error
+tipos incompatibles
+=== caso 49
+const ANCHO = 4
+const ALTO = 3
+const AREA = ANCHO * ALTO + 1
+const PI: decimal = 3
+const NOMBRE = "Rau"
+const SALUDO = "Hola, {NOMBRE} {AREA}"
+const SI = verdadero
+const NEG = -ANCHO
+func f(n: entero) -> entero:
+    devolver n * AREA
+func g() -> texto:
+    segun SI:
+        caso verdadero:
+            devolver SALUDO + "!"
+        sino:
+            devolver ""
+imprimir(AREA, f(2), PI, SALUDO, g(), NEG, no SI)
+total = 0
+para i en rango(ANCHO):
+    total += i * ALTO
+imprimir(total, NOMBRE + NOMBRE)
+=== salida
+13 26 3.0 Hola, Rau 13 Hola, Rau 13! -4 falso
+18 RauRau
+=== caso 50
+const PI = 3
+imprimir(PI, E > 2.7)
+=== salida
+3 verdadero
+=== caso 51
+const imprimir = 1
+=== error
+`imprimir` es un nombre integrado
+=== caso 52
+d = {"a" 1}
+=== error
+se esperaba `:` entre la clave y el valor, pero se encontró `1`
+=== caso 53
+d = {"a": 1
+=== error
+se esperaba `}` o `,`, pero se encontró un salto de línea
+=== caso 54
+d = {"a": 1}
+d["a"] = "x"
+=== error
+tipos incompatibles
+=== caso 55
+d = {"a": 1}
+imprimir(1 en d)
+=== error
+tipos incompatibles
+=== caso 56
+d = {"a": 1}
+imprimir(d["b"])
+=== error
+la clave 'b' no existe en el diccionario
+=== caso 57
+d = {"a": 1}
+imprimir(d[1])
+=== error
+tipos incompatibles
+=== caso 58
+d = {"a": 1}
+para k, k en d:
+    pasar
+=== error
+las dos variables de `para` deben tener nombres distintos
+=== caso 59
+d = {"a": 1}
+quitar(d, "b")
+=== error
+la clave 'b' no existe en el diccionario
+=== caso 60
+d = {"a": 1}
+v = "x"
+para k, v en d:
+    pasar
+=== error
+la variable `v` es de tipo texto
+=== caso 61
+d = {1.5: 1}
+=== error
+un diccionario no puede tener claves decimal con valores entero
+=== caso 62
+d = {1: "a", "b": "c"}
+=== error
+tipos incompatibles
+=== caso 63
+d = {1: "a", 2: 3}
+=== error
+tipos incompatibles
+=== caso 64
+d = {1: 1, 2: 2}
+para k, v en d:
+    quitar(d, 2)
+=== error
+la clave 2 no existe en el diccionario
+=== caso 65
+d = {1: 2}
+imprimir(d == d)
+=== error
+no se puede usar `==` entre diccionario[entero, entero] y diccionario[entero, entero]
+=== caso 66
+d = {1: 2}
+quitar(d, 1)
+imprimir(d[1])
+=== error
+la clave 1 no existe en el diccionario
+=== caso 67
+d = {7: 1}
+d[8] += 1
+=== error
+la clave 8 no existe en el diccionario
+=== caso 68
+d = {}
+=== error
+no se puede saber el tipo de un diccionario vacío
+=== caso 69
+d: diccionario[decimal, entero] = {}
+=== error
+no se puede saber el tipo de un diccionario vacío
+tipo desconocido `diccionario[decimal, entero]`
+=== caso 70
+d: diccionario[texto, entero] = {}
+imprimir([d] == [d])
+=== error
+una lista no puede contener valores de tipo diccionario[texto, entero]
+una lista no puede contener valores de tipo diccionario[texto, entero]
+=== caso 71
+d: diccionario[texto, entero] = {}
+para i en rango(40):
+    d["k{i}"] = i
+para i en rango(40):
+    si i % 4 != 3:
+        quitar(d, "k{i}")
+d["k0"] = 100
+d["k7"] += 1
+imprimir(d, largo(d))
+imprimir(claves(d), valores(d), tiene(d, "k1"), tiene(d, "k39"))
+suma = 0
+para k en d:
+    suma += d[k]
+imprimir(suma)
+n: diccionario[entero, texto] = {}
+para i en rango(10):
+    n[i] = "v{i}"
+para i en rango(9):
+    quitar(n, i)
+n[3] = "tres"
+imprimir(n, largo(n), n[9])
+para i en rango(1000):
+    n[i + 100] = "x"
+    quitar(n, i + 100)
+imprimir(n)
+=== salida
+{'k3': 3, 'k7': 8, 'k11': 11, 'k15': 15, 'k19': 19, 'k23': 23, 'k27': 27, 'k31': 31, 'k35': 35, 'k39': 39, 'k0': 100} 11
+['k3', 'k7', 'k11', 'k15', 'k19', 'k23', 'k27', 'k31', 'k35', 'k39', 'k0'] [3, 8, 11, 15, 19, 23, 27, 31, 35, 39, 100] falso verdadero
+311
+{9: 'v9', 3: 'tres'} 2 v9
+{9: 'v9', 3: 'tres'}
+=== caso 72
+d: diccionario[texto, lista[entero]] = {}
+d["a"] = []
+agregar(d["a"], 1)
+xs = [[1]]
+xs[0] = []
+imprimir(d, xs)
+=== salida
+{'a': [1]} [[]]
+=== caso 73
+d: diccionario[texto] = {}
+=== error
+se esperaba `,` entre el tipo de la clave y el del valor, pero se encontró `]`
+=== caso 74
+edades = {"Ana": 30, "Luis": 25}
+para nombre, edad en edades:
+    imprimir("{nombre} tiene {edad}")
+
+func f(d: diccionario[entero, lista[texto]]) -> entero:
+    t = 0
+    para k, v en d:
+        si k == 1:
+            continuar
+        t += k * largo(v)
+        d[k + 10] = v
+    devolver t
+
+m = {1: ["a"], 2: ["b", "c"]}
+imprimir(f(m), m)
+vacio: diccionario[texto, decimal] = {}
+para a, b en vacio:
+    imprimir(a, b)
+=== salida
+Ana tiene 30
+Luis tiene 25
+4 {1: ['a'], 2: ['b', 'c'], 12: ['b', 'c']}
+=== caso 75
+edades: diccionario[texto, entero] = {"ana": 30, "luis": 25}
+edades["marta"] = 41
+edades["ana"] += 1
+edades["luis"] = 26
+imprimir(edades, largo(edades), edades["ana"])
+imprimir(claves(edades), valores(edades), tiene(edades, "luis"), tiene(edades, "zz"))
+quitar(edades, "luis")
+para nombre en edades:
+    imprimir(nombre, edades[nombre])
+numeros = {1: "uno", 2: "dos"}
+numeros[10] = "diez"
+imprimir(numeros[2], numeros, texto(numeros))
+vacio: diccionario[entero, decimal] = {}
+vacio[1] = 2
+imprimir(vacio, {1: 1, 2: 2.5})
+=== salida
+{'ana': 31, 'luis': 26, 'marta': 41} 3 31
+['ana', 'luis', 'marta'] [31, 26, 41] verdadero falso
+ana 31
+marta 41
+dos {1: 'uno', 2: 'dos', 10: 'diez'} {1: 'uno', 2: 'dos', 10: 'diez'}
+{1: 2.0} {1: 1.0, 2: 2.5}
+=== caso 76
+enumeracion C:
+    a
+    a
+=== error
+la variante `a` está repetida
+=== caso 77
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+c = C
+=== error
+la variable `C` no está definida
+=== caso 78
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+c = C.a
+c = D.a
+=== error
+tipos incompatibles
+=== caso 79
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+c = C.a
+imprimir(c < C.b)
+=== error
+no se puede usar `<` entre C y C
+=== caso 80
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+c = C.a
+segun c:
+    caso 1:
+        pasar
+    sino:
+        pasar
+=== error
+no se puede usar `==` entre C y entero
+=== caso 81
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+c = C.a
+segun c:
+    caso C.a:
+        pasar
+=== error
+el `segun` no cubre todas las variantes
+=== caso 82
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+c = C.a
+segun c:
+    caso C.a:
+        pasar
+    caso C.b, C.a:
+        pasar
+=== error
+la variante `C.a` ya tiene un caso
+=== caso 83
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+c = C.z
+=== error
+la enumeración `C` no tiene la variante `z`
+=== caso 84
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+func f(c: C) -> entero:
+    segun c:
+        caso C.a:
+            devolver 1
+=== error
+el `segun` no cubre todas las variantes
+la función `f` puede terminar sin devolver un valor
+=== caso 85
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+func f(n: entero) -> entero:
+    segun n:
+        caso 1:
+            devolver 1
+=== error
+la función `f` puede terminar sin devolver un valor
+=== caso 86
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+func f(n: entero) -> entero:
+    segun n:
+        caso 1:
+            devolver 1
+        caso 2:
+            pasar
+        sino:
+            devolver 3
+=== error
+la función `f` puede terminar sin devolver un valor
+=== caso 87
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+imprimir(C.a == 0)
+=== error
+no se puede usar `==` entre C y entero
+=== caso 88
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+imprimir(C.a == D.a)
+=== error
+no se puede usar `==` entre C y D
+=== caso 89
+enumeracion C:
+    a
+    b
+enumeracion D:
+    a
+segun 1:
+    caso "a":
+        pasar
+=== error
+no se puede usar `==` entre entero y texto
+=== caso 90
+enumeracion C:
+    a
+enumeracion C:
+    b
+=== error
+la enumeración `C` ya está definida
+=== caso 91
+enumeracion C:
+    a
+estructura C:
+    x: entero
+=== error
+`C` ya es el nombre de una enumeración
+=== caso 92
+enumeracion C:
+    a
+estructura P:
+    a: entero
+C = P(5)
+imprimir(C.a)
+=== salida
+5
+=== caso 93
+enumeracion C:
+    a
+func C() -> entero:
+    devolver 1
+=== error
+`C` ya es el nombre de una estructura, enumeración o constante
+=== caso 94
+enumeracion C:
+    a
+x: lista[C] = []
+agregar(x, C.a)
+imprimir(x)
+=== salida
+[C.a]
+=== caso 95
+enumeracion C:
+    a b
+=== error
+se esperaba el final de la línea, pero se encontró `b`
+=== caso 96
+enumeracion C:
+    pasar
+=== error
+se esperaba el nombre de una variante, pero se encontró `pasar`
+=== caso 97
+enumeracion C:
+x = 1
+=== error
+se esperaba las variantes de la enumeración, con sangría, pero se encontró `x`
+=== caso 98
+enumeracion Color:
+    rojo
+    azul
+
+func contiene(a: entero, b: entero) -> booleano:
+    devolver falso
+
+l = [1, 2, 3]
+d = {"a": 1}
+colores = [Color.rojo]
+imprimir(2 en l, 5 en l, 5 no en l, 1 + 1 en l, no 2 en l)
+imprimir("ol" en "hola", "z" no en "hola", "a" en d, "b" en d, "b" no en d)
+imprimir(Color.rojo en colores, Color.azul en colores, 2.5 en [1.0, 2.5], verdadero en [falso])
+si 1 en l y "z" no en d:
+    imprimir("ok")
+para x en l:
+    si x en [2, 3]:
+        imprimir(x)
+=== salida
+verdadero falso verdadero verdadero falso
+verdadero verdadero verdadero falso verdadero
+verdadero falso verdadero falso
+ok
+2
+3
+=== caso 99
+enumeracion Color:
+    rojo
+    azul
+estructura Punto:
+    x: entero
+    z: decimal
+estructura Figura:
+    nombre: texto
+    color: Color
+    puntos: lista[Punto]
+    centro: Punto
+func origen() -> Punto:
+    devolver Punto(0, 0.0)
+a = Punto(1, 2.5)
+b = Punto(1, 2.5)
+imprimir(a == b, a != b, a == Punto(1, 2.0), a == a, origen() == Punto(0, 0.0), origen() != origen())
+f = Figura("t", Color.rojo, [a, b], origen())
+g = Figura("t", Color.rojo, [Punto(1, 2.5), Punto(1, 2.5)], Punto(0, 0.0))
+imprimir(f == g, [f] == [g], [a, b] == [b, a], [[a]] == [[Punto(1, 2.5)]])
+g.color = Color.azul
+imprimir(f == g)
+g.color = Color.rojo
+g.puntos[1].x = 7
+imprimir(f == g, f.puntos[1] == b)
+g.puntos[1].x = 1
+g.centro.z = 0.5
+imprimir(f != g)
+si a == b y [a] != []:
+    imprimir("iguales")
+=== salida
+verdadero falso falso verdadero verdadero falso
+verdadero verdadero verdadero verdadero
+falso
+falso verdadero
+verdadero
+iguales
+=== caso 100
+enumeracion Color:
+    rojo
+    verde
+
+d = decimal(Color.verde)
+=== error
+`decimal` no puede convertir un valor de tipo Color
+=== caso 101
+enumeracion Color:
+    rojo
+    verde
+
+imprimir(entero(Color.verde), entero(verdadero), decimal(falso), entero("7"), decimal(2))
+=== salida
+1 1 0.0 7 2.0
+=== caso 102
+enumeracion Color:
+    rojo
+    verde
+    azul
+estructura Luz:
+    color: Color
+    n: entero
+func otro(c: Color) -> Color:
+    si c == Color.rojo:
+        devolver Color.azul
+    devolver Color.rojo
+c = Color.verde
+imprimir(c, c == Color.verde, c != Color.verde, otro(c), otro(Color.rojo), texto(c) + "!")
+l = Luz(Color.azul, 1)
+l.color = otro(l.color)
+imprimir(l, "{l.color} {c}")
+d = c
+d = Color.azul
+imprimir(c, d, c == d)
+=== salida
+Color.verde verdadero falso Color.rojo Color.azul Color.verde!
+Luz(color=Color.rojo, n=1) Color.rojo Color.verde
+Color.verde Color.azul falso
+=== caso 103
+enumeracion Color:
+    rojo
+    verde
+    azul
+estructura Semaforo:
+    luces: lista[Color]
+func calidos() -> lista[Color]:
+    devolver [Color.rojo]
+func cuenta(cs: lista[Color], buscado: Color) -> entero:
+    n = 0
+    para c en cs:
+        si c == buscado:
+            n += 1
+    devolver n
+cs = [Color.rojo, Color.azul]
+agregar(cs, Color.verde)
+cs[1] = Color.rojo
+imprimir(cs, largo(cs), cs[0], texto(cs), cuenta(cs, Color.rojo))
+vacia: lista[Color] = []
+imprimir(vacia, vacia == [], cs == [Color.rojo, Color.rojo, Color.verde], calidos() + [Color.azul])
+cs += calidos()
+imprimir(contiene(cs, Color.verde), contiene(vacia, Color.azul), sacar(cs), cs)
+invertir(cs)
+para c en cs:
+    segun c:
+        caso Color.rojo:
+            imprimir("R")
+        sino:
+            imprimir(c)
+s = Semaforo([Color.verde, Color.rojo])
+m = [[Color.azul], []]
+agregar(m[1], Color.verde)
+imprimir(s, s == Semaforo([Color.verde, Color.rojo]), m)
+d: diccionario[texto, Color] = {"cielo": Color.azul}
+d["hoja"] = Color.verde
+imprimir(d, d["cielo"], valores(d))
+=== salida
+[Color.rojo, Color.rojo, Color.verde] 3 Color.rojo [Color.rojo, Color.rojo, Color.verde] 2
+[] verdadero verdadero [Color.rojo, Color.azul]
+verdadero falso Color.rojo [Color.rojo, Color.rojo, Color.verde]
+Color.verde
+R
+R
+Semaforo(luces=[Color.verde, Color.rojo]) verdadero [[Color.azul], [Color.verde]]
+{'cielo': Color.azul, 'hoja': Color.verde} Color.azul [Color.azul, Color.verde]
+=== caso 104
+enumeracion Color:
+    rojo
+enumeracion Forma:
+    bola
+cs = [Color.rojo, Forma.bola]
+=== error
+tipos incompatibles
+=== caso 105
+enumeracion Color:
+    rojo
+enumeracion Forma:
+    bola
+cs = [Color.rojo]
+agregar(cs, 1)
+=== error
+tipos incompatibles
+=== caso 106
+enumeracion Color:
+    rojo
+enumeracion Forma:
+    bola
+cs = [Color.rojo]
+ordenar(cs)
+=== error
+no se puede ordenar una lista de Color
+=== caso 107
+enumeracion Color:
+    rojo
+enumeracion Forma:
+    bola
+cs: lista[Color] = [1]
+=== error
+tipos incompatibles
+=== caso 108
+enumeracion Color:
+    rojo
+enumeracion Forma:
+    bola
+imprimir([Color.rojo] == [Forma.bola])
+=== error
+no se puede usar `==` entre lista[Color] y lista[Forma]
+=== caso 109
+enumeracion Color:
+    rojo
+enumeracion Forma:
+    bola
+imprimir(contiene([Color.rojo], Forma.bola))
+=== error
+tipos incompatibles
+=== caso 110
+enumeracion Estado:
+    a
+    b
+    c
+estructura Obj:
+    e: Estado
+    nombre: texto
+func letra(e: Estado) -> texto:
+    segun e:
+        caso Estado.a:
+            devolver "A"
+        caso Estado.b, Estado.c:
+            devolver "BC"
+func descripcion(ob: Obj) -> texto:
+    segun ob.nombre + "-" + letra(ob.e):
+        caso "x-A":
+            devolver "primero"
+        sino:
+            devolver ob.nombre
+os = [Obj(Estado.a, "x"), Obj(Estado.b, "y"), Obj(Estado.c, "x")]
+para ob en os:
+    imprimir(descripcion(ob), letra(ob.e))
+=== salida
+primero A
+y BC
+x BC
+=== caso 111
+enumeracion F:
+    c()
+=== error
+la variante `c` tiene paréntesis pero ningún dato
+=== caso 112
+enumeracion F:
+    c(otra: F)
+=== error
+la enumeración `F` se contiene a sí misma
+=== caso 113
+enumeracion F:
+    c(r)
+=== error
+al dato `r` le falta el tipo
+=== caso 114
+enumeracion F:
+    c(r: decimal)
+    v
+imprimir(F.v < F.v)
+=== error
+no se puede usar `<` entre F y F
+=== caso 115
+enumeracion F:
+    c(r: decimal)
+    v
+r = 1
+x = F.v
+segun x:
+    caso F.c(r):
+        pasar
+    sino:
+        pasar
+=== error
+la variable `r` ya existe y es de tipo entero
+=== caso 116
+enumeracion F:
+    c(r: decimal)
+    v
+x = F(1.0)
+=== error
+`F` es una enumeración: se crea con una de sus variantes
+=== caso 117
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.c
+=== error
+la variante `F.c` lleva 1 dato (r), pero recibe 0
+=== caso 118
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.c("a")
+=== error
+tipos incompatibles
+=== caso 119
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.c()
+=== error
+la variante `F.c` lleva 1 dato (r), pero recibe 0
+=== caso 120
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v
+imprimir(x.r)
+=== error
+`F` es una enumeración: sus datos no se leen con `.`
+=== caso 121
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v
+segun x:
+    caso 3:
+        pasar
+    sino:
+        pasar
+=== error
+en un `segun` sobre `F` cada caso es una de sus variantes
+=== caso 122
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v
+segun x:
+    caso F.c(1.0):
+        pasar
+    sino:
+        pasar
+=== error
+en un patrón solo van nombres de variables (o `_`)
+=== caso 123
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v
+segun x:
+    caso F.c(r), F.v:
+        pasar
+=== error
+un caso con varias variantes no puede tomar sus datos
+=== caso 124
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v
+segun x:
+    caso F.c(r):
+        pasar
+=== error
+el `segun` no cubre todas las variantes
+=== caso 125
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v
+segun x:
+    caso F.c(r, s):
+        pasar
+    sino:
+        pasar
+=== error
+la variante `F.c` lleva 1 dato (r), pero el patrón nombra 2
+=== caso 126
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v
+segun x:
+    caso F.v:
+        pasar
+    caso F.v:
+        pasar
+    sino:
+        pasar
+=== error
+la variante `F.v` ya tiene un caso
+=== caso 127
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v
+x.algo()
+=== error
+`F` es una enumeración y no tiene métodos
+=== caso 128
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.v(1)
+=== error
+la variante `F.v` no lleva datos
+=== caso 129
+enumeracion F:
+    c(r: decimal)
+    v
+x = F.z
+=== error
+la enumeración `F` no tiene la variante `z`
+=== caso 130
+enumeracion F:
+    c(r: entero, r: entero)
+=== error
+el dato `r` está repetido
+=== caso 131
+enumeracion Forma:
+    circulo(radio: decimal)
+    rect(ancho: decimal, alto: decimal)
+    texto_libre(contenido: texto, marcas: lista[entero])
+    vacia
+estructura Capa:
+    nombre: texto
+    forma: Forma
+func area(f: Forma) -> decimal:
+    segun f:
+        caso Forma.circulo(r):
+            devolver 3.0 * r * r
+        caso Forma.rect(a, b):
+            devolver a * b
+        caso Forma.texto_libre, Forma.vacia:
+            devolver 0.0
+func describir(f: Forma) -> texto:
+    segun f:
+        caso Forma.texto_libre(t, _):
+            devolver "texto: {t}"
+        sino:
+            devolver "forma de area {area(f)}"
+c = Forma.circulo(2)
+formas = [c, Forma.rect(2.0, 3.5), Forma.vacia, Forma.texto_libre("hola", [1, 2])]
+imprimir(formas)
+para f en formas:
+    imprimir(area(f), describir(f))
+imprimir(c == Forma.circulo(2.0), c != Forma.circulo(1.0), Forma.vacia == Forma.vacia, c == Forma.vacia)
+imprimir(Capa("fondo", Forma.rect(1, 1)), "{c}", texto(Forma.vacia))
+d: diccionario[texto, Forma] = {"a": Forma.vacia}
+d["b"] = Forma.circulo(0.5)
+imprimir(d)
+segun formas[3]:
+    caso Forma.texto_libre(t, ms):
+        agregar(ms, 3)
+        imprimir(t, ms)
+    sino:
+        pasar
+imprimir(formas[3])
+=== salida
+[Forma.circulo(radio=2.0), Forma.rect(ancho=2.0, alto=3.5), Forma.vacia, Forma.texto_libre(contenido='hola', marcas=[1, 2])]
+12.0 forma de area 12.0
+7.0 forma de area 7.0
+0.0 forma de area 0.0
+0.0 texto: hola
+verdadero verdadero verdadero falso
+Capa(nombre='fondo', forma=Forma.rect(ancho=1.0, alto=1.0)) Forma.circulo(radio=2.0) Forma.vacia
+{'a': Forma.vacia, 'b': Forma.circulo(radio=0.5)}
+hola [1, 2, 3]
+Forma.texto_libre(contenido='hola', marcas=[1, 2, 3])
+=== caso 132
+enumeracion Nivel:
+    bajo
+    alto
+estructura Punto:
+    x: entero
+    y_: entero
+estructura Cuenta:
+    titular: texto
+    saldo: decimal
+    movimientos: lista[decimal]
+    etiquetas: diccionario[texto, entero]
+    activa: booleano
+    nivel: Nivel
+    origen: Punto
+    func crear(este, titular: texto):
+        este.titular = mayusculas(titular)
+        este.activa = verdadero
+    func ingresar(este, cantidad: decimal):
+        agregar(este.movimientos, cantidad)
+        este.saldo += cantidad
+estructura Rect:
+    ancho: entero
+    alto: entero
+    area: entero
+    func crear(este, lado: entero):
+        este.ancho = lado
+        este.alto = lado
+        este.area = lado * lado
+a = Cuenta("ana")
+b = Cuenta("luis")
+a.ingresar(10)
+a.etiquetas["x"] = 1
+imprimir(a.titular, a.saldo, a.movimientos, a.etiquetas, a.activa, a.nivel)
+imprimir(b)
+imprimir(Rect(3), Rect(2) == Rect(2), [Rect(1)])
+b.origen = Punto(1, 2)
+imprimir(b.origen.x)
+=== salida
+ANA 10.0 [10.0] {'x': 1} verdadero Nivel.bajo
+Cuenta(titular='LUIS', saldo=0.0, movimientos=[], etiquetas={}, activa=verdadero, nivel=Nivel.bajo, origen=<sin valor>)
+Rect(ancho=3, alto=3, area=9) verdadero [Rect(ancho=1, alto=1, area=1)]
+1
+=== caso 133
+enumeracion texto:
+    a
+=== error
+`texto` es un nombre integrado
+=== caso 134
+escribir_archivo("/no/existe/rau.txt", "x")
+=== error
+no se pudo escribir el archivo "/no/existe/rau.txt": no existe la carpeta
+=== caso 135
+escribir_bytes("/no/existe/rau.bin", [1])
+=== error
+no se pudo escribir el archivo "/no/existe/rau.bin": no existe la carpeta
+=== caso 136
+escribir_bytes("target/pruebas_casos/archivo.bin", [1, 256])
+=== error
+256 no es un byte: debe estar entre 0 y 255
+=== caso 137
+esperar(-1.0)
+=== error
+`esperar` necesita un número de segundos que no sea negativo, pero recibe -1.0
+=== caso 138
+esperar(0)
+imprimir(1)
+=== salida
+1
+=== caso 139
+estructura A:
+    a: A
+=== error
+la estructura `A` se contiene a sí misma
+=== caso 140
+estructura A:
+    b: B
+=== error
+tipo desconocido `B`
+=== caso 141
+estructura A:
+    x: entero
+    x: entero
+=== error
+el campo `x` está repetido
+=== caso 142
+estructura A:
+    x: entero
+estructura A:
+    z: entero
+=== error
+la estructura `A` ya está definida
+=== caso 143
+estructura A:
+    x: entero
+func A() -> entero:
+    devolver 1
+=== error
+`A` ya es el nombre de una estructura, enumeración o constante
+=== caso 144
+estructura C:
+    xs: lista[texto]
+c = C(["a"])
+imprimir(c.xs[3])
+=== error
+índice 3 fuera de rango: la lista tiene 1 elemento
+=== caso 145
+estructura Caja:
+    cosas: lista[texto]
+global g = [1]
+func crecer():
+    g += [2, 3]
+a = [1, 2]
+alias = a
+a += [3]
+a += a
+imprimir(a, alias)
+c = Caja(["a"])
+c.cosas += ["b"]
+m = [[1], [2]]
+m[1] += [20, 30]
+crecer()
+imprimir(c, m, g)
+n = 0
+copia = a
+a = a + [0]
+imprimir(largo(a), largo(copia))
+=== salida
+[1, 2, 3, 1, 2, 3] [1, 2, 3, 1, 2, 3]
+Caja(cosas=['a', 'b']) [[1], [2, 20, 30]] [1, 2, 3]
+7 6
+=== caso 146
+estructura Caja:
+    xs: lista[entero]
+    ts: lista[texto]
+    hijo: lista[Caja]
+
+    func cambiar(este) -> entero:
+        este.xs = [7, 8, 9]
+        devolver 1
+
+    func vaciar(este) -> entero:
+        este.ts = []
+        devolver 0
+
+c = Caja([1, 2, 3], ["a", "b"], [])
+imprimir(c.xs[c.cambiar()])
+imprimir(largo(c.xs), c.xs[0] + c.xs[2])
+agregar(c.xs, c.xs[1] * 10)
+c.xs[0] = c.xs[3] + largo(c.xs)
+c.xs += c.xs
+imprimir(c.xs, c.xs == c.xs, c.xs + c.xs == c.xs)
+c.ts[0] = c.ts[1] + "!"
+imprimir(c.ts)
+imprimir(largo(c.ts) + c.vaciar(), largo(c.ts))
+agregar(c.hijo, Caja([5], ["x"], []))
+agregar(c.hijo[0].hijo, Caja([6], [], []))
+imprimir(c.hijo[0].hijo[0].xs[0] + c.hijo[0].xs[0])
+c.hijo[0] = c.hijo[0].hijo[0]
+imprimir(c.hijo[0].xs, contiene(c.xs, c.xs[0]))
+c.hijo = []
+imprimir(largo(c.hijo))
+=== salida
+2
+3 16
+[84, 8, 9, 80, 84, 8, 9, 80] verdadero falso
+['b!', 'b']
+2 0
+11
+[6] verdadero
+0
+=== caso 147
+estructura Contador:
+    n: entero
+
+    func subir(este, k: entero):
+        este.n += k
+
+    func doble(este) -> entero:
+        devolver este.n * 2
+
+    func nuevo_con(este, k: entero) -> Contador:
+        devolver Contador(este.n + k)
+
+func sumar(c: Contador) -> entero:
+    c.subir(1)
+    devolver c.n
+
+a = Contador(1)
+b = a
+b.subir(10)
+imprimir(a.n, b.n, a.doble(), sumar(a), a.n)
+c = a.nuevo_con(100)
+imprimir(c.n, a.n, c.nuevo_con(1).doble())
+b = Contador(0)
+imprimir(a.n, b.n)
+=== salida
+11 11 22 12 12
+112 12 226
+12 0
+=== caso 148
+estructura D:
+    d: diccionario[texto, entero]
+imprimir(D({}) == D({}))
+=== error
+no se puede usar `==` entre D y D
+=== caso 149
+estructura F:
+    a: entero
+enumeracion F:
+    c(r: entero)
+=== error
+`F` ya es el nombre de una estructura
+=== caso 150
+estructura Nodo:
+    valor: entero
+    hijos: lista[Nodo]
+a = Nodo(1, [Nodo(2, []), Nodo(3, [Nodo(4, [])])])
+b = Nodo(1, [Nodo(2, []), Nodo(3, [Nodo(4, [])])])
+imprimir(a == b)
+b.hijos[1].hijos[0].valor = 5
+imprimir(a == b)
+=== salida
+verdadero
+falso
+=== caso 151
+estructura Nodo:
+    valor: entero
+    hijos: lista[Nodo]
+a = Nodo(1, [])
+agregar(a.hijos, a)
+b = Nodo(1, [])
+agregar(b.hijos, b)
+imprimir(a == a)
+imprimir(a == b)
+=== error
+la comparación es demasiado profunda: ¿hay datos que se contienen a sí mismos?
+=== caso 152
+estructura Nodo:
+    valor: texto
+    hijos: lista[entero]
+estructura Par:
+    a: Nodo
+    b: Nodo
+
+func crear(i: entero) -> Nodo:
+    devolver Nodo("n{i}", [i])
+func elegir(p: Par, primero: booleano) -> Nodo:
+    si primero:
+        devolver p.a
+    devolver p.b
+func buscar(xs: lista[Nodo], v: texto) -> entero:
+    para i en rango(largo(xs)):
+        si xs[i].valor == v:
+            devolver i
+    devolver -1
+
+acum: lista[Nodo] = []
+para i en rango(200):
+    agregar(acum, crear(i))
+    si i == 3:
+        continuar
+    si i > 150:
+        romper
+p = Par(crear(1), crear(2))
+x = elegir(p, verdadero)
+x = elegir(p, falso)
+p.a = crear(7)
+p = Par(crear(8), crear(9))
+crear(5)
+imprimir(crear(6).valor, buscar(acum, "n40"), buscar(acum, "zz"), x.valor, largo(acum))
+acum[0] = crear(99)
+acum[1].valor = "cambiado"
+copia = acum
+copia = [crear(0)]
+imprimir(acum[0].valor, acum[1].valor, copia[0].hijos)
+=== salida
+n6 40 -1 n2 152
+n99 cambiado [0]
+=== caso 153
+estructura P:
+    a: entero
+estructura Q:
+    a: entero
+imprimir(P(1) < P(2))
+=== error
+no se puede usar `<` entre P y P
+=== caso 154
+estructura P:
+    a: entero
+estructura Q:
+    a: entero
+imprimir(P(1) == 1)
+=== error
+no se puede usar `==` entre P y entero
+=== caso 155
+estructura P:
+    a: entero
+estructura Q:
+    a: entero
+imprimir(P(1) == Q(1))
+=== error
+no se puede usar `==` entre P y Q
+=== caso 156
+estructura P:
+    a: entero
+estructura Q:
+    a: entero
+si falso:
+    x = P(1)
+imprimir(x == P(1))
+=== error
+esta variable todavía no tiene valor: asígnale un objeto antes de usarla
+=== caso 157
+estructura P:
+    n: entero
+ordenar([P(1)])
+=== error
+no se puede ordenar una lista de P
+=== caso 158
+estructura P:
+    n: texto
+func contar(frase: texto) -> diccionario[texto, entero]:
+    c: diccionario[texto, entero] = {}
+    para w en dividir(frase, " "):
+        si tiene(c, w):
+            c[w] += 1
+        sino:
+            c[w] = 1
+    devolver c
+imprimir(contar("a b a c b a"))
+anidado = {"x": [1, 2], "y": [3]}
+agregar(anidado["x"], 9)
+imprimir(anidado)
+m: diccionario[texto, diccionario[texto, entero]] = {"a": {"b": 1}}
+m["a"]["c"] = 2
+imprimir(m)
+ps = {"k": P("hola")}
+ps["k"] = P("adios" + "!")
+imprimir(ps, ps["k"].n)
+=== salida
+{'a': 3, 'b': 2, 'c': 1}
+{'x': [1, 2, 9], 'y': [3]}
+{'a': {'b': 1, 'c': 2}}
+{'k': P(n='adios!')} adios!
+=== caso 159
+estructura P:
+    n: texto
+func contar(frase: texto) -> diccionario[texto, entero]:
+    c: diccionario[texto, entero] = {}
+    para w en dividir(frase, " "):
+        si tiene(c, w):
+            c[w] += 1
+        sino:
+            c[w] = 1
+    devolver c
+imprimir(contar("a b a c b a"))
+anidado = {"x": [1, 2], "y": [3]}
+agregar(anidado["x"], 9)
+imprimir(anidado)
+m: diccionario[texto, diccionario[texto, entero]] = {"a": {"b": 1}}
+m["a"]["c"] = 2
+imprimir(m)
+ps = {"k": P("hola")}
+ps["k"] = P("adios" + "!")
+imprimir(ps, ps["k"].n)
+l = [{"a": 1}, {"b": 2}]
+=== error
+una lista no puede contener valores de tipo diccionario[texto, entero]
+=== caso 160
+estructura P:
+    n: texto
+l = [1, 2, 3, 4]
+imprimir(sublista(l, 1, 3), sublista(l, -2, 2), sublista(l, 2, 99), sublista(l, 3, 1), sublista(l, 0, 0), l)
+t = ["a", "b", "c"]
+u = sublista(t, 1, 3)
+agregar(u, "d")
+imprimir(u, t, sublista([verdadero, falso], 1, 2), sublista([1.5, 2.5], 0, 1))
+m = [[1], [2], [3]]
+s = sublista(m, 0, 2)
+agregar(s[0], 9)
+imprimir(s, m, sublista([P("x"), P("y")], 1, 2))
+=== salida
+[2, 3] [1, 2] [3, 4] [] [] [1, 2, 3, 4]
+['b', 'c', 'd'] ['a', 'b', 'c'] [falso] [1.5]
+[[1, 9], [2]] [[1, 9], [2], [3]] [P(n='y')]
+=== caso 161
+estructura P:
+    n: texto
+l = [10, 30]
+insertar(l, 1, 20)
+insertar(l, 0, 5)
+insertar(l, largo(l), 40)
+insertar(l, -1, 35)
+t = ["a", "c"]
+insertar(t, 1, "b" + "!")
+b = [verdadero, verdadero]
+insertar(b, 1, falso)
+d = [1.5]
+insertar(d, 0, 2)
+imprimir(l, t, b, d)
+m = [[1], [4]]
+fila = [2, 3]
+insertar(m, 1, fila)
+insertar(m, 0, [0])
+agregar(fila, 9)
+ps = [P("x")]
+insertar(ps, 0, P("y"))
+imprimir(m, fila, ps)
+=== salida
+[5, 10, 20, 30, 35, 40] ['a', 'b!', 'c'] [verdadero, falso, verdadero] [2.0, 1.5]
+[[0], [1], [2, 3, 9], [4]] [2, 3, 9] [P(n='y'), P(n='x')]
+=== caso 162
+estructura P:
+    n: texto
+ps = [P("a"), P("b"), P("c")]
+invertir(ps)
+ultimo = sacar(ps)
+ultimo.n = ultimo.n + "!"
+imprimir(ps, ultimo)
+tt = [["x"][0]]
+imprimir(sacar(tt), largo(tt))
+=== salida
+[P(n='c'), P(n='b')] P(n='a!')
+x 0
+=== caso 163
+estructura P:
+    x: entero
+
+    func crear():
+        pasar
+
+p = P()
+=== error
+el método `P.crear` debe recibir el objeto como primer parámetro
+`P` tiene 1 campo (x), pero recibe 0 valores
+=== caso 164
+estructura P:
+    x: entero
+
+    func doble(n: entero) -> entero:
+        devolver n * 2
+
+p = P(1)
+imprimir(p.doble())
+=== error
+el método `P.doble` debe recibir el objeto como primer parámetro
+la estructura `P` no tiene el método `doble`
+=== caso 165
+estructura P:
+    x: entero
+
+    func doble(yo: P) -> entero:
+        devolver yo.x * 2
+
+imprimir(P(4).doble())
+=== salida
+8
+=== caso 166
+estructura P:
+    x: entero
+
+d = decimal(P(1))
+=== error
+`decimal` no puede convertir un valor de tipo P
+=== caso 167
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1)
+=== error
+`P` tiene 2 campos (x, n), pero recibe 1 valor
+=== caso 168
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, "a")
+imprimir(p < p)
+=== error
+no se puede usar `<` entre P y P
+=== caso 169
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, "a")
+imprimir(p.z)
+=== error
+la estructura `P` no tiene el campo `z`
+=== caso 170
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, "a")
+p = 5
+=== error
+tipos incompatibles
+=== caso 171
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, "a")
+p.m("x")
+=== error
+tipos incompatibles
+=== caso 172
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, "a")
+p.m()
+=== error
+`m` espera 1 argumento, pero recibe 0
+=== caso 173
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, "a")
+p.q(1)
+=== error
+la estructura `P` no tiene el método `q`
+=== caso 174
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, "a")
+p.x = "hola"
+=== error
+tipos incompatibles
+=== caso 175
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, "a")
+p.z = 3
+=== error
+la estructura `P` no tiene el campo `z`
+=== caso 176
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+p = P(1, 2)
+=== error
+tipos incompatibles
+=== caso 177
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+q: Q = P(1, "a")
+=== error
+tipo desconocido `Q`
+=== caso 178
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+x = 5
+imprimir(x.z)
+=== error
+solo las estructuras tienen campos, y esto es entero
+=== caso 179
+estructura P:
+    x: entero
+    n: texto
+
+    func m(este, k: entero) -> entero:
+        devolver este.x + k
+
+x = 5
+x.m()
+=== error
+solo las estructuras tienen métodos, y esto es entero
+=== caso 180
+estructura P:
+    x: entero
+    xs: lista[entero]
+
+    func mover(este, d: entero) -> P:
+        este.x += d
+        devolver este
+    func lista(este) -> lista[entero]:
+        devolver este.xs
+    func suma(este) -> entero:
+        t = este.x
+        para v en este.xs:
+            t += v
+        devolver t
+estructura Q:
+    p: P
+    ps: lista[P]
+
+func cuenta(n: entero) -> entero:
+    si n == 0:
+        devolver P(0, [1]).suma()
+    devolver cuenta(n - 1) + P(n, [n]).mover(1).suma()
+
+imprimir(P(1, [2, 3]).suma(), P(1, []).mover(5).x, P(4, [1]).lista()[0])
+q = Q(P(1, [1]), [P(2, [2]), P(3, [3])])
+q.p.mover(10).mover(1)
+q.ps[1].mover(100)
+agregar(q.ps[0].xs, 9)
+agregar(q.p.lista(), 8)
+imprimir(q.p.x, q.ps[1].x, q.ps[0].xs, q.p.xs, texto(q.p) + "!")
+imprimir(cuenta(50))
+=== salida
+6 6 1
+12 103 [2, 9] [1, 8] P(x=12, xs=[1, 8])!
+2601
+=== caso 181
+estructura P:
+    x: entero
+estructura Q:
+    p: P
+    func crear(este):
+        pasar
+imprimir(Q().p.x)
+=== error
+esta variable todavía no tiene valor: asígnale un objeto antes de usarla
+=== caso 182
+estructura P:
+    x: entero
+func pares() -> lista[entero]:
+    devolver [2, 4]
+a = [1, 2]
+b = [3]
+c = a + b
+agregar(a, 9)
+imprimir(c, a, b, a + a, [] + b, b + [], pares() + pares())
+imprimir([1.5] + [2.0], ["x", "y"] + dividir("z,w", ","), [verdadero] + [falso])
+t = ["uno"]
+u = t + t + ["dos"]
+t[0] = "cambiado"
+imprimir(u, t)
+ps = [P(1)] + [P(2), P(3)]
+ps[0].x = 10
+imprimir(ps, largo(ps))
+m = [[1], [2]] + [[3, 4]]
+agregar(m[0], 5)
+imprimir(m, m + m == [[1, 5], [2], [3, 4], [1, 5], [2], [3, 4]])
+si falso:
+    sin_crear = [1]
+imprimir(sin_crear + [7])
+=== salida
+[1, 2, 3] [1, 2, 9] [3] [1, 2, 9, 1, 2, 9] [3] [3] [2, 4, 2, 4]
+[1.5, 2.0] ['x', 'y', 'z', 'w'] [verdadero, falso]
+['uno', 'uno', 'dos'] ['cambiado']
+[P(x=10), P(x=2), P(x=3)] 3
+[[1, 5], [2], [3, 4]] verdadero
+[7]
+=== caso 183
+estructura P:
+    x: entero
+func tabla(n: entero) -> lista[lista[entero]]:
+    t: lista[lista[entero]] = []
+    para i en rango(n):
+        fila: lista[entero] = []
+        para j en rango(n):
+            agregar(fila, i * j)
+        agregar(t, fila)
+    devolver t
+m = tabla(3)
+m[1][2] = 99
+m[2][2] += 5
+imprimir(m, largo(m), largo(m[0]), m[1][2])
+g = [[1, 2], [3]]
+agregar(g, [])
+agregar(g[2], 7)
+s = sacar(g)
+imprimir(s, g)
+invertir(g)
+imprimir(g)
+p: lista[lista[P]] = [[P(1)], []]
+imprimir(p[0][0].x, largo(p[1]))
+w: lista[lista[lista[texto]]] = [[["a"], ["b", "c"]]]
+imprimir(w, w[0][1][1])
+=== salida
+[[0, 0, 0], [0, 1, 99], [0, 2, 9]] 3 3 99
+[7] [[1, 2], [3]]
+[[3], [1, 2]]
+1 0
+[[['a'], ['b', 'c']]] c
+=== caso 184
+estructura P:
+    x: entero
+global p = P(1)
+global t = "a" + "b"
+func mover():
+    p.x += 1
+    p = P(p.x * 10)
+    t = t + t
+mover()
+mover()
+imprimir(p.x, t)
+=== salida
+210 abababab
+=== caso 185
+estructura P:
+    x: entero
+si falso:
+    p = P(1)
+imprimir(p.x)
+=== error
+esta variable todavía no tiene valor: asígnale un objeto antes de usarla
+=== caso 186
+estructura Par:
+    nombre: texto
+    otro: lista[Par]
+    notas: diccionario[texto, Par]
+    etiquetas: lista[texto]
+enumeracion Arbol:
+    hoja
+    nodo(hijos: lista[Arbol], nombre: texto)
+func lio(n: entero):
+    a = Par("a{n}", [], {}, ["x{n}", "y"])
+    b = Par("b{n}", [a], {}, [])
+    agregar(a.otro, b)
+    a.notas["yo"] = a
+    b.notas["el"] = a
+    hijos: lista[Arbol] = [Arbol.hoja]
+    t = Arbol.nodo(hijos, "raíz {n}")
+    agregar(hijos, t)
+para i en rango(3):
+    lio(i)
+imprimir(liberar_ciclos())
+lio(9)
+vivo = Par("vivo", [], {}, ["z"])
+agregar(vivo.otro, vivo)
+imprimir(liberar_ciclos(), vivo.otro[0].otro[0].nombre, vivo.etiquetas)
+=== salida
+48
+16 vivo ['z']
+=== caso 187
+estructura Persona:
+    nombre: texto
+    edad: entero
+    altura: decimal
+    activa: booleano
+    notas: lista[entero]
+
+p = Persona("Ana", 30, 1.7, verdadero, [7, 9])
+imprimir(p)
+imprimir(p.nombre, p.edad, p.altura, p.activa, p.notas)
+p.edad += 1
+p.nombre = p.nombre + "!"
+p.notas[0] = 10
+agregar(p.notas, 5)
+p.activa = falso
+imprimir("{p}")
+imprimir("{p.nombre} tiene {p.edad}")
+=== salida
+Persona(nombre='Ana', edad=30, altura=1.7, activa=verdadero, notas=[7, 9])
+Ana 30 1.7 verdadero [7, 9]
+Persona(nombre='Ana!', edad=31, altura=1.7, activa=falso, notas=[10, 9, 5])
+Ana! tiene 31
+=== caso 188
+estructura Punto:
+    c: entero
+    f: entero
+estructura Caja:
+    sup: Punto
+    inf: Punto
+    etiquetas: lista[texto]
+
+cj = Caja(Punto(0, 0), Punto(5, 5), ["a"])
+cj.inf.c = 9
+cj.sup = Punto(1, 1)
+cj.sup.f += 4
+agregar(cj.etiquetas, "b")
+imprimir(cj)
+ps = [Punto(1, 2), Punto(3, 4)]
+agregar(ps, Punto(5, 6))
+ps[0].c = 100
+ps[1] = Punto(7, 8)
+total = 0
+para p en ps:
+    total += p.c + p.f
+imprimir(ps, largo(ps), total, ps[-1].f)
+=== salida
+Caja(sup=Punto(c=1, f=5), inf=Punto(c=9, f=5), etiquetas=['a', 'b'])
+[Punto(c=100, f=2), Punto(c=7, f=8), Punto(c=5, f=6)] 3 128 6
+=== caso 189
+estructura R:
+    a: entero
+    func crear(este) -> entero:
+        devolver 1
+=== error
+el constructor `crear` no devuelve nada
+=== caso 190
+estructura R:
+    a: entero
+    func crear(este, a: entero):
+        este.a = a
+imprimir(R("x"))
+=== error
+tipos incompatibles
+=== caso 191
+estructura R:
+    a: entero
+    func crear(este, a: entero):
+        este.a = a
+imprimir(R(1, 2))
+=== error
+`R` espera 1 argumento, pero recibe 2
+=== caso 192
+estructura abs:
+    n: entero
+=== error
+`abs` es un nombre integrado
+=== caso 193
+f(1) = 2
+=== error
+no se puede asignar a esta expresión
+=== caso 194
+func avisar(x: entero):
+    pasar
+=== error
+`avisar` es una función integrada
+=== caso 195
+func buscar(xs: lista[texto], objetivo: texto) -> entero:
+    para i en rango(largo(xs)):
+        si xs[i] == objetivo:
+            devolver i
+    devolver -1
+func primera_larga(xs: lista[texto]) -> texto:
+    para x en xs:
+        si x == "c":
+            devolver x + "!"
+    devolver ""
+palabras = ["a", "b", "c", "d"]
+imprimir(buscar(palabras, "c"), buscar(palabras, "z"), primera_larga(palabras))
+acum: lista[texto] = []
+para i en rango(1000):
+    agregar(acum, "n{i}")
+    si i == 3:
+        continuar
+    si i > 500:
+        romper
+imprimir(largo(acum), acum[500])
+grupo = [[1][0], [2, 3][1]]
+copia = palabras
+copia = ["x"]
+copia[0] = copia[0] + copia[0]
+para p en palabras:
+    para q en copia:
+        pasar
+imprimir(grupo, copia, palabras)
+vacia: lista[entero] = []
+imprimir(vacia, largo(vacia))
+=== salida
+2 -1 c!
+502 n500
+[1, 3] ['xx'] ['a', 'b', 'c', 'd']
+[] 0
+=== caso 196
+func c(x: decimal) -> entero:
+    devolver entero(x / 0.0000000000000000000001)
+imprimir(c(1.0))
+=== error
+no se puede convertir el decimal a entero
+=== caso 197
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+factor = 2.0
+i = 77
+para ii en rango(1, n):
+    es[ii] = collatz(ii) + fib(ii % 15) + baja(i * 3) - i * 3
+    si ii % 3 == 0:
+        continuar
+    suma = 0.0
+    para j en rango(ii - 2, ii + 3):
+        si j >= 0 y j < largo(xs):
+            suma += xs[j] * factor
+    ys[ii] = suma
+    ys[ii] += xs[n - 1 - ii]
+    j = ii
+    mientras j > 0:
+        j = j // 2
+        ys[ii] += 1
+    bs[ii] = es[ii] % 2 == 0 o no (xs[ii] > 10.0)
+total = 0.0
+pares = 0
+largo_mayor = 0
+para k en rango(n):
+    total += ys[k]
+    largo_mayor = maximo(largo_mayor, es[k])
+    si bs[k]:
+        pares += 1
+imprimir(total, pares, largo_mayor, es[0], ys[0], bs[0], es[27], ys[2999], i)
+para ii en rango(0):
+    es[ii] = 1 // 0
+para ii en rango(5, 2):
+    es[ii] = 1 // 0
+para ii en rango(2):
+    es[ii] = -1
+imprimir(es[0], es[1], es[2])
+=== salida
+16511276.0 1003 551 0 0.0 falso 255 9006.0 77
+-1 -1 2
+=== caso 198
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+factor = 2.0
+i = 77
+paralelo para i en rango(1, n):
+    es[i] = collatz(i) + fib(i % 15) + baja(i * 3) - i * 3
+    si i % 3 == 0:
+        continuar
+    suma = 0.0
+    para j en rango(i - 2, i + 3):
+        si j >= 0 y j < largo(xs):
+            suma += xs[j] * factor
+    ys[i] = suma
+    ys[i] += xs[n - 1 - i]
+    j = i
+    mientras j > 0:
+        j = j // 2
+        ys[i] += 1
+    bs[i] = es[i] % 2 == 0 o no (xs[i] > 10.0)
+total = 0.0
+pares = 0
+largo_mayor = 0
+para k en rango(n):
+    total += ys[k]
+    largo_mayor = maximo(largo_mayor, es[k])
+    si bs[k]:
+        pares += 1
+imprimir(total, pares, largo_mayor, es[0], ys[0], bs[0], es[27], ys[2999], i)
+paralelo para i en rango(0):
+    es[i] = 1 // 0
+paralelo para i en rango(5, 2):
+    es[i] = 1 // 0
+paralelo para i en rango(2):
+    es[i] = -1
+imprimir(es[0], es[1], es[2])
+=== salida
+16511276.0 1003 551 0 0.0 falso 255 9006.0 77
+-1 -1 2
+=== caso 199
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+otra = es
+paralelo para i en rango(1, n):
+    es[i] = otra[i - 1] + 1
+imprimir(es[1], es[1500], es[2999])
+=== salida
+1 1500 2999
+=== caso 200
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    ys[i] = 1.0
+imprimir(i)
+=== error
+la variable `i` no está definida
+=== caso 201
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para x en xs:
+    ys[0] = x
+=== error
+`paralelo para` solo recorre `rango(...)`
+=== caso 202
+func d(a: entero, b: entero) -> entero:
+    devolver a // b
+imprimir(d(1, 0))
+=== error
+división entre cero
+=== caso 203
+func decimal(x: entero):
+    pasar
+=== error
+`decimal` es una función integrada
+=== caso 204
+func dos() -> entero:
+    devolver aleatorio_entre(0, 1000000)
+func igual(x: entero) -> entero:
+    devolver x - x
+semilla(5)
+a = dos()
+b = dos()
+semilla(5)
+c = dos()
+imprimir(a == c, a != b, igual(dos()))
+aleatorio()
+aleatorio_entre(1, 2)
+=== salida
+verdadero verdadero 0
+=== caso 205
+func entero(x: entero):
+    pasar
+=== error
+`entero` es una función integrada
+=== caso 206
+func esperar(x: entero):
+    pasar
+=== error
+`esperar` es una función integrada
+=== caso 207
+func f() -> entero:
+    devolver 1
+const A = f()
+=== error
+el valor de una constante no puede depender de esto
+=== caso 208
+func f() -> entero:
+    devolver zeta
+=== error
+la variable `zeta` no está definida
+=== caso 209
+func f():
+    const X = 1
+=== error
+`const` solo puede ir en el nivel superior del archivo
+=== caso 210
+func f():
+    global x = 1
+=== error
+`global` solo puede ir en el nivel superior del archivo
+=== caso 211
+func f():
+    importar m
+=== error
+`importar` solo puede ir en el nivel superior del archivo
+=== caso 212
+func f():
+    pasar
+global f = 1
+=== error
+`f` ya está definido
+=== caso 213
+func f(n: entero, x: decimal, b: booleano) -> decimal:
+    total = 0.0
+    para i en rango(n):
+        si i % 2 == 0 y b:
+            total += x * i
+        sino si no b o i == 3:
+            total -= 1
+        sino:
+            continuar
+    devolver total + decimal(n // 3) + decimal(-7 % 3) + decimal(entero(2.9))
+
+func g(a: entero, c: entero) -> entero:
+    mientras a > c:
+        a -= c
+        si a == 1:
+            romper
+    devolver a * -1
+
+imprimir(f(10, 0.5, verdadero), f(5, 1.0, falso), g(17, 5), g(10, 3))
+imprimir(7 // -2, 7 % -2, -7 // 2, 2.5 // 1.0, -2.5 % 2.0)
+=== salida
+16.0 0.0 -2 -1
+-4 -1 -4 2.0 1.5
+=== caso 214
+func f(s: texto) -> entero:
+    devolver entero(s)
+imprimir(f("hola"))
+=== error
+no se puede convertir el texto "hola" a entero
+=== caso 215
+func f(x: entero) -> entero:
+    si x > 0:
+        devolver 1
+=== error
+la función `f` puede terminar sin devolver un valor
+=== caso 216
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+imprimir(fib(20))
+=== salida
+6765
+=== caso 217
+func igual(a: lista[entero], b: lista[entero]) -> booleano:
+    devolver a == b
+datos = [3, 4]
+si igual(datos, [3, 4]) y datos != []:
+    imprimir("iguales")
+mientras datos != [3, 4, 5]:
+    agregar(datos, 5 - largo(datos) + 2)
+imprimir(datos)
+=== salida
+iguales
+[3, 4, 5]
+=== caso 218
+func imprimir(x: entero):
+    pasar
+=== error
+`imprimir` es una función integrada
+=== caso 219
+func largo(x: lista[entero]) -> entero:
+    devolver 42
+
+func abs(n: entero) -> entero:
+    devolver n * 2
+
+func claves() -> texto:
+    devolver "mías"
+
+imprimir(largo([1, 2, 3]), abs(-4), claves(), maximo(1, 2))
+para i en rango(largo([])):
+    imprimir(i)
+    romper
+=== salida
+42 -8 mías 2
+0
+=== caso 220
+func nombre(n: entero) -> texto:
+    segun n:
+        caso 1:
+            devolver "uno"
+        caso 2, 3:
+            devolver "dos o tres"
+        sino:
+            devolver "otro"
+func saludo(s: texto) -> entero:
+    segun s + "!":
+        caso "hola!":
+            devolver 1
+        caso "adios!", "chao!":
+            devolver 2
+    devolver 0
+total = 0
+para i en rango(6):
+    segun i:
+        caso 1:
+            continuar
+        caso 4:
+            romper
+        sino:
+            total += i
+    segun i % 2 == 0:
+        caso verdadero:
+            total += 100
+        caso falso:
+            total += 1000
+imprimir(nombre(1), nombre(3), nombre(9), saludo("hola"), saludo("chao"), saludo("x"), total)
+=== salida
+uno dos o tres otro 1 2 0 1205
+=== caso 221
+func nueva() -> lista[texto]:
+    devolver ["a", "b"]
+func solo(n: entero) -> lista[entero]:
+    devolver [n, n]
+t = dividir("a,b", ",")
+imprimir(nueva() == t, nueva() != nueva(), solo(2) == [2, 2], t == dividir("a,b", ","))
+g = [[1], [2]]
+imprimir(g[0] == [1], g[1] != g[0], [g[0], [2]] == g, solo(1) == g[0])
+=== salida
+verdadero falso verdadero verdadero
+verdadero verdadero verdadero falso
+=== caso 222
+func r(n: entero) -> entero:
+    devolver r(n + 1)
+imprimir(r(0))
+=== error
+demasiada recursión: más de 10000 llamadas anidadas
+=== caso 223
+func rango(x: entero):
+    pasar
+=== error
+`rango` es una función integrada
+=== caso 224
+func retrollamada(x: entero):
+    pasar
+=== error
+`retrollamada` es una función integrada
+=== caso 225
+func s(a: entero) -> entero:
+    devolver a * a
+imprimir(s(4000000000))
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 226
+func saludo(nombre: texto, veces: entero) -> texto:
+    s = ""
+    para i en rango(veces):
+        s = s + nombre
+        si i < veces - 1:
+            s += "-"
+    devolver "¡" + s + "!"
+
+func mayor(a: texto, b: texto) -> texto:
+    si a > b:
+        devolver a
+    devolver b
+
+x = saludo("rau", 3)
+imprimir(x, mayor("pera", "manzana"), x == "¡rau-rau-rau!", texto(2.5) + texto(falso))
+z = x
+x = "otro"
+imprimir(z, x, entero("42") + 1, decimal(" 1.5 "))
+saludo("descartado", 2)
+=== salida
+¡rau-rau-rau! pera verdadero 2.5falso
+¡rau-rau-rau! otro 43 1.5
+=== caso 227
+func texto(x: entero):
+    pasar
+=== error
+`texto` es una función integrada
+=== caso 228
+global cache: diccionario[entero, entero] = {}
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    si tiene(cache, n):
+        devolver cache[n]
+    r = fib(n - 1) + fib(n - 2)
+    cache[n] = r
+    devolver r
+a = {"x": 1}
+b = a
+b["x"] = 5
+imprimir(a, fib(50), largo(cache))
+for_claves = 0
+para k en cache:
+    for_claves += 1
+imprimir(for_claves)
+=== salida
+{'x': 5} 12586269025 49
+49
+=== caso 229
+global cuenta = 0
+global total: decimal = 1
+global activo = falso
+global nombre = "rau"
+global datos: lista[entero] = []
+const BASE = 10
+global desde_const = BASE * 2
+func sumar(n: entero):
+    cuenta += n
+    total = total * 1.5
+    nombre = nombre + "!"
+    agregar(datos, cuenta)
+    activo = cuenta > 3
+func leer_cuenta() -> entero:
+    devolver cuenta
+sumar(2)
+sumar(3)
+imprimir(cuenta, leer_cuenta(), total, activo, nombre, datos, desde_const)
+cuenta = 100
+imprimir(leer_cuenta())
+=== salida
+5 5 2.25 verdadero rau!! [2, 5] 20
+100
+=== caso 230
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    agregar(es, i)
+=== error
+en un bucle paralelo, aquí solo se pueden hacer cuentas con números y booleanos
+=== caso 231
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    es[i] = cuenta_global
+=== error
+en un bucle paralelo, no se pueden usar variables globales: cópialas antes a una variable
+=== caso 232
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    es[i] = indirecta(i)
+=== error
+este bucle paralelo llama a `indirecta`, que hace algo más que cuentas con números
+=== caso 233
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    es[i] = ruidosa(i)
+=== error
+este bucle paralelo llama a `ruidosa`, que hace algo más que cuentas con números
+=== caso 234
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    i = 3
+=== error
+en un bucle paralelo, no se puede cambiar `i`, la variable del bucle paralelo
+=== caso 235
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    imprimir(i)
+=== error
+en un bucle paralelo, no se puede imprimir: las vueltas no van en orden
+=== caso 236
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    mientras ys[i] < 3.0:
+        w = 1.0
+        ys[i] += w
+    ys[i] = w
+=== error
+en un bucle paralelo, `w` puede no tener valor en esta vuelta: dáselo antes de usarla (una vuelta no hereda nada de la anterior)
+=== caso 237
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    n = n + 1
+=== error
+en un bucle paralelo, cambia `n`, que es de fuera del bucle: cada vuelta solo puede cambiar sus propias variables y `lista[i]`
+=== caso 238
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    para k en rango(3):
+        ys[i] = 1.0
+=== error
+en un bucle paralelo, la variable `k` de este bucle ya existe fuera: usa otro nombre
+=== caso 239
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    para x en xs:
+        ys[i] = x
+=== error
+en un bucle paralelo, `xs` no es un número ni un booleano: aquí solo se pueden hacer cuentas con números y booleanos (y leer `lista[posición]`)
+=== caso 240
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    paralelo para j en rango(3):
+        ys[j] = 1.0
+=== error
+un bucle paralelo no puede ir dentro de otro
+=== caso 241
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    si i > 3:
+        romper
+=== error
+en un bucle paralelo, `romper` no se puede usar: las vueltas no van en orden
+=== caso 242
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    si xs[i] > 3.0:
+        v = 2.0
+    ys[i] = v
+=== error
+en un bucle paralelo, `v` puede no tener valor en esta vuelta: dáselo antes de usarla (una vuelta no hereda nada de la anterior)
+=== caso 243
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    t = texto(i)
+=== error
+en un bucle paralelo, aquí solo se pueden hacer cuentas con números y booleanos
+=== caso 244
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    ys[0] = xs[i]
+=== error
+en un bucle paralelo, solo se puede escribir en `ys[i]`, la posición de esta vuelta: así dos vueltas nunca escriben en el mismo sitio
+=== caso 245
+global cuenta_global = 0
+func ruidosa(a: entero) -> entero:
+    imprimir(a)
+    devolver a
+func indirecta(a: entero) -> entero:
+    devolver ruidosa(a) + 1
+func collatz(n: entero) -> entero:
+    pasos = 0
+    mientras n != 1:
+        si n % 2 == 0:
+            n = n // 2
+        sino:
+            n = 3 * n + 1
+        pasos += 1
+    devolver pasos
+func fib(n: entero) -> entero:
+    si n < 2:
+        devolver n
+    devolver fib(n - 1) + fib(n - 2)
+func baja(n: entero) -> entero:
+    si n <= 0:
+        devolver 0
+    devolver 1 + baja(n - 1)
+n = 3000
+xs: lista[decimal] = []
+ys: lista[decimal] = []
+es: lista[entero] = []
+bs: lista[booleano] = []
+para k en rango(n):
+    agregar(xs, k * 0.5)
+    agregar(ys, 0.0)
+    agregar(es, 0)
+    agregar(bs, falso)
+paralelo para i en rango(n):
+    ys[i] = ys[i - 1] + 1.0
+=== error
+en un bucle paralelo, de `ys` solo se puede leer `ys[i]`, porque el bucle escribe en ella
+=== caso 246
+global imprimir = 1
+=== error
+`imprimir` es un nombre integrado
+=== caso 247
+global x
+=== error
+a la variable global `x` le falta su valor
+=== caso 248
+global x = 1
+func f(x: entero) -> entero:
+    x = x + 1
+    devolver x
+imprimir(f(10), x)
+=== salida
+11 1
+=== caso 249
+global x = 1
+global x = 2
+=== error
+`x` ya está definido
+=== caso 250
+global x = 1
+x = "a"
+=== error
+tipos incompatibles
+=== caso 251
+global x = 1
+x: entero = 2
+=== error
+la variable global `x` ya existe
+=== caso 252
+global x = x
+=== error
+la variable `x` no está definida
+=== caso 253
+global x: texto = 1
+=== error
+tipos incompatibles
+=== caso 254
+importar 5
+=== error
+se esperaba el nombre del módulo, pero se encontró `5`
+=== caso 255
+importar a.
+=== error
+se esperaba el nombre del módulo, pero se encontró un salto de línea
+=== caso 256
+imprimir("a {")
+=== error
+falta cerrar la llave `{` del texto
+=== caso 257
+imprimir("a {1 2}")
+=== error
+se esperaba `}`, pero se encontró `2`
+=== caso 258
+imprimir("a {z}")
+=== error
+la variable `z` no está definida
+=== caso 259
+imprimir("a {}")
+=== error
+expresión vacía dentro del texto
+=== caso 260
+imprimir("a }")
+=== error
+llave `}` sin pareja
+=== caso 261
+imprimir("a" + 1)
+=== error
+no se puede usar `+` entre texto y entero
+=== caso 262
+imprimir("a" en [1])
+=== error
+tipos incompatibles
+=== caso 263
+imprimir("{imprimir(1)}")
+=== error
+`texto` no acepta `nada`
+=== caso 264
+imprimir(1 en 5)
+=== error
+`en` busca en un texto, en un diccionario o en una lista de números, textos, booleanos o variantes
+=== caso 265
+imprimir(1 en [1] == verdadero)
+=== error
+las comparaciones encadenadas aún no están soportadas
+=== caso 266
+imprimir(1e21, 1.5e-7, 0.0001, 0.00001, 123456789012345.0, 1e16, -0.0, 2.5e3, 1 / 3)
+=== salida
+1e+21 1.5e-07 0.0001 1e-05 123456789012345.0 1e+16 -0.0 2500.0 0.3333333333333333
+=== caso 267
+imprimir(7 / 2, 7 // 2, -7 // 2, -7 % 3, 7 % -3, 2 + 0.5)
+=== salida
+3.5 3 -4 2 -2 2.5
+=== caso 268
+imprimir([1] + 1)
+=== error
+no se puede usar `+` entre lista[entero] y entero
+=== caso 269
+imprimir([1] + [1.0])
+=== error
+no se puede usar `+` entre lista[entero] y lista[decimal]
+=== caso 270
+imprimir([1] - [1])
+=== error
+no se puede usar `-` entre lista[entero] y lista[entero]
+=== caso 271
+imprimir([1] < [2])
+=== error
+no se puede usar `<` entre lista[entero] y lista[entero]
+=== caso 272
+imprimir([1] == 1)
+=== error
+no se puede usar `==` entre lista[entero] y entero
+=== caso 273
+imprimir([1] == [1.0])
+=== error
+no se puede usar `==` entre lista[entero] y lista[decimal]
+=== caso 274
+imprimir(abs("x"))
+=== error
+`abs` solo funciona con números
+=== caso 275
+imprimir(abs(-5), abs(-2.5), abs(3), raiz(16), raiz(2), potencia(2, 10), potencia(2.0, -1), potencia(2, 0.5), potencia(0, 0))
+imprimir(minimo(3, 7), maximo(3, 7), minimo(1, 2.5), maximo(1, 2.5), minimo(-0.0, 0.0), maximo(2.0, 2))
+imprimir(piso(2.7), techo(2.1), redondear(2.5), redondear(3.5), redondear(-2.5), piso(-2.1), techo(-2.9), piso(5), redondear(7))
+imprimir(PI, E, PI * 2, raiz(PI * PI))
+x = 10
+imprimir(raiz(x) * raiz(x) > 9.99, potencia(x, 3) + 1, abs(x - 20), maximo(x, abs(-x * 2)))
+=== salida
+5 2.5 3 4.0 1.4142135623730951 1024 0.5 1.4142135623730951 1
+3 7 1.0 2.5 -0.0 2.0
+2 3 2 4 -2 -3 -2 5 7
+3.141592653589793 2.718281828459045 6.283185307179586 3.141592653589793
+verdadero 1001 10 20
+=== caso 276
+imprimir(abs(-9223372036854775807 - 1))
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 277
+imprimir(aleatorio(3))
+=== error
+`aleatorio` espera 0 argumentos, pero recibe 1
+=== caso 278
+imprimir(aleatorio_entre(1.5, 3))
+=== error
+tipos incompatibles
+=== caso 279
+imprimir(aleatorio_entre(5, 1))
+=== error
+`aleatorio_entre` necesita que el primer número (5) no sea mayor que el segundo (1)
+=== caso 280
+imprimir(atan2(1))
+=== error
+`atan2` espera 2 argumentos, pero recibe 1
+=== caso 281
+imprimir(bytes(5))
+=== error
+tipos incompatibles
+=== caso 282
+imprimir(contiene(1))
+=== error
+`contiene` espera 2 argumentos, pero recibe 1
+=== caso 283
+imprimir(contiene(5, 5))
+=== error
+`contiene` busca en un texto o en una lista de números, textos, booleanos o variantes
+=== caso 284
+imprimir(contiene([1], "a"))
+=== error
+tipos incompatibles
+=== caso 285
+imprimir(crear_fecha(0, 1, 1, 0, 0, 0))
+=== error
+la fecha 0-1-1 0:0:0 no existe (año de 1 a 9999, mes de 1 a 12, día del mes, hora de 0 a 23, minuto y segundo de 0 a 59)
+=== caso 286
+imprimir(crear_fecha(2023, 2, 29, 0, 0, 0))
+=== error
+la fecha 2023-2-29 0:0:0 no existe (año de 1 a 9999, mes de 1 a 12, día del mes, hora de 0 a 23, minuto y segundo de 0 a 59)
+=== caso 287
+imprimir(crear_fecha(2024, 1, 1, 24, 0, 0))
+=== error
+la fecha 2024-1-1 24:0:0 no existe (año de 1 a 9999, mes de 1 a 12, día del mes, hora de 0 a 23, minuto y segundo de 0 a 59)
+=== caso 288
+imprimir(crear_fecha(2024, 13, 1, 0, 0, 0))
+=== error
+la fecha 2024-13-1 0:0:0 no existe (año de 1 a 9999, mes de 1 a 12, día del mes, hora de 0 a 23, minuto y segundo de 0 a 59)
+=== caso 289
+imprimir(crear_fecha(2024.5, 1, 1, 0, 0, 0))
+=== error
+tipos incompatibles
+=== caso 290
+imprimir(dividir("a", ""))
+=== error
+el separador de `dividir` no puede estar vacío
+=== caso 291
+imprimir(doble(4))
+func doble(x: entero) -> entero:
+    devolver x * 2
+=== salida
+8
+=== caso 292
+imprimir(empieza_con("a", 1))
+=== error
+tipos incompatibles
+=== caso 293
+imprimir(empieza_con("año nuevo", "añ"), empieza_con("a", "ab"), empieza_con("x", ""), termina_con("año nuevo", "evo"), termina_con("o", "año"))
+imprimir(posicion("año ñu", "ñu"), posicion("abc", "z"), posicion("abc", ""), posicion("€😀x", "x"))
+imprimir(subtexto("hola", 1, 3) + "|" + subtexto("año €😀", 1, 5) + "|" + subtexto("año €😀", 4, 99) + "|" + subtexto("hola", 3, 1) + "|" + subtexto("hola", -5, 4) + "|" + subtexto("hola", 9, 12) + "|" + subtexto("", 0, 2))
+=== salida
+verdadero falso verdadero verdadero falso
+4 -1 0 2
+ol|ño €|€😀||hola||
+=== caso 294
+imprimir(entero(-9.3e18))
+=== error
+no se puede convertir el decimal a entero
+=== caso 295
+imprimir(entero(9.2e18), entero(-9223372036854775808.0), entero(-2.9), entero(2.9))
+=== salida
+9200000000000000000 -9223372036854775808 -2 2
+=== caso 296
+imprimir(entero(9223372036854775808.0))
+=== error
+no se puede convertir el decimal a entero
+=== caso 297
+imprimir(es_letra("a"))
+=== error
+tipos incompatibles
+=== caso 298
+imprimir(es_letra(241), es_alfanumerico(57), es_letra(57))
+=== salida
+verdadero verdadero falso
+=== caso 299
+imprimir(formatear_fecha(0, "%q"))
+=== error
+el código `%q` no existe en los formatos de fecha (los hay: %Y %m %d %H %M %S %j %u %A %B %z %%)
+=== caso 300
+imprimir(formatear_fecha(0, "abc%"))
+=== error
+el formato de fecha termina en un `%` solo
+=== caso 301
+imprimir(formatear_fecha(99999999999999, "%Y"))
+=== error
+99999999999999 segundos queda fuera de los años 1 a 9999
+=== caso 302
+imprimir(formatear_fecha_en(-62135596800, "%Y", -1))
+=== error
+con el desfase de -1 minutos la fecha queda fuera de los años 1 a 9999
+=== caso 303
+imprimir(formatear_fecha_en(0, "%Y", -1440))
+=== error
+el desfase de -1440 minutos no es válido (de -1439 a 1439, es decir, menos de un día)
+=== caso 304
+imprimir(formatear_fecha_en(0, "%Y", 1.5))
+=== error
+tipos incompatibles
+=== caso 305
+imprimir(formatear_fecha_en(0, "%Y", 1440))
+=== error
+el desfase de 1440 minutos no es válido (de -1439 a 1439, es decir, menos de un día)
+=== caso 306
+imprimir(formatear_fecha_en(0, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", 60))
+imprimir(formatear_fecha_en(0, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", -330))
+imprimir(formatear_fecha_en(951827415, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", 0))
+imprimir(formatear_fecha_en(951827415, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", 345))
+imprimir(formatear_fecha_en(-1, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", -60))
+imprimir(formatear_fecha_en(1, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", -1))
+imprimir(formatear_fecha_en(1793993340, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", -300))
+imprimir(formatear_fecha_en(1793993340, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", 840))
+imprimir(formatear_fecha_en(1793993340, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", -720))
+imprimir(formatear_fecha_en(86399, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", 1439))
+imprimir(formatear_fecha_en(86399, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", -1439))
+imprimir(formatear_fecha_en(1767225599, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", 60))
+imprimir(formatear_fecha_en(-62135424000, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", -1439))
+imprimir(formatear_fecha_en(253402127999, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%z", 1439))
+=== salida
+1970-01-01 01:00:00|001|4|jueves|+0100
+1969-12-31 18:30:00|365|3|miércoles|-0530
+2000-02-29 12:30:15|060|2|martes|+0000
+2000-02-29 18:15:15|060|2|martes|+0545
+1969-12-31 22:59:59|365|3|miércoles|-0100
+1969-12-31 23:59:01|365|3|miércoles|-0001
+2026-11-06 14:29:00|310|5|viernes|-0500
+2026-11-07 09:29:00|311|6|sábado|+1400
+2026-11-06 07:29:00|310|5|viernes|-1200
+1970-01-02 23:58:59|002|5|viernes|+2359
+1970-01-01 00:00:59|001|4|jueves|-2359
+2026-01-01 00:59:59|001|4|jueves|+0100
+0001-01-02 00:01:00|002|2|martes|-2359
+9999-12-30 23:58:59|364|4|jueves|+2359
+=== caso 307
+imprimir(formatear_fecha_en(0, "%q", 0))
+=== error
+el código `%q` no existe en los formatos de fecha (los hay: %Y %m %d %H %M %S %j %u %A %B %z %%)
+=== caso 308
+imprimir(formatear_fecha_en(0, "%z|%H:%M", 0))
+imprimir(formatear_fecha(0, "%z"))
+d = -90
+imprimir(formatear_fecha_en(0, "%z|%Y-%m-%d %H:%M", d))
+=== salida
++0000|00:00
++0000
+-0130|1969-12-31 22:30
+=== caso 309
+imprimir(formatear_fecha_en(253402300799, "%Y", 1))
+=== error
+con el desfase de 1 minutos la fecha queda fuera de los años 1 a 9999
+=== caso 310
+imprimir(largo(5))
+=== error
+`largo` solo funciona con textos, listas y diccionarios
+=== caso 311
+imprimir(leer_archivo("/no/existe/rau.txt"))
+=== error
+no se pudo leer el archivo "/no/existe/rau.txt": no existe
+=== caso 312
+imprimir(leer_bytes("/no/existe/rau.bin"))
+=== error
+no se pudo leer el archivo "/no/existe/rau.bin": no existe
+=== caso 313
+imprimir(letras(5))
+=== error
+tipos incompatibles
+=== caso 314
+imprimir(mayusculas(5))
+=== error
+tipos incompatibles
+=== caso 315
+imprimir(minimo(1))
+=== error
+`minimo` espera 2 números o una lista de números
+=== caso 316
+imprimir(minimo(1, 2, 3))
+=== error
+`minimo` espera 2 argumentos, pero recibe 3
+=== caso 317
+imprimir(minimo(5))
+=== error
+`minimo` espera 2 números o una lista de números
+=== caso 318
+imprimir(minimo([3, -1, 2]), maximo([3, -1, 2]), minimo([2.5, 1.5]), maximo([2.5, 1.5, 9.0]), maximo([7]), minimo(4, 2))
+=== salida
+-1 3 1.5 9.0 7 2
+=== caso 319
+imprimir(piso(1e30))
+=== error
+no se puede convertir 1e+30 a entero
+=== caso 320
+imprimir(potencia(-8.0, 0.5))
+=== error
+-8.0 elevado a 0.5 no es un número real
+=== caso 321
+imprimir(potencia(0.0, -1.0))
+=== error
+división entre cero
+=== caso 322
+imprimir(potencia(10, 1000000000000))
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 323
+imprimir(potencia(2))
+=== error
+`potencia` espera 2 argumentos, pero recibe 1
+=== caso 324
+imprimir(potencia(2, -1))
+=== error
+la potencia de enteros necesita un exponente que no sea negativo; usa decimales, por ejemplo `potencia(2.0, -1)`
+=== caso 325
+imprimir(potencia(2, 64))
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 326
+imprimir(raiz(-1))
+=== error
+no existe la raíz cuadrada real de -1.0
+=== caso 327
+imprimir(raiz(1, 2))
+=== error
+`raiz` espera 1 argumento, pero recibe 2
+=== caso 328
+imprimir(redondear(0.0 / 0.0))
+=== error
+división entre cero
+=== caso 329
+imprimir(reemplazar("a", "b"))
+=== error
+`reemplazar` espera 3 argumentos, pero recibe 2
+=== caso 330
+imprimir(repetir("añ", 3) + "|" + repetir("x", 0) + "|" + repetir("x", -2) + "|" + repetir("", 5))
+=== salida
+añañañ|||
+=== caso 331
+imprimir(sen("x"))
+=== error
+`sen` solo funciona con números
+=== caso 332
+imprimir(sen(0), cos(0), tan(0), sen(PI / 6), cos(PI / 3), sen(PI / 2), cos(PI), tan(PI / 4))
+imprimir(sen(1e10), cos(1e10), tan(1e10), sen(1e300), cos(-1e300), tan(-1e300))
+imprimir(sen(-0.5), cos(-2), tan(-3), sen(-0.0), cos(1e-30), tan(1e22))
+imprimir(asen(1), acos(-1), atan(1), asen(0.5), acos(0.5), atan(-1e20), asen(2), acos(-0.75), atan(0.6))
+imprimir(atan2(1, 1), atan2(1, -1), atan2(-1, -1), atan2(-1, 1), atan2(0, 1), atan2(0.0, -1), atan2(-0.0, -1), atan2(0, 0), atan2(1, 0), atan2(-1, 0))
+x = 0.0
+s = 0.0
+para i en rango(1000):
+    s += sen(x) * cos(x) - tan(x / 4.0) + atan2(x, 1.0 - x)
+    x += 0.37
+imprimir(s)
+
+func seno(grados: decimal) -> decimal:
+    devolver sen(grados * PI / 180.0)
+
+imprimir(seno(30))
+=== salida
+0.0 1.0 0.0 0.49999999999999994 0.5000000000000001 1.0 -1.0 0.9999999999999999
+-0.4875060250875107 0.873119622676856 -0.5583496378112418 -0.8178819121159085 -0.5753861119575491 -1.4214488238747245
+-0.479425538604203 -0.4161468365471424 0.1425465430742778 -0.0 1.0 -1.628778225606899
+1.5707963267948966 3.141592653589793 0.7853981633974483 0.5235987755982989 1.0471975511965979 -1.5707963267948966 nan 2.4188584057763776 0.5404195002705842
+0.7853981633974483 2.356194490192345 -2.356194490192345 -0.7853981633974483 0.0 3.141592653589793 -3.141592653589793 0.0 1.5707963267948966 -1.5707963267948966
+3544.669346927149
+0.49999999999999994
+=== caso 333
+imprimir(sublista("hola", 0, 1))
+=== error
+`sublista` necesita una lista como primer argumento
+=== caso 334
+imprimir(sublista([1], 0))
+=== error
+`sublista` espera 3 argumentos (la lista, desde dónde y hasta dónde), pero recibe 2
+=== caso 335
+imprimir(suma(["a"]))
+=== error
+`suma` necesita una lista de números
+=== caso 336
+imprimir(suma([9223372036854775807, 1]))
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 337
+imprimir(texto_de_bytes([-1], 0, 1))
+=== error
+-1 no es un byte: debe estar entre 0 y 255
+=== caso 338
+imprimir(texto_de_bytes([300], 0, 1))
+=== error
+300 no es un byte: debe estar entre 0 y 255
+=== caso 339
+imprimir(texto_de_bytes([65], 0, 2))
+=== error
+el tramo de 0 a 2 no está dentro de la lista, que tiene 1 elemento
+=== caso 340
+imprimir(texto_de_bytes([65], 1, 0))
+=== error
+el tramo de 1 a 0 no está dentro de la lista, que tiene 1 elemento
+=== caso 341
+imprimir(texto_de_bytes(bytes("ñ"), 0, 1))
+=== error
+esos bytes no forman un texto (no son UTF-8 válido)
+=== caso 342
+imprimir(z)
+=== error
+la variable `z` no está definida
+=== caso 343
+imprimir_error("a", "b")
+=== error
+`imprimir_error` espera 1 argumento, pero recibe 2
+=== caso 344
+imprimir_error(1)
+=== error
+tipos incompatibles
+=== caso 345
+l = [1, 2]
+imprimir(sacar(l, -3))
+=== error
+índice -3 fuera de rango: la lista tiene 2 elementos
+=== caso 346
+l = [1, 2]
+imprimir(sacar(l, 2))
+=== error
+índice 2 fuera de rango: la lista tiene 2 elementos
+=== caso 347
+l = [10, 20, 30, 40]
+imprimir(sacar(l, 1), sacar(l, 0), sacar(l, -1), l)
+t = ["a", "b", "c"]
+imprimir(sacar(t, 1) + "!", t)
+b = [verdadero, falso, verdadero]
+imprimir(sacar(b, 1), b)
+d = [1.5, 2.5]
+imprimir(sacar(d, 0), d)
+m = [[1], [2, 3], [4]]
+imprimir(sacar(m, 1), m)
+=== salida
+20 10 40 [30]
+b! ['a', 'c']
+falso [verdadero, verdadero]
+1.5 [2.5]
+[2, 3] [[1], [4]]
+=== caso 348
+l = [1]
+imprimir(sacar(l, "a"))
+=== error
+el índice de una lista debe ser entero
+=== caso 349
+l = [1]
+insertar(l, 0)
+=== error
+`insertar` espera 3 argumentos (la lista, la posición y el valor), pero recibe 2
+=== caso 350
+l = [1]
+insertar(l, 0, "a")
+=== error
+tipos incompatibles
+=== caso 351
+l = letras("año ñ€😀")
+imprimir(largo(l), l, largo(letras("")), unir(letras("hola"), "-"))
+invertir(l)
+imprimir(unir(l, ""), l[0] == "😀")
+para c en letras("ab"):
+    imprimir(c)
+=== salida
+7 ['a', 'ñ', 'o', ' ', 'ñ', '€', '😀'] 0 h-o-l-a
+😀€ñ oña verdadero
+a
+b
+=== caso 352
+liberar_ciclos(1)
+=== error
+`liberar_ciclos` espera 0 argumentos, pero recibe 1
+=== caso 353
+m = [[1], ["a"]]
+=== error
+tipos incompatibles
+=== caso 354
+m = [[], [1], []]
+agregar(m[0], 5)
+imprimir(m, [["a"], []] == [["a"], []])
+=== salida
+[[5], [1], []] verdadero
+=== caso 355
+m = [[], []]
+=== error
+no se puede saber el tipo de una lista vacía
+no se puede saber el tipo de una lista vacía
+=== caso 356
+m: lista[lista[Nada]] = []
+=== error
+no se puede saber el tipo de una lista vacía
+tipo desconocido `lista[lista[Nada]]`
+=== caso 357
+m: lista[lista[entero] = []
+=== error
+se esperaba `]`, pero se encontró `=`
+=== caso 358
+m: lista[lista[entero]] = [[1]]
+m[0] = ["a"]
+=== error
+tipos incompatibles
+=== caso 359
+m: lista[lista[entero]] = []
+agregar(m, 5)
+=== error
+tipos incompatibles
+=== caso 360
+m: lista[lista[entero]] = []
+imprimir(contiene(m, [1]))
+=== error
+`contiene` busca en un texto o en una lista de números, textos, booleanos o variantes
+=== caso 361
+n: lista[entero] = []
+d: lista[decimal] = []
+t: lista[texto] = []
+para i en rango(1000):
+    agregar(n, i * i)
+    agregar(d, i / 2)
+    agregar(t, "x" + texto(i))
+suma = 0
+para v en n:
+    suma += v
+imprimir(largo(n), suma, d[999], t[0], t[999], largo(t))
+=== salida
+1000 332833500 499.5 x0 x999 1000
+=== caso 362
+nombre = "Lucía"
+edad = 25
+func doble(x: entero) -> entero:
+    devolver x * 2
+imprimir("Hola {nombre}, tienes {edad} años")
+imprimir("{edad}{edad}|{ doble(edad) + 1 }|{edad >= 18}|{edad / 2}")
+imprimir("{{llaves}} {"{nombre}"} '{nombre}'")
+imprimir('{nombre}')
+s = ""
+para i en rango(3):
+    s += "[{i}]"
+imprimir(s)
+=== salida
+Hola Lucía, tienes 25 años
+2525|51|verdadero|12.5
+{llaves} Lucía 'Lucía'
+Lucía
+[0][1][2]
+=== caso 363
+ordenar(5)
+=== error
+`ordenar` necesita una lista
+=== caso 364
+ordenar([[1]])
+=== error
+no se puede ordenar una lista de lista[entero]
+=== caso 365
+palabras = ["a", "b"]
+sacar(palabras)
+mayusculas("x" + "y")
+dividir("a,b", ",")
+unir(palabras, "-")
+contiene(palabras, "a")
+largo("abc")
+reemplazar("a", "b", "c")
+imprimir(palabras)
+=== salida
+['a']
+=== caso 366
+para i, x en [1, 2]:
+    pasar
+=== error
+`para` con dos variables recorre las claves y los valores de un diccionario
+=== caso 367
+para x en 5:
+    pasar
+=== error
+`para` solo funciona con `rango(...)`, una lista o un diccionario
+=== caso 368
+paralelo = 3
+imprimir(paralelo + 1)
+=== salida
+4
+=== caso 369
+partes = dividir("uno,dos,,tres", ",")
+imprimir(partes, largo(partes), unir(partes, " | "), unir(["a"], "-"), unir(dividir("", ","), ","))
+nums = [5, 3, 9, 1]
+ordenar(nums)
+imprimir(nums, contiene(nums, 9), contiene(nums, 4))
+invertir(nums)
+ultimo = sacar(nums)
+imprimir(nums, ultimo)
+dec = [2.5, -1.0, 2.25]
+ordenar(dec)
+palabras = ["pera", "Manzana", "ñu", "banana"]
+ordenar(palabras)
+bools = [verdadero, falso, verdadero]
+ordenar(bools)
+imprimir(dec, palabras, bools, contiene(palabras, "ñu" + ""), contiene(dec, 2.25), contiene(bools, falso))
+p = sacar(palabras)
+imprimir(p, palabras)
+vacia: lista[entero] = []
+ordenar(vacia)
+invertir(vacia)
+imprimir(vacia, contiene(vacia, 1))
+=== salida
+['uno', 'dos', '', 'tres'] 4 uno | dos |  | tres a 
+[1, 3, 5, 9] verdadero falso
+[9, 5, 3] 1
+[-1.0, 2.25, 2.5] ['Manzana', 'banana', 'pera', 'ñu'] [falso, verdadero, verdadero] verdadero verdadero verdadero
+ñu ['Manzana', 'banana', 'pera']
+[] falso
+=== caso 370
+r = "target/pruebas_casos/archivo.bin"
+escribir_bytes(r, [0, 255, 10, 65, 195])
+b = leer_bytes(r)
+imprimir(b, largo(b), tamano_archivo(r))
+escribir_bytes(r, [])
+imprimir(leer_bytes(r))
+=== salida
+[0, 255, 10, 65, 195] 5 5
+[]
+=== caso 371
+r = "target/pruebas_casos/archivo.txt"
+imprimir(existe_archivo(r))
+escribir_archivo(r, "uno\ndos\n")
+agregar_archivo(r, "tres")
+imprimir(existe_archivo(r))
+contenido = leer_archivo(r)
+imprimir(largo(contenido), dividir(contenido, "\n"))
+escribir_archivo(r, "")
+imprimir("[" + leer_archivo(r) + "]")
+borrar_archivo(r)
+=== salida
+falso
+verdadero
+12 ['uno', 'dos', 'tres']
+[]
+=== caso 372
+s = "a"
+t = s
+t = t + "b"
+imprimir(s, t)
+u = s + s
+u += u
+imprimir(u)
+func eco(x: texto) -> texto:
+    devolver x
+w = eco(s)
+w += "z"
+imprimir(s, w)
+func buscar(n: entero) -> texto:
+    acumulado = ""
+    para i en rango(n):
+        parcial = "p{i}"
+        si i == 1:
+            continuar
+        si i == 3:
+            devolver acumulado + parcial
+        acumulado += parcial
+    devolver acumulado
+imprimir(buscar(10), buscar(2))
+k = 0
+mientras verdadero:
+    marca = "vuelta {k}"
+    k += 1
+    si k == 2:
+        continuar
+    si k > 3:
+        romper
+    imprimir(marca)
+imprimir("b" < "a" y "x" == "x", "{s}{s}" == "aa")
+=== salida
+a ab
+aaaa
+a az
+p0p2p3 p0
+vuelta 0
+vuelta 2
+falso verdadero
+=== caso 373
+semilla("a")
+=== error
+tipos incompatibles
+=== caso 374
+semilla(1)
+fuera = 0
+min_visto = 0
+max_visto = 0
+i = 0
+mientras i < 600:
+    n = aleatorio_entre(-2, 3)
+    si n < -2 o n > 3:
+        fuera += 1
+    si n == -2:
+        min_visto += 1
+    si n == 3:
+        max_visto += 1
+    d = aleatorio()
+    si d < 0.0 o d >= 1.0:
+        fuera += 1
+    i += 1
+imprimir(fuera, min_visto > 0, max_visto > 0)
+imprimir(aleatorio_entre(5, 5))
+imprimir(aleatorio_entre(-9223372036854775807 - 1, 9223372036854775807) == aleatorio_entre(0, 0))
+=== salida
+0 verdadero verdadero
+5
+falso
+=== caso 375
+semilla(42)
+a = aleatorio_entre(1, 1000000)
+b = aleatorio()
+semilla(42)
+c = aleatorio_entre(1, 1000000)
+d = aleatorio()
+imprimir(a == c, b == d)
+semilla(43)
+imprimir(aleatorio_entre(1, 1000000) != a)
+=== salida
+verdadero verdadero
+verdadero
+=== caso 376
+semilla(7)
+imprimir(aleatorio_entre(0, 99), aleatorio_entre(0, 99), aleatorio_entre(0, 99))
+=== salida
+87 4 46
+=== caso 377
+si 1:
+    pasar
+=== error
+la condición debe ser booleano
+=== caso 378
+si falso:
+    xs = [1]
+agregar(xs, 1)
+=== error
+la lista no se ha creado todavía: asígnale un valor antes de usarla
+=== caso 379
+si falso:
+    xs = [1]
+xs += [1]
+=== error
+la lista no se ha creado todavía: asígnale un valor antes de usarla
+=== caso 380
+t = "  Hola, Mundo  "
+imprimir(largo(t), largo("ñandú"), largo(""), "[" + recortar(t) + "]", mayusculas(t), minusculas("ÁÉ"))
+imprimir(contiene(t, "Mundo"), contiene(t, "x"), contiene("abc", ""), reemplazar("a-b-c", "-", "+"), reemplazar("aaa", "a", ""))
+total = 0
+para i en rango(300):
+    total += largo(mayusculas("x{i}"))
+imprimir(total)
+=== salida
+15 5 0 [Hola, Mundo]   HOLA, MUNDO   áé
+verdadero falso verdadero a+b+c 
+1090
+=== caso 381
+t = "hola"
+imprimir(t[0])
+=== error
+no se puede indexar un valor de tipo texto
+=== caso 382
+t = ["a"]
+insertar(t, 9, "z" + "z")
+=== error
+índice 9 fuera de rango: la lista tiene 1 elemento
+=== caso 383
+t = crear_fecha(1970, 1, 1, 0, 0, 0)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(2000, 2, 29, 12, 30, 15)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(1969, 12, 31, 23, 59, 59)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(1900, 3, 1, 0, 0, 0)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(1, 1, 1, 0, 0, 0)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(9999, 12, 31, 23, 59, 59)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(2024, 12, 31, 23, 0, 1)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(2100, 2, 28, 6, 7, 8)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(1600, 2, 29, 0, 0, 0)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+t = crear_fecha(2026, 11, 7, 19, 29, 0)
+imprimir(t, formatear_fecha(t, "%Y-%m-%d %H:%M:%S|%j|%u|%A|%B|%%"))
+=== salida
+0 1970-01-01 00:00:00|001|4|jueves|enero|%
+951827415 2000-02-29 12:30:15|060|2|martes|febrero|%
+-1 1969-12-31 23:59:59|365|3|miércoles|diciembre|%
+-2203891200 1900-03-01 00:00:00|060|4|jueves|marzo|%
+-62135596800 0001-01-01 00:00:00|001|1|lunes|enero|%
+253402300799 9999-12-31 23:59:59|365|5|viernes|diciembre|%
+1735686001 2024-12-31 23:00:01|366|2|martes|diciembre|%
+4107478028 2100-02-28 06:07:08|059|7|domingo|febrero|%
+-11670998400 1600-02-29 00:00:00|060|2|martes|febrero|%
+1794079740 2026-11-07 19:29:00|311|6|sábado|noviembre|%
+=== caso 384
+t = crear_fecha(2026, 11, 7, 19, 29, 5)
+imprimir(entero(formatear_fecha(t, "%Y")) + 1, entero(formatear_fecha(t, "%m")), entero(formatear_fecha(t, "%d")), formatear_fecha(t + 86400 * 365, "%Y-%m-%d"), "[" + formatear_fecha(t, "") + "]")
+=== salida
+2027 11 7 2027-11-07 []
+=== caso 385
+t0 = ahora()
+esperar(0.05)
+esperar(0)
+t1 = ahora()
+imprimir(t0 > 1000000000.0, t1 - t0 >= 0.04, t1 - t0 < 5.0)
+=== salida
+verdadero verdadero verdadero
+=== caso 386
+tiene([1], 1)
+=== error
+`tiene` necesita un diccionario como primer argumento
+=== caso 387
+total = 0
+para i en rango(10):
+    si i == 3:
+        continuar
+    sino si i == 7:
+        romper
+    total += i
+imprimir(total)
+n = 0
+mientras verdadero:
+    n += 1
+    si n >= 5:
+        romper
+imprimir(n)
+=== salida
+18
+5
+=== caso 388
+v: lista[entero] = []
+imprimir(maximo(v))
+=== error
+no se puede calcular el máximo de una lista vacía
+=== caso 389
+v: lista[entero] = []
+imprimir(suma([1, 2, 3]), suma([1.5, 2.25]), suma(v), suma([9223372036854775807, -1, -5]))
+=== salida
+6 3.75 0 9223372036854775801
+=== caso 390
+x = 1
+    y = 2
+=== error
+sangría inesperada
+=== caso 391
+x = 1
+const A = x
+=== error
+el valor de una constante no puede depender de esto
+=== caso 392
+x = 1
+segun x
+    caso 1:
+        pasar
+=== error
+se esperaba `:` antes de los casos, pero se encontró un salto de línea
+=== caso 393
+x = 1
+segun x:
+    pasar
+=== error
+dentro de un `segun` solo caben `caso` y `sino`
+=== caso 394
+x = 1
+segun x:
+    sino:
+        pasar
+=== error
+un `segun` necesita al menos un `caso`
+=== caso 395
+x = 1
+segun x:
+    sino:
+        pasar
+    caso 1:
+        pasar
+=== error
+después de `sino` no puede haber más casos
+=== caso 396
+x = 1
+x = "hola"
+=== error
+tipos incompatibles
+=== caso 397
+x = 1e308
+imprimir(entero(x * 10 - x * 10))
+=== error
+no se puede convertir el decimal a entero
+=== caso 398
+x = 1e308
+imprimir(x * 10, -x * 10)
+=== salida
+inf -inf
+=== caso 399
+x = 5
+imprimir(x[0])
+=== error
+no se puede indexar un valor de tipo entero
+=== caso 400
+x = 9223372036854775807
+x += 1
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 401
+x = entero([1])
+=== error
+`entero` no puede convertir un valor de tipo lista[entero]
+=== caso 402
+x = entero({"a": 1})
+=== error
+`entero` no puede convertir un valor de tipo diccionario[texto, entero]
+=== caso 403
+x = leer("a", "b")
+=== error
+`leer` espera como máximo 1 argumento (el mensaje), pero recibe 2
+=== caso 404
+x = leer(5)
+=== error
+el mensaje de `leer` debe ser un texto
+=== caso 405
+x: decimal = 3
+x += 1
+imprimir(x)
+=== salida
+4.0
+=== caso 406
+x: lista[entero] = []
+imprimir(sacar(x))
+=== error
+no se puede sacar un elemento de una lista vacía
+=== caso 407
+x: texto = liberar_ciclos()
+=== error
+tipos incompatibles

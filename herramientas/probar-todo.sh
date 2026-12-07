@@ -23,6 +23,7 @@ paso() {
 mkdir -p target
 paso "cargo test" cargo test --release --workspace --no-fail-fast --locked
 paso "pruebas sin Rust" sh herramientas/probar-sin-rust.sh
+paso "casos del lenguaje, con la rau escrita en Rau" target/rau-propio/rau pruebas/probar.rau
 paso "programas en el navegador" node herramientas/probar-navegador.mjs
 paso "compilador para JavaScript" node herramientas/probar-compilador-web.mjs
 if [ "$1" != "--rapido" ]; then

@@ -1,0 +1,89 @@
+# Pasa los casos de `pruebas/casos.txt` con una `rau` y comprueba que cada uno escribe lo esperado.
+#
+#     rau pruebas/probar.rau [rau] [archivo de casos]     (por defecto, target/rau-propio/rau y pruebas/casos.txt)
+#
+# Cada caso es un programa y lo que tiene que pasar al ejecutarlo:
+#
+#     === caso 12
+#     imprimir(1 + 1)
+#     === salida
+#     2
+#
+# Con `=== salida`, el programa tiene que acabar bien y escribir exactamente eso. Con `=== error`, tiene que
+# acabar mal y su mensaje de error tiene que contener cada una de las líneas que siguen.
+#
+# Necesita `sh` (en Windows, el de Git Bash) para guardar lo que escribe cada programa.
+
+func partes_de(lineas: lista[texto], desde: entero, hasta: entero) -> texto:
+    si desde >= hasta:
+        devolver ""
+    devolver unir(sublista(lineas, desde, hasta), "\n") + "\n"
+
+func comillas(t: texto) -> texto:
+    devolver "'" + reemplazar(t, "'", "'\\''") + "'"
+
+args = argumentos_del_programa()
+rau = "target/rau-propio/rau"
+archivo = "pruebas/casos.txt"
+si largo(args) > 0:
+    rau = args[0]
+si largo(args) > 1:
+    archivo = args[1]
+si no existe_archivo(archivo):
+    imprimir_error("error: no existe {archivo}")
+    salir(2)
+carpeta = "target/pruebas_casos"
+crear_carpeta(carpeta)
+programa = "{carpeta}/caso.rau"
+salida = "{carpeta}/salida.txt"
+errores = "{carpeta}/errores.txt"
+orden = "{comillas(rau)} {comillas(programa)} > {comillas(salida)} 2> {comillas(errores)} < /dev/null"
+
+lineas = dividir(leer_archivo(archivo), "\n")
+# La última línea del archivo acaba en salto: `dividir` deja un trozo vacío al final.
+si largo(lineas) > 0 y lineas[largo(lineas) - 1] == "":
+    sacar(lineas)
+bien = 0
+mal = 0
+i = 0
+mientras i < largo(lineas):
+    si no empieza_con(lineas[i], "=== caso"):
+        imprimir_error("error: {archivo}, línea {i + 1}: se esperaba `=== caso`")
+        salir(2)
+    nombre = subtexto(lineas[i], 4, largo(lineas[i]))
+    ini = i + 1
+    medio = ini
+    mientras medio < largo(lineas) y lineas[medio] != "=== salida" y lineas[medio] != "=== error":
+        medio += 1
+    si medio == largo(lineas):
+        imprimir_error("error: {archivo}: al {nombre} le falta `=== salida` o `=== error`")
+        salir(2)
+    fin = medio + 1
+    mientras fin < largo(lineas) y no empieza_con(lineas[fin], "=== caso"):
+        fin += 1
+    escribir_archivo(programa, partes_de(lineas, ini, medio))
+    codigo = ejecutar_programa("sh", ["-c", orden])
+    motivo = ""
+    si lineas[medio] == "=== salida":
+        esperado = partes_de(lineas, medio + 1, fin)
+        si codigo != 0:
+            motivo = "acaba con un error:\n{leer_archivo(errores)}"
+        sino si leer_archivo(salida) != esperado:
+            motivo = "escribe:\n{leer_archivo(salida)}y se esperaba:\n{esperado}"
+    sino:
+        mensaje = leer_archivo(errores)
+        si codigo == 0:
+            motivo = "acaba bien y se esperaba un error"
+        para k en rango(medio + 1, fin):
+            si motivo == "" y lineas[k] no en mensaje:
+                motivo = "su error no contiene «{lineas[k]}»:\n{mensaje}"
+    si motivo == "":
+        bien += 1
+    sino:
+        mal += 1
+        imprimir("FALLA el {nombre}: {motivo}")
+    i = fin
+
+imprimir("{bien} casos bien, {mal} mal")
+si mal > 0:
+    salir(1)
