@@ -9460,3 +9460,51 @@ error: `posicion` busca en un texto o en una lista de números, textos, booleano
 1 | imprimir(posicion(5, 1))
   |                   ^ esto es entero
 1 error encontrado
+=== caso 561
+x = [[0]] * 3
+=== diagnostico
+error: solo se repiten con `*` las listas de números, textos o booleanos
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = [[0]] * 3
+  |     ^^^^^^^^^ esto es lista[lista[entero]]
+  = ayuda: créala con un bucle: en cada vuelta, `agregar(lista, ...)` con un elemento nuevo
+1 error encontrado
+=== caso 562
+func f(a: entero, b: entero = 2) -> entero:
+    devolver a + b
+=== diagnostico
+error: se esperaba `)`, pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:1:29
+  |
+1 | func f(a: entero, b: entero = 2) -> entero:
+  |                             ^ aquí se esperaba `)`
+  = ayuda: los parámetros de Rau no tienen valor por defecto: quita el `= ...` y pasa siempre ese argumento
+=== caso 563
+x = [n * 2 para n en [1, 2]]
+=== diagnostico
+error: se esperaba `]` o `,`, pero se encontró `para`
+  --> target/pruebas_casos/caso.rau:1:12
+  |
+1 | x = [n * 2 para n en [1, 2]]
+  |            ^^^^ aquí se esperaba `]` o `,`
+  = ayuda: Rau no tiene listas por comprensión: crea la lista y llénala en un bucle `para` con `agregar(lista, valor)`
+=== caso 564
+z = si verdadero: 1 sino: 2
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `si`
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | z = si verdadero: 1 sino: 2
+  |     ^^ aquí falta un valor
+  = ayuda: `si` abre un bloque y no da un valor: para elegir entre dos valores, dale uno a la variable y cámbialo dentro de un `si`
+=== caso 565
+x = 5
+imprimir("{x:02}")
+=== diagnostico
+error: se esperaba `}`, pero se encontró `:`
+  --> target/pruebas_casos/caso.rau:2:13
+  |
+2 | imprimir("{x:02}")
+  |             ^ aquí se esperaba `}`
+  = ayuda: dentro de `{...}` va solo el valor, sin formato: para fijar los decimales, `{redondear(x, 2)}`

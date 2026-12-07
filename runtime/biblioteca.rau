@@ -396,6 +396,22 @@ func rau_lib_contiene_lista(ctx: entero, l: entero, x: entero) -> entero:
         rau_soltar(x)
     devolver entero(hay)
 
+# `lista * veces`: una lista nueva con los elementos de `l` repetidos `veces` veces (ninguno si `veces <= 0`).
+func rau_lib_repetir_lista(ctx: entero, l: entero, veces: entero) -> entero:
+    elem = leer32(l + L_ELEM)
+    n = leer32(l + L_LARGO)
+    nueva = rau_lista_nueva(elem, 0)
+    si n == 0:
+        devolver nueva
+    k = 0
+    mientras k < veces:
+        para i en rango(n):
+            x = elemento(l, i)
+            retener_ranura(elem, x)
+            rau_lista_push(nueva, x)
+        k += 1
+    devolver nueva
+
 # `posicion(lista, valor)`: el índice del primer elemento igual a `valor`, o -1 si no está.
 func rau_lib_posicion_lista(ctx: entero, l: entero, x: entero) -> entero:
     elem = leer32(l + L_ELEM)

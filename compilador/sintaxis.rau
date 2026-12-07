@@ -188,6 +188,8 @@ func nota_reservada(p: Analizador, i: entero, nota: texto) -> texto:
             devolver "`sino` va justo después del bloque de un `si`, con su misma sangría (es una palabra reservada: no sirve como nombre)"
         si palabra == "caso":
             devolver "`caso` va dentro de un `segun` (es una palabra reservada: no sirve como nombre)"
+        si palabra == "si" y i > 0 y simbolo_de(p.toks.tipo[i - 1]) == "=":
+            devolver "`si` abre un bloque y no da un valor: para elegir entre dos valores, dale uno a la variable y cámbialo dentro de un `si`"
         devolver "`{palabra}` es una palabra reservada de Rau y no se puede usar como nombre; elige otra (por ejemplo `{palabra}_1` o un nombre más descriptivo)"
     devolver nota
 

@@ -184,6 +184,12 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "en Rau los bloques empiezan con `:` y sangría, sin llaves"
         si contiene(mensaje, "un salto de línea"):
             devolver "falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`"
+    si empieza(mensaje, "se esperaba `)`") y trozo == "=" y primera == "func":
+        devolver "los parámetros de Rau no tienen valor por defecto: quita el `= ...` y pasa siempre ese argumento"
+    si empieza(mensaje, "se esperaba `]`") y trozo == "para":
+        devolver "Rau no tiene listas por comprensión: crea la lista y llénala en un bucle `para` con `agregar(lista, valor)`"
+    si empieza(mensaje, "se esperaba `}}`") y trozo == ":":
+        devolver "dentro de `{{...}}` va solo el valor, sin formato: para fijar los decimales, `{{redondear(x, 2)}}`"
     si empieza(mensaje, "se esperaba `)`"):
         devolver "revisa que cada `(` tenga su `)`"
     si empieza(mensaje, "se esperaba `]`"):

@@ -6166,3 +6166,19 @@ imprimir("[{unir(v, ",")}] [{unir([], ",")}]")
 === salida
 1, 2, 3 1.5-2.0 verdadero falso ab 0+1+2+3
 [] []
+=== caso 475
+# `lista * veces` repite una lista de números, textos o booleanos.
+ceros = [0] * 5
+ceros[2] = 7
+imprimir(ceros, 2 * ["a", "b"], [1.5] * 0, [verdadero] * 2, [1, 2] * -1)
+n = 3
+tablero = ["."] * (n * n)
+tablero[4] = "x"
+imprimir(largo(tablero), unir(tablero, ""))
+func unos(k: entero) -> lista[entero]:
+    devolver [1] * k
+imprimir(unos(3))
+=== salida
+[0, 0, 7, 0, 0] ['a', 'b', 'a', 'b'] [] [verdadero, verdadero] []
+9 ....x....
+[1, 1, 1]

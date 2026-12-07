@@ -70,7 +70,7 @@ para n en notas:                  # recorre sus elementos
     imprimir(n)
 ```
 
-Un índice fuera de rango es un error de ejecución que señala el sitio exacto. Las listas se **comparten**, como en Python: si haces `b = a`, ambas variables son la misma lista, y una función puede modificar la que recibe. Se pueden pasar y devolver desde funciones (`func f(xs: lista[entero]) -> lista[entero]`) e imprimir directamente (`[1, 2, 3]`).
+Una lista de números, textos o booleanos se repite con `*`: `[0] * 5` es `[0, 0, 0, 0, 0]`. Un índice fuera de rango es un error de ejecución que señala el sitio exacto. Las listas se **comparten**, como en Python: si haces `b = a`, ambas variables son la misma lista, y una función puede modificar la que recibe. Se pueden pasar y devolver desde funciones (`func f(xs: lista[entero]) -> lista[entero]`) e imprimir directamente (`[1, 2, 3]`).
 
 Las listas pueden contener otras listas (`lista[lista[entero]]`, sin límite de niveles): `m[1][2] = 5`, `agregar(m[0], 7)`, `para fila en m:`. Las listas interiores se comparten por referencia, igual que en Python: `m = [a, a]` guarda la misma lista dos veces. Dos listas del mismo tipo se comparan con `==` y `!=` por contenido (`[1, 2] == [1, 2]`, `datos != []`; una lista vacía toma el tipo de la otra); valen las de números, textos, booleanos y estructuras, y las listas de ellas. Por ahora no se pueden ordenar con `<`. Se suman con `+`, que crea una lista nueva (`[1, 2] + [3]` da `[1, 2, 3]`; las originales no cambian); en cambio `a += b` amplía `a` en el sitio, como `extend` en Python, y quien comparta esa lista ve el cambio. En la sección de funciones integradas hay utilidades para listas (`ordenar`, `invertir`, `contiene`, `sacar`).
 

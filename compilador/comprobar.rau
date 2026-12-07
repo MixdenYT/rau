@@ -972,6 +972,21 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
         si cmp <= C_DISTINTO y ((ta == tb y c.tipos.enu[ta] >= 0) o externos):
             c.t = T_BOOLEANO
             devolver hp(c.h, H.h_binaria, G_CMP_ENTERO, cmp, a, b, ini, fin)
+    # `lista * veces` (o `veces * lista`): la lista repetida, si es de números, textos o booleanos.
+    si op == OP_MULT y ((es_lista(c.tipos, ta) y tb == T_ENTERO) o (ta == T_ENTERO y es_lista(c.tipos, tb))):
+        t_lista = ta
+        lista = a
+        veces = b
+        si ta == T_ENTERO:
+            t_lista = tb
+            lista = b
+            veces = a
+        elem = c.tipos.elemento[t_lista]
+        si elem >= T_ENTERO y elem <= T_BOOLEANO:
+            c.t = t_lista
+            devolver hp(c.h, H.h_lib, LIB_REPETIR_LISTA, h_lista(c.h, [lista, veces]), t_lista, 0, ini, fin)
+        informar(c, "solo se repiten con `*` las listas de números, textos o booleanos", ini, fin, "esto es {nombre_tipo(c, t_lista)}", "créala con un bucle: en cada vuelta, `agregar(lista, ...)` con un elemento nuevo")
+        devolver c_error(c)
     nota = ""
     si op == OP_SUMA y (ta == T_TEXTO o tb == T_TEXTO):
         nota = "inserta el valor dentro del texto, por ejemplo: `\"edad: {{edad}}\"`"

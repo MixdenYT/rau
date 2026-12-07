@@ -195,7 +195,7 @@ Una función con valor de retorno debe terminar en `devolver` en todas sus rutas
 - `//` y `%` redondean hacia abajo (como en Python): `-7 // 2 == -4`, `-7 % 2 == 1`. División o resto entre cero: error. `i64::MIN // -1` es desbordamiento.
 - `decimal` sigue IEEE-754 en el resto de operaciones (el desbordamiento da `inf`, sin error).
 - `texto + texto` concatena. No hay `texto * entero`.
-- `lista + lista` (del mismo tipo, de cualquier elemento) crea una lista **nueva** con los elementos de las dos; las originales no cambian y los elementos que son referencias (textos, listas, estructuras) se comparten. `[]` toma el tipo del otro lado. `a += b` con listas **no** crea una lista: añade los elementos de `b` al final de `a` en el sitio, como `extend` en Python, así que quien comparta `a` ve el cambio (`a += a` duplica sus elementos). Ampliar con `+=` una lista que aún no se ha creado es un error de ejecución, igual que `agregar`. No hay `lista * entero`.
+- `lista + lista` (del mismo tipo, de cualquier elemento) crea una lista **nueva** con los elementos de las dos; las originales no cambian y los elementos que son referencias (textos, listas, estructuras) se comparten. `[]` toma el tipo del otro lado. `a += b` con listas **no** crea una lista: añade los elementos de `b` al final de `a` en el sitio, como `extend` en Python, así que quien comparta `a` ve el cambio (`a += a` duplica sus elementos). Ampliar con `+=` una lista que aún no se ha creado es un error de ejecución, igual que `agregar`. `lista * entero` (o `entero * lista`) crea una lista nueva con los elementos repetidos esas veces (vacía si el número es cero o negativo); solo con listas de enteros, decimales, textos o booleanos.
 
 ### 4.3 Comparación y lógica
 
