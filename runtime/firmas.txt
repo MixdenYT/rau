@@ -1,6 +1,5 @@
 # Las funciones que un programa de Rau espera de su runtime, con sus tipos de WebAssembly: lo que tiene que
 # exportar el runtime escrito en Rau (`runtime/`). Para añadirle una función, se añade aquí su línea.
-
 rau_abs_entero(i32, i64) -> i64
 rau_acos(f64) -> f64
 rau_asen(f64) -> f64
@@ -68,6 +67,7 @@ rau_lib_leer_entrada(i32, i64) -> i32
 rau_lib_letra_en(i32, i32, i64) -> i32
 rau_lib_letras(i32, i32) -> i32
 rau_lib_liberar_ciclos(i32) -> i64
+rau_lib_listar_carpeta(i32, i32) -> i32
 rau_lib_maximo_lista(i32, i32) -> i64
 rau_lib_mayusculas(i32, i32) -> i32
 rau_lib_minimo_lista(i32, i32) -> i64
@@ -80,8 +80,8 @@ rau_lib_posicion_lista(i32, i32, i64) -> i64
 rau_lib_quitar(i32, i32, i64) -> i64
 rau_lib_rango_lista(i32, i64, i64) -> i32
 rau_lib_rango_paso(i32, i64, i64, i64) -> i32
-rau_lib_redondear_a(i32, i64, i64) -> i64
 rau_lib_recortar(i32, i32) -> i32
+rau_lib_redondear_a(i32, i64, i64) -> i64
 rau_lib_reemplazar(i32, i32, i32, i32) -> i32
 rau_lib_repetir(i32, i32, i64) -> i32
 rau_lib_repetir_lista(i32, i32, i64) -> i32

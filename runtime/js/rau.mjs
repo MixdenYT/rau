@@ -118,7 +118,7 @@ const globalesDe = (exportaciones) => {
  *     quiere, `entorno()` (un objeto con las variables de entorno), `esperar(segundos)` (para el programa ese
  *     tiempo) y `estadoDeArchivo(ruta)` (`{ tamano, modificado, esArchivo }`, o null si no existe) y
  *     `ejecutar(programa, argumentos)` (lo ejecuta, espera y devuelve su código de salida, o null si no puede),
- *     `crearCarpeta(ruta)` y `borrarArchivo(ruta)` (lanzan un error si no pueden), y `escribirError(bytes)` (la
+ *     `crearCarpeta(ruta)`, `borrarArchivo(ruta)` y `listarCarpeta(ruta)` (los nombres; lanzan un error si no pueden), y `escribirError(bytes)` (la
  *     salida de errores, para `imprimir_error`; si no está, va a la salida normal).
  *   - `anfitrion`: las externas, por su nombre de importación (`f`, `Tipo.m`, `Tipo.p`, `Tipo.p=`, `f#2`...),
  *     u otra función que recibe el objeto devuelto y devuelve esas externas.
@@ -217,6 +217,7 @@ export async function cargar(programa, opciones = {}) {
         sistema.borrarArchivo(ruta);
         return 0n;
       }
+      if (op === 15) return sistema.listarCarpeta ? devolver(sistema.listarCarpeta(ruta).map((n) => n + '\0').join('')) : NO_SE_PUEDE;
       if (op === 8) {
         if (!sistema.estadoDeArchivo) return NO_SE_PUEDE;
         const e = sistema.estadoDeArchivo(ruta);
@@ -571,6 +572,7 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
     entorno: () => process.env,
     crearCarpeta: (ruta) => fs.mkdirSync(ruta, { recursive: true }),
     borrarArchivo: (ruta) => fs.unlinkSync(ruta),
+    listarCarpeta: (ruta) => fs.readdirSync(ruta),
     ejecutar: (programa, args) => {
       const r = childProcess.spawnSync(programa, args, { stdio: 'inherit' });
       if (r.error) return null;

@@ -418,6 +418,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `argumentos_del_programa()` | Lo que se escribió detrás del programa al ejecutarlo, como `lista[texto]`: con `rau programa.rau uno "dos tres"`, `["uno", "dos tres"]` (también con un ejecutable de `rau compilar`). Sin el nombre del programa. En WebAssembly lo da el anfitrión (`node rau.mjs programa.wasm rau_runtime_sistema.wasm -- uno dos`); en los ejecutables nativos de Windows ARM64 todavía es una lista vacía |
 | `crear_carpeta(ruta)` | Crea la carpeta y las que falten por encima: `crear_carpeta("datos/2026")`. No pasa nada si ya existe |
 | `borrar_archivo(ruta)` | Borra un archivo. Falla si no existe |
+| `listar_carpeta(ruta)` | Los nombres de lo que hay en la carpeta, ordenados: `para nombre en listar_carpeta("."):`. Falla si no existe o no es una carpeta |
 | `leer_entrada(n)` | Hasta `n` bytes de la entrada estándar, tal cual, como `lista[entero]`: los que haya ya (o los primeros que lleguen, esperando si hace falta). Una lista vacía si la entrada se acabó. Para protocolos que no van por líneas (`rau lsp` lee así los mensajes del editor); para leer líneas, `leer()` |
 | `ejecutar_programa(programa, argumentos)` | Ejecuta otro programa con esos argumentos (`lista[texto]`), espera a que termine y devuelve su código de salida: `ejecutar_programa("git", ["status"])`. Se busca en `PATH` si no lleva carpeta; escribe y lee donde tu programa. Falla si no se puede ejecutar |
 | `PI`, `E` | Constantes matemáticas (un programa puede definir las suyas con esos nombres) |

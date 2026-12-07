@@ -6218,3 +6218,30 @@ t = "ab"
 imprimir(t[2])
 === error
 posición 2 fuera del texto: tiene 2 letras
+=== caso 479
+c = "target/pruebas_casos/listado/dentro"
+crear_carpeta(c)
+escribir_archivo("target/pruebas_casos/listado/b.txt", "b")
+escribir_archivo("target/pruebas_casos/listado/a.txt", "a")
+escribir_archivo("target/pruebas_casos/listado/ñu.txt", "ñ")
+nombres = listar_carpeta("target/pruebas_casos/listado")
+imprimir(nombres, largo(nombres))
+imprimir(listar_carpeta(c))
+para nombre en listar_carpeta("target/pruebas_casos/listado"):
+    si termina_con(nombre, ".txt"):
+        imprimir(nombre, leer_archivo("target/pruebas_casos/listado/" + nombre))
+=== salida
+['a.txt', 'b.txt', 'dentro', 'ñu.txt'] 4
+[]
+a.txt a
+b.txt b
+ñu.txt ñ
+=== caso 480
+imprimir(listar_carpeta("target/pruebas_casos/no_hay_tal"))
+=== error
+no se pudo listar la carpeta "target/pruebas_casos/no_hay_tal": no existe
+=== caso 481
+escribir_archivo("target/pruebas_casos/suelto.txt", "x")
+imprimir(listar_carpeta("target/pruebas_casos/suelto.txt"))
+=== error
+no se pudo listar la carpeta "target/pruebas_casos/suelto.txt": no es una carpeta, es un archivo
