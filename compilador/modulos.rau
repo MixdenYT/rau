@@ -118,3 +118,20 @@ func cargar_texto(ruta: texto, fuente: texto, ar: Arbol, err: Diagnostico, fs: F
         devolver programa_nuevo()
     cg = Cargador(ar, err, carpeta, {nombre: verdadero}, 0, fs, manifiesto)
     devolver cargar_archivo(cg, ruta, fuente, verdadero)
+
+# Carga varios archivos que son todos módulos (sin código suelto), como los scripts de un proyecto de juego, y
+# los junta en un programa sin código de nivel superior. Cada uno se nombra por su clave (`util/mates.rau`), que es
+# también como lo importan los demás; no se mira ningún `rau.toml`.
+func cargar_varios(claves: lista[texto], ar: Arbol, err: Diagnostico, fs: Fuentes) -> Programa:
+    vistos: diccionario[texto, booleano] = {}
+    cg = Cargador(ar, err, "", vistos, 0, fs, sin_manifiesto())
+    unido = programa_nuevo()
+    para clave en claves:
+        si tiene(vistos, clave):
+            continuar
+        vistos[clave] = verdadero
+        modulo = cargar_archivo(cg, clave, leer_archivo(clave), falso)
+        si err.hay:
+            devolver unido
+        juntar(unido, modulo)
+    devolver unido

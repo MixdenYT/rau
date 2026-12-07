@@ -356,8 +356,53 @@ imprimir("[" + http_pedir("GET", u, "", "mal nombre: x") + "]", "[" + http_pedir
         assert_eq!(std::fs::read_dir(&temporal).unwrap().count(), 0, "quedan archivos temporales");
         assert!(sin_proxy(Command::new(&exe).env("PATH", &temporal)).starts_with("\n\n\n\n\n\n[] []\n"));
     }
+    // Un programa que llena y suelta una lista grande una y otra vez no pide cada vez memoria nueva.
+    #[cfg(target_os = "linux")]
+    {
+        let programa = c.join("memoria.rau");
+        std::fs::write(&programa, MEMORIA).unwrap();
+        let exe = c.join("memoria");
+        ejecutar(Command::new(&etapa3).arg("compilar").arg(&programa).arg("-o").arg(&exe));
+        assert_eq!(ejecutar(&mut Command::new(&exe)), "60000000 60\nmemoria contenida\n");
+    }
+
+    // El compilador para JavaScript (`compilador/web.rau`): proyectos de varios archivos, errores situados y formato.
+    // Si está `target/rau_web.wasm` (el de Rust, de `herramientas/compilador-wasm.sh`), compara con él byte a byte.
+    #[cfg(target_os = "linux")]
+    if Command::new("node").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        let obra = c.join("web");
+        ejecutar(Command::new(&etapa3).arg("wasm").arg(raiz().join("compilador/web.rau")).arg("-o").arg(&obra));
+        let compilador = c.join("rau_compilador.wasm");
+        ejecutar(Command::new(&etapa3).arg(raiz().join("herramientas/unir_wasm.rau")).arg(obra.join("programa.wasm")).arg(&runtime).arg(&compilador));
+        let s = Command::new("node").arg(raiz().join("herramientas/probar-compilador-web.mjs")).arg(&compilador).output().unwrap();
+        assert!(s.status.success(), "{}{}", String::from_utf8_lossy(&s.stdout), String::from_utf8_lossy(&s.stderr));
+    }
     let _ = std::fs::remove_dir_all(c);
 }
+
+/// Llena y suelta una lista grande muchas veces y dice si la memoria se quedó contenida (lo mira en `/proc`).
+#[cfg(target_os = "linux")]
+#[allow(dead_code)]
+const MEMORIA: &str = r#"# Llena y suelta una lista grande muchas veces: la memoria de una vez sirve para la siguiente.
+guardados: lista[lista[entero]] = []
+total = 0
+para vez en rango(60):
+    xs: lista[entero] = []
+    para i en rango(1000000):
+        agregar(xs, i)
+    total += largo(xs)
+    # Algo pequeño que se queda, reservado después de la lista grande.
+    agregar(guardados, [vez])
+imprimir(total, largo(guardados))
+# Lo más que llegó a ocupar (Linux): con la memoria de cada vez perdida serían cientos de MiB.
+para linea en dividir(leer_archivo("/proc/self/status"), "\n"):
+    si contiene(linea, "VmHWM:"):
+        partes = dividir(recortar(reemplazar(linea, "VmHWM:", "")), " ")
+        si entero(partes[0]) < 100000:
+            imprimir("memoria contenida")
+        sino:
+            imprimir("memoria: {linea}")
+"#;
 
 /// Un servidor HTTP que devuelve lo que le llega (`método ruta|content-type|x-token|cuerpo`), o un 404 en `/mal`.
 #[cfg(target_os = "linux")]

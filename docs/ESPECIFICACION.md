@@ -336,7 +336,7 @@ Un programa que solo usa esto y compila con una 1.x seguirá compilando y hacien
 Se puede usar, pero una 1.x podrá cambiarlo avisando en las notas de la versión:
 
 - **Red:** `tcp_*`, `http_obtener`, `http_pedir` y `entorno`. Son la base de los servidores escritos en Rau y aún les falta, por ejemplo, cabeceras de respuesta en el cliente o TLS en los servidores; puede que acaben en un módulo de la biblioteca en vez de como integradas.
-- **`global`:** las variables globales que cambian de valor solo funcionan con el JIT (el motor de referencia no las soporta).
+- **`global`:** las variables globales que cambian de valor funcionan con el JIT, en WebAssembly y en los ejecutables, pero no con el motor de referencia (closures), que no las soporta.
 - **Paquetes:** `rau.toml`, `[dependencias]` y `rau instalar` (hoy solo descargan por git, sin versiones ni registro).
 - **Juegos** (`externa`, `clase … extiende`, `cuando`, `exportar` y `esperar` dentro de eventos): solo con WebAssembly; diseño y reglas en [`JUEGOS.md`](JUEGOS.md).
 - **WebAssembly** (`rau wasm`): mismo lenguaje y mismas comprobaciones que el JIT, pero sin archivos, red, `leer`, `esperar` ni variables de entorno; la recursión puede quedarse sin pila antes de las 10 000 llamadas. Ver [`WASM.md`](WASM.md).

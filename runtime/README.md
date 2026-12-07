@@ -72,7 +72,7 @@ Nada del runtime de Rust: están sus 120 funciones. Lo que hace distinto, o peor
 
 - un texto que llega del anfitrión con bytes que no son UTF-8 válido se acepta tal cual (el de Rust los cambia por `�`);
 - leer un decimal de más de 18 cifras, o uno diminuto o enorme, es exacto pero lento (se hace con enteros grandes);
-- la memoria que se libera se reutiliza, pero no se devuelve al anfitrión ni se juntan los bloques libres.
+- la memoria que se libera se reutiliza, pero no se devuelve al anfitrión ni se juntan los bloques libres (solo vuelve a lo que queda sin repartir un bloque grande que se libera siendo el último). Una lista que crece siendo lo último reservado crece ahí mismo, sin copiar, salvo que ya haya libre un bloque del tamaño que necesita: así un programa de larga vida que llena y suelta listas grandes (un servidor, el compilador dentro de un editor) no pide memoria nueva cada vez.
 
 Las tablas de Unicode (`unicode_tablas.rau`) salen de la biblioteca de Rust con `herramientas/tablas_unicode.rs`: hay
 que volver a generarlas si el runtime de referencia se construye con otra versión de Rust.

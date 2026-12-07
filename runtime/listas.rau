@@ -104,8 +104,9 @@ func lista_ampliar(l: entero, minima: entero):
     viejos = leer32(l + L_DATOS)
     antes = leer32(l + L_CAPACIDAD) * t
     # Si sus datos son el último bloque que se repartió, crece ahí mismo, sin copiar (lo normal con una lista grande
-    # que se va llenando).
-    si viejos != l + L_DENTRO y viejos + antes == sin_usar:
+    # que se va llenando). Pero si hay libre un bloque del tamaño que hace falta, se usa ese: si no, un programa que
+    # llena y suelta una lista grande una y otra vez pediría cada vez memoria nueva teniendo libre la de la anterior.
+    si viejos != l + L_DENTRO y viejos + antes == sin_usar y no hay_libre(tamano):
         si viejos + tamano > tope:
             crecer(viejos + tamano - tope)
         sin_usar = viejos + tamano

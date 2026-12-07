@@ -42,6 +42,10 @@ for (const [i, programa] of programas.entries()) {
   for (const f of readdirSync(salida)) archivos.set(`/${i}/${f}`, readFileSync(join(salida, f)));
   casos.push({ programa, carpeta: `/${i}`, esperado: readFileSync(join(raiz, 'pruebas/esperado', programa.replace(/\.rau$/, '').replaceAll('/', '_') + '.txt'), 'utf8') });
 }
+// El compilador para JavaScript (`compilador/web.rau`), que también tiene que servir dentro de la página.
+execFileSync('sh', [join(raiz, 'herramientas/compilador-rau.sh'), join(tmp, 'rau_compilador.wasm'), rau], { stdio: 'ignore' });
+archivos.set('/compilador/rau_compilador.wasm', readFileSync(join(tmp, 'rau_compilador.wasm')));
+for (const f of ['rau.mjs', 'compilador.mjs']) archivos.set(`/compilador/${f}`, readFileSync(join(raiz, 'crates/rau_wasm/js', f)));
 rmSync(tmp, { recursive: true, force: true });
 archivos.set('/', Buffer.from('<!doctype html><meta charset="utf-8"><title>Rau</title>'));
 
@@ -84,7 +88,35 @@ try {
       console.error(`FALLA: ${caso.programa} en el navegador: ${fallo}`);
     }
   }
-  console.log(`${casos.length - mal} programas bien en ${navegador.browserType().name()} ${navegador.version()}, ${mal} mal`);
+  // El compilador, en la propia página (no en un Worker): compila un proyecto de dos archivos, lo ejecuta, sitúa un
+  // error y da formato.
+  const c = await pagina.evaluate(async () => {
+    try {
+      const { crearCompilador } = await import('/compilador/compilador.mjs');
+      const { cargar } = await import('/compilador/rau.mjs');
+      const rau = await crearCompilador(await (await fetch('/compilador/rau_compilador.wasm')).arrayBuffer());
+      const motor = ['motor.rau', 'externa tipo Nodo\nexterna evento empieza()\n'];
+      const r = rau.compilar([motor, ['jugador.rau', 'clase Jugador extiende Nodo:\n    vida = 3\n\n    cuando empieza():\n        vida -= 1\n        imprimir("vida: {vida}")\n']]);
+      if (!r.ok) return { fallo: 'no compila: ' + JSON.stringify(r.errores) };
+      let salida = '';
+      const juego = await cargar(r.modulo, { runtime: rau.runtime, escribir: (t) => { salida += t; } });
+      juego.llamar(juego.juego.clases[0].eventos[0].exportacion, juego.exports['Jugador.crear'](0));
+      if (salida !== 'vida: 2\n' || juego.error()) return { fallo: `al ejecutar lo compilado: ${salida} ${JSON.stringify(juego.error())}` };
+      const e = rau.compilar([motor, ['roto.rau', 'clase Roto extiende Nodo:\n    cuando empieza():\n        vida = "á" + 1\n']]).errores[0];
+      if (!e || e.archivo !== 'roto.rau' || e.linea !== 3 || e.columna !== 16) return { fallo: 'el error no está donde toca: ' + JSON.stringify(e) };
+      const f = rau.formatear('func f( a:entero )->entero:\n  devolver a\n');
+      if (!f.ok || !f.texto.includes('devolver a') || rau.formatear('func f(:\n').ok) return { fallo: 'el formato: ' + JSON.stringify(f) };
+      return { fallo: null };
+    } catch (e) {
+      return { fallo: 'excepción: ' + e };
+    }
+  });
+  const programasMal = mal;
+  if (c.fallo) {
+    mal++;
+    console.error(`FALLA: el compilador en el navegador: ${c.fallo}`);
+  } else console.log('el compilador escrito en Rau compila, sitúa los errores y da formato dentro de la página');
+  console.log(`${casos.length - programasMal} programas bien en ${navegador.browserType().name()} ${navegador.version()}, ${programasMal} mal`);
 } finally {
   await navegador.close();
   servidor.close();

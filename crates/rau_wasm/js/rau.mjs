@@ -480,6 +480,11 @@ export async function cargar(programa, opciones = {}) {
     return undefined;
   };
   rau.principal = async () => { await rau.llamar('principal', ctx); };
+  /**
+   * Ejecuta el código del programa en el acto, sin promesa: para un programa que no usa `esperar` y que se ejecuta
+   * varias veces sobre la misma memoria (cada vez atiende un pedido), como el compilador de `compilador.mjs`.
+   */
+  rau.principalYa = () => { rau.llamar('principal', ctx); };
   return rau;
 }
 

@@ -1,0 +1,114 @@
+# El compilador de Rau para usarlo desde JavaScript (un navegador, Node o Electron) sin nada de Rust: compila los
+# scripts de un proyecto a un módulo de WebAssembly y da los errores con su archivo, línea y columna. Es lo que
+# hace `crates/rau_web`, con el compilador escrito en Rau.
+#
+# Se compila a WebAssembly (`herramientas/compilador-rau.sh`) y lo envuelve `crates/rau_wasm/js/compilador.mjs`,
+# que le da los archivos del proyecto como si estuvieran en el disco. Cada vez que se ejecuta atiende un pedido,
+# el del archivo `:orden`:
+#
+#   compilar      y, en las líneas siguientes, la clave de cada archivo del proyecto. Deja en `:resultado`
+#                 `{"ok", "errores": [...], "archivos": [{"clave", "base"}]}` y, si no hubo errores, el módulo
+#                 en `:modulo`.
+#   formatear     Da formato al texto de `:entrada`: deja en `:resultado` un `1` y el texto formateado, o un `0` y
+#                 el error.
+#   runtime       Deja en `:modulo` el runtime con el que se ejecutan los módulos (`rau_runtime.wasm`).
+importar lexico
+importar arbol
+importar sintaxis
+importar modulos
+importar comprobar
+importar optimizar
+importar wasm
+importar generar
+importar runtime_incrustado
+importar formato
+
+# La línea y la columna (desde 1; las columnas cuentan caracteres) de la posición `pos` de `letras`.
+func linea_columna(letras: lista[entero], pos: entero) -> lista[entero]:
+    linea = 1
+    columna = 1
+    para i en rango(pos):
+        si letras[i] == 10:
+            linea += 1
+            columna = 1
+        sino si letras[i] < 128 o letras[i] >= 192:
+            columna += 1
+    devolver [linea, columna]
+
+# Un error en JSON, situado en su archivo.
+func error_json(d: Diagnostico, fs: Fuentes) -> texto:
+    archivo = -1
+    para i en rango(largo(fs.bases)):
+        si fs.bases[i] <= d.ini:
+            archivo = i
+    clave = ""
+    letras: lista[entero] = []
+    ini = 0
+    fin = 0
+    si archivo >= 0:
+        clave = fs.rutas[archivo]
+        letras = bytes(fs.textos[archivo])
+        fin = minimo(maximo(d.fin - fs.bases[archivo], 0), largo(letras))
+        ini = minimo(d.ini - fs.bases[archivo], fin)
+    desde = linea_columna(letras, ini)
+    hasta = linea_columna(letras, fin)
+    nota = "null"
+    si d.nota != "":
+        nota = json_texto(d.nota)
+    devolver "{{\"archivo\":{json_texto(clave)},\"linea\":{desde[0]},\"columna\":{desde[1]},\"linea_fin\":{hasta[0]},\"columna_fin\":{hasta[1]},\"inicio\":{ini},\"fin\":{fin},\"mensaje\":{json_texto(d.mensaje)},\"etiqueta\":{json_texto(d.etiqueta)},\"nota\":{nota}}}"
+
+# Un error que no es de ningún archivo.
+func error_suelto(mensaje: texto) -> texto:
+    devolver "{{\"archivo\":\"\",\"linea\":0,\"columna\":0,\"linea_fin\":0,\"columna_fin\":0,\"inicio\":0,\"fin\":0,\"mensaje\":{json_texto(mensaje)},\"etiqueta\":\"\",\"nota\":null}}"
+
+# Compila los archivos de `claves` como un solo programa. Ninguno puede tener código suelto: son clases,
+# funciones, `externa`, etc. Lo que importen se busca entre ellos mismos.
+func compilar_proyecto(claves: lista[texto]):
+    ar = arbol_nuevo()
+    err = diagnostico_nuevo()
+    fs = fuentes_nuevas()
+    prog = cargar_varios(claves, ar, err, fs)
+    errores: lista[texto] = []
+    bien = falso
+    si err.hay:
+        agregar(errores, error_json(err, fs))
+    sino:
+        c = comprobador_nuevo(ar)
+        comprobar(c, prog)
+        si c.pendiente != "":
+            agregar(errores, error_suelto("el compilador escrito en Rau todavía no sabe compilar esto: {c.pendiente}"))
+        sino si largo(c.errores) > 0:
+            para e en c.errores:
+                agregar(errores, error_json(e, fs))
+        sino:
+            optimizar(c)
+            escribir_bytes(":modulo", compilar_wasm(c, leer_runtime(runtime_web_incrustado())))
+            bien = verdadero
+    archivos: lista[texto] = []
+    para i en rango(largo(fs.rutas)):
+        agregar(archivos, "{{\"clave\":{json_texto(fs.rutas[i])},\"base\":{fs.bases[i]}}}")
+    ok = "false"
+    si bien:
+        ok = "true"
+    escribir_archivo(":resultado", "{{\"ok\":{ok},\"errores\":[{unir(errores, ",")}],\"archivos\":[{unir(archivos, ",")}]}}")
+
+func atender():
+    lineas = dividir(leer_archivo(":orden"), "\n")
+    que = lineas[0]
+    si que == "compilar":
+        claves: lista[texto] = []
+        para i en rango(1, largo(lineas)):
+            si lineas[i] != "":
+                agregar(claves, lineas[i])
+        compilar_proyecto(claves)
+    sino si que == "formatear":
+        err = diagnostico_nuevo()
+        nuevo = formatear(leer_archivo(":entrada"), err)
+        si err.hay:
+            escribir_archivo(":resultado", "0" + err.mensaje)
+        sino:
+            escribir_archivo(":resultado", "1" + nuevo)
+    sino si que == "runtime":
+        escribir_bytes(":modulo", runtime_web_incrustado())
+
+atender()

@@ -81,5 +81,13 @@ if "$rau" compilar compilador/orden.rau -o "$tmp/etapa1$ext" > /dev/null && "$tm
 else
     fallo "la orden no se compila a sí misma igual byte a byte"
 fi
+# El compilador para JavaScript (`compilador/web.rau`, el que usa un editor dentro del navegador o de Electron).
+if command -v node > /dev/null; then
+    if sh herramientas/compilador-rau.sh "$tmp/rau_compilador.wasm" "$rau" > /dev/null && node herramientas/probar-compilador-web.mjs "$tmp/rau_compilador.wasm" > /dev/null; then
+        bien=$((bien + 1))
+    else
+        fallo "el compilador para JavaScript no pasa herramientas/probar-compilador-web.mjs"
+    fi
+fi
 echo "$bien comprobaciones bien, $mal mal"
 [ "$mal" = 0 ]

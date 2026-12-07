@@ -48,6 +48,10 @@ jobs:
             # Y suelto, para descargarlo sin desempaquetar nada (`instalar.sh`, un Dockerfile).
             cp "target/rau-propio/${{ matrix.propio }}" "rau-propio-${{ matrix.nombre }}${{ matrix.propio == 'rau.exe' && '.exe' || '' }}"
           fi
+          # El compilador para JavaScript (un editor en el navegador o en Electron), hecho por la `rau` escrita en Rau.
+          if [ "${{ matrix.nombre }}" = linux-x86_64 ]; then
+            sh herramientas/compilador-rau.sh rau_compilador.wasm
+          fi
           cp "target/release/${{ matrix.exe }}" README.md LICENSE "$carpeta"/
           cp -r docs ejemplos "$carpeta"/
           if [ "${{ matrix.ext }}" = "zip" ]; then
@@ -62,6 +66,7 @@ jobs:
           path: |
             ${{ env.PAQUETE }}
             rau-propio-${{ matrix.nombre }}*
+            rau_compilador.wasm
 
   publicar:
     name: Publicar en GitHub

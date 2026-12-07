@@ -245,7 +245,7 @@ Hay dos implementaciones del mismo lenguaje, y las pruebas exigen que coincidan:
   | [`rau_interprete`](crates/rau_interprete) | JIT con Cranelift y un motor de referencia de closures para verificarlo |
   | [`rau_runtime`](crates/rau_runtime) | Runtime de referencia: textos, listas, diccionarios y objetos con conteo de referencias, y la biblioteca estándar |
   | [`rau_wasm`](crates/rau_wasm) | HIR a WebAssembly y el cargador de JavaScript ([`docs/WASM.md`](docs/WASM.md)) |
-  | [`rau_web`](crates/rau_web) | El compilador entero compilado a WebAssembly, que es el que usa el editor de Falcon Engine |
+  | [`rau_web`](crates/rau_web) | El compilador entero compilado a WebAssembly, que es el que usa el editor de Falcon Engine (el escrito en Rau hace lo mismo sin Rust: [`compilador/web.rau`](compilador/web.rau)) |
   | [`rau_lsp`](crates/rau_lsp), [`rau_paquetes`](crates/rau_paquetes), [`rau_cli`](crates/rau_cli) | Servidor de lenguaje, `rau.toml` y la orden `rau` |
 
 - **El compilador en Rau** ([`compilador/`](compilador/README.md)):
