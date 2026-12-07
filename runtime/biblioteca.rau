@@ -304,6 +304,13 @@ func siguiente_azar() -> entero:
     z = bits_xor(z, bits_der(z, 27)) * -7723592293110705685
     devolver bits_xor(z, bits_der(z, 31))
 
+func rau_lib_salir(ctx: entero, codigo: entero) -> entero:
+    c = codigo % 256
+    si c < 0:
+        c += 256
+    poner64(ctx, SALIR + c)
+    devolver 0
+
 func rau_lib_semilla(ctx: entero, n: entero) -> entero:
     azar = n
     azar_listo = verdadero

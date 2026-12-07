@@ -259,11 +259,14 @@ export async function cargar(programa, opciones = {}) {
   rau.error = () => {
     vistas();
     if (palabras[ctx >>> 2] === 0 && palabras[(ctx >>> 2) + 1] === 0) return null; // lo normal: sin error
+    // `salir(código)` deja 256 + código: el programa pidió terminar.
+    const codigo = palabras[ctx >>> 2] >>> 0;
+    const salir = palabras[(ctx >>> 2) + 1] === 0 && codigo >= 256 ? codigo - 256 : null;
     const largo = E.rau_wasm_mensaje(ctx);
     const mensaje = decodificar(E.rau_wasm_mensaje_puntero(), largo);
     vistas();
     const pos = new DataView(memoria.buffer).getBigUint64(ctx + 16, true);
-    return { mensaje, inicio: pos ? Number(pos >> 32n) : null, fin: pos ? Number(pos & 0xffffffffn) : null };
+    return { mensaje, salir, inicio: pos ? Number(pos >> 32n) : null, fin: pos ? Number(pos & 0xffffffffn) : null };
   };
   rau.limpiarError = () => E.rau_wasm_limpiar_error(ctx);
   rau.vivos = () => Number(E.rau_wasm_vivos());
@@ -494,7 +497,9 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
     argumentos,
   };
   const r = await ejecutar(await readFile(archivo), { runtime, sistema, escribir: (t) => process.stdout.write(t) });
-  if (r.error) {
+  if (r.error && r.error.salir != null) {
+    process.exitCode = r.error.salir; // `salir(código)`: no es un error
+  } else if (r.error) {
     console.error(`error en ejecución: ${r.error.mensaje}` + (r.error.inicio != null ? ` (bytes ${r.error.inicio}..${r.error.fin} del código)` : ''));
     process.exitCode = 1;
   } else if (r.vivos > 0) {

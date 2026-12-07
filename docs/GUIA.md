@@ -393,6 +393,7 @@ Authorization: Bearer ..."`). Pensada para APIs: espera hasta 10 minutos (10 s p
 | `http_obtener(url)` | Pide una dirección `http://` o `https://` (GET, TLS incluido) y devuelve el cuerpo; `""` si falla, tarda más de 5 s o no responde 2xx |
 | `modificado_archivo(ruta)` | Última modificación del archivo, en segundos desde 1970 |
 | `entorno(nombre)` | Valor de una variable de entorno, o `""` si no existe |
+| `salir(código)` | Termina el programa en ese momento con ese código de salida (de 0 a 255; 0 es «todo bien»). Es lo que mira quien lo ejecutó: la terminal, un script o la integración continua. |
 | `argumentos_del_programa()` | Lo que se escribió detrás del programa al ejecutarlo, como `lista[texto]`: con `rau programa.rau uno "dos tres"`, `["uno", "dos tres"]` (también con un ejecutable de `rau compilar`). Sin el nombre del programa. En WebAssembly lo da el anfitrión (`node rau.mjs programa.wasm rau_runtime_sistema.wasm -- uno dos`); en los ejecutables nativos de Linux y de Windows ARM64 todavía es una lista vacía |
 | `PI`, `E` | Constantes matemáticas (un programa puede definir las suyas con esos nombres) |
 

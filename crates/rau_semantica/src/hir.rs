@@ -226,6 +226,8 @@ pub enum Lib {
     /// `argumentos_del_programa()`: lo que se le pasó al programa al ejecutarlo (`rau programa.rau a b`, `./programa a b`), sin
     /// el nombre del programa.
     Argumentos,
+    /// `salir(código)`: termina el programa ya, con ese código de salida (0 a 255).
+    Salir,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

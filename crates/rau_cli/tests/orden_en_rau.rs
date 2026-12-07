@@ -84,10 +84,24 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
     }
 
     // Los errores, con su archivo, su línea y el código subrayado.
-    let errores = ejecutar(Command::new(&etapa3).arg("comprobar").arg("ejemplos/errores.rau").current_dir(raiz()));
+    let s = Command::new(&etapa3).arg("comprobar").arg("ejemplos/errores.rau").current_dir(raiz()).output().unwrap();
+    assert_eq!(s.status.code(), Some(1), "con errores sale con 1");
+    let errores = String::from_utf8(s.stdout).unwrap().replace("\r\n", "\n");
     assert!(errores.contains("error: no se puede usar `+` entre texto y entero\n  --> ejemplos/errores.rau:6:10\n"), "{errores}");
     assert!(errores.contains("^^^^^^^^^^^^^^^ tipos incompatibles"), "{errores}");
     assert!(errores.contains("3 error(es) encontrados"), "{errores}");
     assert!(ejecutar(Command::new(&etapa3).arg("version")).contains("escrito en Rau"));
+    assert_eq!(Command::new(&etapa3).arg("nada").output().unwrap().status.code(), Some(2), "argumentos no válidos");
+
+    // `salir(código)` en un ejecutable de código máquina propio y con el JIT: lo escrito antes sale y el código llega.
+    let programa = c.join("salir.rau");
+    std::fs::write(&programa, "imprimir(\"antes\")\nsalir(entero(argumentos_del_programa()[0]))\nimprimir(\"después\")\n").unwrap();
+    let exe = c.join("salir.exe");
+    ejecutar(Command::new(&etapa3).arg("compilar").arg(&programa).arg("-o").arg(&exe));
+    for (dado, sale) in [("7", 7), ("0", 0), ("300", 44)] {
+        for s in [Command::new(&exe).arg(dado).output().unwrap(), Command::new(env!("CARGO_BIN_EXE_rau")).arg(&programa).arg(dado).output().unwrap()] {
+            assert_eq!((s.status.code(), String::from_utf8_lossy(&s.stdout).trim()), (Some(sale), "antes"));
+        }
+    }
     let _ = std::fs::remove_dir_all(c);
 }

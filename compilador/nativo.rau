@@ -8371,6 +8371,13 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     c += [75, 139, 4, 55, 72, 133, 192, 15, 132, 0, 0, 0, 0]
     sin_error = largo(c) - 4
     nat.dir_error = largo(c)
+    # `salir(código)` deja 256 + código: no se escribe nada y se sale con él.
+    #     mov rax, [r15 + r14]; cmp rax, 256; jl error; movzx edi, al; mov eax, 60
+    c += [75, 139, 4, 55, 72, 61, 0, 1, 0, 0, 15, 140, 0, 0, 0, 0]
+    es_error = largo(c) - 4
+    c += [15, 182, 248, 184, 60, 0, 0, 0]
+    al_sistema(nat)
+    parchear(c, es_error, largo(c))
     c += [65, 86]
     llamar_exportada(nat, rt, "rau_wasm_mensaje")
     c += [73, 137, 197]

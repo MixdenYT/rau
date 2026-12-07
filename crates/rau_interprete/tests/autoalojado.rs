@@ -694,6 +694,7 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "s = mayusculas(\"a\") + minusculas(\"B\") + recortar(\" c \") + reemplazar(\"abc\", \"b\", \"x\") + unir([\"a\", \"b\"], \"-\")\nimprimir(s, dividir(s, \"-\"), bytes(\"añ\"), texto_de_bytes([104, 105], 0, 2), es_letra(97), es_alfanumerico(48))\n",
     "semilla(1)\nx = aleatorio() + ahora()\nn = aleatorio_entre(1, 6)\nesperar(0)\nimprimir(existe_archivo(\"x\"), entorno(\"HOME\"), crear_fecha(2026, 1, 2, 3, 4, 5), formatear_fecha(0, \"%Y\"), formatear_fecha_en(0, \"%Y\", 60))\n",
     "a = argumentos_del_programa()\nimprimir(largo(a), a)\npara x en argumentos_del_programa():\n    imprimir(x)\n",
+    "func f(n: entero) -> entero:\n    si n > 2:\n        salir(n)\n    devolver n\n\nimprimir(f(1))\nsalir(f(3))\n",
     "escribir_archivo(\"a\", \"b\")\nagregar_archivo(\"a\", \"c\")\nimprimir(leer_archivo(\"a\"), tamano_archivo(\"a\"), modificado_archivo(\"a\"), unir([], \",\"))\nescribir_bytes(\"a\", [])\nimprimir(leer_bytes(\"a\"))\n",
     // Enumeraciones y `segun`.
     "enumeracion Color:\n    rojo\n    verde\n    azul\n\nc = Color.verde\nimprimir(c, texto(c), \"{c}\", entero(c), c == Color.rojo, c != Color.azul)\ncs = [Color.rojo, c]\nimprimir(cs, contiene(cs, Color.azul))\nconst FAVORITO = Color.azul\nimprimir(FAVORITO)\n",

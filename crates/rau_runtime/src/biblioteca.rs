@@ -32,6 +32,13 @@ fn siguiente_u64() -> u64 {
     })
 }
 
+/// `salir(código)`: termina el proceso con ese código (de 0 a 255, como en Linux).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn salir(codigo: i64) -> ! {
+    let _ = std::io::Write::flush(&mut std::io::stdout());
+    std::process::exit((codigo & 255) as i32)
+}
+
 /// Fija la semilla: a partir de ahí la secuencia de números aleatorios es siempre la misma.
 pub fn semilla(n: i64) {
     ESTADO.with(|e| e.set(n as u64));

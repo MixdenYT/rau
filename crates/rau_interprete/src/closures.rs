@@ -798,6 +798,10 @@ impl<'h> Compilador<'h> {
                 let a = self.ent(&args[0]);
                 Box::new(move |c| biblioteca::tcp_cerrar(a.ev(c)?).map_err(Box::new))
             }
+            Expr::Lib(Lib::Salir, args, ..) => {
+                let a = self.ent(&args[0]);
+                Box::new(move |c| { let n = a.ev(c)?; let _ = c.salida.flush(); biblioteca::salir(n) })
+            }
             Expr::Lib(Lib::Semilla, args, ..) => {
                 let a = self.ent(&args[0]);
                 Box::new(move |c| { biblioteca::semilla(a.ev(c)?); Ok(()) })

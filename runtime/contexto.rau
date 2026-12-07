@@ -10,6 +10,8 @@ const CTX_VACIA = 24
 const CTX_MENSAJE = 32
 const CTX_LINEA = 44
 const ERROR_CON_MENSAJE = 5
+# `salir(código)` deja como error 256 + código (0 a 255): el programa para y el anfitrión sale con ese código.
+const SALIR = 256
 
 # Donde se deja el mensaje del último error para que lo lea el anfitrión, y donde se montan los textos largos.
 global tira_mensaje = 0
@@ -114,6 +116,10 @@ func rau_wasm_mensaje(ctx: entero) -> entero:
         tira_dato(m, dato("no se puede convertir el decimal a entero"))
     sino si codigo == ERROR_CON_MENSAJE:
         tira_bytes(m, leer32(ctx + CTX_MENSAJE), leer32(ctx + CTX_MENSAJE + 4))
+    sino si codigo >= SALIR:
+        tira_dato(m, dato("el programa terminó con salir("))
+        tira_entero(m, codigo - SALIR)
+        tira_byte(m, 41)
     sino si codigo != 0:
         tira_dato(m, dato("error interno ("))
         tira_entero(m, codigo)

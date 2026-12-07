@@ -858,6 +858,8 @@ pub struct Ctx<'a> {
 }
 
 pub const ERROR_CON_MENSAJE: u64 = 5;
+/// `salir(código)` deja en `Ctx::error` 256 + código (0 a 255): no es un error, es el programa pidiendo terminar.
+pub const SALIR: u64 = 256;
 
 /// Errores que el código generado detecta él mismo y deja en `Ctx::error` (los demás llegan con su mensaje).
 #[derive(Clone, Copy)]
@@ -877,6 +879,7 @@ pub fn mensaje(ctx: &Ctx) -> String {
         3 => format!("demasiada recursión: más de {} llamadas anidadas", crate::LIMITE_RECURSION),
         4 => "no se puede convertir el decimal a entero".into(),
         ERROR_CON_MENSAJE => ctx.mensaje.clone(),
+        c if c >= SALIR => format!("el programa terminó con salir({})", c - SALIR),
         c => format!("error interno ({c})"),
     }
 }
@@ -1249,6 +1252,23 @@ pub extern "C" fn rau_lib_tamano_archivo(ctx: PCtx, ruta: *mut Texto) -> i64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_tcp_cerrar(ctx: PCtx, h: i64) -> u64 {
     o_fallar(ctx, biblioteca::tcp_cerrar(h).map(|()| 0))
+}
+
+/// `salir(código)`: en un ejecutable, termina el proceso; en WebAssembly deja en `ctx` el "error" 256 + código,
+/// que para el programa como cualquier error, y el anfitrión sale con ese código sin escribir nada.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_salir(ctx: PCtx, codigo: i64) -> u64 {
+    let c = unsafe { &mut *ctx };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = c.salida.flush();
+        biblioteca::salir(codigo)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        c.error = SALIR + (codigo & 255) as u64;
+        0
+    }
 }
 
 #[unsafe(no_mangle)]

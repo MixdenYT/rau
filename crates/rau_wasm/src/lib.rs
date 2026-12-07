@@ -2951,5 +2951,6 @@ fn nombre_lib(l: Lib) -> &'static str {
         Lib::EsLetra => "rau_lib_es_letra",
         Lib::EsAlfanumerico => "rau_lib_es_alfanumerico",
         Lib::Argumentos => "rau_lib_argumentos",
+        Lib::Salir => "rau_lib_salir",
     }
 }

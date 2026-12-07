@@ -6,6 +6,8 @@
 #     rau compilar programa.rau [-o x]    genera un ejecutable de código máquina propio
 #     rau version | rau ayuda
 #
+# Sale con 1 si el programa tiene errores y con 2 si los argumentos no valen.
+#
 # Aún no sabe ejecutar un programa sin compilarlo antes (`rau programa.rau`), ni `wasm`, `formato`, `instalar` ni
 # `lsp`: eso sigue en la orden de Rust.
 importar lexico
@@ -129,10 +131,11 @@ func salida_por_defecto(ruta: texto) -> texto:
         devolver base + ".exe"
     devolver base
 
-func compilar_archivo(ruta: texto, salida: texto):
+# Devuelve si salió bien.
+func compilar_archivo(ruta: texto, salida: texto) -> booleano:
     r = comprobar_archivo(ruta)
     si no r.bien:
-        devolver
+        devolver falso
     optimizar(r.c)
     runtime = runtime_sistema_incrustado()
     modulo = compilar_wasm(r.c, leer_runtime(runtime))
@@ -143,9 +146,10 @@ func compilar_archivo(ruta: texto, salida: texto):
     si largo(no_traducido) > 0:
         para falta en no_traducido:
             imprimir("error: el código máquina propio aún no sabe traducir {falta}")
-        devolver
+        devolver falso
     escribir_bytes(salida, ejecutable)
     imprimir("✔ ejecutable: {salida}")
+    devolver verdadero
 
 # ---------- La orden ----------
 
@@ -160,10 +164,15 @@ sino si orden == "version" o orden == "--version" o orden == "-V":
 sino si orden == "comprobar" y largo(args) == 2:
     si comprobar_archivo(args[1]).bien:
         imprimir("✔ `{args[1]}` no tiene errores")
+    sino:
+        salir(1)
 sino si orden == "compilar" y largo(args) == 2:
-    compilar_archivo(args[1], salida_por_defecto(args[1]))
+    si no compilar_archivo(args[1], salida_por_defecto(args[1])):
+        salir(1)
 sino si orden == "compilar" y largo(args) == 4 y args[2] == "-o":
-    compilar_archivo(args[1], args[3])
+    si no compilar_archivo(args[1], args[3]):
+        salir(1)
 sino:
     imprimir("argumentos no válidos\n")
     mostrar_ayuda()
+    salir(2)
