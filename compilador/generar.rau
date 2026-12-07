@@ -33,7 +33,7 @@ const FALLO_DIVISION_CERO = 2
 const FALLO_RECURSION = 3
 const FALLO_CONVERSION = 4
 # Las funciones de la biblioteca, por su número (LIB_…): en el runtime se llaman `rau_lib_` y esto.
-const NOMBRES_LIB = "leer_archivo escribir_archivo agregar_archivo existe_archivo largo_texto mayusculas minusculas recortar contiene_texto reemplazar dividir unir ordenar invertir contiene_lista sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico argumentos salir ejecutar_programa crear_carpeta borrar_archivo leer_entrada imprimir_error liberar_ciclos"
+const NOMBRES_LIB = "leer_archivo escribir_archivo agregar_archivo existe_archivo largo_texto mayusculas minusculas recortar contiene_texto reemplazar dividir unir ordenar invertir contiene_lista sacar claves valores tiene quitar aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico argumentos salir ejecutar_programa crear_carpeta borrar_archivo leer_entrada imprimir_error liberar_ciclos letras"
 const LIB_ESPERAR = 24
 
 # El módulo mientras se generan sus funciones.

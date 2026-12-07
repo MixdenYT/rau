@@ -29,6 +29,7 @@ pub const INTEGRADAS: &[&str] = &[
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
     "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico", "retrollamada", "avisar",
     "argumentos_del_programa", "salir", "ejecutar_programa", "crear_carpeta", "borrar_archivo", "leer_entrada", "imprimir_error", "liberar_ciclos",
+    "letras",
 ];
 
 /// Las integradas que son parte del lenguaje (conversiones, `para … en rango`, `imprimir`, lo de los juegos): un programa
@@ -1256,8 +1257,9 @@ impl Comprobador {
                                 Some(Iteracion::Lista(Expr::Lib(Lib::Claves, vec![h], claves, Pos::de(&iter.span)), claves))
                             }
                             _ => {
+                                let nota = if t == Tipo::Texto { "para recorrer las letras de un texto: `para letra en letras(texto):`" } else { "ejemplos: `para i en rango(10):` o `para x en numeros:`" };
                                 self.error(Diagnostico::new("`para` solo funciona con `rango(...)`, una lista o un diccionario", iter.span.clone(), format!("esto es {t}"))
-                                    .con_nota("ejemplos: `para i en rango(10):` o `para x en numeros:`"));
+                                    .con_nota(nota));
                                 None
                             }
                         }
@@ -1452,7 +1454,8 @@ impl Comprobador {
             return Some((hl, hi, tv, tl, tk));
         }
         let Some(elem) = tl.elemento() else {
-            self.error(Diagnostico::new(format!("no se puede indexar un valor de tipo {tl}"), l.span.clone(), "esto no es una lista"));
+            let error = Diagnostico::new(format!("no se puede indexar un valor de tipo {tl}"), l.span.clone(), "esto no es una lista");
+            self.error(if tl == Tipo::Texto { error.con_nota("para leer una letra de un texto: `letras(texto)[i]`") } else { error });
             return None;
         };
         if ti != Tipo::Entero {
@@ -1678,7 +1681,7 @@ impl Comprobador {
                     (Expr::Mat(m, hs, Pos::de(&e.span)), m.resultado())
                 }
                 "leer_archivo" | "escribir_archivo" | "agregar_archivo" | "existe_archivo" | "mayusculas" | "minusculas" | "recortar"
-                | "reemplazar" | "dividir" | "unir" | "aleatorio" | "aleatorio_entre" | "semilla" | "ahora" | "esperar"
+                | "reemplazar" | "dividir" | "letras" | "unir" | "aleatorio" | "aleatorio_entre" | "semilla" | "ahora" | "esperar"
                 | "tcp_escuchar" | "tcp_puerto" | "tcp_aceptar" | "tcp_leer" | "tcp_enviar" | "tcp_enviar_archivo" | "tcp_cerrar" | "entorno" | "tamano_archivo" | "modificado_archivo" | "http_obtener" | "crear_fecha" | "formatear_fecha" | "tcp_enviar_archivo_gzip" | "http_pedir" | "formatear_fecha_en" | "tcp_esperar"
                 | "bytes" | "texto_de_bytes" | "leer_bytes" | "escribir_bytes" | "es_letra" | "es_alfanumerico" | "argumentos_del_programa" | "salir" | "ejecutar_programa" | "crear_carpeta" | "borrar_archivo" | "leer_entrada" | "imprimir_error" | "liberar_ciclos" => {
                     let (l, params, resultado): (Lib, &[Tipo], Tipo) = match nombre.as_str() {
@@ -1726,6 +1729,7 @@ impl Comprobador {
                         "leer_entrada" => (Lib::LeerEntrada, &[Tipo::Entero], Tipo::ListaEntero),
                         "imprimir_error" => (Lib::ImprimirError, &[Tipo::Texto], Tipo::Nada),
                         "liberar_ciclos" => (Lib::LiberarCiclos, &[], Tipo::Entero),
+                        "letras" => (Lib::Letras, &[Tipo::Texto], Tipo::ListaTexto),
                         "ejecutar_programa" => (Lib::EjecutarPrograma, &[Tipo::Texto, Tipo::ListaTexto], Tipo::Entero),
                         _ => (Lib::Unir, &[Tipo::ListaTexto, Tipo::Texto], Tipo::Texto),
                     };

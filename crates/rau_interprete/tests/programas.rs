@@ -1267,6 +1267,21 @@ imprimir(vacia, contiene(vacia, 1))
 }
 
 #[test]
+fn letras_da_cada_caracter_de_un_texto() {
+    let src = "\
+l = letras(\"año ñ€😀\")
+imprimir(largo(l), l, largo(letras(\"\")), unir(letras(\"hola\"), \"-\"))
+invertir(l)
+imprimir(unir(l, \"\"), l[0] == \"😀\")
+para c en letras(\"ab\"):
+    imprimir(c)
+";
+    assert_eq!(ok_jit(src), "7 ['a', 'ñ', 'o', ' ', 'ñ', '€', '😀'] 0 h-o-l-a\n😀€ñ oña verdadero\na\nb\n");
+    error_contiene("t = \"hola\"\nimprimir(t[0])\n", "no se puede indexar un valor de tipo texto");
+    error_contiene("imprimir(letras(5))\n", "tipos incompatibles");
+}
+
+#[test]
 fn listas_de_estructuras_se_pueden_invertir_y_sacar() {
     let src = "\
 estructura P:

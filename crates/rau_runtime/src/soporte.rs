@@ -1761,6 +1761,16 @@ pub extern "C" fn rau_lib_reemplazar(_ctx: PCtx, t: *mut Texto, viejo: *mut Text
     texto_de(r)
 }
 
+/// `letras(texto)`: una lista con cada letra (cada carácter Unicode) del texto.
+#[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_letras(_ctx: PCtx, t: *mut Texto) -> *mut Lista {
+    let s = unsafe { leer(t) };
+    let lista = rau_lista_nueva(ELEM_TEXTO, s.chars().count() as i64);
+    s.chars().for_each(|c| rau_lista_push(lista, nuevo(c.to_string()) as u64));
+    rau_soltar(t);
+    lista
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_dividir(ctx: PCtx, t: *mut Texto, sep: *mut Texto) -> *mut Lista {
     let partes = biblioteca::dividir(unsafe { leer(t) }, unsafe { leer(sep) });

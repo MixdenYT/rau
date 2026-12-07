@@ -292,7 +292,10 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 - **Conversión:** `texto`, `entero`, `decimal`.
 - **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
 - **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
-- **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`.
+- **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`, `letras`.
+  `letras(texto)` da una lista con cada letra (cada carácter Unicode, aunque ocupe varios bytes):
+  `letras("año")` es `["a", "ñ", "o"]`. Un texto no se indexa ni se recorre directamente: se usa
+  `letras(texto)[i]` o `para letra en letras(texto):`.
 - **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`. El error de uno que falla dice el motivo, el mismo en todos los motores: «no existe», «es una carpeta», «no existe la carpeta» (al escribir dentro de una que falta), «no hay permiso» o «no es texto UTF-8 válido». `crear_carpeta` falla si ya hay un archivo con ese nombre.
 - **Bytes y caracteres:** `bytes(texto)` (sus bytes en UTF-8, como `lista[entero]`), `texto_de_bytes(lista, desde, hasta)` (error si el tramo se sale, si algún valor no está entre 0 y 255 o si no forman UTF-8 válido), `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)`, `es_letra(código)` y `es_alfanumerico(código)` (por código Unicode; `falso` si el código no es de ningún carácter).
 - **Aleatorios y tiempo:** `aleatorio()` (decimal en [0, 1)), `aleatorio_entre(a, b)` (entero entre `a` y `b`, ambos incluidos; error si `a > b`), `semilla(n)` (fija la secuencia: misma semilla, mismos números), `ahora()` (segundos desde 1970 UTC, decimal) y `esperar(segundos)` (error si es negativo). El generador no es criptográfico.

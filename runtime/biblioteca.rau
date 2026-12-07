@@ -86,6 +86,25 @@ func rau_lib_dividir(ctx: entero, t: entero, sep: entero) -> entero:
     rau_soltar(sep)
     devolver l
 
+# `letras(texto)`: una lista con cada letra (cada carácter Unicode: de 1 a 4 bytes en UTF-8) del texto.
+func rau_lib_letras(ctx: entero, t: entero) -> entero:
+    l = rau_lista_nueva(ELEM_TEXTO, 0)
+    ini = t + TX_BYTES
+    fin = ini + largo_de_texto(t)
+    mientras ini < fin:
+        b = leer8(ini)
+        n = 1
+        si b >= 240:
+            n = 4
+        sino si b >= 224:
+            n = 3
+        sino si b >= 192:
+            n = 2
+        rau_lista_push(l, texto_copiado(ini, n))
+        ini += n
+    rau_soltar(t)
+    devolver l
+
 func rau_lib_unir(ctx: entero, l: entero, sep: entero) -> entero:
     r = tira_temporal
     tira_vaciar(r)

@@ -240,6 +240,8 @@ pub enum Lib {
     ImprimirError,
     /// `liberar_ciclos()`: libera los datos que solo se sostienen entre sí y dice cuántos objetos eran.
     LiberarCiclos,
+    /// `letras(texto)`: una lista con cada letra (cada carácter Unicode) del texto.
+    Letras,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
