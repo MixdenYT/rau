@@ -370,7 +370,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `mayusculas(t)`, `minusculas(t)`, `recortar(t)` | Cambia las mayúsculas/minúsculas; `recortar` quita los espacios de los extremos |
 | `contiene(t, sub)`, `contiene(lista, x)` | ¿Está el trozo en el texto? ¿Está el valor en la lista? (listas de números, textos o booleanos). También se escribe `sub en t` y `x en lista` |
 | `reemplazar(t, viejo, nuevo)` | Sustituye todas las apariciones |
-| `dividir(t, separador)`, `unir(lista, separador)` | De un texto a una `lista[texto]` y al revés |
+| `dividir(t, separador)`, `unir(lista, separador)` | De un texto a una `lista[texto]` y al revés. `unir` también junta números y booleanos: `unir([1, 2, 3], ", ")` es `"1, 2, 3"` |
 | `empieza_con(t, principio)`, `termina_con(t, final)` | `verdadero` si el texto empieza o termina así |
 | `posicion(t, trozo)` | En qué letra empieza `trozo` por primera vez (la primera es la 0); -1 si no está |
 | `posicion(lista, valor)` | El índice del primer elemento igual a `valor` (en listas de números, textos, booleanos o variantes); -1 si no está |

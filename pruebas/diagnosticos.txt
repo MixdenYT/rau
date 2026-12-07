@@ -4909,14 +4909,14 @@ error: `dividir` espera 2 argumentos, pero recibe 1
   = ayuda: se llama así: `dividir(texto, texto)`
 1 error encontrado
 === caso 424
-x = unir([1], ",")
+x = unir([[1]], ",")
 === diagnostico
-error: tipos incompatibles
-  --> target/pruebas_casos/caso.rau:1:11
+error: `unir` junta una lista de textos, números o booleanos
+  --> target/pruebas_casos/caso.rau:1:10
   |
-1 | x = unir([1], ",")
-  |           ^ se esperaba texto, pero esto es entero
-  = ayuda: los elementos de esta lista son de tipo texto; para convertirlo en texto usa `texto(...)`, o insértalo en un texto: `"{valor}"`
+1 | x = unir([[1]], ",")
+  |          ^^^^^ esto es lista[lista[entero]]
+  = ayuda: con otros valores, conviértelos antes a texto, por ejemplo con `"{valor}"`
 1 error encontrado
 === caso 425
 x = texto_de_bytes("a", 0, 1.5)

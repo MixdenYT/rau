@@ -195,10 +195,22 @@ func rau_lib_letras(ctx: entero, t: entero) -> entero:
 func rau_lib_unir(ctx: entero, l: entero, sep: entero) -> entero:
     r = tira_temporal
     tira_vaciar(r)
+    elem = leer32(l + L_ELEM)
     para i en rango(leer32(l + L_LARGO)):
         si i > 0:
             tira_texto(r, sep)
-        tira_texto(r, leer64(leer32(l + L_DATOS) + i * 8))
+        x = elemento(l, i)
+        si elem == ELEM_TEXTO:
+            tira_texto(r, x)
+        sino si elem == ELEM_DECIMAL:
+            escribir_decimal(r, decimal_de_bits(x))
+        sino si elem == ELEM_BOOLEANO:
+            si x != 0:
+                tira_dato(r, dato("verdadero"))
+            sino:
+                tira_dato(r, dato("falso"))
+        sino:
+            tira_entero(r, x)
     rau_soltar(sep)
     devolver texto_de_tira(r)
 

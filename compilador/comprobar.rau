@@ -669,6 +669,27 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             cual = LIB_INVERTIR
             c.t = T_NADA
         devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), c.t, 0, ar.ini[e], ar.fin[e])
+    si nombre == "unir" y n_args == 2:
+        # Une textos, y también números y booleanos (cada uno como lo escribiría `imprimir`).
+        h = -1
+        si lista_vacia(ar, ar.listas[args + 1]):
+            h = c_expr_esperado(c, ar.listas[args + 1], amb, T_LISTA_TEXTO)
+        sino:
+            h = c_expr(c, ar.listas[args + 1], amb)
+        t = c.t
+        elem = -1
+        si es_lista(c.tipos, t):
+            elem = c.tipos.elemento[t]
+        si t != T_ERROR y (elem < T_ENTERO o elem > T_BOOLEANO):
+            informar_en(c, "`unir` junta una lista de textos, números o booleanos", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "con otros valores, conviértelos antes a texto, por ejemplo con `\"{{valor}}\"`")
+        sep = c_expr(c, ar.listas[args + 2], amb)
+        si t == T_ERROR o elem < T_ENTERO o elem > T_BOOLEANO o c.t == T_ERROR:
+            devolver c_error(c)
+        si c.t != T_TEXTO:
+            tipos_incompatibles(c, c.t, T_TEXTO, ar.listas[args + 2], "el argumento 2 de `unir` es lo que se pone entre un elemento y el siguiente")
+            devolver c_error(c)
+        c.t = T_TEXTO
+        devolver hp(c.h, H.h_lib, LIB_UNIR, h_lista(c.h, [h, sep]), T_TEXTO, 0, ar.ini[e], ar.fin[e])
     si nombre == "posicion" y n_args == 2:
         # En un texto, dónde empieza otro; en una lista de números, textos, booleanos o variantes, dónde está un valor.
         h = c_expr(c, ar.listas[args + 1], amb)
