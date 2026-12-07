@@ -42,6 +42,8 @@ sistema:
   je leer_trozo
   cmp rax, 13
   je llamada_cruda
+  cmp rax, 14
+  je escribir_error
 fallo:
   mov rax, -1
 fin:
@@ -53,6 +55,16 @@ fin:
   pop rbx
   pop rbp
   ret 40
+# op 14: escribe los datos en la salida de errores: write(2, datos, n).
+escribir_error:
+  mov rsi, [rbp+24]
+  add rsi, r15
+  mov rdx, [rbp+16]
+  mov edi, 2
+  mov eax, 1
+  syscall
+  xor eax, eax
+  jmp fin
 escribir:
   mov esi, 577
   jmp abrir_escribir

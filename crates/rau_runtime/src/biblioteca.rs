@@ -62,6 +62,23 @@ pub fn ejecutar_programa(programa: &str, _argumentos: &[&str]) -> Result<i64, St
     Err(format!("no se pudo ejecutar \"{programa}\""))
 }
 
+/// `imprimir_error(mensaje)`: el texto y un salto de línea, por la salida de errores. Antes se vacía `salida`, para
+/// que lo ya impreso quede delante. En WebAssembly lo escribe el anfitrión; si no sabe, va a la salida normal.
+pub fn imprimir_error(mensaje: &str, salida: &mut dyn std::io::Write) {
+    let _ = salida.flush();
+    #[cfg(not(target_arch = "wasm32"))]
+    eprintln!("{mensaje}");
+    #[cfg(all(target_arch = "wasm32", feature = "sistema"))]
+    if crate::wasm::sistema::escribir_error(format!("{mensaje}\n").as_bytes()) {
+        return;
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = writeln!(salida, "{mensaje}");
+        let _ = salida.flush();
+    }
+}
+
 /// `crear_carpeta(ruta)`: crea la carpeta y las que falten por encima; no pasa nada si ya existe.
 pub fn crear_carpeta(ruta: &str) -> Result<(), String> {
     #[cfg(not(target_arch = "wasm32"))]

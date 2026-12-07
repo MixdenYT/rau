@@ -236,6 +236,8 @@ pub enum Lib {
     BorrarArchivo,
     /// `leer_entrada(n)`: hasta `n` bytes de la entrada estándar (los que haya; ninguno si se acabó).
     LeerEntrada,
+    /// `imprimir_error(mensaje)`: escribe el texto y un salto de línea en la salida de errores.
+    ImprimirError,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

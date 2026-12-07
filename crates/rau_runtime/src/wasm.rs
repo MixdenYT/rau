@@ -86,6 +86,11 @@ pub(crate) mod sistema {
         unsafe { Vec::from_raw_parts(puntero, largo, largo) }
     }
 
+    /// `op` 14: escribe `datos` en la salida de errores.
+    pub fn escribir_error(datos: &[u8]) -> bool {
+        pedir(14, "", datos).is_some()
+    }
+
     pub fn leer(ruta: &str) -> Option<Vec<u8>> {
         pedir(0, ruta, &[]).map(bytes)
     }

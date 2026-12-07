@@ -117,6 +117,19 @@ fn funciones_propias_con_nombre_de_integrada() {
     error_jit("estructura abs:\n    n: entero\n", "integrad");
 }
 
+/// `imprimir_error` no escribe en la salida normal (va a la de errores). No se compara con WebAssembly: allí, sin
+/// salida de errores, sí va a la normal.
+#[test]
+fn imprimir_error_no_va_a_la_salida_normal() {
+    let ast = rau_sintaxis::analizar("imprimir(\"a\")\nimprimir_error(\"esto es un aviso de la prueba {1 + 1}\")\nimprimir(\"b\")\n").unwrap();
+    let hir = rau_semantica::comprobar(&ast).map_err(|e| e[0].mensaje.clone()).unwrap();
+    let mut salida = Vec::new();
+    rau_interprete::ejecutar(&hir, &mut salida).map_err(|e| e.0).unwrap();
+    assert_eq!(String::from_utf8(salida).unwrap(), "a\nb\n");
+    error_jit("imprimir_error(1)\n", "tipos incompatibles");
+    error_jit("imprimir_error(\"a\", \"b\")\n", "espera 1 argumento(s)");
+}
+
 #[test]
 fn recursion_fibonacci() {
     let src = "func fib(n: entero) -> entero:\n    si n < 2:\n        devolver n\n    devolver fib(n - 1) + fib(n - 2)\nimprimir(fib(20))\n";

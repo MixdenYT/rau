@@ -344,6 +344,7 @@ func mayor(a: entero, b: entero) -> entero:
 | Función | Descripción |
 |---|---|
 | `imprimir(a, b, …)` | Muestra los valores separados por espacios |
+| `imprimir_error(mensaje)` | Escribe el texto (y un salto de línea) por la salida de errores, no por la normal: para avisos y errores de un programa cuya salida se guarda o se pasa a otro (`programa > datos.txt`) |
 | `texto(x)` | Convierte cualquier valor a texto |
 | `agregar(lista, x)` | Añade `x` al final de la lista |
 | `entero(x)` | De `decimal` (trunca), `texto` (lo interpreta), `booleano` (0 o 1) o una variante de una enumeración (su posición) |

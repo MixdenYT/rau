@@ -118,7 +118,8 @@ const globalesDe = (exportaciones) => {
  *     quiere, `entorno()` (un objeto con las variables de entorno), `esperar(segundos)` (para el programa ese
  *     tiempo) y `estadoDeArchivo(ruta)` (`{ tamano, modificado, esArchivo }`, o null si no existe) y
  *     `ejecutar(programa, argumentos)` (lo ejecuta, espera y devuelve su código de salida, o null si no puede),
- *     `crearCarpeta(ruta)` y `borrarArchivo(ruta)` (lanzan un error si no pueden).
+ *     `crearCarpeta(ruta)` y `borrarArchivo(ruta)` (lanzan un error si no pueden), y `escribirError(bytes)` (la
+ *     salida de errores, para `imprimir_error`; si no está, va a la salida normal).
  *   - `anfitrion`: las externas, por su nombre de importación (`f`, `Tipo.m`, `Tipo.p`, `Tipo.p=`, `f#2`...),
  *     u otra función que recibe el objeto devuelto y devuelve esas externas.
  *   - `foto`: `true` para poder hacer fotos de la memoria (`rau.foto()` y `rau.restaurar(foto)`), o una foto ya
@@ -185,6 +186,11 @@ export async function cargar(programa, opciones = {}) {
       if (op === 3) return sistema.existeArchivo?.(ruta) ? 1n : 0n;
       if (op === 4) return devolver(sistema.leerLinea?.());
       if (op === 12) return devolver(sistema.leerEntrada?.(nDatos >>> 0));
+      if (op === 14) {
+        if (!sistema.escribirError) return NO_SE_PUEDE;
+        sistema.escribirError(new Uint8Array(memoria.buffer, pDatos, nDatos).slice());
+        return 0n;
+      }
       // Cada argumento terminado en un 0 y, delante, el programa (vacío), como `/proc/self/cmdline`.
       if (op === 5) return devolver(['', ...(sistema.argumentos ?? [])].map((a) => a + '\0').join(''));
       if (op === 6) return sistema.entorno ? devolver(Object.entries(sistema.entorno()).map(([k, v]) => `${k}=${v}\0`).join('')) : NO_SE_PUEDE;
@@ -546,6 +552,7 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
     existeArchivo: (ruta) => fs.statSync(ruta, { throwIfNoEntry: false })?.isFile() ?? false,
     leerLinea,
     leerEntrada,
+    escribirError: (bytes) => fs.writeSync(2, bytes),
     argumentos,
     entorno: () => process.env,
     crearCarpeta: (ruta) => fs.mkdirSync(ruta, { recursive: true }),

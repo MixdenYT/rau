@@ -143,6 +143,12 @@ fn rau_sin_rust_se_compila_a_si_mismo_y_compila_programas() {
     assert_eq!(s.status.code(), Some(0), "un aviso no es un error");
     let avisos = String::from_utf8(s.stdout).unwrap().replace("\r\n", "\n");
     assert!(avisos.contains("aviso: `largo` también es una función integrada\n") && avisos.contains(":1:6\n") && avisos.contains("^^^^^ aquí se usa la del programa"), "{avisos}");
+    // `imprimir_error` va a la salida de errores (en Windows el código del sistema aún no la tiene: va a la normal).
+    let con_error = c.join("con_error.rau");
+    std::fs::write(&con_error, "imprimir(\"a\")\nimprimir_error(\"por la de errores\")\nimprimir(\"b\")\n").unwrap();
+    let s = Command::new(&etapa3).arg(&con_error).output().unwrap();
+    #[cfg(target_os = "linux")]
+    assert_eq!((String::from_utf8_lossy(&s.stdout).as_ref(), String::from_utf8_lossy(&s.stderr).as_ref()), ("a\nb\n", "por la de errores\n"));
     assert!(ejecutar(Command::new(&etapa3).arg("version")).contains("escrito en Rau"));
     assert_eq!(Command::new(&etapa3).arg("--nada").output().unwrap().status.code(), Some(2), "argumentos no válidos");
     #[cfg(target_os = "linux")]

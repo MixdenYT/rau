@@ -671,6 +671,7 @@ const CASOS_SEMANTICOS: &[&str] = &[
     "imprimir(largo(\"hola\"), largo(\"ñ\" + \"u\"))\n",
     "nombre = leer(\"¿nombre? \")\notro = leer()\nimprimir(nombre + otro)\n",
     "b = leer_entrada(4)\nimprimir(b, largo(leer_entrada(0)))\n",
+    "imprimir_error(\"fallo {1 + 1}\")\nt = \"x\"\nimprimir_error(t)\n",
     "func cos(x: decimal) -> decimal:\n    devolver x\n",
     "func largo(x: entero) -> entero:\n    devolver x\n",
     "func largo(x: lista[entero]) -> entero:\n    devolver 42\n\nfunc abs(n: entero) -> entero:\n    devolver n * 2\n\nimprimir(largo([1, 2, 3]), abs(-4), maximo(1, 2))\n",

@@ -2960,5 +2960,6 @@ fn nombre_lib(l: Lib) -> &'static str {
         Lib::CrearCarpeta => "rau_lib_crear_carpeta",
         Lib::BorrarArchivo => "rau_lib_borrar_archivo",
         Lib::LeerEntrada => "rau_lib_leer_entrada",
+        Lib::ImprimirError => "rau_lib_imprimir_error",
     }
 }

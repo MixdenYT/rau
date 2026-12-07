@@ -1278,6 +1278,13 @@ pub extern "C" fn rau_lib_salir(ctx: PCtx, codigo: i64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn rau_lib_imprimir_error(ctx: PCtx, mensaje: *mut Texto) -> u64 {
+    biblioteca::imprimir_error(unsafe { leer(mensaje) }, unsafe { &mut *(*ctx).salida });
+    rau_soltar(mensaje);
+    0
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn rau_lib_crear_carpeta(ctx: PCtx, ruta: *mut Texto) -> u64 {
     let r = biblioteca::crear_carpeta(unsafe { leer(ruta) });
     rau_soltar(ruta);

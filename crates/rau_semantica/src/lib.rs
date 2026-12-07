@@ -28,7 +28,7 @@ pub const INTEGRADAS: &[&str] = &[
     "tcp_escuchar", "tcp_puerto", "tcp_aceptar", "tcp_leer", "tcp_enviar", "tcp_enviar_archivo", "tcp_cerrar", "entorno", "tamano_archivo", "modificado_archivo", "http_obtener",
     "crear_fecha", "formatear_fecha", "tcp_enviar_archivo_gzip", "http_pedir", "formatear_fecha_en", "tcp_esperar",
     "bytes", "texto_de_bytes", "leer_bytes", "escribir_bytes", "es_letra", "es_alfanumerico", "retrollamada", "avisar",
-    "argumentos_del_programa", "salir", "ejecutar_programa", "crear_carpeta", "borrar_archivo", "leer_entrada",
+    "argumentos_del_programa", "salir", "ejecutar_programa", "crear_carpeta", "borrar_archivo", "leer_entrada", "imprimir_error",
 ];
 
 /// Las integradas que son parte del lenguaje (conversiones, `para … en rango`, `imprimir`, lo de los juegos): un programa
@@ -1658,7 +1658,7 @@ impl Comprobador {
                 "leer_archivo" | "escribir_archivo" | "agregar_archivo" | "existe_archivo" | "mayusculas" | "minusculas" | "recortar"
                 | "reemplazar" | "dividir" | "unir" | "aleatorio" | "aleatorio_entre" | "semilla" | "ahora" | "esperar"
                 | "tcp_escuchar" | "tcp_puerto" | "tcp_aceptar" | "tcp_leer" | "tcp_enviar" | "tcp_enviar_archivo" | "tcp_cerrar" | "entorno" | "tamano_archivo" | "modificado_archivo" | "http_obtener" | "crear_fecha" | "formatear_fecha" | "tcp_enviar_archivo_gzip" | "http_pedir" | "formatear_fecha_en" | "tcp_esperar"
-                | "bytes" | "texto_de_bytes" | "leer_bytes" | "escribir_bytes" | "es_letra" | "es_alfanumerico" | "argumentos_del_programa" | "salir" | "ejecutar_programa" | "crear_carpeta" | "borrar_archivo" | "leer_entrada" => {
+                | "bytes" | "texto_de_bytes" | "leer_bytes" | "escribir_bytes" | "es_letra" | "es_alfanumerico" | "argumentos_del_programa" | "salir" | "ejecutar_programa" | "crear_carpeta" | "borrar_archivo" | "leer_entrada" | "imprimir_error" => {
                     let (l, params, resultado): (Lib, &[Tipo], Tipo) = match nombre.as_str() {
                         "leer_archivo" => (Lib::LeerArchivo, &[Tipo::Texto], Tipo::Texto),
                         "escribir_archivo" => (Lib::EscribirArchivo, &[Tipo::Texto, Tipo::Texto], Tipo::Nada),
@@ -1702,6 +1702,7 @@ impl Comprobador {
                         "crear_carpeta" => (Lib::CrearCarpeta, &[Tipo::Texto], Tipo::Nada),
                         "borrar_archivo" => (Lib::BorrarArchivo, &[Tipo::Texto], Tipo::Nada),
                         "leer_entrada" => (Lib::LeerEntrada, &[Tipo::Entero], Tipo::ListaEntero),
+                        "imprimir_error" => (Lib::ImprimirError, &[Tipo::Texto], Tipo::Nada),
                         "ejecutar_programa" => (Lib::EjecutarPrograma, &[Tipo::Texto, Tipo::ListaTexto], Tipo::Entero),
                         _ => (Lib::Unir, &[Tipo::ListaTexto, Tipo::Texto], Tipo::Texto),
                     };
