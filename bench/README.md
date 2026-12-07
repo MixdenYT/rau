@@ -47,27 +47,32 @@ Medido el 7 dic 2026 en Linux x86-64 (Xeon, rustc 1.100, el mejor de 15, en ms),
 
 | | Rau | Rust | Rust con comprobaciones | Rau / Rust | Rau / Rust con comprobaciones |
 |---|---:|---:|---:|---:|---:|
-| `bandada` | 16,4 | 13,8 | 11,6 | 1,19× | 1,41× |
-| `criba` | 41,0 | 28,1 | 30,1 | 1,46× | 1,36× |
-| `fib` | 11,7 | 8,2 | 13,2 | 1,44× | 0,89× |
-| `inline` | 72,8 | 47,4 | 77,7 | 1,54× | 0,94× |
-| `juego` | 8,2 | 4,2 | 6,5 | 1,95× | 1,26× |
-| `objetos` | 4,0 | 4,5 | 4,5 | 0,89× | 0,89× |
-| `pi` | 7,3 | 8,2 | 8,1 | 0,89× | 0,90× |
-| `primos` | 15,3 | 15,8 | 15,8 | 0,97× | 0,97× |
-| `textos` | 24,1 | 23,8 | 23,5 | 1,01× | 1,03× |
-| `memoria/campos` | 9,5 | 7,0 | 10,8 | 1,36× | 0,88× |
-| `memoria/dic` | 82,1 | 77,4 | 75,6 | 1,06× | 1,09× |
-| `memoria/listas_cortas` | 2,4 | 4,6 | 5,1 | 0,53× | 0,47× |
-| `memoria/locales` | 15,6 | 16,8 | 16,6 | 0,93× | 0,94× |
-| `memoria/marcador` | 82,0 | 67,0 | 70,0 | 1,22× | 1,17× |
-| `memoria/oleadas` | 37,0 | 55,4 | 54,0 | 0,67× | 0,69× |
-| `memoria/paralelo` | 218,6 | 203,4 | 219,7 | 1,07× | 0,99× |
-| `memoria/vectores` | 4,6 | 5,1 | 5,1 | 0,90× | 0,90× |
+| `bandada` | 14,2 | 14,5 | 12,2 | 0,98× | 1,16× |
+| `criba` | 34,1 | 30,4 | 31,4 | 1,12× | 1,09× |
+| `fib` | 12,1 | 8,4 | 14,1 | 1,44× | 0,86× |
+| `inline` | 47,8 | 52,3 | 83,7 | 0,91× | 0,57× |
+| `juego` | 5,3 | 4,2 | 6,6 | 1,26× | 0,80× |
+| `objetos` | 3,9 | 5,0 | 5,0 | 0,78× | 0,78× |
+| `pi` | 7,8 | 8,3 | 8,9 | 0,94× | 0,88× |
+| `primos` | 16,1 | 16,4 | 16,8 | 0,98× | 0,96× |
+| `textos` | 22,0 | 24,3 | 24,1 | 0,91× | 0,91× |
+| `memoria/campos` | 8,3 | 7,9 | 11,3 | 1,05× | 0,73× |
+| `memoria/dic` | 82,6 | 81,4 | 79,8 | 1,01× | 1,04× |
+| `memoria/listas_cortas` | 2,4 | 4,9 | 5,7 | 0,49× | 0,42× |
+| `memoria/locales` | 15,7 | 16,7 | 16,7 | 0,94× | 0,94× |
+| `memoria/marcador` | 78,4 | 67,7 | 72,1 | 1,16× | 1,09× |
+| `memoria/oleadas` | 38,4 | 57,5 | 57,8 | 0,67× | 0,66× |
+| `memoria/paralelo` | 228,6 | 207,1 | 222,4 | 1,10× | 1,03× |
+| `memoria/vectores` | 4,5 | 5,6 | 5,4 | 0,80× | 0,83× |
 
-Media geométrica del tiempo: **0,96× frente a Rust con las mismas comprobaciones** que hace Rau (desbordamiento de cada suma y cada producto): Rau va un 4 % más rápido. Frente a Rust tal cual, que deja que las cuentas den la vuelta sin avisar, 1,07× (un 7 % más lento); a mediados de noviembre eran 1,20×. En instrucciones, 1,29×.
+Media geométrica del tiempo: **0,95× frente a Rust tal cual** (`rustc -C opt-level=3`, que deja que las cuentas den la vuelta sin avisar): Rau va un 5 % más rápido, y eso comprobando cada suma, cada producto y cada índice. Frente a Rust **con las mismas comprobaciones** de desbordamiento, 0,84× (un 16 % más rápido). A mediados de noviembre eran 1,20× frente a Rust tal cual. En instrucciones sigue ejecutando más, 1,21×: la ventaja sale del arranque, de la memoria (reservar y soltar objetos) y de que el camino normal de cada bucle va seguido. Las medidas bailan unos puntos de una tanda a otra (`juego` entre 4,4 y 5,3 ms, `criba` entre 33 y 38).
 
 Lo que lo movió desde 1,20×:
+
+- **Las listas que crecen en un bucle llevan el largo, la capacidad y los datos en registros.** `lista.agregar(x)` dentro de un bucle escribe el elemento y suma uno sin pasar por memoria; solo se vuelve a leer tras una llamada.
+- **Los bucles que miran si la vuelta es par se parten en dos.** `si i % 2 == 0` con `i` contando desde una constante par: una mitad del bucle para las pares y otra para las impares, sin la división ni el salto (`inline`: de 73 ms a 48).
+- **`x < 0 o x > K` es una comparación sin signo, y la distancia `|a - b|`, dos `cmov` y una resta** con una sola comprobación de desbordamiento, sin salto impredecible (`juego`: de 8,2 ms a 5).
+- **Codificaciones cortas**: constantes y desplazamientos de un byte, saltos atrás cortos, `lea` para sumar constantes, `test` para `% 2^k == 0`, y los campos se cargan directamente en el registro de destino de la suma.
 
 - **Los errores salen del camino.** El código de cada error (desbordamiento, índice fuera, sin valor) se escribe al final de la función, no en medio: el camino normal va seguido.
 - **Saltos alineados.** En los Intel con el arreglo del «JCC erratum», un salto que cruza una frontera de 32 bytes va casi el doble de lento: se rellenan con `nop` (`inline` pasó de 137 ms a 73).
