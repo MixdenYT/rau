@@ -230,7 +230,7 @@ Si alguna variante lleva datos (`circulo(radio: decimal)`), los valores de la en
 
 ### 4.9 Bucles
 
-`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. `rango(a, b, p)` va de `p` en `p` sin llegar a `b` (hacia abajo si `p` es negativo; `p == 0` es un error de ejecución). En la cabecera de un `para`, `rango` con uno o dos argumentos no crea ninguna lista; en cualquier otro sitio es una expresión de tipo `lista[entero]` con esos enteros (vacía si `a >= b`). `para x en lista` recorre sus elementos; `para k en diccionario`, sus claves. `para k, v en diccionario` recorre las claves (las que había al empezar) y pone en `v` el valor de cada una, leído al principio de la vuelta; quitar dentro del bucle una clave aún no recorrida es un error de ejecución. No vale con listas ni con `paralelo para`. Un `para` introduce la variable del bucle, que sigue viva al terminar.
+`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. `rango(a, b, p)` va de `p` en `p` sin llegar a `b` (hacia abajo si `p` es negativo; `p == 0` es un error de ejecución). En la cabecera de un `para`, `rango` con uno o dos argumentos no crea ninguna lista; en cualquier otro sitio es una expresión de tipo `lista[entero]` con esos enteros (vacía si `a >= b`). `para x en lista` recorre sus elementos; `para l en texto`, sus letras (como `letras(texto)`); `para k en diccionario`, sus claves. `para k, v en diccionario` recorre las claves (las que había al empezar) y pone en `v` el valor de cada una, leído al principio de la vuelta; quitar dentro del bucle una clave aún no recorrida es un error de ejecución. No vale con listas ni con `paralelo para`. Un `para` introduce la variable del bucle, que sigue viva al terminar.
 
 ### 4.10 Llamadas
 
@@ -300,7 +300,7 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
   `subtexto(texto, desde, hasta)` da las letras desde `desde` hasta justo antes de `hasta`: `subtexto("hola", 1, 3)` es `"ol"`.
   `letras(texto)` da una lista con cada letra (cada carácter Unicode, aunque ocupe varios bytes):
   `letras("año")` es `["a", "ñ", "o"]`. Un texto no se indexa ni se recorre directamente: se usa
-  `letras(texto)[i]` o `para letra en letras(texto):`.
+  `letras(texto)[i]` o `para letra en texto:`.
 - **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`. El error de uno que falla dice el motivo, el mismo en todos los motores: «no existe», «es una carpeta», «no existe la carpeta» (al escribir dentro de una que falta), «no hay permiso» o «no es texto UTF-8 válido». `crear_carpeta` falla si ya hay un archivo con ese nombre.
 - **Bytes y caracteres:** `bytes(texto)` (sus bytes en UTF-8, como `lista[entero]`), `texto_de_bytes(lista, desde, hasta)` (error si el tramo se sale, si algún valor no está entre 0 y 255 o si no forman UTF-8 válido), `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)`, `es_letra(código)` y `es_alfanumerico(código)` (por código Unicode; `falso` si el código no es de ningún carácter).
 - **Aleatorios y tiempo:** `aleatorio()` (decimal en [0, 1)), `aleatorio_entre(a, b)` (entero entre `a` y `b`, ambos incluidos; error si `a > b`), `semilla(n)` (fija la secuencia: misma semilla, mismos números), `ahora()` (segundos desde 1970 UTC, decimal) y `esperar(segundos)` (error si es negativo). El generador no es criptográfico.

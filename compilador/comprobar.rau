@@ -1572,11 +1572,12 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
             # Sobre un diccionario se recorren sus claves (una copia, así se puede modificar dentro del bucle).
             t_lista = tipo_lista_de(c.tipos, c.tipos.clave[c.t])
             lista = hp(c.h, H.h_lib, LIB_CLAVES, h_lista(c.h, [h]), t_lista, 0, ar.ini[recorrido], ar.fin[recorrido])
+        sino si c.t == T_TEXTO:
+            # Sobre un texto se recorren sus letras.
+            t_lista = T_LISTA_TEXTO
+            lista = hp(c.h, H.h_lib, LIB_LETRAS, h_lista(c.h, [h]), t_lista, 0, ar.ini[recorrido], ar.fin[recorrido])
         sino si c.t != T_ERROR:
-            nota_de_para = "ejemplos: `para i en rango(10):` o `para x en numeros:`"
-            si c.t == T_TEXTO:
-                nota_de_para = "para recorrer las letras de un texto: `para letra en letras(texto):`"
-            informar_en(c, "`para` solo funciona con `rango(...)`, una lista o un diccionario", recorrido, "esto es {nombre_tipo(c, c.t)}", nota_de_para)
+            informar_en(c, "`para` solo funciona con `rango(...)`, una lista, un texto o un diccionario", recorrido, "esto es {nombre_tipo(c, c.t)}", "ejemplos: `para i en rango(10):` o `para x en numeros:`")
     tipo_var = T_ENTERO
     si lista >= 0:
         tipo_var = c.tipos.elemento[t_lista]

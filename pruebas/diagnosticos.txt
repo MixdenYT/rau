@@ -3929,7 +3929,7 @@ error: `rango` espera de 1 a 3 argumentos, pero recibe 4
 para i en 5:
     continuar
 === diagnostico
-error: `para` solo funciona con `rango(...)`, una lista o un diccionario
+error: `para` solo funciona con `rango(...)`, una lista, un texto o un diccionario
   --> target/pruebas_casos/caso.rau:1:11
   |
 1 | para i en 5:

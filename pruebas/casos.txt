@@ -5023,7 +5023,7 @@ para i, x en [1, 2]:
 para x en 5:
     pasar
 === error
-`para` solo funciona con `rango(...)`, una lista o un diccionario
+`para` solo funciona con `rango(...)`, una lista, un texto o un diccionario
 === caso 368
 paralelo = 3
 imprimir(paralelo + 1)
@@ -6117,3 +6117,19 @@ p = 0
 imprimir(rango(0, 3, p))
 === error
 el paso de `rango` no puede ser 0
+=== caso 470
+# `para` sobre un texto recorre sus letras.
+para l en "añ€":
+    imprimir(l)
+n = 0
+para c en "hola mundo":
+    si c == "o":
+        n += 1
+imprimir(n)
+para c en "":
+    imprimir("no")
+=== salida
+a
+ñ
+€
+2
