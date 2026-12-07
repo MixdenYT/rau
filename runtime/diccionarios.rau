@@ -174,7 +174,7 @@ func falta_la_clave(ctx: entero, d: entero, k: entero):
     m = fallo(ctx)
     tira_dato(m, dato("la clave "))
     escribir_valor(m, clase_de_clave(d), k)
-    tira_dato(m, dato(" no existe en el diccionario"))
+    tira_dato(m, dato(" no existe en el diccionario (para saber si está: `clave en diccionario`)"))
 
 # `d[k]`: devuelve el valor sin contarlo (el código generado lo retiene). Falla si la clave no existe.
 func rau_dic_obtener(ctx: entero, d: entero, k: entero) -> entero:

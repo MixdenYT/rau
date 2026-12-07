@@ -819,7 +819,14 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
         devolver c_error(c)
     firma = c.firmas[nombre]
     si n_args != largo(firma.params):
-        informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params), "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        # Se dice cómo se llama: los tipos que espera, en orden.
+        nota = "`{nombre}` no recibe nada: se llama `{nombre}()`"
+        si largo(firma.params) > 0:
+            tipos: lista[texto] = []
+            para t en firma.params:
+                agregar(tipos, nombre_tipo(c, t))
+            nota = "se llama así: `{nombre}({unir(tipos, ", ")})`"
+        informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params), "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", nota)
         devolver c_error(c)
     c_argumentos(c, nombre, args, firma.params, 0, hs, amb)
     c.t = firma.retorno

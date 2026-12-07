@@ -118,8 +118,8 @@ const PISTAS = [
   ['func f():\n    x = None\n', null, 'Rau no tiene un valor nulo: una variable siempre tiene un valor de su tipo'],
   ['func f():\n    n: entero = 2.5\n', 'tipos incompatibles', '`n` se declaró como entero; para quitarle los decimales usa `entero(...)`, o `redondear(...)` para redondearlo'],
   ['func f():\n    n: entero = "4"\n', 'tipos incompatibles', '`n` se declaró como entero; para convertir el texto en número usa `entero(...)`'],
-  ['func g(a: entero):\n    pasar\nfunc f():\n    g(1, 2)\n', '`g` espera 1 argumento, pero recibe 2', null],
-  ['func g(a: entero, b: entero):\n    pasar\nfunc f():\n    g(1)\n', '`g` espera 2 argumentos, pero recibe 1', null],
+  ['func g(a: entero):\n    pasar\nfunc f():\n    g(1, 2)\n', '`g` espera 1 argumento, pero recibe 2', 'se llama así: `g(entero)`'],
+  ['func g(a: entero, b: entero):\n    pasar\nfunc f():\n    g(1)\n', '`g` espera 2 argumentos, pero recibe 1', 'se llama así: `g(entero, entero)`'],
 ];
 for (const [codigo, mensaje, nota] of PISTAS) {
   const e = compilar(`pista «${nota ?? mensaje}»`, [['a.rau', codigo]]).errores[0];
