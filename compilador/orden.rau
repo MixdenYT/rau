@@ -195,7 +195,11 @@ func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano
     ejecutable = compilar_nativo(modulo, runtime, no_traducido, windows)
     si largo(no_traducido) > 0:
         para falta en no_traducido:
-            imprimir_error("error: el código máquina propio aún no sabe traducir {falta}")
+            # Lo que es cosa del programa se dice tal cual; lo demás es algo que al generador le falta.
+            si empieza_con(falta, "el programa ") o empieza_con(falta, "`"):
+                imprimir_error("error: {falta}")
+            sino:
+                imprimir_error("error: el código máquina propio aún no sabe traducir {falta}")
         devolver falso
     escribir_bytes(salida, ejecutable)
     si no callado:
