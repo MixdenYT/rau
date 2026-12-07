@@ -9538,3 +9538,60 @@ error: tipos incompatibles
   |                                 ^^^ se esperaba entero, pero esto es texto
   = ayuda: los valores de este diccionario son de tipo entero; para convertir el texto en número usa `entero(...)`
 1 error encontrado
+=== caso 569
+x = 2 ** 3
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `*`
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | x = 2 ** 3
+  |        ^ aquí falta un valor
+  = ayuda: Rau no tiene `**`: para elevar a una potencia usa `potencia(base, exponente)`
+=== caso 570
+a, b = 1, 2
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `,`
+  --> target/pruebas_casos/caso.rau:1:2
+  |
+1 | a, b = 1, 2
+  |  ^ aquí se esperaba el final de la línea
+  = ayuda: cada línea guarda o devuelve un solo valor: `a = 1` y, debajo, `b = 2` (para varios valores juntos, una lista o una estructura)
+=== caso 571
+x = 3 si verdadero sino 4
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `si`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | x = 3 si verdadero sino 4
+  |       ^^ aquí se esperaba el final de la línea
+  = ayuda: Rau no tiene `valor si condición sino otro` en una línea: usa un bloque `si condición:` y, debajo, `sino:`
+=== caso 572
+importar math
+=== diagnostico
+error: no se encontró el módulo `math`
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | importar math
+  | ^^^^^^^^^^^^^ no existe
+  = ayuda: las funciones matemáticas ya vienen con Rau, sin importar nada: `raiz(x)`, `potencia(a, b)`, `sen(x)`, `piso(x)`...
+=== caso 573
+importar random
+=== diagnostico
+error: no se encontró el módulo `random`
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | importar random
+  | ^^^^^^^^^^^^^^^ no existe
+  = ayuda: los números al azar ya vienen con Rau, sin importar nada: `aleatorio()` y `aleatorio_entre(desde, hasta)`
+=== caso 574
+listo = verdadero
+si listo == 1:
+    imprimir("sí")
+=== diagnostico
+error: no se puede usar `==` entre booleano y entero
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si listo == 1:
+  |    ^^^^^^^^^^ tipos incompatibles
+  = ayuda: un booleano ya es `verdadero` o `falso`: se usa tal cual (`si listo:`) o negado (`si no listo:`)
+1 error encontrado

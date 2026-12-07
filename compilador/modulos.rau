@@ -81,7 +81,10 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
             # Si no está junto al programa, en una dependencia.
             donde = resolver_modulo(cg.manifiesto, importado)
             si donde == "" o no existe_archivo(donde):
-                fallo_lexico(cg.err, "no se encontró el módulo `{ar.textos[ar.a[imp]]}`", ar.ini[imp], ar.fin[imp], "no existe", "se busca el archivo `{importado}` junto al programa principal")
+                nota = pista_de_modulo(ar.textos[ar.a[imp]])
+                si nota == "":
+                    nota = "se busca el archivo `{importado}` junto al programa principal"
+                fallo_lexico(cg.err, "no se encontró el módulo `{ar.textos[ar.a[imp]]}`", ar.ini[imp], ar.fin[imp], "no existe", nota)
                 devolver unido
         modulo = cargar_archivo(cg, donde, leer_archivo(donde), falso)
         si cg.err.hay:

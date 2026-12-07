@@ -1022,6 +1022,8 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
         nota = "los diccionarios no se comparan con `==`, ni las listas o estructuras que los contienen"
     sino si (ta == T_TEXTO y (tb == T_ENTERO o tb == T_DECIMAL)) o (tb == T_TEXTO y (ta == T_ENTERO o ta == T_DECIMAL)):
         nota = "un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`"
+    sino si (op == OP_IGUAL o op == OP_DISTINTO) y (ta == T_BOOLEANO o tb == T_BOOLEANO):
+        nota = "un booleano ya es `verdadero` o `falso`: se usa tal cual (`si listo:`) o negado (`si no listo:`)"
     informar(c, "no se puede usar `{simbolo_op(op)}` entre {nombre_tipo(c, ta)} y {nombre_tipo(c, tb)}", ini, fin, "tipos incompatibles", nota)
     devolver c_error(c)
 
