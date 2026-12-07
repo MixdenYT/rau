@@ -6298,6 +6298,129 @@ func unir_restas(ins: lista[lista[entero]], base: entero) -> lista[lista[entero]
         devolver sacar_rango(ins, 0, a) + nuevo + sacar_rango(ins, a + 57, largo(ins))
     devolver nada
 
+# Si en `p` está `x % 2 == 0` (o `!= 0`) seguido de `if`, tal como llega (el resto de Rau entre la constante 2, con
+# su ajuste de signo, en variables que solo se usan ahí): [x, la comparación (81 u 82), las cinco variables del
+# patrón]; si no, nada.
+func prueba_de_paridad(ins: lista[lista[entero]], p: entero) -> lista[entero]:
+    si p + 32 >= largo(ins) o ins[p] != [66, 2] o ins[p + 1][0] != 33 o ins[p + 2][0] != 32 o ins[p + 4] != [127] o ins[p + 5][0] != 33:
+        devolver sin_bytes()
+    d = ins[p + 1]
+    gd = get_de(argumento_de(d))
+    gx = ins[p + 2]
+    gq = get_de(argumento_de(ins[p + 5]))
+    si ins[p + 3] != gd o ins[p + 6] != gx o ins[p + 7] != gq o ins[p + 8] != gd o ins[p + 9] != [126] o ins[p + 10] != [125] o ins[p + 11][0] != 33:
+        devolver sin_bytes()
+    gr = get_de(argumento_de(ins[p + 11]))
+    si ins[p + 12] != gr o ins[p + 13] != [66, 0] o ins[p + 14] != [82] o ins[p + 15] != gr o ins[p + 16] != gd o ins[p + 17] != [133] o ins[p + 18] != [66, 0] o ins[p + 19] != [83] o ins[p + 20] != [113] o ins[p + 21][0] != 33:
+        devolver sin_bytes()
+    gs = get_de(argumento_de(ins[p + 21]))
+    si ins[p + 22] != gr o ins[p + 23] != gd o ins[p + 24] != [124] o ins[p + 25] != gr o ins[p + 26] != gs o ins[p + 27] != [27] o ins[p + 28][0] != 33:
+        devolver sin_bytes()
+    gm = get_de(argumento_de(ins[p + 28]))
+    si ins[p + 29] != gm o ins[p + 30] != [66, 0] o (ins[p + 31] != [81] y ins[p + 31] != [82]) o ins[p + 32] != [4, 64]:
+        devolver sin_bytes()
+    devolver [argumento_de(gx), ins[p + 31][0], argumento_de(gd), argumento_de(gq), argumento_de(gr), argumento_de(gs), argumento_de(gm)]
+
+# Un bucle con contador (`para i en rango(…)`, desde una constante par y de uno en uno) que mira si el contador es par
+# (`si i % 2 == 0: …`) da dos vueltas distintas, alternadas: se escribe así, con dos copias del cuerpo, cada una con
+# la paridad ya sabida (en una, el `si` es su contenido; en la otra, nada), y la cuenta del resto desaparece:
+#     loop; (¿fin?); cuerpo con i par; c += 1; (¿fin?); cuerpo con i impar; c += 1; br 0; end
+# Devuelve las instrucciones cambiadas, o nada si no hay ninguno así.
+func desdoblar_paridad(ins: lista[lista[entero]]) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    para k en rango(3, largo(ins)):
+        si ins[k] != [3, 64] o ins[k - 1] != [2, 64] o ins[k - 2][0] != 33 o ins[k - 3][0] != 66:
+            continuar
+        e = fin_de_bloque(ins, k)
+        si e - k > 160 o e - k < 45 o e + 1 >= largo(ins):
+            continuar
+        # El contador: empieza en una constante par, sale con `c >= n` y acaba con `c += 1; br 0`.
+        c = argumento_de(ins[k - 2])
+        gc = get_de(c)
+        si l_s(Lector(ins[k - 3], 1)) % 2 != 0 o ins[k + 1] != gc o (ins[k + 2][0] != 66 y ins[k + 2][0] != 32) o ins[k + 3] != [89] o ins[k + 4] != [13, 1]:
+            continuar
+        si ins[e - 1] != [12, 0] o ins[e - 2] != set_de(c) o ins[e - 3] != [124] o ins[e - 4] != [66, 1] o ins[e - 5] != gc:
+            continuar
+        # Su copia (`local.get c; local.set i`), si la hay.
+        copia = -1
+        si ins[k + 5] == gc y ins[k + 6][0] == 33:
+            copia = argumento_de(ins[k + 6])
+        # En el cuerpo: nadie más escribe el contador, su copia ni el límite; nada salta a la cabecera del bucle.
+        vale = verdadero
+        hondo = 0
+        pruebas = sin_bytes()
+        para j en rango(k + 5, e - 5):
+            x = ins[j]
+            op = x[0]
+            si op == 2 o op == 3 o op == 4:
+                hondo += 1
+            sino si op == 11:
+                hondo -= 1
+            sino si op == 14:
+                vale = falso
+            sino si (op == 12 o op == 13) y argumento_de(x) == hondo:
+                vale = falso
+            sino si op == 33 o op == 34:
+                v = argumento_de(x)
+                si v == c o (v == copia y j != k + 6) o (ins[k + 2][0] == 32 y v == argumento_de(ins[k + 2])):
+                    vale = falso
+            si op == 66 y largo(prueba_de_paridad(ins, j)) > 0:
+                agregar(pruebas, j)
+        si no vale o largo(pruebas) == 0:
+            continuar
+        # Cada prueba: de la copia del contador (o de él), sin `sino`, y con sus variables solo ahí.
+        para j en pruebas:
+            pr = prueba_de_paridad(ins, j)
+            si pr[0] != c y pr[0] != copia:
+                vale = falso
+            f = fin_de_bloque(ins, j + 32)
+            dentro = 0
+            para q en rango(j + 33, f):
+                o2 = ins[q][0]
+                si o2 == 2 o o2 == 3 o o2 == 4:
+                    dentro += 1
+                sino si o2 == 11:
+                    dentro -= 1
+                sino si o2 == 5 y dentro == 0:
+                    vale = falso
+            para n en rango(2, 7):
+                gv = get_de(pr[n])
+                veces = 0
+                para q en rango(largo(ins)):
+                    si ins[q] == gv:
+                        veces += 1
+                si veces != [4, 1, 4, 1, 1][n - 2]:
+                    vale = falso
+        si no vale:
+            continuar
+        sale = sacar_rango(ins, 0, k + 1)
+        para mitad en rango(2):
+            sale += [ins[k + 1], ins[k + 2], ins[k + 3], ins[k + 4]]
+            j = k + 5
+            mientras j < e - 5:
+                si contiene(pruebas, j):
+                    f = fin_de_bloque(ins, j + 32)
+                    # (En la primera mitad el contador es par.)
+                    cierto = (ins[j + 31] == [81]) == (mitad == 0)
+                    si cierto:
+                        agregar(sale, [2, 64])
+                        j += 33
+                    sino:
+                        j = f + 1
+                    continuar
+                agregar(sale, ins[j])
+                j += 1
+            sale += [ins[e - 5], ins[e - 4], ins[e - 3], ins[e - 2]]
+        devolver sale + sacar_rango(ins, e - 1, largo(ins))
+    devolver nada
+
+# ¿Está en el código (de `ini` a `fin`) `i64.const 2; local.set …; …; i64.div_s` (ver `prueba_de_paridad`)?
+func hay_paridad(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 8):
+        si b[p] == 66 y b[p + 1] == 2 y b[p + 2] == 33 y b[p + 4] == 32 y (b[p + 8] == 127 o b[p + 9] == 127 o b[p + 10] == 127):
+            devolver verdadero
+    devolver falso
+
 # La función `i` de `m` (ya limpia: tras `quitar_escrituras_muertas`) con sus `x < 0 o x > K` unidos (ver
 # `unir_rangos`) y sus distancias sin saltos (`unir_restas`), o `m` tal cual si no hay nada de eso. Solo en el
 # programa.
@@ -6315,7 +6438,8 @@ func rangos_unidos(m: ModuloW, i: entero) -> ModuloW:
     fin = m.cuerpo_fin[i]
     con_rango = hay_rango(m.b, ini, fin)
     con_resta = hay_resta(m.b, ini, fin)
-    si fin - ini > 20000 o (no con_rango y no con_resta):
+    con_paridad = hay_paridad(m.b, ini, fin)
+    si fin - ini > 20000 o (no con_rango y no con_resta y no con_paridad):
         devolver m
     ins: lista[lista[entero]] = []
     mientras l.pos < fin:
@@ -6343,7 +6467,14 @@ func rangos_unidos(m: ModuloW, i: entero) -> ModuloW:
             romper
         unidos = otra
         nuevas += 2
-    si largo(unidos) == largo(ins) y nuevas == 0:
+    desdoblados = 0
+    mientras con_paridad y desdoblados < 4:
+        otra = desdoblar_paridad(unidos)
+        si largo(otra) == 0:
+            romper
+        unidos = otra
+        desdoblados += 1
+    si largo(unidos) == largo(ins) y nuevas == 0 y desdoblados == 0:
         devolver m
     cuerpo = sin_bytes()
     si nuevas > 0:
