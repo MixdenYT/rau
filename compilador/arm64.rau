@@ -2101,8 +2101,11 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
         sino si op == 176:
             # i64.trunc_f64_s: fcvtzs x, d
             a64_unaria(t, 2658664448, 0)
-        sino si op == 185:
-            # f64.convert_i64_s: scvtf d, x
+        sino si op == 184 o op == 185:
+            # f64.convert_i64_s: scvtf d, x (con un i32 sin signo, `decimal(booleano)`, vale igual: tiene la mitad
+            # alta a cero)
+            si op == 184:
+                a64_concretar_cc(t)
             a64_unaria(t, 2657222656, 1)
         sino si op == 189:
             # i64.reinterpret_f64: fmov x, d

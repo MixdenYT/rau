@@ -133,7 +133,7 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] `paralelo para` en el compilador en Rau
 - [x] Las clases de los juegos (`externa`, `clase`) en el compilador en Rau: mismos módulos que el de Rust
 - [x] El compilador en Rau para JavaScript (`compilador/web.rau`): carga un proyecto de varios archivos sin programa principal y da los errores situados, con la misma interfaz que `rau_web` (`compilador.mjs` acepta cualquiera de los dos) y los mismos módulos byte a byte; probado en Node y en Chromium
-- [x] Pruebas diferenciales al azar: programas estropeados contra los dos compiladores (`herramientas/comparar-compiladores.mjs`) y contra los dos runtimes (`herramientas/comparar-ejecuciones.mjs`)
+- [x] Pruebas diferenciales al azar: programas estropeados contra los dos compiladores (`herramientas/comparar-compiladores.mjs`) y contra los dos runtimes (`herramientas/comparar-ejecuciones.mjs`), y programas generados que ejercitan la biblioteca con valores límite, también del JIT contra el código máquina propio (`herramientas/comparar-biblioteca.mjs`)
 - [ ] Cambiar Falcon al compilador en Rau (`herramientas/copiar-a-falcon.sh ruta --en-rau`) y probarlo dentro del editor
 - [x] El «núcleo»: Rau de bajo nivel (memoria, bits) para escribir el runtime, y su compilador (`compilador/nucleo.rau`)
 - [x] Runtime en Rau (`runtime/`): memoria, textos, listas, objetos, diccionarios, decimales, `imprimir`, archivos y casi toda la biblioteca. Sustituye al de Rust sin cambiar los programas ni el cargador; mismo resultado en los programas del repositorio y en sus pruebas, y el compilador compilado por sí mismo corre sobre él

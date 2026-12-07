@@ -1,0 +1,19 @@
+# Convertir entre tipos: `texto`, `entero` y `decimal`. No hay conversiones a escondidas (salvo de entero a
+# decimal): se piden por su nombre.
+imprimir(entero("42") + 1, entero(" -7 "), entero(3.99), entero(-3.99))
+imprimir(decimal("2.5") * 2, decimal(3), decimal("1e3"))
+imprimir(texto(12) + texto(0.5) + texto(verdadero))
+
+# Un booleano vale 1 o 0: así se cuentan los que se cumplen sin un `si`.
+notas = [4.5, 7.0, 9.25, 3.0, 6.5]
+aprobados = 0
+media_de_aprobados = 0.0
+para nota en notas:
+    aprobados += entero(nota >= 5.0)
+    media_de_aprobados += nota * decimal(nota >= 5.0)
+imprimir(aprobados, media_de_aprobados / aprobados)
+imprimir(decimal(verdadero), decimal(falso), entero(verdadero), entero(falso))
+
+# Redondear un decimal a entero, de tres maneras.
+para x en [2.5, 3.5, -2.5, 2.4999]:
+    imprimir(x, piso(x), techo(x), redondear(x))

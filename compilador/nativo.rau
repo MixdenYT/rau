@@ -7746,7 +7746,7 @@ func efecto_puro(op: entero) -> entero:
         devolver 2
     si (op >= 70 y op <= 79) o (op >= 81 y op <= 90) o (op >= 97 y op <= 102) o (op >= 106 y op <= 108) o (op >= 113 y op <= 120) o (op >= 124 y op <= 126) o (op >= 131 y op <= 138) o (op >= 160 y op <= 163):
         devolver 1
-    si op == 69 o op == 80 o op == 153 o op == 154 o op == 167 o op == 172 o op == 173 o op == 185 o (op >= 189 y op <= 191):
+    si op == 69 o op == 80 o op == 153 o op == 154 o op == 167 o op == 172 o op == 173 o op == 184 o op == 185 o (op >= 189 y op <= 191):
         devolver 0
     devolver -9
 
@@ -9640,8 +9640,8 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             x_sse(c, 102, 0, 110, x, r)
             x_sse(c, 243, 0, 90, x, x)
             empujar(t, EN_XMM, x)
-        sino si op == 185:
-            # cvtsi2sd x, r
+        sino si op == 184 o op == 185:
+            # cvtsi2sd x, r (con un i32 sin signo, `decimal(booleano)`, vale igual: se guarda con la mitad alta a cero)
             r = leer_registro(t, arriba, -1)
             soltar(t)
             x = tomar_xmm(t, -1)
