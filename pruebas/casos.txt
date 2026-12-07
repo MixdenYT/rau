@@ -6247,3 +6247,24 @@ escribir_archivo("target/pruebas_casos/suelto.txt", "x")
 imprimir(listar_carpeta("target/pruebas_casos/suelto.txt"))
 === error
 no se pudo listar la carpeta "target/pruebas_casos/suelto.txt": no es una carpeta, es un archivo
+=== caso 482
+imprimir(entero(" -12 "))
+imprimir(entero("3.7"))
+=== error
+no se puede convertir el texto "3.7" a entero: tiene decimales (conviértelo con `decimal(...)`)
+=== caso 483
+imprimir(entero("12a"))
+=== error
+no se puede convertir el texto "12a" a entero
+=== caso 484
+imprimir(entero("  "))
+=== error
+no se puede convertir el texto "  " a entero: no tiene ninguna cifra
+=== caso 485
+imprimir(entero("99999999999999999999"))
+=== error
+a entero: es demasiado grande para un entero de 64 bits
+=== caso 486
+imprimir(entero("3,5"))
+=== error
+a entero: tiene una coma (un entero no lleva decimales, y los decimales se escriben con punto)
