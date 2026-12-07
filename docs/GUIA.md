@@ -376,7 +376,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `posicion(lista, valor)` | El índice del primer elemento igual a `valor` (en listas de números, textos, booleanos o variantes); -1 si no está |
 | `repetir(t, veces)` | El texto repetido esas veces: `repetir("ab", 3)` es `"ababab"` |
 | `subtexto(t, desde, hasta)` | Un trozo del texto: las letras desde `desde` hasta justo antes de `hasta`. `subtexto("hola", 1, 3)` es `"ol"` |
-| `letras(t)` | Las letras del texto, una a una, en una `lista[texto]`: `letras("año")` es `["a", "ñ", "o"]`. Sirve para `letras(t)[i]`; para recorrerlas basta `para letra en t:` |
+| `letras(t)` | Las letras del texto, una a una, en una `lista[texto]`: `letras("año")` es `["a", "ñ", "o"]`. Para leer una basta `t[i]`, y para recorrerlas, `para letra en t:` |
 | `ordenar(lista)`, `invertir(lista)` | Modifican la lista (`ordenar` solo con números, textos o booleanos) |
 | `sacar(lista)` | Quita el último elemento y lo devuelve; error si la lista está vacía |
 | `minimo(lista)`, `maximo(lista)` | El menor y el mayor de una lista de números; error si está vacía |

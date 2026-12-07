@@ -5204,9 +5204,9 @@ verdadero falso verdadero a+b+c
 1090
 === caso 381
 t = "hola"
-imprimir(t[0])
+t[0] = "H"
 === error
-no se puede indexar un valor de tipo texto
+las letras de un texto no se pueden cambiar
 === caso 382
 t = ["a"]
 insertar(t, 9, "z" + "z")
@@ -6197,3 +6197,24 @@ imprimir(buscar({"a": "b"}, "a"), buscar({"a": "b"}, "z"))
 {'a': 3, 'b': 2, 'c': 1}
 uno ?! 0.0 verdadero
 b nada z
+=== caso 477
+# `texto[i]` lee una letra (entera, aunque ocupe varios bytes).
+t = "añ€o"
+imprimir(t[0], t[1], t[2], t[-1], "hola"[1])
+para i en rango(largo(t)):
+    imprimir(t[i])
+func inicial(nombre: texto) -> texto:
+    devolver mayusculas(nombre[0])
+imprimir(inicial("rau"), t[0] == "a")
+=== salida
+a ñ € o o
+a
+ñ
+€
+o
+R verdadero
+=== caso 478
+t = "ab"
+imprimir(t[2])
+=== error
+posición 2 fuera del texto: tiene 2 letras

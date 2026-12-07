@@ -302,8 +302,10 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
   `posicion(lista, valor)`, el índice del primer elemento igual a `valor`, o -1.
   `subtexto(texto, desde, hasta)` da las letras desde `desde` hasta justo antes de `hasta`: `subtexto("hola", 1, 3)` es `"ol"`.
   `letras(texto)` da una lista con cada letra (cada carácter Unicode, aunque ocupe varios bytes):
-  `letras("año")` es `["a", "ñ", "o"]`. Un texto no se indexa ni se recorre directamente: se usa
-  `letras(texto)[i]` o `para letra en texto:`.
+  `letras("año")` es `["a", "ñ", "o"]`. `texto[i]` lee la letra de la posición `i`
+  (negativa, desde el final; fuera del texto es un error de ejecución) y `para letra en texto:` las recorre. Las
+  letras no se pueden cambiar (`texto[i] = ...` es un error): un texto no cambia una vez creado. Cada `texto[i]`
+  cuenta las letras desde el principio, así que para recorrer un texto largo conviene `para` o `letras(texto)`.
 - **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`. El error de uno que falla dice el motivo, el mismo en todos los motores: «no existe», «es una carpeta», «no existe la carpeta» (al escribir dentro de una que falta), «no hay permiso» o «no es texto UTF-8 válido». `crear_carpeta` falla si ya hay un archivo con ese nombre.
 - **Bytes y caracteres:** `bytes(texto)` (sus bytes en UTF-8, como `lista[entero]`), `texto_de_bytes(lista, desde, hasta)` (error si el tramo se sale, si algún valor no está entre 0 y 255 o si no forman UTF-8 válido), `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)`, `es_letra(código)` y `es_alfanumerico(código)` (por código Unicode; `falso` si el código no es de ningún carácter).
 - **Aleatorios y tiempo:** `aleatorio()` (decimal en [0, 1)), `aleatorio_entre(a, b)` (entero entre `a` y `b`, ambos incluidos; error si `a > b`), `semilla(n)` (fija la secuencia: misma semilla, mismos números), `ahora()` (segundos desde 1970 UTC, decimal) y `esperar(segundos)` (error si es negativo). El generador no es criptográfico.

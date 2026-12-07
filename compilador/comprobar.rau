@@ -1356,11 +1356,17 @@ func c_indice(c: Comprobador, l: entero, i: entero, amb: Ambito) -> entero:
         c.contenedor = tl
         c.t = c.tipos.valor[tl]
         devolver hl
+    si tl == T_TEXTO:
+        # `texto[i]`: la letra de esa posición (solo para leerla; quien llama lo distingue por `c.contenedor`).
+        si ti != T_ENTERO:
+            informar_en(c, "la posición de una letra debe ser entero", i, "esto es {nombre_tipo(c, ti)}", "")
+            devolver -1
+        c.aux = hi
+        c.contenedor = T_TEXTO
+        c.t = T_TEXTO
+        devolver hl
     si no es_lista(c.tipos, tl):
-        nota_de_indice = ""
-        si tl == T_TEXTO:
-            nota_de_indice = "para leer una letra de un texto: `letras(texto)[i]`"
-        informar_en(c, "no se puede indexar un valor de tipo {nombre_tipo(c, tl)}", l, "esto no es una lista", nota_de_indice)
+        informar_en(c, "no se puede indexar un valor de tipo {nombre_tipo(c, tl)}", l, "esto no es una lista", "")
         devolver -1
     si ti != T_ENTERO:
         informar_en(c, "el índice de una lista debe ser entero", i, "esto es {nombre_tipo(c, ti)}", "")
@@ -1445,6 +1451,8 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
             hl = c_indice(c, ar.a[e], ar.b[e], amb)
             si hl < 0:
                 devolver c_error(c)
+            si c.contenedor == T_TEXTO:
+                devolver hp(c.h, H.h_lib, LIB_LETRA_EN, h_lista(c.h, [hl, c.aux]), T_TEXTO, 0, ar.ini[e], ar.fin[e])
             devolver hp(c.h, H.h_indice, hl, c.aux, c.t, 0, ar.ini[e], ar.fin[e])
         caso Nodo.n_campo:
             devolver c_leer_campo(c, e, amb)
@@ -1740,6 +1748,9 @@ func c_asignar_indice(c: Comprobador, s: entero, amb: Ambito) -> entero:
     destino = ar.a[s]
     valor = ar.c[s]
     hl = c_indice(c, ar.a[destino], ar.b[destino], amb)
+    si hl >= 0 y c.contenedor == T_TEXTO:
+        informar_en(c, "las letras de un texto no se pueden cambiar", destino, "un texto no cambia una vez creado", "crea un texto nuevo, por ejemplo con `reemplazar(texto, viejo, nuevo)` o uniendo trozos de `subtexto`")
+        hl = -1
     hi = c.aux
     t_lista = c.contenedor
     elem = c.t

@@ -4468,14 +4468,14 @@ error: no se puede indexar un valor de tipo entero
 1 error encontrado
 === caso 382
 s = "abc"
-imprimir(s[0])
+s[0] = "x"
 === diagnostico
-error: no se puede indexar un valor de tipo texto
-  --> target/pruebas_casos/caso.rau:2:10
+error: las letras de un texto no se pueden cambiar
+  --> target/pruebas_casos/caso.rau:2:1
   |
-2 | imprimir(s[0])
-  |          ^ esto no es una lista
-  = ayuda: para leer una letra de un texto: `letras(texto)[i]`
+2 | s[0] = "x"
+  | ^^^^ un texto no cambia una vez creado
+  = ayuda: crea un texto nuevo, por ejemplo con `reemplazar(texto, viejo, nuevo)` o uniendo trozos de `subtexto`
 1 error encontrado
 === caso 383
 xs = [1]

@@ -173,6 +173,46 @@ func rau_lib_subtexto(ctx: entero, t: entero, desde: entero, hasta: entero) -> e
     rau_soltar(t)
     devolver r
 
+# `texto[i]`: la letra de la posición `i` (desde el final si es negativa). Falla si no hay tal letra.
+func rau_lib_letra_en(ctx: entero, t: entero, i: entero) -> entero:
+    ini = t + TX_BYTES
+    fin = ini + largo_de_texto(t)
+    # Cuántas letras hay: los bytes 10xxxxxx continúan una letra, no empiezan otra.
+    letras = 0
+    p = ini
+    mientras p < fin:
+        si bits_y(leer8(p), 192) != 128:
+            letras += 1
+        p += 1
+    k = i
+    si k < 0:
+        k += letras
+    si k < 0 o k >= letras:
+        m = fallo(ctx)
+        tira_dato(m, dato("posición "))
+        tira_entero(m, i)
+        tira_dato(m, dato(" fuera del texto: tiene "))
+        tira_entero(m, letras)
+        si letras == 1:
+            tira_dato(m, dato(" letra"))
+        sino:
+            tira_dato(m, dato(" letras"))
+        rau_soltar(t)
+        devolver 0
+    p = ini
+    mientras p < fin:
+        si bits_y(leer8(p), 192) != 128:
+            si k == 0:
+                romper
+            k -= 1
+        p += 1
+    n = 1
+    mientras p + n < fin y bits_y(leer8(p + n), 192) == 128:
+        n += 1
+    r = texto_copiado(p, n)
+    rau_soltar(t)
+    devolver r
+
 # `letras(texto)`: una lista con cada letra (cada carácter Unicode: de 1 a 4 bytes en UTF-8) del texto.
 func rau_lib_letras(ctx: entero, t: entero) -> entero:
     l = rau_lista_nueva(ELEM_TEXTO, 0)
