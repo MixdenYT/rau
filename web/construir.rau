@@ -23,7 +23,7 @@ const GUION = "(function(){{var r=document.documentElement,b=document.getElement
 
 const EJEMPLO = "# Una estructura con métodos, una enumeración y una interpolación\nenumeracion Color:\n    rojo\n    verde\n\nestructura Punto:\n    px: entero\n    py: entero\n\n    func distancia2(este) -> entero:\n        devolver este.px * este.px + este.py * este.py\n\nfunc fibonacci(n: entero) -> entero:\n    si n < 2:\n        devolver n\n    devolver fibonacci(n - 1) + fibonacci(n - 2)\n\np = Punto(3, 4)\nimprimir(\"distancia² =\", p.distancia2())\npara i en rango(10):\n    imprimir(\"fib({{i}}) =\", fibonacci(i))\n"
 
-const INSTALAR = "git clone https://github.com/MixdenYT/rau.git\ncd rau\ncargo install --path crates/rau_cli"
+const INSTALAR = "git clone https://github.com/MixdenYT/rau.git\ncd rau\nsh herramientas/construir.sh"
 
 const USO = "rau programa.rau              # ejecutar\nrau comprobar programa.rau    # solo sintaxis y tipos\nrau compilar programa.rau     # ejecutable independiente\nrau formato programa.rau      # dar formato al código\nrau instalar                  # descargar las dependencias de rau.toml\nrau lsp                       # servidor de lenguaje para editores"
 
@@ -512,7 +512,7 @@ func inicio() -> texto:
     heroe = "<section class=\"heroe\">\n<h1>🦜 Rau</h1>\n<p class=\"lema\">Un lenguaje de programación en español, con la sencillez de Python y la velocidad de un lenguaje compilado.</p>\n<div class=\"botones\"><a class=\"boton primario\" href=\"guia.html\">Empezar con la guía</a><a class=\"boton\" href=\"especificacion.html\">Especificación</a><a class=\"boton\" href=\"{REPO}\">Código</a></div>\n</section>\n"
     tarjetas = "<div class=\"tarjetas\">\n<div class=\"tarjeta\"><h3>En español</h3><p>Palabras clave, mensajes de error y documentación en tu idioma: <code>si</code>, <code>mientras</code>, <code>para</code>, <code>func</code>, <code>devolver</code>.</p></div>\n<div class=\"tarjeta\"><h3>Tipos estáticos</h3><p>Los tipos de las variables se infieren y los errores salen antes de ejecutar, con el código subrayado y una nota que ayuda.</p></div>\n<div class=\"tarjeta\"><h3>Rápido de verdad</h3><p>Compila a código máquina, con desbordamientos y divisiones comprobados.</p></div>\n<div class=\"tarjeta\"><h3>Escrito en Rau</h3><p>El compilador, el runtime y las herramientas están escritos en Rau y se compilan a sí mismos: formateador, servidor de lenguaje para tu editor, módulos, dependencias y ejecutables independientes.</p></div>\n</div>\n"
     final = "<p>Sigue con la <a href=\"guia.html\">guía del lenguaje</a>, mira la <a href=\"roadmap.html\">hoja de ruta</a> o lee cómo se eligió el motor de ejecución en la <a href=\"investigacion.html\">investigación</a>.</p>"
-    devolver "{heroe}{bloque(EJEMPLO, "rau")}\n{tarjetas}<h2>Instalación</h2>\n<p>Por ahora se instala desde el código, con <a href=\"https://rustup.rs\">Rust</a> 1.85 o superior.</p>\n{bloque(INSTALAR, "")}\n<h2>Uso</h2>\n{bloque(USO, "")}\n{final}"
+    devolver "{heroe}{bloque(EJEMPLO, "rau")}\n{tarjetas}<h2>Instalación</h2>\n<p>Se construye desde el código y no hay que instalar nada antes: Rau está escrito en Rau, y el repositorio lleva una <code>rau</code> de partida para Linux x86-64 con la que se rehace a sí mismo.</p>\n{bloque(INSTALAR, "")}\n<h2>Uso</h2>\n{bloque(USO, "")}\n{final}"
 
 # ---------- Comprobación de enlaces ----------
 

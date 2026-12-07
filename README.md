@@ -23,7 +23,7 @@ para i en rango(10):
 
 *Rau* viene de *Ara ararauna*, el nombre científico de la guacamaya azul y amarilla: un pájaro colorido, latinoamericano… y rápido. (Hasta la versión 0.4 el lenguaje se llamaba Ara; los archivos `.ara` y `ara.toml` antiguos se siguen leyendo, con un aviso.)
 
-Rau se compila a sí mismo, genera su propio código máquina sin LLVM ni enlazador y es el lenguaje de [Falcon Engine](https://github.com/MixdenYT/Falcon-engine), un motor de videojuegos 2D y 3D.
+Rau está escrito entero en Rau: se compila a sí mismo, genera su propio código máquina sin LLVM ni enlazador y es el lenguaje de [Falcon Engine](https://github.com/MixdenYT/Falcon-engine), un motor de videojuegos 2D y 3D.
 
 <p align="center"><img src="docs/img/ventana_cubo.png" alt="Cubo girando con OpenGL 4.6, dibujado por un ejecutable hecho solo con Rau" width="520"></p>
 <p align="center"><sub>Un <code>.exe</code> hecho solo con Rau: ventana de Windows, <code>WndProc</code> escrito en Rau, OpenGL 4.6 con shaders y la matriz calculada con <code>sen</code> y <code>cos</code> (<a href="ejemplos/ventana_cubo.rau">ejemplos/ventana_cubo.rau</a>).</sub></p>
@@ -44,13 +44,13 @@ Python es el lenguaje más querido para aprender y para escribir rápido, pero t
 | `1 + "a"` | Falla al ejecutar esa línea | Error de compilación, con la solución |
 | Desbordamiento de enteros | Enteros ilimitados (lentos) | Enteros de 64 bits **con detección de desbordamiento** |
 | Hilos | GIL (un hilo a la vez) | Un solo hilo por ahora (el recuento de referencias no es atómico); `paralelo para` y `tcp_esperar` para servidores |
-| Ejecución | Intérprete de bytecode | **JIT con Cranelift**, **ejecutables nativos propios** (x86-64 y ARM64) y **WebAssembly** |
+| Ejecución | Intérprete de bytecode | **Ejecutables nativos propios** (x86-64; ARM64 en pruebas) y **WebAssembly** |
 
 ## En qué destaca
 
 **🚀 Los tipos se resuelven una sola vez, no en cada operación.** CPython guarda cada número en una "caja" con su tipo y, cada vez que suma, pregunta: *¿qué eres?, ¿entero?, ¿texto?* Rau lo decide al compilar. En ejecución, `a + b` entre enteros es una suma de `i64`, sin cajas ni preguntas.
 
-**🪞 Se compila a sí mismo.** El compilador de [`compilador/`](compilador/README.md) (unas 23.000 líneas) está escrito en Rau. Genera WebAssembly idéntico byte a byte al del compilador de referencia en Rust y llega a punto fijo: compilado por sí mismo, vuelve a salir igual. El runtime que va con los programas también está escrito en Rau ([`runtime/`](runtime/)).
+**🪞 Se compila a sí mismo.** El compilador de [`compilador/`](compilador/README.md) (unas 23.000 líneas) está escrito en Rau y llega a punto fijo: compilado por sí mismo, vuelve a salir igual byte a byte. También lo están el runtime ([`runtime/`](runtime/)), la orden `rau`, el servidor de lenguaje, las pruebas y el generador de la web: en el repositorio no queda nada de Rust (Rau empezó escrito en Rust; aquel compilador se retiró cuando el de Rau dio lo mismo byte a byte).
 
 **⚙️ Código máquina propio.** [`compilador/nativo.rau`](compilador/nativo.rau) traduce a x86-64 y escribe el ejecutable directamente (PE en Windows, ELF en Linux), sin LLVM ni enlazador. Asigna registros, empareja sumas de decimales en instrucciones SIMD, desenrolla bucles cortos y saca del bucle lo que no cambia. [`compilador/arm64.rau`](compilador/arm64.rau) hace lo mismo para ARM64 (Windows).
 
@@ -82,7 +82,7 @@ error: se esperaba el final de la línea, pero se encontró `x`
   = ayuda: en Rau, `while` se escribe `mientras`
 ```
 
-**🔒 Seguro por defecto.** Ni conversiones mágicas a verdadero/falso (`si x:` exige un booleano), ni variables que cambian de tipo, ni desbordamientos silenciosos. La aritmética decimal y la trigonometría dan el mismo resultado, bit a bit, en el JIT, en WebAssembly y en código máquina.
+**🔒 Seguro por defecto.** Ni conversiones mágicas a verdadero/falso (`si x:` exige un booleano), ni variables que cambian de tipo, ni desbordamientos silenciosos. La aritmética decimal y la trigonometría dan el mismo resultado, bit a bit, en WebAssembly y en código máquina.
 
 **🌎 Pensado en español de verdad.** Los identificadores aceptan tildes y `ñ` (`año`, `número`), y la semántica de la aritmética coincide con la de Python (`-7 // 2 == -4`).
 
@@ -90,7 +90,7 @@ error: se esperaba el final de la línea, pero se encontró `x`
 
 ### Frente a Python
 
-El JIT compila **el programa completo a código máquina** justo antes de ejecutarlo, con [Cranelift](https://cranelift.dev). Resultados con el mejor de 5 intentos, contando el arranque del proceso, frente a CPython 3.12 y frente al mismo algoritmo en C (`gcc -O2`):
+Esta tabla es histórica: se midió con el JIT que tenía la primera implementación (en Rust, con [Cranelift](https://cranelift.dev)), que ya no existe. Hoy `rau programa.rau` compila el programa entero a código máquina con el backend propio y lo ejecuta; no se ha vuelto a medir contra Python con él. Resultados de entonces, con el mejor de 5 intentos, contando el arranque del proceso, frente a CPython 3.12 y frente al mismo algoritmo en C (`gcc -O2`):
 
 | Benchmark | CPython 3.12 | **Rau** | C (`gcc -O2`) | Rau frente a Python |
 |---|---|---|---|---|
@@ -103,7 +103,7 @@ El JIT compila **el programa completo a código máquina** justo antes de ejecut
 
 ¹ `bench/bandada.rau`, medido más tarde en otra máquina, así que no se compara con las filas de arriba.
 
-Todas las salidas coinciden con las de Python hasta el último decimal. Para repetir la medición: `python3 bench/correr.py '[["python3",["python3"]],["rau",["./target/release/rau"]]]'`.
+Todas las salidas coinciden con las de Python hasta el último decimal. Para repetir la medición: `python3 bench/correr.py '[["python3",["python3"]],["rau",["./target/rau-propio/rau"]]]'`.
 
 ### Frente a Rust
 
@@ -136,44 +136,46 @@ En Linux (x86-64), una línea y sin instalar nada más: descarga la orden `rau` 
 curl -fsSL https://raw.githubusercontent.com/MixdenYT/rau/main/instalar.sh | sh
 ```
 
-Para Windows y macOS, los paquetes de cada [publicación](https://github.com/MixdenYT/rau/releases). Y desde las fuentes, con [Rust](https://rustup.rs) 1.85 o superior (así tienes además el intérprete con JIT):
+Para Windows (x86-64), el paquete de cada [publicación](https://github.com/MixdenYT/rau/releases). Para macOS no hay binarios por ahora (los daba la implementación en Rust, ya retirada).
+
+### Desde las fuentes
+
+Todo el lenguaje está escrito en Rau, así que para construirlo solo hace falta una `rau` ya compilada. En Linux x86-64 va una en el repositorio ([`semilla/rau-linux-x86_64`](semilla/), unos 3 MB):
 
 ```bash
 git clone https://github.com/MixdenYT/rau.git
 cd rau
-cargo install --path crates/rau_cli
+sh herramientas/construir.sh       # deja target/rau-propio/rau, en unos 7 segundos
 ```
 
-En Windows ARM64, compila con `--target x86_64-pc-windows-msvc`: una dependencia necesita clang para ARM64. El binario x64 corre emulado.
+[`herramientas/construir.sh`](herramientas/construir.sh) parte de la semilla (o de la `rau` que dejó la vez anterior), rehace el runtime (`runtime/wasm/`), lo incrusta en la orden y compila la orden ([`compilador/orden.rau`](compilador/README.md#construir-rau)) tres veces: la segunda y la tercera tienen que salir iguales byte a byte (el punto fijo). En otro sistema se le pasa la `rau` de una publicación: `sh herramientas/construir.sh ruta/a/rau`. `sh herramientas/todo.sh` rehace además el código de sistema de Linux y el compilador para JavaScript, y `sh herramientas/probar-ejemplos.sh` prueba el resultado (los ejemplos y los programas de `bench/` contra sus salidas guardadas, también en WebAssembly, y el punto fijo).
 
-### Sin Rust
+La `rau` de Windows se compila desde Linux: `rau compilar compilador/orden.rau -o rau.exe`. En Windows todavía no ejecuta un `.rau` directamente (hay que compilarlo y ejecutar el `.exe`) ni tiene `rau lsp`.
 
-La orden `rau` también está escrita en Rau ([`compilador/orden.rau`](compilador/README.md#rau-sin-rust)) y se compila a sí misma a código máquina: ese ejecutable (unos 3 MB, sin dependencias) comprueba, compila, da formato, instala dependencias y (en Linux) ejecuta programas sin Rust ni ninguna otra herramienta. Las publicaciones lo llevan como `rau-propio` (Linux y Windows x64), y con él se rehace desde las fuentes:
+Lo único del repositorio que no es Rau, y por qué:
 
-```bash
-rau-propio compilar compilador/orden.rau -o rau
-```
-
-Partiendo solo de Rust, `sh herramientas/rau-propio.sh` hace el primero. Y con una `rau-propio` ya hecha (la de una publicación) no hace falta Rust ni Node para nada de eso: `sh herramientas/sin-rust.sh rau-propio` rehace el runtime y la orden a partir de sus fuentes en Rau, y sale el mismo ejecutable byte a byte; `sh herramientas/probar-sin-rust.sh` la prueba (los ejemplos y los programas de `bench/` contra sus salidas guardadas, también en WebAssembly, y el punto fijo). Los servidores TCP (`tcp_*`) funcionan en esos ejecutables en Linux: [`sitio_mixden/servidor.rau`](sitio_mixden/servidor.rau) compilado con `rau-propio` sirve la web sin nada de Rust. El servidor para editores (`rau lsp`) también está escrito en Rau ([`compilador/lsp.rau`](compilador/lsp.rau)); lo único que sigue solo en la orden de Rust es el intérprete con JIT (y `rau lsp` en Windows).
+- `runtime/js/rau.mjs` y `compilador.mjs`: un navegador solo puede cargar WebAssembly desde JavaScript.
+- `editores/`: la extensión de VS Code y la gramática tree-sitter, que los editores piden en JavaScript.
+- `herramientas/probar-navegador.mjs` y `probar-compilador-web.mjs` (prueban lo anterior en Node y Chromium), `sistema-windows.mjs` y `sistema-arm64.mjs` (ensamblan con las herramientas de Microsoft) y el ensamblador `sistema_*.s` / `.asm`.
+- `bench/rust/*.rs` y `bench/*.py`: los mismos benchmarks en Rust y en Python. No son parte del lenguaje: solo sirven para medir Rau contra ellos (`rustc` solo hace falta para `bench/contra-rust.sh`).
 
 ### Binarios y editor
 
-Cada etiqueta `vX.Y.Z` del repositorio publica binarios de `rau` para Linux, macOS (Intel y Apple Silicon) y Windows (`.github/workflows/release.yml`), con sumas de comprobación, y suelta la `rau` sin Rust (`rau-propio-linux-x86_64` y `rau-propio-windows-x86_64.exe`), que es lo que descarga [`instalar.sh`](instalar.sh). Con ella una imagen de Docker no necesita compilar Rust: [`sitio_mixden/Dockerfile.sin-rust`](sitio_mixden/Dockerfile.sin-rust). Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
+Cada etiqueta `vX.Y.Z` del repositorio publica `rau` para Linux y Windows x86-64 (`.github/workflows/release.yml`): los ejecutables sueltos (`rau-linux-x86_64`, que es lo que descarga [`instalar.sh`](instalar.sh), y `rau-windows-x86_64.exe`), los paquetes `.tar.gz` y `.zip`, el compilador para JavaScript (`rau_compilador.wasm`) y las sumas de comprobación (`SHA256SUMS.txt`). Una imagen de Docker se construye desde la semilla sin instalar nada: [`sitio_mixden/Dockerfile`](sitio_mixden/Dockerfile). Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
 
 ## Uso
 
 ```bash
-rau ejemplos/hola.rau              # ejecutar (JIT)
+rau ejemplos/hola.rau              # compilar a código máquina y ejecutar (en Linux)
 rau comprobar ejemplos/primos.rau  # solo comprobar sintaxis y tipos
 rau compilar ejemplos/hola.rau     # genera ./hola, que no necesita `rau` instalado
 rau wasm ejemplos/hola.rau         # compila a WebAssembly (node hola/rau.mjs hola/programa.wasm)
 rau formato programa.rau           # da formato al código (--comprobar solo avisa, --stdout lo muestra)
 rau instalar                       # descarga las dependencias por git de rau.toml
 rau lsp                            # servidor de lenguaje para editores
-rau --tiempo bench/primos.rau      # ver cuánto tarda cada fase
 ```
 
-La `rau` sin Rust (la del instalador, o `rau-propio` en los paquetes) tiene las mismas órdenes y genera los ejecutables con el backend propio, sin Cranelift; con `-o programa.exe` sale un ejecutable de Windows desde cualquier sistema:
+Los ejecutables salen del backend propio; con `-o programa.exe` sale un ejecutable de Windows desde cualquier sistema:
 
 ```bash
 rau compilar programa.rau                  # ./programa (Linux)
@@ -248,31 +250,19 @@ flowchart LR
     B --> C[Parser<br/>AST]
     C --> D[Comprobador de tipos<br/>inferencia + errores]
     D --> E[HIR tipada]
-    E --> G[JIT Cranelift]
     E --> W[WebAssembly]
     W --> N[nativo.rau / arm64.rau<br/>PE y ELF sin enlazador]
-    E -. pruebas .-> F[Closures tipadas<br/>motor de referencia]
 ```
 
-Hay dos implementaciones del mismo lenguaje, y las pruebas exigen que coincidan:
+Todo está en Rau ([`compilador/`](compilador/README.md)):
 
-- **El compilador en Rust** (`crates/`), que es el de referencia:
+- el lexer, el parser, el comprobador y el optimizador;
+- el generador de WebAssembly ([`docs/WASM.md`](docs/WASM.md)) y los backends `nativo.rau` (x86-64) y `arm64.rau`;
+- la orden `rau` (`orden.rau`), el formateador, el gestor de paquetes y el servidor de lenguaje (`lsp.rau`);
+- el compilador para JavaScript (`web.rau`), que es el que usa el editor de Falcon Engine;
+- el runtime ([`runtime/`](runtime/)): textos, listas, diccionarios y objetos con conteo de referencias, y la biblioteca estándar.
 
-  | Crate | Qué hace |
-  |---|---|
-  | [`rau_sintaxis`](crates/rau_sintaxis) | Lexer con sangría significativa y parser de descenso recursivo escrito a mano |
-  | [`rau_semantica`](crates/rau_semantica) | Tipos, inferencia y bajada a la **HIR**, con cada operación especializada por tipo |
-  | [`rau_interprete`](crates/rau_interprete) | JIT con Cranelift y un motor de referencia de closures para verificarlo |
-  | [`rau_runtime`](crates/rau_runtime) | Runtime de referencia: textos, listas, diccionarios y objetos con conteo de referencias, y la biblioteca estándar |
-  | [`rau_wasm`](crates/rau_wasm) | HIR a WebAssembly y el cargador de JavaScript ([`docs/WASM.md`](docs/WASM.md)) |
-  | [`rau_web`](crates/rau_web) | El compilador entero compilado a WebAssembly, que es el que usa el editor de Falcon Engine (el escrito en Rau hace lo mismo sin Rust: [`compilador/web.rau`](compilador/web.rau)) |
-  | [`rau_lsp`](crates/rau_lsp), [`rau_paquetes`](crates/rau_paquetes), [`rau_cli`](crates/rau_cli) | Servidor de lenguaje, `rau.toml` y la orden `rau` |
-
-- **El compilador en Rau** ([`compilador/`](compilador/README.md)):
-  - el lexer, el parser, el comprobador y el optimizador;
-  - el generador de WebAssembly, que da el mismo resultado byte a byte;
-  - los backends `nativo.rau` (x86-64) y `arm64.rau`;
-  - el runtime escrito en Rau ([`runtime/`](runtime/)), que es el que va con los programas.
+La primera implementación estaba en Rust (un JIT con Cranelift y un motor de closures de referencia). El compilador en Rau se comprobó contra ella byte a byte hasta sustituirla, y entonces se retiró.
 
 La clave del diseño es la **HIR**: es la frontera entre "entender el programa" y "ejecutarlo". Por qué estas decisiones: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md).
 
@@ -282,18 +272,19 @@ Rau está en **versión 0.4**: el núcleo funciona de punta a punta, pero aún n
 
 - [x] **Fase 1 — Núcleo:** lexer, parser, errores en español
 - [x] **Fase 2 — Lenguaje básico:** funciones, condiciones, bucles, tipos estáticos con inferencia
-- [x] **Fase 3 — Compilación nativa:** JIT con Cranelift y ejecutables independientes
+- [x] **Fase 3 — Compilación nativa:** ejecutables independientes (al principio, con un JIT en Rust ya retirado)
 - [x] **Fase 4 — Lenguaje real:** listas, estructuras, enumeraciones, módulos, diccionarios, biblioteca estándar y red
 - [x] **Fase 5 — Velocidad máxima:** LLVM estudiado y descartado ([`docs/LLVM.md`](docs/LLVM.md)); backend propio a x86-64 y ARM64
 - [x] **Fase 6 — Ecosistema:** LSP para VS Code, resaltado, formateador y gestor de paquetes
 - [ ] **Fase 7 — Lanzamiento 1.0:** especificación estable
 - [x] **Fase 8 — Juegos:** Rau sustituye a Águila en Falcon Engine ([`docs/JUEGOS.md`](docs/JUEGOS.md))
-- [x] **Autoalojado:** compilador y runtime escritos en Rau, con punto fijo
+- [x] **Autoalojado:** compilador, runtime, orden `rau` y pruebas escritos en Rau, con punto fijo; sin nada de Rust
 - [x] **Sistema:** FFI con DLL de Windows, búferes, llamadas indirectas, retrollamadas y anfitrión en Rau ([`docs/NATIVO.md`](docs/NATIVO.md))
 
 **Lo que aún no tiene:**
 - estructuras por valor, closures, genéricos ni hilos;
-- FFI en Linux y en ARM64.
+- FFI en Linux y en ARM64;
+- binarios para macOS, y ARM64 probado.
 - Los ciclos de referencias no se liberan.
 
 Detalles en [`ROADMAP.md`](ROADMAP.md).
@@ -301,25 +292,17 @@ Detalles en [`ROADMAP.md`](ROADMAP.md).
 ## Contribuir
 
 ```bash
-cargo test --release   # 239 pruebas
+sh herramientas/todo.sh           # construye todo desde la semilla
+sh herramientas/probar-todo.sh    # pasa todas las pruebas y dice al final cuáles fallan
 ```
 
-Las pruebas cubren:
-- el lexer, los tipos y la semántica de Python;
-- el JIT contra WebAssembly en Node;
-- el compilador en Rau contra el de Rust, byte a byte;
-- los puntos fijos;
-- el código máquina contra WebAssembly;
-- la FFI;
-- las fugas de memoria.
+Las pruebas están escritas en Rau y las ejecuta la propia `rau`:
 
-En Windows usa `--target x86_64-pc-windows-msvc`. Algunas pruebas necesitan Node.
-
-Para pasarlo todo de una vez (también las pruebas sin Rust, las del navegador y las comparaciones al azar entre los dos compiladores y los runtimes), en Linux y con todo construido (`sh herramientas/todo.sh`, `compilador-rau.sh` y `compilador-wasm.sh`):
-
-```bash
-sh herramientas/probar-todo.sh            # dice al final cuáles fallan; --rapido se salta las de azar
-```
+- `herramientas/probar-ejemplos.sh`: los ejemplos y los benchmarks contra sus salidas guardadas, en código máquina y en WebAssembly, el formato y el punto fijo (93 comprobaciones);
+- `pruebas/probar.rau`: 461 casos del lenguaje (`pruebas/casos.txt`) y 552 diagnósticos exactos (`pruebas/diagnosticos.txt`);
+- `pruebas/red.rau` (TCP y HTTP), `pruebas/orden.rau` (la orden `rau` desde fuera), `pruebas/lsp.rau` (368 respuestas del servidor de lenguaje) y `pruebas/documentacion.rau` (las 88 funciones integradas están documentadas);
+- `web/construir.rau`, que falla si la web tiene un enlace interno roto;
+- con Node: `herramientas/probar-navegador.mjs` (31 programas en Chromium, con Playwright) y `probar-compilador-web.mjs` (el compilador para JavaScript).
 
 Las ideas, los errores y los programas de ejemplo son bienvenidos: abre un *issue* o un *pull request*.
 

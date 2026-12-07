@@ -12,7 +12,7 @@ El servidor debe ejecutarse desde la carpeta que contiene `publico/`.
 
 ## Despliegue
 
-El `Dockerfile` construye Rau, compila el servidor a un ejecutable y lo empaqueta con `publico/`. Escucha en `$PORT`, así que sirve para Railway, Fly.io o cualquier plataforma con contenedores:
+El `Dockerfile` construye Rau con Rau (`sh herramientas/construir.sh`, desde la `rau` de partida del repositorio, sin instalar nada), compila el servidor a un ejecutable y lo empaqueta con `publico/`. Escucha en `$PORT`, así que sirve para Railway, Fly.io o cualquier plataforma con contenedores:
 
 ```bash
 docker build -f sitio_mixden/Dockerfile -t mixden .   # desde la raíz del repositorio

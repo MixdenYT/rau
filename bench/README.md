@@ -3,19 +3,21 @@
 Programas equivalentes en Rau y Python: recursión (`fib`), bucles con llamadas (`primos`), aritmética decimal (`pi`), textos (`textos`), listas (`criba`), una estructura con listas como las de un juego (`bandada`), una lista de objetos con textos (`objetos`), un bucle de juego con métodos pequeños (`juego`) y llamadas a funciones pequeñas que el optimizador sustituye por su cuerpo (`inline.rau`, solo en Rau).
 
 ```bash
-cargo build --release
-python3 bench/correr.py '[["python3",["python3"]],["rau",["./target/release/rau"]]]'
+sh herramientas/construir.sh
+python3 bench/correr.py '[["python3",["python3"]],["rau",["./target/rau-propio/rau"]]]'
 ```
+
+`rau programa.rau` compila el programa a código máquina y lo ejecuta (ya no hay JIT: era de la implementación en Rust, retirada). Los archivos `bench/*.py` y `bench/rust/*.rs` no son parte del lenguaje: son los mismos programas en Python y en Rust, para comparar.
 
 El script se queda con el mejor de 5 intentos (variable `INTENTOS`) y comprueba que las salidas coinciden.
 
 ## Memoria
 
-`bench/memoria/` mide lo que más pesa en un juego: objetos y textos que viven un instante, listas cortas, oleadas de objetos y diccionarios. `bench/memoria/medir.sh` ejecuta cada programa con el JIT y en WebAssembly (hace falta Node) y se queda con el mejor de 3.
+`bench/memoria/` mide lo que más pesa en un juego: objetos y textos que viven un instante, listas cortas, oleadas de objetos y diccionarios. `bench/memoria/medir.sh` ejecuta cada programa en código máquina y en WebAssembly (hace falta Node) y se queda con el mejor de 3.
 
 ## Contra Rust
 
-`bench/rust/` tiene cada benchmark escrito en Rust como lo escribiría alguien de Rust (estructuras por valor, `&str` prestados, `Vec`, `HashMap` de la biblioteca estándar; `paralelo` en un solo hilo, como el ejecutable de Rau hoy). `bench/contra-rust.sh` traduce los de Rau a código máquina (`compilador/nativo.rau`), compila los de Rust con `rustc -C opt-level=3` tal cual y con `-C overflow-checks=on` (Rau comprueba cada suma y cada producto), comprueba que los tres escriben lo mismo y da el mejor de 7 (con `--instrucciones`, también las instrucciones con callgrind).
+`bench/rust/` tiene cada benchmark escrito en Rust como lo escribiría alguien de Rust (estructuras por valor, `&str` prestados, `Vec`, `HashMap` de la biblioteca estándar; `paralelo` en un solo hilo, como el ejecutable de Rau hoy). `bench/contra-rust.sh` traduce los de Rau a código máquina (`compilador/nativo.rau`), compila los de Rust con `rustc -C opt-level=3` tal cual y con `-C overflow-checks=on` (Rau comprueba cada suma y cada producto), comprueba que los tres escriben lo mismo y da el mejor de 7 (con `--instrucciones`, también las instrucciones con callgrind). Usa la `rau` de `RAU` o `target/rau-propio/rau` (`sh herramientas/construir.sh`); `rustc` solo hace falta para esta comparación.
 
 Medido el 17 nov 2026 (Linux x86-64, rustc 1.97, el mejor de 15). La máquina tiene mucho ruido: por debajo de ~20 ms pesa sobre todo el arranque y los tiempos bailan un 20 %; las instrucciones (callgrind) son la medida fiable.
 
@@ -86,7 +88,7 @@ Donde Rust sigue por delante: guarda las estructuras por valor (`juego`), desenr
 `bench/contra-rust.sh` también va en Git Bash, con ejecutables `.exe` (`RAU` es el `rau` que se usa y
 `RUST_TARGET`, el objetivo de rustc):
 
-    RAU=target/x86_64-pc-windows-msvc/release/rau.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
+    RAU=ruta/a/rau.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
 
 Medido el 19 nov 2026 (hasta la vigésima tanda) en Windows 11 ARM64 (Snapdragon X Plus), los dos en x64 emulado (Prism), el mejor de 7, en ms.
 Unos 70 ms de cada medida son el arranque de un proceso emulado, así que los programas cortos salen parejos:

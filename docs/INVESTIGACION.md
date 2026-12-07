@@ -2,6 +2,8 @@
 
 Este documento resume la investigación que guió el diseño de Rau.
 
+> **Nota histórica.** Las secciones sobre el motor describen la primera implementación, escrita en Rust (closures tipadas y después un JIT con Cranelift). Esa implementación se retiró: hoy el compilador, el runtime y la orden `rau` están escritos en Rau y generan su propio código máquina ([`../compilador/README.md`](../compilador/README.md)). Las decisiones sobre el lenguaje (tipos estáticos, HIR especializada, conteo de referencias) siguen vigentes.
+
 ## 1. ¿Por qué es lento Python?
 
 CPython compila el código a *bytecode* y lo interpreta con un bucle que despacha instrucción por instrucción. Los estudios que miden el coste de cada característica dinámica coinciden en que los grandes culpables no son la interpretación en sí, sino:

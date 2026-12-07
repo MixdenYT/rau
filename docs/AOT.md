@@ -1,5 +1,7 @@
 # ¿Ejecutables nativos ya compilados (AOT)? Estudio
 
+> **Documento histórico.** Se escribió cuando Rau tenía un JIT en Rust (Cranelift) y `rau compilar` empaquetaba ese JIT con el programa. Aquella implementación se retiró: hoy todo está escrito en Rau y `rau compilar` genera el código máquina directamente ([`NATIVO.md`](NATIVO.md)), sin enlazador. Se conserva por las medidas y el razonamiento.
+
 **Conclusión:** por ahora no. Un ejecutable AOT ahorraría entre 0,4 y 2,5 ms al arrancar en los programas de ejemplo. A cambio, compilar con `rau compilar` exigiría un enlazador (linker) en el ordenador de cada usuario y tres runtimes precompilados, uno por sistema operativo. Si aparecen programas de miles de líneas, el JIT puede compilar perezosamente antes de llegar a eso.
 
 ## Qué hace hoy `rau compilar`

@@ -38,7 +38,7 @@ Con eso, `primos` pasó de 1 022 a 275 ms y ahora va por delante del C con `-O2`
 ## Qué costaría LLVM
 
 - **Dependencia:** el binario actual de `rau` ocupa unos 10 MB con Cranelift incluido. La biblioteca de LLVM 18 (`libLLVM.so`) ocupa 123 MB, y la instalación completa, 388 MB. `inkwell`/`llvm-sys` piden además los paquetes de desarrollo de una versión exacta de LLVM. En este entorno no están (`llvm-config: libLLVM-18.so is missing`), y esa es justo la fricción que tendría cualquiera que compilara Rau.
-- **Builds de release:** hoy el flujo de `.github/workflows/release.yml` compila en Linux, macOS y Windows solo con `cargo`. Con LLVM, cada plataforma necesitaría su propio LLVM, a menudo enlazado de forma estática, y eso alarga los builds mucho.
+- **Builds de release:** cuando se hizo este estudio, el flujo de `.github/workflows/release.yml` compilaba en Linux, macOS y Windows solo con `cargo` (hoy ni eso: Rau se construye con Rau, desde Linux). Con LLVM, cada plataforma necesitaría su propio LLVM, a menudo enlazado de forma estática, y eso alarga los builds mucho.
 - **Trabajo:** habría que escribir la generación de código de nuevo (`jit.rs` tiene unas 1 200 líneas), además de las llamadas al runtime (`soporte.rs`), los errores con posición y las comprobaciones. Y habría que mantener dos backends con pruebas diferenciales.
 - **Ejecutables independientes:** `rau compilar` ya genera un ejecutable que lleva dentro el programa y lo compila con el JIT al arrancar, en alrededor de 1 ms. Si algún día hiciera falta código máquina ya compilado, `cranelift-object` lo permite con el mismo generador de código. No hace falta LLVM para eso; está estudiado en [`AOT.md`](AOT.md).
 
