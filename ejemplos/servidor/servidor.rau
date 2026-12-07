@@ -2,7 +2,7 @@
 # scripts, datos e imágenes).
 #
 #   rau servidor.rau                      lo ejecuta (desde la carpeta que contiene `publico/`)
-#   rau compilar servidor.rau -o mixden   genera un ejecutable
+#   rau compilar servidor.rau -o servidor   genera un ejecutable
 #
 # El puerto sale de la variable de entorno PORT (8080 si no existe). Atiende las conexiones de una en una y
 # corta las lentas a los 2 segundos.
@@ -16,7 +16,7 @@ func ruta_segura(ruta: texto) -> booleano:
         devolver falso
     devolver no (contiene(ruta, "/.") o contiene(ruta, "//") o contiene(ruta, "\\") o contiene(ruta, "%") o contiene(ruta, "\0"))
 
-# El archivo del disco que corresponde a una ruta, o "" si no hay ninguno. `/tienda` también encuentra `tienda.html`.
+# El archivo del disco que corresponde a una ruta, o "" si no hay ninguno. `/pagina` también encuentra `pagina.html`.
 func archivo_de(ruta: texto) -> texto:
     si no ruta_segura(ruta):
         devolver ""

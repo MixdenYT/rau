@@ -161,7 +161,7 @@ Lo único del repositorio que no es Rau, y por qué:
 
 ### Binarios y editor
 
-Cada etiqueta `vX.Y.Z` del repositorio publica `rau` para Linux y Windows x86-64 (`.github/workflows/release.yml`): los ejecutables sueltos (`rau-linux-x86_64`, que es lo que descarga [`instalar.sh`](instalar.sh), y `rau-windows-x86_64.exe`), los paquetes `.tar.gz` y `.zip`, el compilador para JavaScript (`rau_compilador.wasm`) y las sumas de comprobación (`SHA256SUMS.txt`). Una imagen de Docker se construye desde la semilla sin instalar nada: [`sitio_mixden/Dockerfile`](sitio_mixden/Dockerfile). Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
+Cada etiqueta `vX.Y.Z` del repositorio publica `rau` para Linux y Windows x86-64 (`.github/workflows/release.yml`): los ejecutables sueltos (`rau-linux-x86_64`, que es lo que descarga [`instalar.sh`](instalar.sh), y `rau-windows-x86_64.exe`), los paquetes `.tar.gz` y `.zip`, el compilador para JavaScript (`rau_compilador.wasm`) y las sumas de comprobación (`SHA256SUMS.txt`). Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
 
 ## Uso
 
@@ -231,7 +231,7 @@ primero = sacar(cola, 0)              # "Zoe"; quedan Ana y Luis
 imprimir(primero, cola, suma([1, 2, 3]), maximo([4, 9, 2]))
 ```
 
-También hay listas, diccionarios, estructuras con métodos, enumeraciones con datos y `segun`, módulos, constantes, globales, archivos, fechas, TCP y HTTP. Hasta una web: [`sitio_mixden/`](sitio_mixden/) es un servidor HTTP escrito en Rau.
+También hay listas, diccionarios, estructuras con métodos, enumeraciones con datos y `segun`, módulos, constantes, globales, archivos, fechas, TCP y HTTP. Hasta una web: [`ejemplos/servidor/`](ejemplos/servidor/) es un servidor HTTP escrito en Rau.
 
 La referencia completa está en [`docs/GUIA.md`](docs/GUIA.md), la especificación (borrador) en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) y hay más programas en [`ejemplos/`](ejemplos/).
 

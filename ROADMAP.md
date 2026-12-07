@@ -51,7 +51,7 @@ Hecha, incluidos los detalles que quedaban (ver «Pendiente de la fase 4», ya c
 - [x] Listas de listas (`lista[lista[entero]]`)
 - [x] Diccionarios (`diccionario[texto, entero]`, `{}`, `claves`, `valores`, `tiene`, `quitar`)
 - [x] Aleatorios (`aleatorio`, `aleatorio_entre`, `semilla`) y tiempo (`ahora`, `esperar`)
-- [x] Red mínima (`tcp_*`, `entorno`) y una web servida por un programa en Rau (`sitio_mixden/`)
+- [x] Red mínima (`tcp_*`, `entorno`) y una web servida por un programa en Rau (`ejemplos/servidor/`)
 - [x] Cliente HTTP(S) (`http_obtener`, con TLS por rustls; el TLS real no se ha probado de extremo a extremo), archivos binarios (`tcp_enviar_archivo`), fechas con calendario (`crear_fecha`, `formatear_fecha`, en UTC)
 - [x] Compresión gzip al enviar archivos (`tcp_enviar_archivo_gzip`)
 - [x] Cliente HTTP con `POST`, `PUT`, `PATCH`, `DELETE` y cabeceras (`http_pedir`)
