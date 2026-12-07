@@ -315,6 +315,12 @@ Las pruebas cubren:
 
 En Windows usa `--target x86_64-pc-windows-msvc`. Algunas pruebas necesitan Node.
 
+Para pasarlo todo de una vez (también las pruebas sin Rust, las del navegador y las comparaciones al azar entre los dos compiladores y los runtimes), en Linux y con todo construido (`sh herramientas/todo.sh`, `compilador-rau.sh` y `compilador-wasm.sh`):
+
+```bash
+sh herramientas/probar-todo.sh            # dice al final cuáles fallan; --rapido se salta las de azar
+```
+
 Las ideas, los errores y los programas de ejemplo son bienvenidos: abre un *issue* o un *pull request*.
 
 ## Licencia
