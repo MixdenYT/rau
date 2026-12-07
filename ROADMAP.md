@@ -136,7 +136,8 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] Runtime en Rau (`runtime/`): memoria, textos, listas, objetos, diccionarios, decimales, `imprimir`, archivos y casi toda la biblioteca. Sustituye al de Rust sin cambiar los programas ni el cargador; mismo resultado en los programas del repositorio y en sus pruebas, y el compilador compilado por sí mismo corre sobre él
 - [x] Todo lo que tenía el runtime de Rust: también la potencia de decimales, Unicode (letras, mayúsculas y minúsculas), fechas y red
 - [x] El runtime en Rau es el que va con los programas (`rau wasm`, el cargador, lo que se copia a Falcon); el de Rust queda como referencia de las pruebas
-- [ ] Probar el runtime en Rau dentro de Falcon y en el navegador, y retirar el de Rust (también del JIT)
+- [x] Probar el runtime en Rau en el navegador: `node herramientas/probar-navegador.mjs` ejecuta los programas del repositorio en Chromium (en un Worker) y compara lo que escriben
+- [ ] Probar el runtime en Rau dentro de Falcon, y retirar el de Rust (también del JIT)
 - [x] Foto de la memoria en el cargador (`foto`, `rau.foto()`, `rau.restaurar()`): guardar y cargar el estado entero de un juego, y arrancar de un nivel ya construido
 - [x] Fotos más pequeñas: sin los ceros y, con el runtime en Rau, sin la memoria libre
 - [ ] Comprimir las fotos y elegir el modo de memoria de cada juego desde Falcon

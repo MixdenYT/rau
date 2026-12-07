@@ -28,6 +28,10 @@ Todo el lenguaje, con las mismas garantías:
 
 Las pruebas lo comprueban: cada programa de `crates/rau_interprete/tests/programas.rs` se ejecuta con el JIT y, compilado a WebAssembly, con Node. Las dos ejecuciones deben dar exactamente la misma salida, el mismo error en la misma posición y ninguna fuga. Hacen falta Node y `RAU_SIN_WASM` sin definir; sin Node, esa parte se salta.
 
+## Probarlo en un navegador
+
+`node herramientas/probar-navegador.mjs` compila a WebAssembly los programas de `ejemplos/` y `bench/` que no necesitan el sistema (con la orden `rau` escrita en Rau), los ejecuta en Chromium dentro de un Worker con el runtime normal y comprueba que escriben lo que dice `pruebas/esperado/` y que no dejan objetos vivos. Necesita [Playwright](https://playwright.dev) (`npm install playwright && npx playwright install chromium`).
+
 ## Qué no hay en WebAssembly
 
 Un módulo de WebAssembly no tiene sistema operativo, así que estas integradas compilan pero no pueden hacer su trabajo o dependen del anfitrión (`rau wasm` avisa si el programa las usa):
