@@ -11,6 +11,8 @@
 #
 # Con `=== salida`, el programa tiene que acabar bien y escribir exactamente eso. Con `=== error`, tiene que
 # acabar mal y su mensaje de error tiene que contener cada una de las líneas que siguen.
+# Con `=== diagnostico`, `rau comprobar` tiene que dar exactamente esos errores y avisos (nada, si no hay líneas).
+# Un caso cuyo título acaba en `sin salto final` se guarda sin el salto de línea del final del programa.
 #
 # Necesita `sh` (en Windows, el de Git Bash) para guardar lo que escribe cada programa.
 
@@ -38,6 +40,7 @@ programa = "{carpeta}/caso.rau"
 salida = "{carpeta}/salida.txt"
 errores = "{carpeta}/errores.txt"
 orden = "{comillas(rau)} {comillas(programa)} > {comillas(salida)} 2> {comillas(errores)} < /dev/null"
+comprobar = "{comillas(rau)} comprobar {comillas(programa)} > {comillas(salida)} 2> {comillas(errores)} < /dev/null"
 
 lineas = dividir(leer_archivo(archivo), "\n")
 # La última línea del archivo acaba en salto: `dividir` deja un trozo vacío al final.
@@ -53,18 +56,30 @@ mientras i < largo(lineas):
     nombre = subtexto(lineas[i], 4, largo(lineas[i]))
     ini = i + 1
     medio = ini
-    mientras medio < largo(lineas) y lineas[medio] != "=== salida" y lineas[medio] != "=== error":
+    mientras medio < largo(lineas) y lineas[medio] != "=== salida" y lineas[medio] != "=== error" y lineas[medio] != "=== diagnostico":
         medio += 1
     si medio == largo(lineas):
-        imprimir_error("error: {archivo}: al {nombre} le falta `=== salida` o `=== error`")
+        imprimir_error("error: {archivo}: al {nombre} le falta `=== salida`, `=== error` o `=== diagnostico`")
         salir(2)
     fin = medio + 1
     mientras fin < largo(lineas) y no empieza_con(lineas[fin], "=== caso"):
         fin += 1
-    escribir_archivo(programa, partes_de(lineas, ini, medio))
-    codigo = ejecutar_programa("sh", ["-c", orden])
+    fuente = partes_de(lineas, ini, medio)
+    si termina_con(nombre, "sin salto final"):
+        fuente = subtexto(fuente, 0, largo(letras(fuente)) - 1)
+    escribir_archivo(programa, fuente)
     motivo = ""
-    si lineas[medio] == "=== salida":
+    codigo = 0
+    si lineas[medio] == "=== diagnostico":
+        ejecutar_programa("sh", ["-c", comprobar])
+        esperado = partes_de(lineas, medio + 1, fin)
+        si leer_archivo(errores) != esperado:
+            motivo = "`rau comprobar` dice:\n{leer_archivo(errores)}y se esperaba:\n{esperado}"
+    sino:
+        codigo = ejecutar_programa("sh", ["-c", orden])
+    si lineas[medio] == "=== diagnostico":
+        pasar
+    sino si lineas[medio] == "=== salida":
         esperado = partes_de(lineas, medio + 1, fin)
         si codigo != 0:
             motivo = "acaba con un error:\n{leer_archivo(errores)}"
