@@ -9209,6 +9209,9 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     variables_temporales(m, l.pos, fin, np, temporal, lecturas, frios, es_constante, copia_de)
     # r10 y r11 también pueden ser registros fijos, sin guardarlos al entrar, de las variables que viven donde no hay
     # llamadas (nadie más los toca mientras tanto). Si alguna los usa, dejan de servir para lo demás.
+    # (Medido con r8 también así, sin guardarlo: `juego` baja de 72 a 68 millones de instrucciones y `memoria/dic` de
+    # 760 a 736, pero `inline` sube de 850 a 900 y `criba` de 188 a 193, porque queda un registro menos para lo que
+    # vive entre llamadas. En conjunto sale algo peor: no repetirlo sin cambiar algo más.)
     fijos = [10, 11]
     # El contexto llega en r14 (ver `CONTEXTO`). Si la función llama a otras del programa, se queda ahí toda la
     # función (`con_contexto`): no gasta ninguno de los demás registros, ni r14 es de nadie más. Si no llama a ninguna,
