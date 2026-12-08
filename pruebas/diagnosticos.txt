@@ -3260,6 +3260,7 @@ error: `rango` es una función integrada
   |
 1 | func rango(n: entero) -> entero:
   |      ^^^^^ elige otro nombre
+  = ayuda: ese nombre está reservado: ponle otro, por ejemplo `mi_rango`
 1 error encontrado
 === caso 268
 func imprimir(n: entero):
@@ -3270,6 +3271,7 @@ error: `imprimir` es una función integrada
   |
 1 | func imprimir(n: entero):
   |      ^^^^^^^^ elige otro nombre
+  = ayuda: ese nombre está reservado: ponle otro, por ejemplo `mi_imprimir`
 1 error encontrado
 === caso 269
 imprimir(x)
@@ -3362,6 +3364,7 @@ error: `retrollamada` es una función integrada
   |
 4 | func retrollamada():
   |      ^^^^^^^^^^^^ elige otro nombre
+  = ayuda: ese nombre está reservado: ponle otro, por ejemplo `mi_retrollamada`
 error: `f` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal` o `booleano`
   --> target/pruebas_casos/caso.rau:8:14
   |
@@ -4085,6 +4088,7 @@ error: la variable `s` es de tipo texto
   |
 2 | para s en rango(3):
   |      ^ la variable de `para` debe ser entero
+  = ayuda: usa otro nombre para la variable del bucle: ese ya guarda un valor de otro tipo
 1 error encontrado
 === caso 338
 romper
@@ -4315,6 +4319,7 @@ error: `imprimir` es una función integrada
   |
 1 | func imprimir():
   |      ^^^^^^^^ elige otro nombre
+  = ayuda: ese nombre está reservado: ponle otro, por ejemplo `mi_imprimir`
 1 error encontrado
 === caso 355
 const A = 1
@@ -4327,6 +4332,7 @@ error: `A` ya es el nombre de una estructura, enumeración o constante
   |
 3 | func A():
   |      ^ elige otro nombre
+  = ayuda: cada nombre sirve para una sola cosa: elige otro para una de las dos
 1 error encontrado
 === caso 356
 func f():
@@ -4352,6 +4358,7 @@ error: `imprimir` es un nombre integrado
   |
 1 | const imprimir = 1
   |       ^^^^^^^^ elige otro nombre
+  = ayuda: ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_imprimir`
 1 error encontrado
 === caso 358
 const lista = 1
@@ -4361,6 +4368,7 @@ error: `lista` es un nombre integrado
   |
 1 | const lista = 1
   |       ^^^^^ elige otro nombre
+  = ayuda: ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_lista`
 1 error encontrado
 === caso 359
 const A = 1
@@ -4371,6 +4379,7 @@ error: `A` ya está definido
   |
 2 | const A = 2
   |       ^ nombre repetido
+  = ayuda: ese nombre ya está en uso: cambia el nombre de uno de los dos o borra el que sobra
 1 error encontrado
 === caso 360
 const B = abs(1)
@@ -4957,6 +4966,7 @@ error: la variable `s` es de tipo texto
   |
 2 | para s en [1, 2]:
   |      ^ la variable de `para` debe ser entero
+  = ayuda: usa otro nombre para la variable del bucle: ese ya guarda un valor de otro tipo
 1 error encontrado
 === caso 413
 para x en []:
@@ -5162,6 +5172,7 @@ error: `texto` es un nombre integrado
   |
 1 | enumeracion texto:
   |             ^^^^^ elige otro nombre
+  = ayuda: ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_texto`
 1 error encontrado
 === caso 431
 enumeracion A:
@@ -5175,6 +5186,7 @@ error: la enumeración `A` ya está definida
   |
 4 | enumeracion A:
   |             ^ nombre repetido
+  = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 1 error encontrado
 === caso 432
 enumeracion A:
@@ -5186,6 +5198,7 @@ error: la variante `x` está repetida
   |
 3 |     x
   |     ^ nombre repetido
+  = ayuda: cada variante necesita un nombre distinto: borra la repetida o cámbiale el nombre
 1 error encontrado
 === caso 433
 enumeracion Color:
@@ -5352,6 +5365,7 @@ error: `Color` ya está definido
   |
 6 | const Color = 1
   |       ^^^^^ nombre repetido
+  = ayuda: ese nombre ya está en uso: cambia el nombre de uno de los dos o borra el que sobra
 error: el valor de una constante no puede depender de esto
   --> target/pruebas_casos/caso.rau:7:24
   |
@@ -5373,6 +5387,7 @@ error: `Color` ya es el nombre de una estructura, enumeración o constante
   |
 6 | func Color():
   |      ^^^^^ elige otro nombre
+  = ayuda: cada nombre sirve para una sola cosa: elige otro para una de las dos
 1 error encontrado
 === caso 444
 enumeracion Color:
@@ -5894,11 +5909,13 @@ error: la enumeración `A` ya está definida
   |
 4 | enumeracion A:
   |             ^ nombre repetido
+  = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 error: la enumeración `B` ya está definida
   --> target/pruebas_casos/caso.rau:7:13
   |
 7 | enumeracion B:
   |             ^ nombre repetido
+  = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 2 errores encontrados
 === caso 465
 estructura A:
@@ -5912,6 +5929,7 @@ error: `A` ya es el nombre de una estructura
   |
 4 | enumeracion A:
   |             ^ nombre repetido
+  = ayuda: cada nombre sirve para una sola cosa: elige otro para una de las dos
 1 error encontrado
 === caso 466
 enumeracion A:
@@ -5924,11 +5942,13 @@ error: el dato `n` está repetido
   |
 2 |     x(n: entero, n: texto)
   |                  ^ nombre repetido
+  = ayuda: cada dato de la variante necesita un nombre distinto
 error: la variante `x` está repetida
   --> target/pruebas_casos/caso.rau:3:5
   |
 3 |     x(m: cosa)
   |     ^ nombre repetido
+  = ayuda: cada variante necesita un nombre distinto: borra la repetida o cámbiale el nombre
 error: tipo desconocido `nada`
   --> target/pruebas_casos/caso.rau:4:10
   |
@@ -5974,6 +5994,7 @@ error: `lista` es un nombre integrado
   |
 1 | estructura lista:
   |            ^^^^^ elige otro nombre
+  = ayuda: ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_lista`
 1 error encontrado
 === caso 469
 estructura A:
@@ -5987,6 +6008,7 @@ error: la estructura `A` ya está definida
   |
 4 | estructura A:
   |            ^ nombre repetido
+  = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 1 error encontrado
 === caso 470
 enumeracion Color:
@@ -6002,6 +6024,7 @@ error: `Color` ya es el nombre de una enumeración
   |
 6 | estructura Color:
   |            ^^^^^ nombre repetido
+  = ayuda: cada nombre sirve para una sola cosa: elige otro para una de las dos
 1 error encontrado
 === caso 471
 estructura A:
@@ -6014,6 +6037,7 @@ error: el campo `x` está repetido
   |
 3 |     x: texto
   |     ^ nombre repetido
+  = ayuda: cada campo necesita un nombre distinto: borra el repetido o cámbiale el nombre
 error: tipo desconocido `cosa`
   --> target/pruebas_casos/caso.rau:4:8
   |
@@ -6427,6 +6451,7 @@ error: `A` ya es el nombre de una estructura, enumeración o constante
    |
 10 | func A():
    |      ^ elige otro nombre
+   = ayuda: cada nombre sirve para una sola cosa: elige otro para una de las dos
 error: la función `A.m` ya está definida
   --> target/pruebas_casos/caso.rau:7:10
   |
@@ -6574,6 +6599,7 @@ error: no se puede hacer una lista de valores diccionario[texto, entero]
   |
 4 | v = valores({"a": {"b": 1}})
   |             ^^^^^^^^^^^^^^^ tipo no permitido en listas
+  = ayuda: `valores` y `claves` dan listas de números, textos, booleanos, listas o estructuras
 4 errores encontrados
 === caso 488
 tiene(1, 2)
@@ -6623,6 +6649,7 @@ error: la variable `k` es de tipo entero
   |
 3 | para k en d:
   |      ^ la variable de `para` debe ser texto
+  = ayuda: usa otro nombre para la variable del bucle: ese ya guarda un valor de otro tipo
 error: `ordenar` necesita una lista
   --> target/pruebas_casos/caso.rau:5:9
   |
@@ -6662,11 +6689,13 @@ error: `imprimir` es un nombre integrado
   |
 1 | global imprimir = 1
   |        ^^^^^^^^ elige otro nombre
+  = ayuda: ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_imprimir`
 error: `lista` es un nombre integrado
   --> target/pruebas_casos/caso.rau:2:8
   |
 2 | global lista = 2
   |        ^^^^^ elige otro nombre
+  = ayuda: ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_lista`
 2 errores encontrados
 === caso 492
 const A = 1
@@ -6684,16 +6713,19 @@ error: `A` ya está definido
   |
 2 | global A = 2
   |        ^ nombre repetido
+  = ayuda: ese nombre ya está en uso: cambia el nombre de uno de los dos o borra el que sobra
 error: `b` ya está definido
   --> target/pruebas_casos/caso.rau:4:8
   |
 4 | global b = 2
   |        ^ nombre repetido
+  = ayuda: ese nombre ya está en uso: cambia el nombre de uno de los dos o borra el que sobra
 error: `f` ya está definido
   --> target/pruebas_casos/caso.rau:9:8
   |
 9 | global f = 3
   |        ^ nombre repetido
+  = ayuda: ese nombre ya está en uso: cambia el nombre de uno de los dos o borra el que sobra
 3 errores encontrados
 === caso 493
 global a: entero = "x"
@@ -9603,6 +9635,7 @@ error: `raiz` es un nombre integrado
   |
 1 | global raiz = ""
   |        ^^^^ elige otro nombre
+  = ayuda: ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_raiz`
 1 error encontrado
 === caso 553
 afirmar(verdadero)
@@ -9685,6 +9718,7 @@ error: `posicion` busca en un texto o en una lista de números, textos, booleano
   |
 1 | imprimir(posicion(5, 1))
   |                   ^ esto es entero
+  = ayuda: se llama así: `posicion(texto, trozo)` o `posicion(lista, valor)`
 1 error encontrado
 === caso 561
 x = [[0]] * 3

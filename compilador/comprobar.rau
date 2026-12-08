@@ -750,7 +750,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         si es_lista(c.tipos, t):
             esperado = c.tipos.elemento[t]
             si (esperado < T_ENTERO o esperado > T_BOOLEANO) y c.tipos.enu[esperado] < 0:
-                informar_en(c, "`posicion` busca en un texto o en una lista de números, textos, booleanos o variantes", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                informar_en(c, "`posicion` busca en un texto o en una lista de números, textos, booleanos o variantes", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `posicion(texto, trozo)` o `posicion(lista, valor)`")
                 devolver c_error(c)
             valor = c_expr_esperado(c, ar.listas[args + 2], amb, esperado)
             si no encaja(c.tipos, c.t, esperado):
@@ -759,7 +759,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             c.t = T_ENTERO
             devolver hp(c.h, H.h_lib, LIB_POSICION_LISTA, h_lista(c.h, [h, valor]), T_ENTERO, 0, ar.ini[e], ar.fin[e])
         si t != T_TEXTO y t != T_ERROR:
-            informar_en(c, "`posicion` busca en un texto o en una lista de números, textos, booleanos o variantes", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            informar_en(c, "`posicion` busca en un texto o en una lista de números, textos, booleanos o variantes", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `posicion(texto, trozo)` o `posicion(lista, valor)`")
         trozo = c_expr_esperado(c, ar.listas[args + 2], amb, T_TEXTO)
         si t != T_TEXTO o c.t == T_ERROR:
             devolver c_error(c)
@@ -817,7 +817,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             elem = c.tipos.clave[t]
         c.t = tipo_lista_de(c.tipos, elem)
         si c.t < 0:
-            informar_en(c, "no se puede hacer una lista de valores {nombre_tipo(c, elem)}", ar.listas[args + 1], "tipo no permitido en listas", "")
+            informar_en(c, "no se puede hacer una lista de valores {nombre_tipo(c, elem)}", ar.listas[args + 1], "tipo no permitido en listas", "`valores` y `claves` dan listas de números, textos, booleanos, listas o estructuras")
             devolver c_error(c)
         devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), c.t, 0, ar.ini[e], ar.fin[e])
     si nombre == "obtener":
@@ -1871,7 +1871,7 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
         ranura = amb.locales[variable]
         t = amb.tipos[ranura]
         si t != tipo_var y t != T_ERROR:
-            informar_en(c, "la variable `{variable}` es de tipo {nombre_tipo(c, t)}", ar.a[s], "la variable de `para` debe ser {nombre_tipo(c, tipo_var)}", "")
+            informar_en(c, "la variable `{variable}` es de tipo {nombre_tipo(c, t)}", ar.a[s], "la variable de `para` debe ser {nombre_tipo(c, tipo_var)}", "usa otro nombre para la variable del bucle: ese ya guarda un valor de otro tipo")
     sino:
         ranura = declarar(amb, variable, tipo_var)
     ranura_valor = -1
@@ -1880,7 +1880,7 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
             ranura_valor = amb.locales[segunda]
             t = amb.tipos[ranura_valor]
             si t != t_valor y t != T_ERROR:
-                informar_en(c, "la variable `{segunda}` es de tipo {nombre_tipo(c, t)}", segunda_n, "aquí debe ser {nombre_tipo(c, t_valor)}, como los valores del diccionario", "")
+                informar_en(c, "la variable `{segunda}` es de tipo {nombre_tipo(c, t)}", segunda_n, "aquí debe ser {nombre_tipo(c, t_valor)}, como los valores del diccionario", "usa otro nombre para la variable del bucle: ese ya guarda un valor de otro tipo")
         sino:
             ranura_valor = declarar(amb, segunda, t_valor)
     amb.bucles += 1
@@ -1973,7 +1973,7 @@ func c_asignar_campo(c: Comprobador, s: entero, amb: Ambito) -> entero:
     modulo = nombre_de_modulo(c, ar.a[destino], amb)
     si modulo != "":
         si no contiene(c.tipos.modulos[modulo], nombre) o no (tiene(c.globales, nombre) o tiene(c.const_valor, nombre)):
-            informar_en(c, "`{modulo}.{nombre}` no es una variable global", destino, "solo se pueden asignar las variables `global` de un módulo", "")
+            informar_en(c, "`{modulo}.{nombre}` no es una variable global", destino, "solo se pueden asignar las variables `global` de un módulo", "en el módulo, decláralo con `global {nombre} = ...` para poder cambiarlo desde fuera")
             devolver -1
         devolver c_sentencia(c, nodo(ar, Nodo.n_asignar, ar.ini[s], ar.fin[s], ar.b[destino], -1, valor, ar.b[s]), amb)
     ho = c_campo(c, ar.a[destino], ar.b[destino], amb)
@@ -2395,10 +2395,10 @@ func c_constante(c: Comprobador, k: entero):
     ar = c.ar
     nombre = texto_de_nodo(ar, ar.a[k])
     si es_integrado(c, nombre):
-        informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "")
+        informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_{nombre}`")
         devolver
     si tiene(c.const_valor, nombre) o estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0:
-        informar_en(c, "`{nombre}` ya está definido", ar.a[k], "nombre repetido", "")
+        informar_en(c, "`{nombre}` ya está definido", ar.a[k], "nombre repetido", "ese nombre ya está en uso: cambia el nombre de uno de los dos o borra el que sobra")
         devolver
     variable = no_constante(c, ar.c[k])
     si variable >= 0:
@@ -2453,9 +2453,9 @@ func c_global(c: Comprobador, k: entero, amb: Ambito) -> entero:
     nombre = texto_de_nodo(ar, ar.a[k])
     si es_integrado(c, nombre):
         # Se declara igualmente: así sus usos no dan, además, «la variable no está definida».
-        informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "")
+        informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_{nombre}`")
     si tiene(c.globales, nombre) o tiene(c.const_valor, nombre) o estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o tiene(c.firmas, nombre):
-        informar_en(c, "`{nombre}` ya está definido", ar.a[k], "nombre repetido", "")
+        informar_en(c, "`{nombre}` ya está definido", ar.a[k], "nombre repetido", "ese nombre ya está en uso: cambia el nombre de uno de los dos o borra el que sobra")
         devolver -1
     esperado = -1
     si ar.b[k] >= 0:
@@ -2520,10 +2520,10 @@ func c_tipos_propios(c: Comprobador, prog: Programa) -> lista[entero]:
     para e en prog.enumeraciones:
         nombre = texto_de_nodo(ar, ar.a[e])
         si es_integrado(c, nombre):
-            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "")
+            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_{nombre}`")
             continuar
         si enum_de(c, nombre) >= 0:
-            informar_en(c, "la enumeración `{nombre}` ya está definida", ar.a[e], "nombre repetido", "")
+            informar_en(c, "la enumeración `{nombre}` ya está definida", ar.a[e], "nombre repetido", "dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra")
             continuar
         l = ar.b[e]
         lleva_datos = falso
@@ -2537,7 +2537,7 @@ func c_tipos_propios(c: Comprobador, prog: Programa) -> lista[entero]:
         para k en rango(ar.listas[l] // 2):
             v = ar.listas[l + 1 + 2 * k]
             si contiene(variantes, texto_de_nodo(ar, v)):
-                informar_en(c, "la variante `{texto_de_nodo(ar, v)}` está repetida", v, "nombre repetido", "")
+                informar_en(c, "la variante `{texto_de_nodo(ar, v)}` está repetida", v, "nombre repetido", "cada variante necesita un nombre distinto: borra la repetida o cámbiale el nombre")
             sino:
                 agregar(variantes, texto_de_nodo(ar, v))
         t = tipo_nuevo(c.tipos, nombre)
@@ -2549,11 +2549,11 @@ func c_tipos_propios(c: Comprobador, prog: Programa) -> lista[entero]:
     para e en prog.estructuras:
         nombre = texto_de_nodo(ar, ar.a[e])
         si es_integrado(c, nombre):
-            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "")
+            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "ese nombre ya lo usa Rau: ponle otro, por ejemplo `mi_{nombre}`")
         sino si estr_de(c, nombre) >= 0:
-            informar_en(c, "la estructura `{nombre}` ya está definida", ar.a[e], "nombre repetido", "")
+            informar_en(c, "la estructura `{nombre}` ya está definida", ar.a[e], "nombre repetido", "dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra")
         sino si enum_de(c, nombre) >= 0:
-            informar_en(c, "`{nombre}` ya es el nombre de una enumeración", ar.a[e], "nombre repetido", "")
+            informar_en(c, "`{nombre}` ya es el nombre de una enumeración", ar.a[e], "nombre repetido", "cada nombre sirve para una sola cosa: elige otro para una de las dos")
         sino:
             t = tipo_nuevo(c.tipos, nombre)
             c.tipos.estr[t] = largo(c.estructuras)
@@ -2563,9 +2563,9 @@ func c_tipos_propios(c: Comprobador, prog: Programa) -> lista[entero]:
     para e en con_datos:
         nombre = texto_de_nodo(ar, ar.a[e])
         si enum_de(c, nombre) >= 0 o estr_de(c, nombre) >= largo(aceptadas):
-            informar_en(c, "la enumeración `{nombre}` ya está definida", ar.a[e], "nombre repetido", "")
+            informar_en(c, "la enumeración `{nombre}` ya está definida", ar.a[e], "nombre repetido", "dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra")
         sino si estr_de(c, nombre) >= 0:
-            informar_en(c, "`{nombre}` ya es el nombre de una estructura", ar.a[e], "nombre repetido", "")
+            informar_en(c, "`{nombre}` ya es el nombre de una estructura", ar.a[e], "nombre repetido", "cada nombre sirve para una sola cosa: elige otro para una de las dos")
         sino:
             t = tipo_nuevo(c.tipos, nombre)
             c.tipos.estr[t] = largo(c.estructuras)
@@ -2578,7 +2578,7 @@ func c_tipos_propios(c: Comprobador, prog: Programa) -> lista[entero]:
         para k en rango(l + 1, l + 1 + ar.listas[l]):
             p = ar.listas[k]
             si contiene(est.campos, ar.textos[ar.a[p]]):
-                informar_en(c, "el campo `{ar.textos[ar.a[p]]}` está repetido", p, "nombre repetido", "")
+                informar_en(c, "el campo `{ar.textos[ar.a[p]]}` está repetido", p, "nombre repetido", "cada campo necesita un nombre distinto: borra el repetido o cámbiale el nombre")
                 continuar
             t = tipo_anot(c, ar.b[p])
             agregar(est.campos, ar.textos[ar.a[p]])
@@ -2594,7 +2594,7 @@ func c_tipos_propios(c: Comprobador, prog: Programa) -> lista[entero]:
             v = ar.listas[l + 1 + 2 * k]
             nv = texto_de_nodo(ar, v)
             si contiene(est.variantes, nv):
-                informar_en(c, "la variante `{nv}` está repetida", v, "nombre repetido", "")
+                informar_en(c, "la variante `{nv}` está repetida", v, "nombre repetido", "cada variante necesita un nombre distinto: borra la repetida o cámbiale el nombre")
                 continuar
             usados = sin_nodos()
             vistos: lista[texto] = []
@@ -2603,7 +2603,7 @@ func c_tipos_propios(c: Comprobador, prog: Programa) -> lista[entero]:
                 d = ar.listas[j]
                 nd = ar.textos[ar.a[d]]
                 si contiene(vistos, nd):
-                    informar_en(c, "el dato `{nd}` está repetido", d, "nombre repetido", "")
+                    informar_en(c, "el dato `{nd}` está repetido", d, "nombre repetido", "cada dato de la variante necesita un nombre distinto")
                     continuar
                 agregar(vistos, nd)
                 t = tipo_anot(c, ar.b[d])
@@ -2675,12 +2675,12 @@ func comprobar(c: Comprobador, prog: Programa):
         nombre = texto_de_nodo(ar, ar.a[f])
         si tiene(c.integradas, nombre):
             si contiene(INTEGRADAS_FIJAS, " {nombre} ") o i >= largo(prog.funciones):
-                informar_en(c, "`{nombre}` es una función integrada", ar.a[f], "elige otro nombre", "")
+                informar_en(c, "`{nombre}` es una función integrada", ar.a[f], "elige otro nombre", "ese nombre está reservado: ponle otro, por ejemplo `mi_{nombre}`")
                 continuar
             c.propias[nombre] = verdadero
             agregar(c.avisos, Diagnostico(verdadero, "`{nombre}` también es una función integrada", ar.ini[ar.a[f]], ar.fin[ar.a[f]], "aquí se usa la del programa", "las llamadas a `{nombre}` de este programa usan esta función, no la integrada"))
         si estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o tiene(c.const_valor, nombre):
-            informar_en(c, "`{nombre}` ya es el nombre de una estructura, enumeración o constante", ar.a[f], "elige otro nombre", "")
+            informar_en(c, "`{nombre}` ya es el nombre de una estructura, enumeración o constante", ar.a[f], "elige otro nombre", "cada nombre sirve para una sola cosa: elige otro para una de las dos")
             continuar
         si tiene(c.firmas, nombre):
             informar_en(c, "la función `{nombre}` ya está definida", ar.a[f], "nombre repetido", "dos funciones no pueden llamarse igual: cambia el nombre de una o borra la que sobra")
