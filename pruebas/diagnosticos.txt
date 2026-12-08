@@ -3987,7 +3987,7 @@ error: no se puede usar `+` entre entero y texto
   |
 2 | x += "a"
   | ^^^^^^^^ tipos incompatibles
-  = ayuda: inserta el valor dentro del texto, por ejemplo: `"edad: {edad}"`
+  = ayuda: inserta el valor dentro del texto: `"{x}a"`
 1 error encontrado
 === caso 326
 x = 1
@@ -8854,7 +8854,7 @@ error: no se puede usar `+` entre decimal y texto
    |
 22 |         x += "a"
    |         ^^^^^^^^ tipos incompatibles
-   = ayuda: inserta el valor dentro del texto, por ejemplo: `"edad: {edad}"`
+   = ayuda: inserta el valor dentro del texto: `"{x}a"`
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:23:16
    |
@@ -11318,3 +11318,21 @@ aviso: el resultado de `raiz` no se usa
 4 | raiz(4.0)
   | ^^^^^^^^^ no se guarda ni se imprime
   = ayuda: guarda lo que devuelve (`resultado = raiz(...)`) o imprímelo
+=== caso 688
+x = 5
+imprimir("x vale " + x)
+imprimir(x + " cm")
+=== diagnostico
+error: no se puede usar `+` entre texto y entero
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir("x vale " + x)
+  |          ^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: inserta el valor dentro del texto: `"x vale {x}"`
+error: no se puede usar `+` entre entero y texto
+  --> target/pruebas_casos/caso.rau:3:10
+  |
+3 | imprimir(x + " cm")
+  |          ^^^^^^^^^ tipos incompatibles
+  = ayuda: inserta el valor dentro del texto: `"{x} cm"`
+2 errores encontrados

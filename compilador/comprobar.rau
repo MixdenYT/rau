@@ -1721,6 +1721,16 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
                     cero = ar.decimales[ar.a[der]] == 0.0
                 si cero:
                     agregar(c.avisos, Diagnostico(verdadero, "división entre cero", ar.ini[e], ar.fin[e], "el divisor es 0", "dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí"))
+            # `"x vale " + x` con `x` un número: la ayuda enseña esa misma línea ya arreglada.
+            si op == OP_SUMA y (ta == T_TEXTO) != (tb == T_TEXTO):
+                arreglo = ""
+                si ar.tipo[izq] == Nodo.n_texto y ar.tipo[der] == Nodo.n_var:
+                    arreglo = "{texto_de_nodo(ar, izq)}{{{texto_de_nodo(ar, der)}}}"
+                sino si ar.tipo[izq] == Nodo.n_var y ar.tipo[der] == Nodo.n_texto:
+                    arreglo = "{{{texto_de_nodo(ar, izq)}}}{texto_de_nodo(ar, der)}"
+                si arreglo != "" y no contiene(arreglo, "\"") y no contiene(arreglo, "\\") y no contiene(arreglo, "\n"):
+                    informar(c, "no se puede usar `+` entre {nombre_tipo(c, ta)} y {nombre_tipo(c, tb)}", ar.ini[e], ar.fin[e], "tipos incompatibles", "inserta el valor dentro del texto: `\"{arreglo}\"`")
+                    devolver c_error(c)
             devolver c_binaria(c, op, ha, ta, hb, tb, ar.ini[e], ar.fin[e])
         caso Nodo.n_lista:
             devolver c_lista_literal(c, e, amb, -1)
