@@ -440,7 +440,13 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
                         creada = verdadero
                     sino:
                         cambiada = c.ar.d[k]
-            si creada o cambiada < 0:
+                sino si (c.ar.tipo[k] == Nodo.n_para o c.ar.tipo[k] == Nodo.n_const) y texto_de_nodo(c.ar, c.ar.a[k]) == n:
+                    creada = verdadero
+                sino si c.ar.tipo[k] == Nodo.n_param y c.ar.textos[c.ar.a[k]] == n:
+                    creada = verdadero
+            si no creada y cambiada < 0:
+                nota = "`{n}` no recibe un valor en ningún sitio del programa: dáselo antes de usarla (por ejemplo `{n} = 0`) o revisa que el nombre esté bien escrito"
+            sino si creada o cambiada < 0:
                 nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
             sino:
                 nota = "a `{n}` le falta su primer valor: dáselo antes de usarla (por ejemplo `{n} = 0`); `{n} {signo_de_operador(cambiada)}= ...` cambia una variable que ya existe"

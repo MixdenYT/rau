@@ -6819,7 +6819,7 @@ error: la variable `b` no está definida
   |
 7 |     imprimir(b)
   |              ^ nombre desconocido
-  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+  = ayuda: `b` no recibe un valor en ningún sitio del programa: dáselo antes de usarla (por ejemplo `b = 0`) o revisa que el nombre esté bien escrito
 error: la variable global `a` ya existe
   --> target/pruebas_casos/caso.rau:2:4
   |
@@ -8763,7 +8763,7 @@ error: la variable `q` no está definida
    |
 22 |         yo.volar(q)
    |                  ^ nombre desconocido
-   = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+   = ayuda: `q` no recibe un valor en ningún sitio del programa: dáselo antes de usarla (por ejemplo `q = 0`) o revisa que el nombre esté bien escrito
 error: el tipo `Nodo` no tiene el método `volar`
   --> target/pruebas_casos/caso.rau:22:12
    |
@@ -9202,7 +9202,7 @@ error: la variable `q` no está definida
    |
 26 |     u = q
    |         ^ nombre desconocido
-   = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+   = ayuda: `q` no recibe un valor en ningún sitio del programa: dáselo antes de usarla (por ejemplo `q = 0`) o revisa que el nombre esté bien escrito
 6 errores encontrados
 === caso 544
 externa tipo Nodo
@@ -9495,7 +9495,7 @@ error: la variable `b` no está definida
   |
 4 |     imprimir(b)
   |              ^ nombre desconocido
-  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+  = ayuda: `b` no recibe un valor en ningún sitio del programa: dáselo antes de usarla (por ejemplo `b = 0`) o revisa que el nombre esté bien escrito
 error: `romper` fuera de un bucle
   --> target/pruebas_casos/caso.rau:7:5
   |
@@ -11053,5 +11053,31 @@ error: la variable `total` no está definida
   |
 3 |     total += n
   |     ^^^^^ nombre desconocido
+  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+1 error encontrado
+=== caso 669
+func f(n: entero) -> entero:
+    devolver resultado
+imprimir(f(2))
+=== diagnostico
+error: la variable `resultado` no está definida
+  --> target/pruebas_casos/caso.rau:2:14
+  |
+2 |     devolver resultado
+  |              ^^^^^^^^^ nombre desconocido
+  = ayuda: `resultado` no recibe un valor en ningún sitio del programa: dáselo antes de usarla (por ejemplo `resultado = 0`) o revisa que el nombre esté bien escrito
+1 error encontrado
+=== caso 670
+para contador en rango(3):
+    pasar
+func f():
+    imprimir(contador)
+f()
+=== diagnostico
+error: la variable `contador` no está definida
+  --> target/pruebas_casos/caso.rau:4:14
+  |
+4 |     imprimir(contador)
+  |              ^^^^^^^^ nombre desconocido
   = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
 1 error encontrado
