@@ -22,6 +22,8 @@ estructura Firma:
     indice: entero
     params: lista[entero]
     retorno: entero
+    # Los nombres de los parámetros (vacío si no se conocen): para decir cómo se llama la función.
+    nombres: lista[texto]
 
 # Una función de la biblioteca que recibe y devuelve tipos fijos.
 estructura FirmaLib:
@@ -996,8 +998,11 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
         nota = "`{nombre}` no recibe nada: se llama `{nombre}()`"
         si largo(firma.params) > 0:
             tipos: lista[texto] = []
-            para t en firma.params:
-                agregar(tipos, nombre_tipo(c, t))
+            para k en rango(largo(firma.params)):
+                si k < largo(firma.nombres):
+                    agregar(tipos, "{firma.nombres[k]}: {nombre_tipo(c, firma.params[k])}")
+                sino:
+                    agregar(tipos, nombre_tipo(c, firma.params[k]))
             nota = "se llama así: `{nombre}({unir(tipos, ", ")})`"
         informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params), "argumento")}, pero recibe {n_args}", e, "número de argumentos incorrecto", nota)
         devolver c_error(c)
@@ -2654,11 +2659,11 @@ func comprobar(c: Comprobador, prog: Programa):
             ext = c.juego.cuerpos[f]
             si ext == -2:
                 c.juego.esperar = i
-                c.firmas["esperar"] = Firma(i, [T_DECIMAL], T_NADA)
+                c.firmas["esperar"] = Firma(i, [T_DECIMAL], T_NADA, ["segundos"])
             sino:
                 ar.a[ar.a[f]] = texto_en(ar, c.juego.lista[ext].nombre)
                 c.juego.lista[ext].implementada = i
-                c.firmas[c.juego.lista[ext].nombre] = Firma(i, c.juego.lista[ext].params, c.juego.lista[ext].retorno)
+                c.firmas[c.juego.lista[ext].nombre] = Firma(i, c.juego.lista[ext].params, c.juego.lista[ext].retorno, [])
             continuar
         nombre = texto_de_nodo(ar, ar.a[f])
         si tiene(c.integradas, nombre):
@@ -2675,8 +2680,10 @@ func comprobar(c: Comprobador, prog: Programa):
             continuar
         params = ar.b[f]
         tipos_params = sin_nodos()
+        nombres_params: lista[texto] = []
         para k en rango(params + 1, params + 1 + ar.listas[params]):
             agregar(tipos_params, tipo_anot(c, ar.b[ar.listas[k]]))
+            agregar(nombres_params, texto_de_nodo(ar, ar.listas[k]))
         retorno = T_NADA
         si ar.c[f] >= 0:
             retorno = tipo_anot(c, ar.c[f])
@@ -2684,7 +2691,7 @@ func comprobar(c: Comprobador, prog: Programa):
         si estr_de(c, duenos[i]) >= 0 y (largo(tipos_params) == 0 o tipos_params[0] != c.estructuras[estr_de(c, duenos[i])].tipo):
             informar_en(c, "el método `{nombre}` debe recibir el objeto como primer parámetro", ar.a[f], "falta `este`", "escríbelo así: `func nombre(este, ...)`")
             continuar
-        c.firmas[nombre] = Firma(i, tipos_params, retorno)
+        c.firmas[nombre] = Firma(i, tipos_params, retorno, nombres_params)
     # Constructores propios: si una estructura tiene un método `crear`, `Nombre(...)` llama a una función que
     # crea el objeto con los campos a su valor inicial y le aplica `crear`.
     ctor_nombres: lista[texto] = []

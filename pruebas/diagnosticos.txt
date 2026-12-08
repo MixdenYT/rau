@@ -3428,7 +3428,7 @@ error: `f` espera 1 argumento, pero recibe 0
   |
 4 | f()
   | ^^^ número de argumentos incorrecto
-  = ayuda: se llama así: `f(entero)`
+  = ayuda: se llama así: `f(a: entero)`
 1 error encontrado
 === caso 279
 func f(a: entero):
@@ -3441,7 +3441,7 @@ error: `f` espera 1 argumento, pero recibe 2
   |
 4 | f(1, 2)
   | ^^^^^^^ número de argumentos incorrecto
-  = ayuda: se llama así: `f(entero)`
+  = ayuda: se llama así: `f(a: entero)`
 1 error encontrado
 === caso 280
 func f(a: entero, b: texto):
