@@ -315,6 +315,10 @@ estructura Nativo:
     dir_ctx: entero
     # Los cuerpos fríos apartados de la función que se está traduciendo (ver `Frias`).
     frias: Frias
+    # Las funciones ya traducidas que empiezan por una salida temprana (`si n < 2: devolver n`), para hacerla en el
+    # sitio de cada llamada (ver `llamada_con_salida`): [el salto si no se cumple, qué parámetro, con qué constante, 1
+    # si devuelve un parámetro o 0 si una constante, cuál, 1 si mira la profundidad, dónde empieza el cuerpo].
+    pronto: diccionario[entero, lista[entero]]
 
 # Lo que hay abierto mientras se traduce una función: de cada bloque, qué es (2 bloque, 3 bucle, 4 `si`), cuánto
 # había en la pila al entrar, cuántos valores deja, dónde empieza (un bucle), dónde está el salto de su condición
@@ -2395,8 +2399,11 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
             x_sse_marco(c, 242, 17, r, d_local(t, t.xmm_local[r]))
         sino si t.xmm_local[r] >= 0:
             soltar_xmm_local(t, t.xmm_local[r])
-    alinear_salto(c, 5)
-    llamar(t.nat, a)
+    si tiene(t.nat.pronto, a):
+        llamada_con_salida(t, a)
+    sino:
+        alinear_salto(c, 5)
+        llamar(t.nat, a)
     para x en rango(16):
         si t.xmm_local[x] >= 0:
             x_sse_marco(c, 242, 16, x, d_local(t, t.xmm_local[x]))
@@ -2405,6 +2412,41 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
     si n_res > 0:
         t.reg_de[0] = DE_PILA
         empujar(t, EN_REG, 0)
+
+# La llamada a una función que empieza por una salida temprana (`si n < 2: devolver n`: ver `salida_temprana`), con
+# los argumentos ya en sus registros: la salida se mira aquí, y si se cumple no hace falta llamar (en una función
+# recursiva, la mitad de las llamadas o más son así). Si no, se llama a su cuerpo, pasada la salida.
+#     cmp parámetro, constante; j(no) llamar; [cmp r9, 10000; jge llamar;] mov rax, …; jmp fin; llamar: call cuerpo; fin:
+func llamada_con_salida(t: Traduccion, a: entero):
+    c = t.c
+    p = t.nat.pronto[a]
+    ini = largo(c)
+    x_ri(c, 1, 7, registros_argumentos()[p[1]], p[2])
+    alinear_par(c, ini, 2)
+    c += [p[0], 0]
+    a_llamar = largo(c) - 1
+    a_llamar_2 = -1
+    si p[5] == 1:
+        ini = largo(c)
+        c += [73, 129, 249, 16, 39, 0, 0]
+        alinear_par(c, ini, 2)
+        c += [125, 0]
+        a_llamar_2 = largo(c) - 1
+    si p[3] == 1:
+        x_rr(c, 1, 139, 0, registros_argumentos()[p[4]])
+    sino:
+        c += [72, 199, 192]
+        n32(c, p[4])
+    alinear_salto(c, 2)
+    c += [235, 0]
+    a_fin = largo(c) - 1
+    alinear_salto(c, 5)
+    c[a_llamar] = largo(c) - a_llamar - 1
+    si a_llamar_2 >= 0:
+        c[a_llamar_2] = largo(c) - a_llamar_2 - 1
+    agregar(c, 232)
+    n32(c, p[6] - largo(c) - 4)
+    c[a_fin] = largo(c) - a_fin - 1
 
 # Antes de llamar a algo: las temporales que de momento son una variable que vive en r10 o r11 (`alias_de`) dejan de
 # serlo y pasan a su propio sitio. La llamada cambia esos registros, y la temporal puede leerse después aunque la
@@ -8874,6 +8916,8 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             relleno(c, 32 - largo(c) % 32)
             nat.dir_funcion[m.numero * MODULO + largo(m.imp_tipo) + i] = largo(c)
         c += lista_c
+        si np == np_reg:
+            nat.pronto[m.numero * MODULO + largo(m.imp_tipo) + i] = [lista_c[a_normal_2 - 1], pronto[1], pronto[2], pronto[3], pronto[4], entero(t.con_profundidad), largo(c)]
     # push rbp; mov rbp, rsp; push (cada registro fijo); sub rsp, (lo que ocupen las variables y los huecos: se sabe
     # al final)
     c += [85, 72, 137, 229]
@@ -10176,7 +10220,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
     si no windows y sin_bibliotecas(prog) != "":
         agregar(errores, sin_bibliotecas(prog))
         devolver sin_bytes()
-    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1, -1, -1, frias_nuevas())
+    nat = Nativo([], rt, {}, [], [], errores, [9223372036854775807, 9223372036854775807, -9223372036854775807 - 1, -9223372036854775807 - 1], {}, [], [], {}, {}, {}, windows, [], [], [], [], [], -1, -1, -1, frias_nuevas(), {})
     # Las que llaman el arranque (aquí abajo) y el código del sistema (`rau_wasm_reservar`) siguen con la pila.
     para nombre en ["rau_wasm_ctx", "rau_wasm_mensaje", "rau_wasm_mensaje_puntero", "rau_wasm_reservar", "rau_wasm_vivos"]:
         si tiene(rt.exportadas, nombre):
