@@ -155,7 +155,14 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "en Rau, `||` se escribe `o`"
     si empieza(mensaje, "carácter inesperado `!`"):
         devolver "en Rau, `!` se escribe `no` (y «distinto de» es `!=`)"
+    si empieza(mensaje, "carácter inesperado `?`"):
+        devolver "Rau no tiene `condición ? a : b`: usa un bloque `si condición:` y, debajo, `sino:`"
+    si empieza(mensaje, "se esperaba `:` entre la clave y el valor"):
+        devolver "entre llaves va un diccionario, `{{clave: valor}}`; Rau no tiene conjuntos: para varios valores usa una lista, `[1, 2]`"
     si empieza(mensaje, "se esperaba una expresión"):
+        # `lista[] = valor`
+        si ini >= 1 y ini < largo(cs) y cs[ini - 1] == 91 y cs[ini] == 93:
+            devolver "para añadir al final de una lista se usa `agregar(lista, valor)`"
         si ini >= 1 y cs[ini - 1] == 43 y ini < largo(cs) y cs[ini] == 43:
             devolver "para sumar 1 a una variable se escribe `x += 1`"
         si ini >= 2 y cs[ini - 1] == 45 y cs[ini - 2] == 45:
@@ -183,6 +190,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     si sin_equivalente(primera) != "":
         devolver sin_equivalente(primera)
     trozo = texto_de_bytes(cs, ini, fin)
+    si trozo == "is":
+        devolver "en Rau se compara con `==` (y «distinto de» es `!=`)"
     # La palabra que hay justo antes del error, y si entre ella y el error hay un salto de línea.
     atras = ini
     mientras atras > 0 y cs[atras - 1] == 32:
@@ -197,6 +206,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         para k en rango(linea, ini - 1):
             si cs[k] == 47 y cs[k + 1] == 47:
                 devolver "en Rau `//` es la división entera; si querías un comentario, empiezan con `#`"
+        si anterior == "f" y ini < largo(cs) y cs[ini] == 34:
+            devolver "en Rau no hace falta la `f` delante: cualquier texto admite valores entre llaves, `\"hola {{nombre}}\"`"
+        si trozo == "como" o trozo == "as":
+            devolver "para convertir un valor se usan `entero(x)`, `decimal(x)` o `texto(x)`"
         si anterior == "new":
             devolver "en Rau no hace falta `new`: una estructura se crea con su nombre, `Punto(1, 2)`"
         si anterior == "lambda":

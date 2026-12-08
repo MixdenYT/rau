@@ -1722,6 +1722,7 @@ error: se esperaba `:` entre la clave y el valor, pero se encontró `}`
   |
 1 | x = {1: 2, 3}
   |             ^ aquí se esperaba `:` entre la clave y el valor
+  = ayuda: entre llaves va un diccionario, `{clave: valor}`; Rau no tiene conjuntos: para varios valores usa una lista, `[1, 2]`
 === caso 141
 x = {1 2}
 === diagnostico
@@ -1730,6 +1731,7 @@ error: se esperaba `:` entre la clave y el valor, pero se encontró `2`
   |
 1 | x = {1 2}
   |        ^ aquí se esperaba `:` entre la clave y el valor
+  = ayuda: entre llaves va un diccionario, `{clave: valor}`; Rau no tiene conjuntos: para varios valores usa una lista, `[1, 2]`
 === caso 142
 x = {1: 2
 === diagnostico
@@ -10654,3 +10656,71 @@ error: se esperaba el final de la línea, pero se encontró `comentario`
 1 | x = 1 // un comentario largo
   |             ^^^^^^^^^^ aquí se esperaba el final de la línea
   = ayuda: en Rau `//` es la división entera; si querías un comentario, empiezan con `#`
+=== caso 634
+x = {1, 2}
+=== diagnostico
+error: se esperaba `:` entre la clave y el valor, pero se encontró `,`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | x = {1, 2}
+  |       ^ aquí se esperaba `:` entre la clave y el valor
+  = ayuda: entre llaves va un diccionario, `{clave: valor}`; Rau no tiene conjuntos: para varios valores usa una lista, `[1, 2]`
+=== caso 635
+x = f"hola {1}"
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró un texto
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | x = f"hola {1}"
+  |      ^^^^^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: en Rau no hace falta la `f` delante: cualquier texto admite valores entre llaves, `"hola {nombre}"`
+=== caso 636
+x = "3"
+y1 = x como entero
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `como`
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 | y1 = x como entero
+  |        ^^^^ aquí se esperaba el final de la línea
+  = ayuda: para convertir un valor se usan `entero(x)`, `decimal(x)` o `texto(x)`
+=== caso 637
+x = 1
+si x is 1:
+    imprimir(1)
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `is`
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 | si x is 1:
+  |      ^^ aquí se esperaba `:` antes del bloque
+  = ayuda: en Rau se compara con `==` (y «distinto de» es `!=`)
+=== caso 638
+x = 10
+imprimir(x > 5 ? 1 : 2)
+=== diagnostico
+error: carácter inesperado `?`
+  --> target/pruebas_casos/caso.rau:2:16
+  |
+2 | imprimir(x > 5 ? 1 : 2)
+  |                ^ Rau no reconoce este símbolo
+  = ayuda: Rau no tiene `condición ? a : b`: usa un bloque `si condición:` y, debajo, `sino:`
+=== caso 639
+x = [1,2]
+x[] = 3
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `]`
+  --> target/pruebas_casos/caso.rau:2:3
+  |
+2 | x[] = 3
+  |   ^ aquí falta un valor
+  = ayuda: para añadir al final de una lista se usa `agregar(lista, valor)`
+=== caso 640
+x = 3 as entero
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `as`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | x = 3 as entero
+  |       ^^ aquí se esperaba el final de la línea
+  = ayuda: para convertir un valor se usan `entero(x)`, `decimal(x)` o `texto(x)`
