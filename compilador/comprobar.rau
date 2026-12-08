@@ -1403,7 +1403,10 @@ func c_campo(c: Comprobador, obj: entero, nombre_n: entero, amb: Ambito) -> ente
     si c.tipos.estr[to] < 0:
         nota_campo = nota_de_miembro_de(nombre_del_valor(c.ar, obj), texto_de_nodo(c.ar, nombre_n))
         si c.tipos.clave[to] == T_TEXTO y funcion_de_miembro(texto_de_nodo(c.ar, nombre_n)) == "":
-            nota_campo = "el valor de una clave se lee con corchetes: `diccionario[\"{texto_de_nodo(c.ar, nombre_n)}\"]`"
+            dic_nota = nombre_del_valor(c.ar, obj)
+            si dic_nota == "valor":
+                dic_nota = "diccionario"
+            nota_campo = "el valor de una clave se lee con corchetes: `{dic_nota}[\"{texto_de_nodo(c.ar, nombre_n)}\"]`"
         sino si c.tipos.enu[to] >= 0:
             nota_campo = "para saber cuál de sus valores es, se compara: `valor == {nombre_tipo(c, to)}.{texto_de_nodo(c.ar, nombre_n)}`"
         sino si funcion_de_miembro(texto_de_nodo(c.ar, nombre_n)) == "":

@@ -9724,7 +9724,7 @@ error: solo las estructuras tienen campos, y esto es diccionario[texto, entero]
   |
 2 | imprimir(d.a)
   |          ^ no tiene campos
-  = ayuda: el valor de una clave se lee con corchetes: `diccionario["a"]`
+  = ayuda: el valor de una clave se lee con corchetes: `d["a"]`
 1 error encontrado
 === caso 555
 imprimir "hola"
@@ -11354,3 +11354,14 @@ error: solo las estructuras tienen campos, y esto es lista[entero]
   |          ^^ no tiene campos
   = ayuda: en Rau se escribe `largo(xs)` en vez de `xs.largo`
 2 errores encontrados
+=== caso 690
+d = {"a": 1}
+d.a = 2
+=== diagnostico
+error: solo las estructuras tienen campos, y esto es diccionario[texto, entero]
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | d.a = 2
+  | ^ no tiene campos
+  = ayuda: el valor de una clave se lee con corchetes: `d["a"]`
+1 error encontrado
