@@ -3394,21 +3394,25 @@ error: `retrollamada` necesita el nombre de una función del programa
   |
 9 | retrollamada(x)
   |              ^ esto no es una función
+  = ayuda: pasa solo el nombre de la función, sin paréntesis: `retrollamada(mi_funcion)`
 error: `retrollamada` necesita el nombre de una función del programa
   --> target/pruebas_casos/caso.rau:10:14
    |
 10 | retrollamada(1)
    |              ^ esto no es una función
+   = ayuda: pasa solo el nombre de la función, sin paréntesis: `retrollamada(mi_funcion)`
 error: `retrollamada` espera 1 argumento (una función), pero recibe 0
   --> target/pruebas_casos/caso.rau:11:1
    |
 11 | retrollamada()
    | ^^^^^^^^^^^^^^ número de argumentos incorrecto
+   = ayuda: se llama así: `retrollamada(mi_funcion)`
 error: `retrollamada` necesita el nombre de una función del programa
   --> target/pruebas_casos/caso.rau:12:14
    |
 12 | retrollamada(imprimir)
    |              ^^^^^^^^ esto no es una función
+   = ayuda: pasa solo el nombre de la función, sin paréntesis: `retrollamada(mi_funcion)`
 6 errores encontrados
 === caso 275
 g()
@@ -8513,6 +8517,7 @@ error: `yo` no se puede cambiar
    |
 21 |         yo = yo
    |         ^^ es el objeto del anfitrión de esta clase
+   = ayuda: guarda el valor en otra variable
 1 error encontrado
 === caso 531
 externa tipo Nodo
@@ -8671,11 +8676,13 @@ error: la propiedad `Nodo.x` ya está declarada
    |
 20 | externa propiedad Nodo.x: entero
    |                   ^^^^^^ declaración repetida
+   = ayuda: bórrala: basta con declararla una vez
 error: el evento `empieza` ya está declarado
   --> target/pruebas_casos/caso.rau:21:16
    |
 21 | externa evento empieza()
    |                ^^^^^^^ declaración repetida
+   = ayuda: bórralo: basta con declararlo una vez
 error: `Cosa` no es un tipo externo
   --> target/pruebas_casos/caso.rau:22:14
    |
@@ -8687,6 +8694,7 @@ error: `imprimir` es una función integrada
    |
 23 | externa func imprimir(a: entero)
    |              ^^^^^^^^ elige otro nombre
+   = ayuda: ese nombre ya lo usa Rau: ponle otro
 error: un método externo recibe primero `este`
   --> target/pruebas_casos/caso.rau:24:14
    |
@@ -9023,11 +9031,13 @@ error: el tipo `Nodo` ya está definido
    |
 19 | externa tipo Nodo
    |              ^^^^ nombre repetido
+   = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 error: `lista` es un nombre integrado
   --> target/pruebas_casos/caso.rau:20:14
    |
 20 | externa tipo lista
    |              ^^^^^ elige otro nombre
+   = ayuda: ese nombre ya lo usa Rau: ponle otro
 error: `C` no es un tipo externo
   --> target/pruebas_casos/caso.rau:21:25
    |
@@ -9039,11 +9049,13 @@ error: el tipo `D` se extiende a sí mismo
    |
 22 | externa tipo D extiende E
    |                         ^ ciclo de tipos
+   = ayuda: un tipo solo puede extender a otro distinto, y sin dar la vuelta hasta él
 error: el tipo `F` se extiende a sí mismo
   --> target/pruebas_casos/caso.rau:24:25
    |
 24 | externa tipo F extiende F
    |                         ^ ciclo de tipos
+   = ayuda: un tipo solo puede extender a otro distinto, y sin dar la vuelta hasta él
 5 errores encontrados
 === caso 542
 externa tipo Nodo
@@ -9088,26 +9100,31 @@ error: el tipo `Color` ya está definido
    |
 22 | externa tipo Color
    |              ^^^^^ nombre repetido
+   = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 error: `P` ya es el nombre de otro tipo
   --> target/pruebas_casos/caso.rau:26:7
    |
 26 | clase P extiende Nodo:
    |       ^ nombre repetido
+   = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 error: `Color` ya es el nombre de otro tipo
   --> target/pruebas_casos/caso.rau:29:7
    |
 29 | clase Color extiende Nodo:
    |       ^^^^^ nombre repetido
+   = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 error: `Nodo` ya es el nombre de otro tipo
   --> target/pruebas_casos/caso.rau:32:7
    |
 32 | clase Nodo:
    |       ^^^^ nombre repetido
+   = ayuda: dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra
 error: `texto` es un nombre integrado
   --> target/pruebas_casos/caso.rau:35:7
    |
 35 | clase texto:
    |       ^^^^^ elige otro nombre
+   = ayuda: ese nombre ya lo usa Rau: ponle otro
 5 errores encontrados
 === caso 543
 externa tipo Nodo
@@ -9142,11 +9159,13 @@ error: el campo `v` está repetido
    |
 21 |     v = 2
    |     ^ nombre repetido
+   = ayuda: cada campo necesita un nombre distinto: borra el repetido o cámbiale el nombre
 error: el campo `yo` está repetido
   --> target/pruebas_casos/caso.rau:22:5
    |
 22 |     yo = 3
    |     ^^ nombre repetido
+   = ayuda: cada campo necesita un nombre distinto: borra el repetido o cámbiale el nombre
 error: tipo desconocido `cosa`
   --> target/pruebas_casos/caso.rau:23:8
    |
@@ -9164,6 +9183,7 @@ error: un campo no puede guardar `nada`
    |
 25 |     n = imprimir()
    |         ^^^^^^^^^^ esta expresión no da ningún valor
+   = ayuda: dale un valor inicial, por ejemplo `0`
 error: la variable `q` no está definida
   --> target/pruebas_casos/caso.rau:26:9
    |
@@ -9231,6 +9251,7 @@ error: el dato `n` está repetido
    |
 29 |     cuando cuenta(n, n):
    |                      ^ nombre repetido
+   = ayuda: cada dato necesita un nombre distinto
 error: en un `cuando` van nombres para los datos del evento (o un literal el primero)
   --> target/pruebas_casos/caso.rau:32:22
    |
@@ -9550,6 +9571,7 @@ error: `Nodo.mover` ya tiene cuerpo
    |
 23 | externa func Nodo.mover(este, vx: decimal, vy: decimal):
    |              ^^^^^^^^^^ cuerpo repetido
+   = ayuda: deja un solo cuerpo para la función
 error: `Cosa.m` no es un método de un tipo externo
   --> target/pruebas_casos/caso.rau:25:14
    |
@@ -9609,11 +9631,13 @@ error: `avisar` necesita un objeto de una clase de script
    |
 38 |     avisar(1, "empieza")
    |            ^ esto es entero
+   = ayuda: se llama así: `avisar(objeto, "evento", datos...)`
 error: el evento `salta` no existe
   --> target/pruebas_casos/caso.rau:39:15
    |
 39 |     avisar(a, "salta")
    |               ^^^^^^^ evento desconocido
+   = ayuda: los eventos declarados son: empieza, toca
 error: el evento `toca` da 1 dato, pero `avisar` recibe 0
   --> target/pruebas_casos/caso.rau:40:5
    |

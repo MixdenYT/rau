@@ -122,10 +122,10 @@ func registrar_tipos_externos(c: Comprobador, prog: Programa):
             continuar
         nombre = texto_de_nodo(ar, ar.a[e])
         si es_integrado(c, nombre):
-            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "")
+            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[e], "elige otro nombre", "ese nombre ya lo usa Rau: ponle otro")
             continuar
         si ext_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0:
-            informar_en(c, "el tipo `{nombre}` ya está definido", ar.a[e], "nombre repetido", "")
+            informar_en(c, "el tipo `{nombre}` ya está definido", ar.a[e], "nombre repetido", "dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra")
             continuar
         t = tipo_nuevo(c.tipos, nombre)
         c.tipos.base[t] = -2
@@ -147,7 +147,7 @@ func registrar_tipos_externos(c: Comprobador, prog: Programa):
         actual = ext_de(c, base)
         mientras actual >= 0:
             si contiene(visto, c.tipos.nombre[actual]):
-                informar_en(c, "el tipo `{nombre}` se extiende a sí mismo", ar.c[e], "ciclo de tipos", "")
+                informar_en(c, "el tipo `{nombre}` se extiende a sí mismo", ar.c[e], "ciclo de tipos", "un tipo solo puede extender a otro distinto, y sin dar la vuelta hasta él")
                 si ext_de(c, nombre) >= 0:
                     c.tipos.base[ext_de(c, nombre)] = -2
                 romper
@@ -196,7 +196,7 @@ func registrar_externas(c: Comprobador, prog: Programa):
                     informar_en(c, "`{dueno}` no es un tipo externo", ar.a[e], "tipo desconocido", "declara antes el tipo: `externa tipo {dueno}`")
                     continuar
             sino si tiene(c.integradas, nombre):
-                informar_en(c, "`{nombre}` es una función integrada", ar.a[e], "elige otro nombre", "")
+                informar_en(c, "`{nombre}` es una función integrada", ar.a[e], "elige otro nombre", "ese nombre ya lo usa Rau: ponle otro")
                 continuar
             params = ar.c[e]
             tipos_params = sin_nodos()
@@ -236,7 +236,7 @@ func registrar_externas(c: Comprobador, prog: Programa):
                 informar_en(c, "`{dueno}` no es un tipo externo", ar.a[e], "tipo desconocido", "")
                 continuar
             si tiene(j.prop_leer, nombre):
-                informar_en(c, "la propiedad `{nombre}` ya está declarada", ar.a[e], "declaración repetida", "")
+                informar_en(c, "la propiedad `{nombre}` ya está declarada", ar.a[e], "declaración repetida", "bórrala: basta con declararla una vez")
                 continuar
             tipo = tipo_anot(c, ar.c[e])
             j.prop_leer[nombre] = largo(j.lista)
@@ -245,7 +245,7 @@ func registrar_externas(c: Comprobador, prog: Programa):
             agregar(j.lista, ExternaH(nombre + "=", [ext_de(c, dueno), tipo], T_NADA, "", ["", "", ""], -1))
         sino si ar.b[e] == EXT_EVENTO:
             si tiene(j.eventos, nombre):
-                informar_en(c, "el evento `{nombre}` ya está declarado", ar.a[e], "declaración repetida", "")
+                informar_en(c, "el evento `{nombre}` ya está declarado", ar.a[e], "declaración repetida", "bórralo: basta con declararlo una vez")
                 continuar
             params = ar.c[e]
             tipos_params = sin_nodos()
@@ -309,7 +309,7 @@ func registrar_cuerpos(c: Comprobador, prog: Programa):
             informar_en(c, "el cuerpo de `{nombre}` no tiene los tipos de su declaración", ar.a[e], "tipos distintos", "los parámetros y el resultado son los de la declaración sin cuerpo")
             continuar
         si tiene(hechas, i):
-            informar_en(c, "`{nombre}` ya tiene cuerpo", ar.a[e], "cuerpo repetido", "")
+            informar_en(c, "`{nombre}` ya tiene cuerpo", ar.a[e], "cuerpo repetido", "deja un solo cuerpo para la función")
             continuar
         hechas[i] = verdadero
         j.cuerpos[ar.c[ar.a[e]]] = i
@@ -339,14 +339,14 @@ func c_retrollamada(c: Comprobador, e: entero) -> entero:
     args = ar.b[e]
     n_args = ar.listas[args]
     si n_args != 1:
-        informar_en(c, "`retrollamada` espera 1 argumento (una función), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`retrollamada` espera 1 argumento (una función), pero recibe {n_args}", e, "número de argumentos incorrecto", "se llama así: `retrollamada(mi_funcion)`")
         devolver c_error(c)
     a = ar.listas[args + 1]
     nombre = ""
     si ar.tipo[a] == Nodo.n_var:
         nombre = ar.textos[ar.a[a]]
     si nombre == "" o no tiene(c.firmas, nombre):
-        informar_en(c, "`retrollamada` necesita el nombre de una función del programa", a, "esto no es una función", "")
+        informar_en(c, "`retrollamada` necesita el nombre de una función del programa", a, "esto no es una función", "pasa solo el nombre de la función, sin paréntesis: `retrollamada(mi_funcion)`")
         devolver c_error(c)
     firma = c.firmas[nombre]
     si no de_la_maquina(firma.params + [firma.retorno]):
@@ -504,7 +504,7 @@ func asignar_de_clase(c: Comprobador, nombre_n: entero, valor: entero, amb: Ambi
     est = c.estructuras[estr_de(c, j.actual)]
     i = posicion_de(est.campos, nombre)
     si i == 0:
-        informar_en(c, "`yo` no se puede cambiar", nombre_n, "es el objeto del anfitrión de esta clase", "")
+        informar_en(c, "`yo` no se puede cambiar", nombre_n, "es el objeto del anfitrión de esta clase", "guarda el valor en otra variable")
         devolver -1
     si i > 0:
         tc = est.tipos[i]
@@ -530,10 +530,10 @@ func registrar_clases(c: Comprobador, prog: Programa):
     para k en prog.clases:
         nombre = texto_de_nodo(ar, ar.a[k])
         si es_integrado(c, nombre):
-            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "")
+            informar_en(c, "`{nombre}` es un nombre integrado", ar.a[k], "elige otro nombre", "ese nombre ya lo usa Rau: ponle otro")
             continuar
         si estr_de(c, nombre) >= 0 o enum_de(c, nombre) >= 0 o ext_de(c, nombre) >= 0:
-            informar_en(c, "`{nombre}` ya es el nombre de otro tipo", ar.a[k], "nombre repetido", "")
+            informar_en(c, "`{nombre}` ya es el nombre de otro tipo", ar.a[k], "nombre repetido", "dos tipos no pueden llamarse igual: cambia el nombre de uno o borra el que sobra")
             continuar
         base = -1
         si ar.b[k] >= 0:
@@ -585,7 +585,7 @@ func c_cuando(c: Comprobador, nombre: texto, t_clase: entero, ev: entero, numero
             n = ar.textos[ar.a[p]]
             si n != "_":
                 si tiene(amb.locales, n):
-                    informar_en(c, "el dato `{n}` está repetido", p, "nombre repetido", "")
+                    informar_en(c, "el dato `{n}` está repetido", p, "nombre repetido", "cada dato necesita un nombre distinto")
                 agregar(cuerpo, hn(c.h, H.h_asignar, declarar(amb, n, datos[i]), dato, 0, 0))
         sino si literal y i == 0:
             # `cuando se_pulsa("saltar"):` solo con ese valor.
@@ -637,7 +637,7 @@ func c_clases(c: Comprobador, prog: Programa, base: entero) -> lista[FuncionH]:
             campo = ar.listas[m]
             n = ar.textos[ar.a[campo]]
             si contiene(est.campos, n):
-                informar_en(c, "el campo `{n}` está repetido", campo, "nombre repetido", "")
+                informar_en(c, "el campo `{n}` está repetido", campo, "nombre repetido", "cada campo necesita un nombre distinto: borra el repetido o cámbiale el nombre")
                 continuar
             esperado = -1
             si ar.c[campo] >= 0:
@@ -650,7 +650,7 @@ func c_clases(c: Comprobador, prog: Programa, base: entero) -> lista[FuncionH]:
                 tipos_incompatibles(c, c.t, t_campo, ar.d[campo], "el campo `{n}` es de tipo {nombre_tipo(c, t_campo)}")
             valor = ajustar(c, valor, c.t, t_campo)
             si t_campo == T_NADA:
-                informar_en(c, "un campo no puede guardar `nada`", ar.d[campo], "esta expresión no da ningún valor", "")
+                informar_en(c, "un campo no puede guardar `nada`", ar.d[campo], "esta expresión no da ningún valor", "dale un valor inicial, por ejemplo `0`")
             si ar.b[campo] == 1 y t_campo != T_ERROR y (t_campo < T_ENTERO o t_campo > T_BOOLEANO):
                 informar_en(c, "solo se pueden exportar números, textos y booleanos, y `{n}` es {nombre_tipo(c, t_campo)}", campo, "no se puede exportar", "el Inspector solo sabe editar esos tipos")
             i = largo(est.campos)
@@ -784,9 +784,9 @@ func c_avisar(c: Comprobador, e: entero, amb: Ambito) -> entero:
         si t == T_ERROR:
             devolver c_error(c)
         si cl < 0:
-            informar_en(c, "`avisar` necesita un objeto de una clase de script", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            informar_en(c, "`avisar` necesita un objeto de una clase de script", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `avisar(objeto, \"evento\", datos...)`")
         sino si no tiene(j.eventos, evento):
-            informar_en(c, "el evento `{evento}` no existe", ar.listas[args + 2], "evento desconocido", "")
+            informar_en(c, "el evento `{evento}` no existe", ar.listas[args + 2], "evento desconocido", "los eventos declarados son: {unir(claves(j.eventos), ", ")}")
         sino:
             informar_en(c, "el evento `{evento}` da {cuantos_de(largo(j.eventos[evento]), "dato")}, pero `avisar` recibe {n - 2}", e, "número de datos incorrecto", "")
         devolver c_error(c)
