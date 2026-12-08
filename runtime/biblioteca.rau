@@ -197,6 +197,10 @@ func rau_lib_letra_en(ctx: entero, t: entero, i: entero) -> entero:
             tira_dato(m, dato(" letra"))
         sino:
             tira_dato(m, dato(" letras"))
+        si i == letras y letras > 0:
+            tira_dato(m, dato(" (la última es la posición "))
+            tira_entero(m, letras - 1)
+            tira_dato(m, dato(": se empieza a contar en 0)"))
         rau_soltar(t)
         devolver 0
     p = ini

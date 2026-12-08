@@ -196,6 +196,11 @@ func rau_error_indice(ctx: entero, i: entero, n: entero):
         devolver
     tira_dato(m, dato(" fuera de rango: la lista tiene "))
     tira_elementos(m, n)
+    # El despiste de siempre: pedir el elemento `largo(lista)`, uno más allá del último.
+    si i == n:
+        tira_dato(m, dato(" (el último es el índice "))
+        tira_entero(m, n - 1)
+        tira_dato(m, dato(": se empieza a contar en 0)"))
 
 # Añade «1 elemento» o «n elementos» al mensaje `m`.
 func tira_elementos(m: entero, n: entero):
