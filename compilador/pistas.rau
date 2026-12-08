@@ -162,6 +162,11 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "para restar 1 a una variable se escribe `x -= 1`"
         si ini >= 1 y ini < largo(cs) y cs[ini - 1] == 42 y cs[ini] == 42:
             devolver "Rau no tiene `**`: para elevar a una potencia usa `potencia(base, exponente)`"
+        # `// comentario` o `/* comentario */`: comentarios de otros lenguajes.
+        si ini + 1 < largo(cs) y cs[ini] == 47 y cs[ini + 1] == 47:
+            devolver "en Rau los comentarios empiezan con `#`, no con `//` (que es la división entera)"
+        si (ini >= 1 y ini < largo(cs) y cs[ini - 1] == 47 y cs[ini] == 42) o (ini + 1 < largo(cs) y cs[ini] == 47 y cs[ini + 1] == 42):
+            devolver "en Rau los comentarios empiezan con `#` y llegan hasta el final de la línea; no hay `/* ... */`"
     linea = ini
     mientras linea > 0 y cs[linea - 1] != 10:
         linea -= 1
@@ -188,6 +193,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         ini_anterior -= 1
     anterior = texto_de_bytes(cs, ini_anterior, atras)
     si empieza(mensaje, "se esperaba el final de la línea"):
+        # `x = 1 // un comentario`: un `//` antes, en la misma línea, y detrás palabras sueltas.
+        para k en rango(linea, ini - 1):
+            si cs[k] == 47 y cs[k + 1] == 47:
+                devolver "en Rau `//` es la división entera; si querías un comentario, empiezan con `#`"
         si anterior == "new":
             devolver "en Rau no hace falta `new`: una estructura se crea con su nombre, `Punto(1, 2)`"
         si anterior == "lambda":

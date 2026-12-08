@@ -693,6 +693,7 @@ error: la variable `g` no está definida
   |
 1 | x = a o b y no c == d + e * -f // g % h - i / j
   |                                   ^ nombre desconocido
+  = ayuda: en Rau `//` es la división entera; si querías un comentario, empiezan con `#`
 error: la variable `h` no está definida
   --> target/pruebas_casos/caso.rau:1:39
   |
@@ -10605,3 +10606,51 @@ aviso: este bucle no termina nunca
 2 | mientras x > 0:
   |          ^^^^^ dentro del bucle esto no cambia
   = ayuda: nada cambia `x` dentro del bucle, así que la condición vale siempre lo mismo: si entra, no sale. Cambia `x` dentro o sal con `romper`
+=== caso 629
+x = 1 // comentario
+=== diagnostico
+error: la variable `comentario` no está definida
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | x = 1 // comentario
+  |          ^^^^^^^^^^ nombre desconocido
+  = ayuda: en Rau `//` es la división entera; si querías un comentario, empiezan con `#`
+1 error encontrado
+=== caso 630
+// un comentario
+x = 1
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `//`
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | // un comentario
+  | ^^ aquí falta un valor
+  = ayuda: en Rau los comentarios empiezan con `#`, no con `//` (que es la división entera)
+=== caso 631
+x = 1 /* c */
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `*`
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | x = 1 /* c */
+  |        ^ aquí falta un valor
+  = ayuda: en Rau los comentarios empiezan con `#` y llegan hasta el final de la línea; no hay `/* ... */`
+=== caso 632
+x = 1
+/* c */
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `/`
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | /* c */
+  | ^ aquí falta un valor
+  = ayuda: en Rau los comentarios empiezan con `#` y llegan hasta el final de la línea; no hay `/* ... */`
+=== caso 633
+x = 1 // un comentario largo
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `comentario`
+  --> target/pruebas_casos/caso.rau:1:13
+  |
+1 | x = 1 // un comentario largo
+  |             ^^^^^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: en Rau `//` es la división entera; si querías un comentario, empiezan con `#`

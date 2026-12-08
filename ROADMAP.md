@@ -143,7 +143,7 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] El runtime en Rau es el que va con los programas (`rau wasm`, el cargador, lo que se copia a Falcon)
 - [x] Probar el runtime en Rau en el navegador: `node herramientas/probar-navegador.mjs` ejecuta los programas del repositorio en Chromium (en un Worker) y compara lo que escriben
 - [x] Retirar el compilador, el runtime y el JIT de Rust: se borraron `crates/` y `Cargo.toml`. Todo se construye con `sh herramientas/construir.sh` a partir de una `rau` ya compilada (la de `semilla/`), hasta el punto fijo
-- [x] Las pruebas, en Rau: `pruebas/probar.rau` (497 casos y 628 diagnósticos), `pruebas/red.rau`, `pruebas/orden.rau`, `pruebas/lsp.rau` y `pruebas/documentacion.rau`; y el generador de la web (`web/construir.rau`)
+- [x] Las pruebas, en Rau: `pruebas/probar.rau` (497 casos y 633 diagnósticos), `pruebas/red.rau`, `pruebas/orden.rau`, `pruebas/lsp.rau` y `pruebas/documentacion.rau`; y el generador de la web (`web/construir.rau`)
 - [x] Pruebas propias: `fallar(mensaje)` y `afirmar(condición, mensaje)` paran el programa con un error tuyo, y `rau probar archivo.rau` ejecuta cada `func prueba_…()` y dice cuáles pasan
 - [x] `rango(n)` fuera de un `para` da la lista de sus enteros, y `rango(desde, hasta, paso)` va de paso en paso (también hacia abajo)
 - [x] `para letra en texto:` recorre las letras de un texto
