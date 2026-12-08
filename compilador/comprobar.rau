@@ -385,6 +385,12 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
         para est en c.estructuras:
             si contiene(est.variantes, n):
                 nota = "`{n}` es una variante de `{est.nombre}`: se escribe `{est.nombre}.{n}`"
+        # Se usa antes de la línea que la crea.
+        si nota == "" y amb.es_principal:
+            para k en rango(largo(c.ar.tipo)):
+                si c.ar.tipo[k] == Nodo.n_asignar y c.ar.ini[k] > c.ar.ini[e] y texto_de_nodo(c.ar, c.ar.a[k]) == n:
+                    nota = "`{n}` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor"
+                    romper
         si nota == "" y no amb.es_principal:
             nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
     informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
