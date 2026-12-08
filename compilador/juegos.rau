@@ -233,7 +233,7 @@ func registrar_externas(c: Comprobador, prog: Programa):
             agregar(j.lista, ExternaH(nombre, tipos_params, retorno, biblioteca, frontera, -1))
         sino si ar.b[e] == EXT_PROPIEDAD:
             si ext_de(c, dueno) < 0:
-                informar_en(c, "`{dueno}` no es un tipo externo", ar.a[e], "tipo desconocido", "")
+                informar_en(c, "`{dueno}` no es un tipo externo", ar.a[e], "tipo desconocido", "decláralo antes con `externa tipo ...`, o revisa cómo está escrito")
                 continuar
             si tiene(j.prop_leer, nombre):
                 informar_en(c, "la propiedad `{nombre}` ya está declarada", ar.a[e], "declaración repetida", "bórrala: basta con declararla una vez")
@@ -303,7 +303,7 @@ func registrar_cuerpos(c: Comprobador, prog: Programa):
             esperados = j.lista[i].params
             retorno_esperado = j.lista[i].retorno
             si j.lista[i].biblioteca != "":
-                informar_en(c, "`{nombre}` es de una biblioteca: la da la DLL", ar.a[e], "no se puede implementar", "")
+                informar_en(c, "`{nombre}` es de una biblioteca: la da la DLL", ar.a[e], "no se puede implementar", "quita el cuerpo: de una función de biblioteca solo se escribe la cabecera")
                 continuar
         si tipos_params != esperados o retorno != retorno_esperado:
             informar_en(c, "el cuerpo de `{nombre}` no tiene los tipos de su declaración", ar.a[e], "tipos distintos", "los parámetros y el resultado son los de la declaración sin cuerpo")
@@ -350,7 +350,7 @@ func c_retrollamada(c: Comprobador, e: entero) -> entero:
         devolver c_error(c)
     firma = c.firmas[nombre]
     si no de_la_maquina(firma.params + [firma.retorno]):
-        informar_en(c, "`{nombre}` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal` o `booleano`", a, "tipo que no cruza", "")
+        informar_en(c, "`{nombre}` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal` o `booleano`", a, "tipo que no cruza", "cambia sus parámetros y su resultado a `entero`, `decimal` o `booleano`")
         devolver c_error(c)
     j = c.juego
     i = -1
@@ -696,7 +696,7 @@ func c_clases(c: Comprobador, prog: Programa, base: entero) -> lista[FuncionH]:
                 informar_en(c, "el evento `{evento}` no existe", ar.a[ev], "evento desconocido", nota)
                 continuar
             si ar.listas[ar.b[ev]] > largo(j.eventos[evento]):
-                informar_en(c, "el evento `{evento}` da {cuantos_de(largo(j.eventos[evento]), "dato")}, pero aquí se nombran {ar.listas[ar.b[ev]]}", ar.a[ev], "demasiados datos", "")
+                informar_en(c, "el evento `{evento}` da {cuantos_de(largo(j.eventos[evento]), "dato")}, pero aquí se nombran {ar.listas[ar.b[ev]]}", ar.a[ev], "demasiados datos", "quita los nombres que sobran: el evento no da más datos")
                 continuar
             si no tiene(cuantos, evento):
                 cuantos[evento] = 0
@@ -742,7 +742,7 @@ func c_crear_de_clase(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> 
     est = c.estructuras[estr_de(c, nombre)]
     si ar.listas[args] != 1:
         c_descartar(c, args, amb)
-        informar_en(c, "`{nombre}` es una clase de script: se crea con el objeto del anfitrión al que se une, `{nombre}(yo)`", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` es una clase de script: se crea con el objeto del anfitrión al que se une, `{nombre}(yo)`", e, "número de argumentos incorrecto", "por ejemplo: `objeto = {nombre}(yo)`")
         devolver c_error(c)
     hs = sin_nodos()
     c_argumentos(c, nombre, args, [est.tipos[0]], 0, hs, amb)
@@ -788,7 +788,7 @@ func c_avisar(c: Comprobador, e: entero, amb: Ambito) -> entero:
         sino si no tiene(j.eventos, evento):
             informar_en(c, "el evento `{evento}` no existe", ar.listas[args + 2], "evento desconocido", "los eventos declarados son: {unir(claves(j.eventos), ", ")}")
         sino:
-            informar_en(c, "el evento `{evento}` da {cuantos_de(largo(j.eventos[evento]), "dato")}, pero `avisar` recibe {n - 2}", e, "número de datos incorrecto", "")
+            informar_en(c, "el evento `{evento}` da {cuantos_de(largo(j.eventos[evento]), "dato")}, pero `avisar` recibe {n - 2}", e, "número de datos incorrecto", "pasa a `avisar` tantos datos como declara el evento")
         devolver c_error(c)
     datos = j.eventos[evento]
     para k en rango(2, n):

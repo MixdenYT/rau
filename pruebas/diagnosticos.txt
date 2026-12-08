@@ -3389,6 +3389,7 @@ error: `f` no se puede dar a una DLL: solo recibe y devuelve `entero`, `decimal`
   |
 8 | retrollamada(f)
   |              ^ tipo que no cruza
+  = ayuda: cambia sus parámetros y su resultado a `entero`, `decimal` o `booleano`
 error: `retrollamada` necesita el nombre de una función del programa
   --> target/pruebas_casos/caso.rau:9:14
   |
@@ -8446,6 +8447,7 @@ error: el evento `toca` da 1 dato, pero aquí se nombran 2
    |
 20 |     cuando toca(a, b):
    |            ^^^^ demasiados datos
+   = ayuda: quita los nombres que sobran: el evento no da más datos
 1 error encontrado
 === caso 529
 externa tipo Nodo
@@ -8671,6 +8673,7 @@ error: `Cosa` no es un tipo externo
    |
 19 | externa propiedad Cosa.x: decimal
    |                   ^^^^^^ tipo desconocido
+   = ayuda: decláralo antes con `externa tipo ...`, o revisa cómo está escrito
 error: la propiedad `Nodo.x` ya está declarada
   --> target/pruebas_casos/caso.rau:20:19
    |
@@ -9234,6 +9237,7 @@ error: el evento `pulsa` da 1 dato, pero aquí se nombran 2
    |
 20 |     cuando pulsa(a, b):
    |            ^^^^^ demasiados datos
+   = ayuda: quita los nombres que sobran: el evento no da más datos
 error: no se puede usar `!=` entre texto y entero
   --> target/pruebas_casos/caso.rau:23:18
    |
@@ -9643,6 +9647,7 @@ error: el evento `toca` da 1 dato, pero `avisar` recibe 0
    |
 40 |     avisar(a, "toca")
    |     ^^^^^^^^^^^^^^^^^ número de datos incorrecto
+   = ayuda: pasa a `avisar` tantos datos como declara el evento
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:41:23
    |
@@ -9660,6 +9665,7 @@ error: `A` es una clase de script: se crea con el objeto del anfitrión al que s
    |
 43 |     c = A()
    |         ^^^ número de argumentos incorrecto
+   = ayuda: por ejemplo: `objeto = A(yo)`
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:44:14
    |
