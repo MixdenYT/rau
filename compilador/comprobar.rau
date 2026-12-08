@@ -2159,7 +2159,18 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
         caso Nodo.n_pasar:
             devolver -1
         caso Nodo.n_expr:
-            devolver hn(c.h, H.h_expr, c_expr(c, ar.a[s], amb), 0, 0, 0)
+            ex = ar.a[s]
+            errores_antes = largo(c.errores)
+            hx = c_expr(c, ex, amb)
+            # Una cuenta o una comparación suelta: se calcula y se tira. Casi siempre es un `==` que quería ser `=`.
+            tx = ar.tipo[ex]
+            suelta = tx == Nodo.n_binaria o tx == Nodo.n_unaria o tx == Nodo.n_var o tx == Nodo.n_entero o tx == Nodo.n_decimal o tx == Nodo.n_bool
+            si suelta y largo(c.errores) == errores_antes:
+                nota_suelta = "guárdalo en una variable (`resultado = ...`), imprímelo o borra la línea"
+                si tx == Nodo.n_binaria y ar.a[ex] == OP_IGUAL y ar.tipo[ar.b[ex]] == Nodo.n_var:
+                    nota_suelta = "`==` compara; para guardar un valor se usa un solo `=`: `{texto_de_nodo(ar, ar.b[ex])} = ...`"
+                agregar(c.avisos, Diagnostico(verdadero, "este valor se calcula y no se usa", ar.ini[ex], ar.fin[ex], "no se guarda ni se imprime", nota_suelta))
+            devolver hn(c.h, H.h_expr, hx, 0, 0, 0)
         caso Nodo.n_asignar:
             devolver c_asignar(c, s, amb)
         caso Nodo.n_si:
