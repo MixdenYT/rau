@@ -6460,6 +6460,10 @@ func unir_rangos(ins: lista[lista[entero]]) -> lista[lista[entero]]:
         si j + 6 >= largo(ins):
             a += 1
             continuar
+        # (Lo que sigue puede no ser una variable: `x < 0 o x > 9223372036854775807 - a` trae ahí la constante.)
+        si ins[j][0] != 32:
+            a += 1
+            continuar
         w = argumento_de(ins[j])
         si ins[j][0] == 32 y ins[j + 1][0] == 33 y ins[j + 2][0] == 32 y argumento_de(ins[j + 2]) == argumento_de(ins[j + 1]) y w == origen:
             w = argumento_de(ins[j + 1])

@@ -6373,3 +6373,23 @@ veces: diccionario[texto, entero] = {}
 veces["a"] += 1
 === error
 `+=` cambia un valor que ya está (para contar desde cero: `d[clave] = obtener(d, clave, 0) + 1`)
+=== caso 499
+# `x < 0 o x > …` con una constante de diez bytes detrás (el compilador nativo fallaba al leerla).
+func suma_hasta(n: entero) -> entero:
+    a = 0
+    mientras n > 0:
+        si n < 0 o n > 9223372036854775807 - a:
+            devolver -1
+        a = a + n
+        n = n - 1
+    devolver a
+
+imprimir(suma_hasta(10))
+z = suma_hasta(3)
+si z < 0 o z > 4611686018427387904:
+    imprimir("fuera")
+sino:
+    imprimir("dentro")
+=== salida
+55
+dentro
