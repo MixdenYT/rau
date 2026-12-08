@@ -10315,3 +10315,17 @@ error: la variable `total` no está definida
   |          ^^^^^ nombre desconocido
   = ayuda: `total` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor
 1 error encontrado
+=== caso 620
+para i en rango(5, 1):
+    imprimir(i)
+para i en rango(1, 5):
+    imprimir(i)
+para i en rango(3, 3):
+    imprimir(i)
+=== diagnostico
+aviso: este `rango` está vacío
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | para i en rango(5, 1):
+  |           ^^^^^^^^^^^ empieza en 5 y acaba antes de 1
+  = ayuda: el bucle no da ninguna vuelta; para contar hacia atrás se pone el paso: `rango(5, 1, -1)`

@@ -1777,6 +1777,12 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 hasta = h
             si n == 1:
                 desde = hn(c.h, H.h_entero, 0, 0, 0, 0)
+            # `rango(5, 1)` con números escritos tal cual: no da ninguna vuelta.
+            si n == 2 y ar.tipo[ar.listas[args + 1]] == Nodo.n_entero y ar.tipo[ar.listas[args + 2]] == Nodo.n_entero:
+                r_ini = ar.a[ar.listas[args + 1]]
+                r_fin = ar.a[ar.listas[args + 2]]
+                si r_ini > r_fin:
+                    agregar(c.avisos, Diagnostico(verdadero, "este `rango` está vacío", ar.ini[recorrido], ar.fin[recorrido], "empieza en {r_ini} y acaba antes de {r_fin}", "el bucle no da ninguna vuelta; para contar hacia atrás se pone el paso: `rango({r_ini}, {r_fin}, -1)`"))
         sino si n == 3:
             # Con paso, se recorre la lista de sus números.
             lista = c_rango_con_paso(c, recorrido, amb)

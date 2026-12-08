@@ -519,6 +519,7 @@ Además de los errores, `rau` y `rau comprobar` dan **avisos**: el programa comp
 | este valor se calcula y no se usa | Una cuenta o una comparación suelta; a menudo un `==` que quería ser `=` | `x == 4` |
 | esta clave está repetida en el diccionario | La misma clave aparece dos veces entre llaves: solo queda el último valor | `{"a": 1, "a": 2}` |
 | esta condición se cumple siempre / no se cumple nunca | La condición es `verdadero` o `falso` tal cual | `si falso:` |
+| este `rango` está vacío | En un `para`, el primer número es mayor que el segundo y no hay paso | `rango(5, 1)` |
 | `largo` también es una función integrada | Defines una función con el nombre de una integrada: se usa la tuya | `func largo(x: entero)` |
 
 ## Formato del código
