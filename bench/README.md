@@ -42,27 +42,27 @@ Medido el 8 dic 2026 en Linux x86-64 (Xeon, rustc 1.100, el mejor de 15, en ms),
 
 | | Rau | Rust | Rust con comprobaciones | Rau / Rust | Rau / Rust con comprobaciones |
 |---|---:|---:|---:|---:|---:|
-| `bandada` | 13,9 | 14,6 | 12,9 | 0,95× | 1,08× |
-| `criba` | 32,7 | 35,2 | 41,6 | 0,93× | 0,79× |
-| `fib` | 9,3 | 8,6 | 12,9 | 1,08× | 0,72× |
-| `inline` | 46,8 | 49,3 | 81,8 | 0,95× | 0,57× |
-| `juego` | 6,0 | 5,1 | 7,4 | 1,18× | 0,81× |
-| `objetos` | 4,7 | 5,3 | 5,2 | 0,89× | 0,90× |
-| `pi` | 7,8 | 9,4 | 9,0 | 0,83× | 0,87× |
-| `primos` | 15,9 | 15,4 | 15,7 | 1,03× | 1,01× |
-| `textos` | 16,7 | 24,2 | 23,2 | 0,69× | 0,72× |
-| `memoria/campos` | 8,9 | 8,1 | 10,9 | 1,10× | 0,82× |
-| `memoria/dic` | 80,8 | 89,9 | 94,4 | 0,90× | 0,86× |
-| `memoria/listas_cortas` | 3,0 | 5,2 | 5,7 | 0,58× | 0,53× |
-| `memoria/locales` | 15,4 | 16,8 | 16,5 | 0,92× | 0,93× |
-| `memoria/marcador` | 31,7 | 61,1 | 75,3 | 0,52× | 0,42× |
-| `memoria/oleadas` | 34,6 | 63,6 | 56,3 | 0,54× | 0,61× |
-| `memoria/paralelo` | 221,8 | 221,3 | 228,1 | 1,00× | 0,97× |
-| `memoria/vectores` | 5,2 | 6,1 | 5,6 | 0,85× | 0,93× |
+| `bandada` | 12,5 | 12,7 | 11,1 | 0,98× | 1,13× |
+| `criba` | 29,4 | 30,6 | 33,7 | 0,96× | 0,87× |
+| `fib` | 9,2 | 8,8 | 10,4 | 1,05× | 0,88× |
+| `inline` | 43,0 | 47,2 | 72,9 | 0,91× | 0,59× |
+| `juego` | 4,7 | 4,5 | 6,5 | 1,04× | 0,72× |
+| `objetos` | 4,1 | 5,3 | 4,6 | 0,77× | 0,89× |
+| `pi` | 8,0 | 8,9 | 8,7 | 0,90× | 0,92× |
+| `primos` | 15,9 | 15,0 | 13,9 | 1,06× | 1,14× |
+| `textos` | 13,1 | 18,0 | 19,7 | 0,73× | 0,66× |
+| `memoria/campos` | 6,8 | 7,7 | 10,3 | 0,88× | 0,66× |
+| `memoria/dic` | 65,7 | 85,2 | 83,7 | 0,77× | 0,78× |
+| `memoria/listas_cortas` | 2,2 | 5,0 | 5,4 | 0,44× | 0,41× |
+| `memoria/locales` | 13,4 | 13,9 | 14,0 | 0,96× | 0,96× |
+| `memoria/marcador` | 25,2 | 54,3 | 55,5 | 0,46× | 0,45× |
+| `memoria/oleadas` | 29,6 | 47,7 | 47,3 | 0,62× | 0,63× |
+| `memoria/paralelo` | 190,3 | 180,2 | 188,8 | 1,06× | 1,01× |
+| `memoria/vectores` | 3,6 | 5,1 | 5,4 | 0,71× | 0,67× |
 
-Media geométrica del tiempo: **0,85× frente a Rust tal cual** (`rustc -C opt-level=3`, que deja que las cuentas den la vuelta sin avisar): Rau va un 15 % más rápido, y eso comprobando cada suma, cada producto y cada índice. Frente a Rust **con las mismas comprobaciones** de desbordamiento, 0,77× (un 23 % más rápido). A mediados de noviembre eran 1,20× frente a Rust tal cual, y el 7 de diciembre 0,95×. En instrucciones sigue ejecutando más, 1,12×: la ventaja sale del arranque, de la memoria (reservar y soltar objetos) y de que el camino normal de cada bucle va seguido. Las medidas bailan unos puntos de una tanda a otra (`juego` entre 5,3 y 6,2 ms, `criba` entre 35 y 48, `fib` entre 11,4 y 13,5).
+Media geométrica del tiempo: **0,82× frente a Rust tal cual** (`rustc -C opt-level=3`, que deja que las cuentas den la vuelta sin avisar): Rau va un 18 % más rápido, y eso comprobando cada suma, cada producto y cada índice. Frente a Rust **con las mismas comprobaciones** de desbordamiento, 0,76× (un 24 % más rápido). A mediados de noviembre eran 1,20× frente a Rust tal cual, y el 7 de diciembre 0,95×. En instrucciones sigue ejecutando más, 1,12×: la ventaja sale del arranque, de la memoria (reservar y soltar objetos) y de que el camino normal de cada bucle va seguido. Las medidas bailan unos puntos de una tanda a otra (`juego` entre 5,3 y 6,2 ms, `criba` entre 35 y 48, `fib` entre 11,4 y 13,5).
 
-Lo último (del 7 al 8 de diciembre, de 0,95× a 0,85×):
+Lo último (del 7 al 8 de diciembre, de 0,95× a 0,82×):
 
 - **Los números van directos al texto.** `"Puntos: {n}"` ya no hace un texto para el número y otro para unirlo: las cifras se escriben detrás del texto que se está formando, los literales se añaden sin contar referencias, y `largo` de un texto ASCII mira 8 bytes cada vez (`memoria/marcador`: de 1053 a 554 millones de instrucciones, de 78 ms a 37; Rust, 72).
 - **`si c: x += 1` no salta.** Contar los que cumplen algo es `cmp c, 1; sbb x, -1`: sin salto que adivinar (`criba`: de 1,12× a 1,0×).
