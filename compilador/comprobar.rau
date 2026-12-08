@@ -2321,6 +2321,7 @@ func c_segun(c: Comprobador, s: entero, amb: Ambito) -> entero:
         variantes = c.enums[i_enum].variantes
         para v en variantes:
             agregar(cubiertas, falso)
+    literales_vistos: lista[texto] = []
     condiciones = sin_nodos()
     cuerpos: lista[lista[entero]] = []
     para k en rango(ar.listas[casos] // 2):
@@ -2335,6 +2336,16 @@ func c_segun(c: Comprobador, s: entero, amb: Ambito) -> entero:
                     si cubiertas[i]:
                         informar_en(c, "la variante `{nombre_enum}.{variantes[i]}` ya tiene un caso", p, "caso repetido", "cada variante va en un solo `caso`: borra el repetido o júntalos con una coma")
                     cubiertas[i] = verdadero
+            # El mismo número o el mismo texto en dos casos: el segundo no se cumpliría nunca.
+            literal = ""
+            si ar.tipo[p] == Nodo.n_entero:
+                literal = "{ar.a[p]}"
+            sino si ar.tipo[p] == Nodo.n_texto:
+                literal = "\"{ar.textos[ar.a[p]]}\""
+            si literal != "":
+                si contiene(literales_vistos, literal):
+                    informar_en(c, "el valor {literal} ya tiene un caso", p, "caso repetido", "se queda con el primero, así que este no se cumpliría nunca: borra el repetido o cambia el valor")
+                agregar(literales_vistos, literal)
             # Un caso escrito con un valor de otro tipo que lo que se compara: no podría cumplirse nunca.
             t_caso = -1
             si ar.tipo[p] == Nodo.n_entero:

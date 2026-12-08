@@ -11131,3 +11131,35 @@ error: la función `tipo` no existe
   |          ^^^^ nombre desconocido
   = ayuda: Rau no tiene `tipo`: el tipo de cada variable es fijo y se sabe al escribir el programa, no hace falta preguntarlo
 1 error encontrado
+=== caso 675
+x = 5
+segun x:
+    caso 1:
+        imprimir(1)
+    caso 1:
+        imprimir(2)
+=== diagnostico
+error: el valor 1 ya tiene un caso
+  --> target/pruebas_casos/caso.rau:5:10
+  |
+5 |     caso 1:
+  |          ^ caso repetido
+  = ayuda: se queda con el primero, así que este no se cumpliría nunca: borra el repetido o cambia el valor
+1 error encontrado
+=== caso 676
+s = "a"
+segun s:
+    caso "a", "b":
+        imprimir(1)
+    caso "b":
+        imprimir(2)
+    sino:
+        imprimir(3)
+=== diagnostico
+error: el valor "b" ya tiene un caso
+  --> target/pruebas_casos/caso.rau:5:10
+  |
+5 |     caso "b":
+  |          ^^^ caso repetido
+  = ayuda: se queda con el primero, así que este no se cumpliría nunca: borra el repetido o cambia el valor
+1 error encontrado
