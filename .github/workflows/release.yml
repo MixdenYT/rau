@@ -1,11 +1,17 @@
 name: Publicar
 
-# Al subir una etiqueta `v*` (por ejemplo `v1.0.0`) construye `rau` con Rau (desde la `rau` de partida del
+# Al subir una etiqueta de versión (`v1.0.0` o `1.0.0`) construye `rau` con Rau (desde la `rau` de partida del
 # repositorio), la prueba y adjunta los binarios de Linux y de Windows a la publicación de GitHub.
+# A mano («Run workflow») con una etiqueta que ya existe, adjunta los binarios a su publicación.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "[0-9]*"]
   workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: "Etiqueta ya creada a la que adjuntar los binarios (por ejemplo 0.1.0); vacío: solo construir"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -16,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.etiqueta || github.ref }}
       - name: Construir rau con Rau
         run: sh herramientas/construir.sh
       - name: Probar
@@ -26,8 +34,10 @@ jobs:
           target/rau-propio/rau pruebas/orden.rau
           target/rau-propio/rau pruebas/lsp.rau
       - name: Empaquetar
+        env:
+          ETIQUETA: ${{ inputs.etiqueta }}
         run: |
-          version="${GITHUB_REF_NAME:-dev}"
+          version="${ETIQUETA:-${GITHUB_REF_NAME:-dev}}"
           mkdir paquetes
           # Sueltos, para descargarlos sin desempaquetar nada (`instalar.sh`, un Dockerfile).
           cp target/rau-propio/rau paquetes/rau-linux-x86_64
@@ -53,7 +63,7 @@ jobs:
   publicar:
     name: Publicar en GitHub
     needs: binarios
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/') || inputs.etiqueta != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -65,4 +75,5 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: paquetes/*
+          tag_name: ${{ inputs.etiqueta || github.ref_name }}
           generate_release_notes: true
