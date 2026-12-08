@@ -60,8 +60,17 @@ func nota_de_funcion(nombre: texto) -> texto:
         "floor": "piso", "suelo": "piso", "ceil": "techo", "round": "redondear", "sum": "suma", "sumar": "suma",
         "absoluto": "abs", "exit": "salir", "quit": "salir", "terminar": "salir", "assert": "afirmar",
         "panic": "fallar", "error": "fallar", "repeat": "repetir",
+        "maximo_lista": "maximo", "minimo_lista": "minimo", "mayor": "maximo", "menor": "minimo",
         "readFile": "leer_archivo", "read_file": "leer_archivo", "writeFile": "escribir_archivo", "write_file": "escribir_archivo"
     }
+    # Lo que no es una función sino una cuenta corta.
+    recetas = {
+        "promedio": "`suma(lista) / largo(lista)`", "media": "`suma(lista) / largo(lista)`", "average": "`suma(lista) / largo(lista)`", "mean": "`suma(lista) / largo(lista)`",
+        "primero": "`lista[0]`", "first": "`lista[0]`", "ultimo": "`lista[-1]`", "último": "`lista[-1]`", "last": "`lista[-1]`",
+        "vacia": "`largo(lista) == 0`", "vacía": "`largo(lista) == 0`", "esta_vacia": "`largo(lista) == 0`", "empty": "`largo(lista) == 0`", "isEmpty": "`largo(lista) == 0`", "is_empty": "`largo(lista) == 0`"
+    }
+    si tiene(recetas, nombre):
+        devolver "Rau no tiene `{nombre}`: se escribe {recetas[nombre]}"
     si no tiene(otras, nombre):
         devolver ""
     devolver "en Rau, `{nombre}` se escribe `{otras[nombre]}`"

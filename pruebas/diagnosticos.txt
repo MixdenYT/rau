@@ -11081,3 +11081,42 @@ error: la variable `contador` no está definida
   |              ^^^^^^^^ nombre desconocido
   = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
 1 error encontrado
+=== caso 671
+notas = [7, 9]
+imprimir(promedio(notas))
+=== diagnostico
+error: la función `promedio` no existe
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(promedio(notas))
+  |          ^^^^^^^^ nombre desconocido
+  = ayuda: Rau no tiene `promedio`: se escribe `suma(lista) / largo(lista)`
+1 error encontrado
+=== caso 672
+l = [1, 2]
+si vacia(l):
+    imprimir(ultimo(l))
+=== diagnostico
+error: la función `vacia` no existe
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si vacia(l):
+  |    ^^^^^ nombre desconocido
+  = ayuda: Rau no tiene `vacia`: se escribe `largo(lista) == 0`
+error: la función `ultimo` no existe
+  --> target/pruebas_casos/caso.rau:3:14
+  |
+3 |     imprimir(ultimo(l))
+  |              ^^^^^^ nombre desconocido
+  = ayuda: Rau no tiene `ultimo`: se escribe `lista[-1]`
+2 errores encontrados
+=== caso 673
+imprimir(mayor([1, 2]))
+=== diagnostico
+error: la función `mayor` no existe
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | imprimir(mayor([1, 2]))
+  |          ^^^^^ nombre desconocido
+  = ayuda: en Rau, `mayor` se escribe `maximo`
+1 error encontrado
