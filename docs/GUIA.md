@@ -506,6 +506,21 @@ Rau se parece mucho a Python, con las palabras en español y los tipos comprobad
 | `import math`, `random`, `time`, `os` | ya vienen sin importar nada: `raiz`, `aleatorio`, `ahora`, `listar_carpeta`… |
 | `import mi_modulo` | `importar mi_modulo` (el archivo `mi_modulo.rau` junto al programa) |
 
+## Avisos
+
+Además de los errores, `rau` y `rau comprobar` dan **avisos**: el programa compila y se ejecuta igual, pero casi seguro que esa línea no hace lo que querías. Empiezan por `aviso:` y señalan el sitio exacto, igual que un error.
+
+| Aviso | Cuándo sale | Ejemplo |
+| --- | --- | --- |
+| este código no se ejecuta nunca | Hay líneas después de `devolver`, `romper` o `continuar` en el mismo bloque | `devolver 1` y debajo `imprimir("fin")` |
+| división entre cero | El divisor es un `0` escrito tal cual | `total / 0` |
+| `x` se guarda en sí misma | La línea no cambia nada; en un método suele faltar `este.` | `x = x` |
+| `x` se compara consigo misma | A los dos lados está la misma variable | `si x == x:` |
+| este valor se calcula y no se usa | Una cuenta o una comparación suelta; a menudo un `==` que quería ser `=` | `x == 4` |
+| esta clave está repetida en el diccionario | La misma clave aparece dos veces entre llaves: solo queda el último valor | `{"a": 1, "a": 2}` |
+| esta condición se cumple siempre / no se cumple nunca | La condición es `verdadero` o `falso` tal cual | `si falso:` |
+| `largo` también es una función integrada | Defines una función con el nombre de una integrada: se usa la tuya | `func largo(x: entero)` |
+
 ## Formato del código
 
 `rau formato programa.rau` reescribe el archivo con el estilo habitual: sangría de 4 espacios (las tabulaciones se convierten), sin espacios al final de línea, comas como `a, b`, comentarios al final de línea separados por dos espacios, como mucho dos líneas en blanco seguidas y un único salto de línea al final. Conserva los comentarios y no cambia lo que hace el programa; darle formato dos veces da lo mismo que una. Con `--comprobar` no escribe nada y falla si el archivo necesita formato (útil en CI); con `--stdout` muestra el resultado. Por ahora no reescribe los espacios alrededor de los operadores ni parte líneas largas, y rechaza los programas que tienen errores.
