@@ -103,13 +103,13 @@ Esta tabla es histórica: se midió con el JIT que tenía la primera implementac
 
 ¹ `bench/bandada.rau`, medido más tarde en otra máquina, así que no se compara con las filas de arriba.
 
-Todas las salidas coinciden con las de Python hasta el último decimal. Para repetir la medición: `python3 bench/correr.py '[["python3",["python3"]],["rau",["./target/rau-propio/rau"]]]'`.
+Todas las salidas coinciden con las de Python hasta el último decimal.
 
 ### Frente a Rust
 
 [`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (7 dic 2026, el mejor de 15, 17 programas), de media geométrica Rau tarda **0,95× lo que Rust**: un 5 % más rápido, comprobando además cada suma, cada producto y cada índice. Frente a Rust con comprobación de desbordamiento (`-C overflow-checks=on`), que es lo que Rau hace siempre, tarda 0,84× (un 16 % más rápido); en instrucciones ejecuta 1,21× las de Rust. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust; donde más se aleja es donde Rust guarda estructuras por valor o desenrolla y vectoriza bucles. Detalle por programa en [`bench/README.md`](bench/README.md).
 
-Cómo se eligió el motor: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md). Por qué no hay backend LLVM: [`docs/LLVM.md`](docs/LLVM.md).
+Cómo se eligió el motor: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md).
 
 ## Rau habla con el sistema
 
@@ -157,7 +157,7 @@ Lo único del repositorio que no es Rau, y por qué:
 - `runtime/js/rau.mjs` y `compilador.mjs`: un navegador solo puede cargar WebAssembly desde JavaScript.
 - `editores/`: la extensión de VS Code y la gramática tree-sitter, que los editores piden en JavaScript.
 - `herramientas/probar-navegador.mjs`, `probar-compilador-web.mjs` y `probar-juegos.mjs` (prueban lo anterior en Node y Chromium), `sistema-windows.mjs` y `sistema-arm64.mjs` (ensamblan con las herramientas de Microsoft) y el ensamblador `sistema_*.s` / `.asm`.
-- `bench/rust/*.rs` y `bench/*.py`: los mismos benchmarks en Rust y en Python. No son parte del lenguaje: solo sirven para medir Rau contra ellos (`rustc` solo hace falta para `bench/contra-rust.sh`).
+- `bench/rust/*.rs`: los mismos benchmarks en Rust. No son parte del lenguaje: solo sirven para medir Rau contra Rust (`rustc` solo hace falta para `bench/contra-rust.sh`).
 
 ### Binarios y editor
 
@@ -275,7 +275,7 @@ Rau está en **versión 0.4**: el núcleo funciona de punta a punta, pero aún n
 - [x] **Fase 2 — Lenguaje básico:** funciones, condiciones, bucles, tipos estáticos con inferencia
 - [x] **Fase 3 — Compilación nativa:** ejecutables independientes (al principio, con un JIT en Rust ya retirado)
 - [x] **Fase 4 — Lenguaje real:** listas, estructuras, enumeraciones, módulos, diccionarios, biblioteca estándar y red
-- [x] **Fase 5 — Velocidad máxima:** LLVM estudiado y descartado ([`docs/LLVM.md`](docs/LLVM.md)); backend propio a x86-64 y ARM64
+- [x] **Fase 5 — Velocidad máxima:** LLVM estudiado y descartado; backend propio a x86-64 y ARM64
 - [x] **Fase 6 — Ecosistema:** LSP para VS Code, resaltado, formateador y gestor de paquetes
 - [ ] **Fase 7 — Lanzamiento 1.0:** especificación estable
 - [x] **Fase 8 — Juegos:** Rau sustituye a Águila en Falcon Engine ([`docs/JUEGOS.md`](docs/JUEGOS.md))

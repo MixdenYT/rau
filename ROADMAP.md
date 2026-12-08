@@ -35,7 +35,7 @@ Las casillas de las primeras fases hablan del JIT (Cranelift), del «motor de re
 - [x] JIT del programa completo, con comprobación de desbordamiento, división entre cero y recursión
 - [x] Textos con conteo de referencias en el código nativo, concatenación en el sitio y pruebas sin fugas
 - [x] Hito: benchmark publicado contra Python (de 4× a 29× más rápido) y contra C
-- [x] `rau compilar archivo.rau` genera un ejecutable independiente (copia de `rau` con el programa incrustado; sigue usando el JIT al arrancar, alrededor de 1 ms en programas pequeños; ver [`docs/AOT.md`](docs/AOT.md))
+- [x] `rau compilar archivo.rau` genera un ejecutable independiente (copia de `rau` con el programa incrustado; sigue usando el JIT al arrancar, alrededor de 1 ms en programas pequeños)
 - [x] Ubicación (línea y columna) en los errores de ejecución, con el código subrayado como en los de compilación
 
 ## ✅ Fase 4 — Lenguaje real
@@ -63,9 +63,9 @@ Hecha, incluidos los detalles que quedaban (ver «Pendiente de la fase 4», ya c
 
 ## ✅ Fase 5 — Velocidad máxima
 
-- [x] Estudio del backend LLVM ([`docs/LLVM.md`](docs/LLVM.md)): no compensa por ahora; de él salió la división rápida de 32 bits en el JIT (`primos` ×3,7)
-- [x] `agregar` en línea cuando la lista tiene sitio y `//`/`%` sin comprobaciones con divisor constante (`criba` de 107 a 86 ms, al nivel de C); `pi` y `fib` estudiados (ver `docs/LLVM.md`)
-- [x] Análisis de rangos estudiado y descartado: quitar **todas** las comprobaciones de desbordamiento e índice gana menos del 2 % salvo en `pi` (11 %, y ahí un análisis correcto no podría quitarlas); ver `docs/LLVM.md`
+- [x] Estudio del backend LLVM: no compensa por ahora; de él salió la división rápida de 32 bits en el JIT (`primos` ×3,7)
+- [x] `agregar` en línea cuando la lista tiene sitio y `//`/`%` sin comprobaciones con divisor constante (`criba` de 107 a 86 ms, al nivel de C); `pi` y `fib` estudiados
+- [x] Análisis de rangos estudiado y descartado: quitar **todas** las comprobaciones de desbordamiento e índice gana menos del 2 % salvo en `pi` (11 %, y ahí un análisis correcto no podría quitarlas)
 - [x] Optimizaciones propias sobre la HIR: plegado de constantes y eliminación de código muerto (`rau_semantica/src/optimizar.rs`; no pliega lo que puede fallar)
 - [x] *Inlining* de funciones pequeñas (un único `devolver` de una expresión corta, sin llamadas, y argumentos que sean variables o literales; `bench/inline.rau` va 1,7× más rápido)
 - [x] Compilación incremental con `salsa`: **descartada por ahora**. Comprobar un programa tarda entre 0,04 y 0,15 ms (`rau --tiempo`, programas de `bench/`; generar el código máquina, que `salsa` no evitaría, entre 0,4 y 1,2 ms), así que no hay nada que ahorrar; `salsa` añadiría una dependencia y mucha complejidad. Se retomará si los programas llegan a miles de líneas o si el servidor de lenguaje (que ya re-analiza todo en cada edición, sin que se note) lo necesita
@@ -90,7 +90,7 @@ Hecha; sin probar en real: el cliente de VS Code, la publicación de la web en G
 - [x] Constructores propios en las estructuras (método `crear`, como `__init__`)
 - [x] Listas de enumeraciones (`lista[Color]`, también como valores de diccionario y campos)
 - [x] Enumeraciones con datos (`circulo(radio: decimal)`, `caso Forma.circulo(r):`, `==`, listas, campos y diccionarios)
-- [x] Ejecutable nativo puro (AOT) con `cranelift-object`: **estudiado y descartado por ahora** ([`docs/AOT.md`](docs/AOT.md)). Ahorraría alrededor de 1 ms al arrancar un programa pequeño, a cambio de exigir un enlazador en el ordenador de cada usuario; si llegan programas de miles de líneas, antes se probará compilar cada función la primera vez que se llama. `rau --tiempo` separa ahora comprobar, generar código y ejecutar
+- [x] Ejecutable nativo puro (AOT) con `cranelift-object`: **estudiado y descartado por ahora**. Ahorraría alrededor de 1 ms al arrancar un programa pequeño, a cambio de exigir un enlazador en el ordenador de cada usuario; si llegan programas de miles de líneas, antes se probará compilar cada función la primera vez que se llama. `rau --tiempo` separa ahora comprobar, generar código y ejecutar
 
 ## ✅ Fase 5b — Más velocidad para juegos
 
