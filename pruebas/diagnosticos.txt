@@ -2265,6 +2265,12 @@ aviso: `abs` también es una función integrada
 4 | func abs(n: entero) -> entero:
   |      ^^^ aquí se usa la del programa
   = ayuda: las llamadas a `abs` de este programa usan esta función, no la integrada
+aviso: el parámetro `x` no se usa
+  --> target/pruebas_casos/caso.rau:1:12
+  |
+1 | func largo(x: lista[entero]) -> entero:
+  |            ^ la función lo recibe y no lo mira
+  = ayuda: si no hace falta, quítalo (y de las llamadas); si debía usarse, revisa el cuerpo de la función
 === caso 205
 imprimir(abs(-3), abs(-2.5), raiz(16), raiz(2.0), potencia(2, 10), potencia(2.0, 3), potencia(2, 0.5))
 === diagnostico
@@ -11380,3 +11386,14 @@ aviso: la variable `x` no se usa
 4 |         x = este.x + dx
   |         ^ recibe un valor que nadie lee
   = ayuda: `x` es también un campo: para cambiar el del objeto se escribe `este.x = ...`; así, sin `este.`, es una variable nueva que se pierde al acabar el método
+=== caso 692
+func area(ancho: entero, alto: entero) -> entero:
+    devolver ancho * ancho
+imprimir(area(2, 3))
+=== diagnostico
+aviso: el parámetro `alto` no se usa
+  --> target/pruebas_casos/caso.rau:1:26
+  |
+1 | func area(ancho: entero, alto: entero) -> entero:
+  |                          ^^^^ la función lo recibe y no lo mira
+  = ayuda: si no hace falta, quítalo (y de las llamadas); si debía usarse, revisa el cuerpo de la función

@@ -11008,7 +11008,7 @@ func compilar_nativo(programa: lista[entero], runtime: lista[entero], errores: l
 
     total = CABECERA + largo(datos) + largo(c)
     si windows:
-        devolver ejecutable_windows(datos, c, base_codigo, total, 34404, nat)
+        devolver ejecutable_windows(datos, c, base_codigo, 34404, nat)
     # La cabecera de ELF y la de su único trozo, que se carga entero y se puede leer, escribir y ejecutar.
     elf = [127, 69, 76, 70, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 62, 0, 1, 0, 0, 0]
     n64(elf, base_codigo)
@@ -11039,7 +11039,7 @@ func n16(c: lista[entero], n: entero):
 # El ejecutable de Windows (PE de 64 bits), sin enlazador: la cabecera, una sección con las importaciones de
 # kernel32.dll y otra con lo mismo que lleva el de Linux (los datos y el código), cargada en `BASE` para que todas las
 # direcciones fijas sean las mismas. Sin reubicaciones: la imagen va siempre en IMAGEN_WINDOWS.
-func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: entero, total: entero, maquina: entero, nat: Nativo) -> lista[entero]:
+func ejecutable_windows(datos: lista[entero], c: lista[entero], base_codigo: entero, maquina: entero, nat: Nativo) -> lista[entero]:
     # La primera sección (RVA 4096): el descriptor de kernel32.dll y uno vacío; la tabla de nombres (en +64), la IAT
     # que rellena Windows (en +208, IAT_WINDOWS), el nombre de la biblioteca (en +352) y el de cada función (en +368).
     nombres = sin_bytes()

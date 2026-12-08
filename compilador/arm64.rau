@@ -498,7 +498,7 @@ func a64_antes_de_cambiar(t: T64, v: entero):
             a64_a_su_sitio(t, k)
 
 # Dónde dejar el resultado de una cuenta que irá en la entrada k (de tipo `tipo`): su registro o uno de paso.
-func a64_destino(t: T64, k: entero, tipo: entero) -> entero:
+func a64_destino(k: entero, tipo: entero) -> entero:
     si tipo == 1:
         si k < 16:
             devolver 16 + k
@@ -659,7 +659,7 @@ func a64_binaria(t: T64, l: Lector, base: entero, w64: booleano):
         a64_rrr(t.c, base, dv, ra, rb, w64)
         a64_saltar_set(t, l)
         devolver
-    d = a64_destino(t, k, 0)
+    d = a64_destino(k, 0)
     a64_rrr(t.c, base, d, ra, rb, w64)
     a64_fijar(t, k, 0, d)
 
@@ -681,7 +681,7 @@ func a64_suma_constante(t: T64, l: Lector, resta: booleano, w64: booleano) -> bo
     ra = a64_fuente(t, k, R_PASO)
     a64_soltar(t)
     a64_soltar(t)
-    d = a64_destino(t, k, 0)
+    d = a64_destino(k, 0)
     base = 2432696320
     si resta:
         base = 3506438144
@@ -751,7 +751,7 @@ func a64_concretar_cc(t: T64):
     si k >= 0 y t.que[k] == P_CC:
         cond = t.dato[k]
         a64_soltar(t)
-        d = a64_destino(t, k, 0)
+        d = a64_destino(k, 0)
         a64_cset(t.c, d, cond)
         a64_fijar(t, k, 0, d)
 
@@ -767,7 +767,7 @@ func a64_decimal_binaria(t: T64, l: Lector, base: entero):
         ins(t.c, base + rb * 65536 + ra * 32 + dv)
         a64_saltar_set(t, l)
         devolver
-    d = a64_destino(t, k, 1)
+    d = a64_destino(k, 1)
     ins(t.c, base + rb * 65536 + ra * 32 + d)
     a64_fijar(t, k, 1, d)
 
@@ -779,7 +779,7 @@ func a64_unaria(t: T64, base: entero, tipo_d: entero):
         paso = 0
     ra = a64_fuente(t, k, paso)
     a64_soltar(t)
-    d = a64_destino(t, k, tipo_d)
+    d = a64_destino(k, tipo_d)
     ins(t.c, base + ra * 32 + d)
     a64_fijar(t, k, tipo_d, d)
 
@@ -839,7 +839,7 @@ func a64_cargar(t: T64, l: Lector, tam: entero, signo: booleano, decimal: boolea
     tipo = 0
     si decimal:
         tipo = 1
-    d = a64_destino(t, k, tipo)
+    d = a64_destino(k, tipo)
     base = 0
     si decimal:
         base = 4248829952
@@ -964,7 +964,7 @@ func a64_llamar(t: T64, a: entero, n: entero, res: entero):
             devolver
     si res >= 0:
         k = largo(t.que)
-        d = a64_destino(t, k, res)
+        d = a64_destino(k, res)
         si res == 1:
             a64_fmov_a_d(c, d, 0)
         sino:
@@ -1040,7 +1040,7 @@ func a64_resultado_a(t: T64, j: entero):
         paso = 0
     r = a64_fuente(t, k, paso)
     # (A la profundidad h: su registro, si tiene; si no, su hueco.)
-    destino = a64_destino(t, h, tipo)
+    destino = a64_destino(h, tipo)
     si destino == R_PASO o destino == 0:
         a64_str_sp(t.c, r, hueco_pila(t, h), tipo == 1)
     sino si tipo == 1:
@@ -1904,7 +1904,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
                 ra = a64_fuente(t, k, 0)
                 a64_soltar(t)
                 a64_soltar(t)
-                d = a64_destino(t, k, 1)
+                d = a64_destino(k, 1)
                 # fcsel d, a, b, cond
                 ins(t.c, 509611008 + rb * 65536 + cond * 4096 + ra * 32 + d)
                 a64_fijar(t, k, 1, d)
@@ -1913,7 +1913,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
                 ra = a64_fuente(t, k, R_PASO)
                 a64_soltar(t)
                 a64_soltar(t)
-                d = a64_destino(t, k, 0)
+                d = a64_destino(k, 0)
                 # csel d, a, b, cond
                 ins(t.c, 2592079872 + rb * 65536 + cond * 4096 + ra * 32 + d)
                 a64_fijar(t, k, 0, d)
@@ -1940,7 +1940,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             decimal = g < largo(t.tp.global_decimal) y t.tp.global_decimal[g]
             k = largo(t.que)
             tipo = entero(decimal)
-            d = a64_destino(t, k, tipo)
+            d = a64_destino(k, tipo)
             base = 4181721088
             si decimal:
                 base = 4248829952
@@ -2009,7 +2009,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
         sino si op == 63:
             l.pos += 1
             k = largo(t.que)
-            d = a64_destino(t, k, 0)
+            d = a64_destino(k, 0)
             a64_mem(t.c, 4181721088, d, R_DATOS, DIR_PAGINAS - BASE, 8)
             a64_fijar(t, k, 0, d)
         sino si op == 64:
@@ -2088,7 +2088,7 @@ func a64_cuerpo(t: T64, l: Lector, fin: entero, res: entero):
             sino:
                 r = a64_fuente(t, k, R_PASO)
                 a64_soltar(t)
-                d = a64_destino(t, k, 0)
+                d = a64_destino(k, 0)
                 a64_mov(t.c, d, r, falso)
                 a64_fijar(t, k, 0, d)
         sino si op == 172:
@@ -2148,7 +2148,7 @@ func a64_concretar_cc_debajo(t: T64):
     para k en rango(maximo(0, n - 2), n):
         si t.que[k] == P_CC:
             cond = t.dato[k]
-            d = a64_destino(t, k, 0)
+            d = a64_destino(k, 0)
             a64_cset(t.c, d, cond)
             t.que[k] = P_REG
             si r_pila(t, k) != d:
@@ -2860,7 +2860,7 @@ func a64_desplazar(t: T64, l: Lector, cual: entero, w64: booleano) -> booleano:
     a64_soltar(t)
     ra = a64_fuente(t, k, R_PASO)
     a64_soltar(t)
-    d = a64_destino(t, k, 0)
+    d = a64_destino(k, 0)
     dv = a64_destino_variable(t, l, 0)
     si dv >= 0:
         d = dv
@@ -2920,7 +2920,7 @@ func a64_entera(t: T64, l: Lector, op: entero):
         k = largo(t.que) - 1
         ra = a64_fuente(t, k, R_PASO)
         a64_soltar(t)
-        d = a64_destino(t, k, 0)
+        d = a64_destino(k, 0)
         base_rbit = 3670016000
         base_clz = 3670020096
         si no w64:
@@ -2948,7 +2948,7 @@ func a64_entera(t: T64, l: Lector, op: entero):
         ra = a64_fuente(t, k, R_PASO)
         a64_soltar(t)
         a64_soltar(t)
-        d = a64_destino(t, k, 0)
+        d = a64_destino(k, 0)
         base_div = 2596277248
         si cual == 9:
             base_div = 2596276224
@@ -3203,8 +3203,7 @@ func compilar_arm64(programa: lista[entero], runtime: lista[entero], errores: li
             a64_parchear(c, nat.llamadas_pos[k], nat.dir_funcion[nat.llamadas_a[k]])
         sino:
             agregar(errores, "se llama a una función que no existe ({nat.llamadas_a[k]})")
-    total = CABECERA + largo(datos) + largo(c)
-    devolver ejecutable_windows(datos, c, base_codigo, total, 43620, nat)
+    devolver ejecutable_windows(datos, c, base_codigo, 43620, nat)
 
 # --- anfitrion_arm64 ---
 # (Lo escribe `herramientas/sistema-arm64.mjs` a partir de `herramientas/sistema_windows_arm64.asm`.)

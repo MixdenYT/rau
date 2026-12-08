@@ -2711,6 +2711,14 @@ func avisar_de_variables_sin_usar(c: Comprobador, f: entero, amb: Ambito, n: ent
             sino si no tiene(primera, nombre):
                 primera[nombre] = ar.a[k]
     para nombre en claves(amb.locales):
+        si amb.locales[nombre] < n y no tiene(leidas, nombre) y no tiene(primera, nombre) y nombre != "este" y no empieza_con(nombre, "_") y no tiene(c.juego.cuerpos, f):
+            donde_p = ar.listas[ar.b[f] + 1 + amb.locales[nombre]]
+            # (Los de las funciones que escribe el compilador no tienen sitio en el código.)
+            # Tampoco se avisa en una función por escribir (solo `pasar`) ni con errores en el programa.
+            cuerpo_f = ar.d[f]
+            por_escribir = ar.listas[cuerpo_f] == 1 y ar.tipo[ar.listas[cuerpo_f + 1]] == Nodo.n_pasar
+            si ar.fin[donde_p] > 0 y no por_escribir y largo(c.errores) == 0:
+                agregar(c.avisos, Diagnostico(verdadero, "el parámetro `{nombre}` no se usa", ar.ini[donde_p], ar.fin[donde_p], "la función lo recibe y no lo mira", "si no hace falta, quítalo (y de las llamadas); si debía usarse, revisa el cuerpo de la función"))
         si amb.locales[nombre] < n o tiene(leidas, nombre) o no tiene(primera, nombre) o empieza_con(nombre, "_"):
             continuar
         donde = primera[nombre]
@@ -3076,3 +3084,10 @@ func comprobar(c: Comprobador, prog: Programa):
                     nombre = c.h.funciones[f].nombre
                     informar(c, "este bucle paralelo llama a `{nombre}`, que hace algo más que cuentas con números", c.paralelos_ini[k], c.paralelos_fin[k], "no se puede repartir entre hilos", "`{nombre}` (o una función a la que llama) usa textos, listas, objetos o variables globales, o imprime; desde un bucle paralelo solo se llama a funciones que reciben números, calculan y devuelven un número")
                     romper
+    # Con errores, los avisos de parámetros sin usar sobran: el programa está a medias.
+    si largo(c.errores) > 0:
+        quedan: lista[Diagnostico] = []
+        para a en c.avisos:
+            si no empieza_con(a.mensaje, "el parámetro `"):
+                agregar(quedan, a)
+        c.avisos = quedan
