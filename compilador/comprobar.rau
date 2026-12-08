@@ -1057,6 +1057,8 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
         nota = "inserta el valor dentro del texto, por ejemplo: `\"edad: {{edad}}\"`"
     sino si op == OP_MULT y ((ta == T_TEXTO y tb == T_ENTERO) o (ta == T_ENTERO y tb == T_TEXTO)):
         nota = "para repetir un texto usa `repetir(texto, veces)`"
+    sino si op == OP_MODULO y ta == T_TEXTO:
+        nota = "para meter un valor en un texto se escribe dentro de él, entre llaves: `\"total: {{total}}\"`"
     sino si (op == OP_IGUAL o op == OP_DISTINTO) y ta == tb y (es_lista(c.tipos, ta) o c.tipos.estr[ta] >= 0 o c.tipos.clave[ta] >= 0):
         nota = "los diccionarios no se comparan con `==`, ni las listas o estructuras que los contienen"
     sino si (ta == T_TEXTO y (tb == T_ENTERO o tb == T_DECIMAL)) o (tb == T_TEXTO y (ta == T_ENTERO o ta == T_DECIMAL)):

@@ -133,6 +133,18 @@ func empieza(t: texto, prefijo: texto) -> booleano:
             devolver falso
     devolver verdadero
 
+# Lo que se hace en Rau en vez de una sentencia de otro lenguaje que no tiene equivalente; vacío si no es ninguna.
+func sin_equivalente(palabra: texto) -> texto:
+    si palabra == "var" o palabra == "let" o palabra == "val" o palabra == "auto":
+        devolver "en Rau no hace falta `{palabra}`: una variable se crea al darle valor, `x = 5`"
+    si palabra == "try" o palabra == "except" o palabra == "catch" o palabra == "finally":
+        devolver "Rau no tiene excepciones: comprueba antes lo que puede fallar (`existe_archivo`, `es_entero`, `tiene`, `obtener`...)"
+    si palabra == "raise" o palabra == "throw":
+        devolver "para detener el programa con un error se usa `fallar(mensaje)`"
+    si palabra == "with" o palabra == "using":
+        devolver "Rau no tiene `{palabra}`: los archivos se leen y escriben de una vez, con `leer_archivo` y `escribir_archivo`"
+    devolver ""
+
 # La pista para un error de sintaxis en `ini..fin` de `cs`, cuando el error no trae ya una nota; vacío si no hay.
 func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, mensaje: texto) -> texto:
     ini = minimo(maximo(ini_error, 0), largo(cs))
@@ -163,6 +175,37 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     t = traduccion_de_sentencia(primera)
     si t != "":
         devolver "en Rau, `{primera}` se escribe `{t}`"
+    si sin_equivalente(primera) != "":
+        devolver sin_equivalente(primera)
+    trozo = texto_de_bytes(cs, ini, fin)
+    # La palabra que hay justo antes del error, y si entre ella y el error hay un salto de línea.
+    atras = ini
+    mientras atras > 0 y cs[atras - 1] == 32:
+        atras -= 1
+    misma_linea = atras > 0 y cs[atras - 1] != 10
+    ini_anterior = atras
+    mientras ini_anterior > 0 y es_nombre_simple([cs[ini_anterior - 1]]):
+        ini_anterior -= 1
+    anterior = texto_de_bytes(cs, ini_anterior, atras)
+    si empieza(mensaje, "se esperaba el final de la línea"):
+        si anterior == "new":
+            devolver "en Rau no hace falta `new`: una estructura se crea con su nombre, `Punto(1, 2)`"
+        si anterior == "lambda":
+            devolver "Rau no tiene funciones anónimas: define una función con nombre, con `func`"
+        si anterior == "0" y ini < largo(cs) y (cs[ini] == 120 o cs[ini] == 98):
+            devolver "los números se escriben en decimal: Rau no tiene `0x...` ni `0b...`"
+    si empieza(mensaje, "se esperaba `") y contiene(mensaje, " o `,`") y misma_linea y trozo != "=" y trozo != "para" y trozo != "for":
+        si anterior == "f" y ini < largo(cs) y (cs[ini] == 34 o cs[ini] == 39):
+            devolver "en Rau todos los textos insertan valores con `{{...}}`: sobra la `f` de delante"
+        devolver "¿falta una coma? Los valores se separan con `,`"
+    si empieza(mensaje, "se esperaba `)`, ") y primera == "func" y misma_linea y trozo != "=" y trozo != ",":
+        devolver "¿falta una coma? Los parámetros se separan con `,`"
+    si empieza(mensaje, "se esperaba `)`, ") y trozo == ",":
+        devolver "Rau no tiene tuplas: para varios valores juntos usa una lista `[1, 2]` o una estructura"
+    si contiene(mensaje, "el nombre de un campo o método") y atras >= 2 y cs[atras - 1] == 46 y cs[atras - 2] >= 48 y cs[atras - 2] <= 57:
+        devolver "un decimal lleva cifras a los dos lados del punto: `3.0`"
+    si empieza(mensaje, "se esperaba una expresión") y ini + 1 < largo(cs) y cs[ini] == 46 y cs[ini + 1] >= 48 y cs[ini + 1] <= 57:
+        devolver "un decimal lleva cifras a los dos lados del punto: `0.5`"
     si empieza(mensaje, "se esperaba el final de la línea"):
         j = fin_de_palabra(cs, linea)
         mientras j < largo(cs) y cs[j] == 32:
