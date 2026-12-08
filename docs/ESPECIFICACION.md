@@ -387,6 +387,7 @@ Lo que quedaba por decidir queda así. Lo que «no entra» sigue siendo un error
 - **Clave repetida:** en un diccionario escrito con llaves, una clave (texto o entero) que aparece dos veces da el aviso «esta clave está repetida en el diccionario»: solo se queda el último valor.
 - **Condición fija:** `si verdadero:`, `si falso:` y `mientras falso:` dan un aviso («esta condición se cumple siempre» o «no se cumple nunca»). `mientras verdadero:` no avisa: es la forma normal de un bucle que se corta con `romper`.
 - **Rango vacío:** `para i en rango(5, 1):` con los dos números escritos tal cual y el primero mayor da el aviso «este `rango` está vacío» y recuerda la forma con paso, `rango(5, 1, -1)`.
+- **Bucle sin fin:** un `mientras` cuya condición solo usa variables y literales, y en cuyo bloque ninguna de esas variables se asigna, da el aviso «este bucle no termina nunca». No se avisa si dentro hay un `romper`, un `devolver` o una llamada que pudiera cambiarlas (cualquiera salvo `imprimir`, `texto`, `entero`, `decimal` y `largo`).
 - **Condición repetida:** un `sino si` con la misma condición que una rama anterior da el aviso «esta condición ya se comprobó más arriba» (su bloque no se ejecuta nunca), y `a y a` u `a o a` dan «a los dos lados de `y` está la misma condición». Solo se compara lo escrito con variables, campos y literales: con una llamada de por medio no se avisa.
 
 Lo que no está en este documento puede cambiar.

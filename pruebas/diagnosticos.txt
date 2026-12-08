@@ -10594,3 +10594,14 @@ aviso: a los dos lados de `y` está la misma condición
 2 | si x > 1 y x > 1:
   |            ^^^^^ repite la de la izquierda
   = ayuda: repetirla no cambia el resultado: bórrala o pon la condición que querías comprobar
+=== caso 628
+x = 10
+mientras x > 0:
+    imprimir(x)
+=== diagnostico
+aviso: este bucle no termina nunca
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | mientras x > 0:
+  |          ^^^^^ dentro del bucle esto no cambia
+  = ayuda: nada cambia `x` dentro del bucle, así que la condición vale siempre lo mismo: si entra, no sale. Cambia `x` dentro o sal con `romper`

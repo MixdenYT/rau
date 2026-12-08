@@ -520,6 +520,7 @@ Además de los errores, `rau` y `rau comprobar` dan **avisos**: el programa comp
 | esta clave está repetida en el diccionario | La misma clave aparece dos veces entre llaves: solo queda el último valor | `{"a": 1, "a": 2}` |
 | esta condición se cumple siempre / no se cumple nunca | La condición es `verdadero` o `falso` tal cual | `si falso:` |
 | este `rango` está vacío | En un `para`, el primer número es mayor que el segundo y no hay paso | `rango(5, 1)` |
+| este bucle no termina nunca | La condición de un `mientras` solo mira variables y dentro ninguna cambia, ni hay `romper` | `mientras x > 0:` sin tocar `x` |
 | esta condición ya se comprobó más arriba | Un `sino si` repite la condición de una rama anterior | `si x > 3: ... sino si x > 3:` |
 | a los dos lados de `y` (u `o`) está la misma condición | La misma comparación escrita dos veces | `x > 1 y x > 1` |
 | `largo` también es una función integrada | Defines una función con el nombre de una integrada: se usa la tuya | `func largo(x: entero)` |

@@ -123,6 +123,9 @@ estructura Comprobador:
     # Las funciones del programa que se llaman como una integrada (se usan ellas), y el aviso de cada una.
     propias: diccionario[texto, booleano]
     avisos: lista[Diagnostico]
+    # Lo que va pasando que puede cambiar una condición o cortar un bucle, en orden: el nombre de cada variable
+    # que se asigna, y "!" por cada `romper`, `devolver` o llamada que no sea de las que no cambian nada.
+    movido: lista[texto]
 
 # Las integradas que son parte del lenguaje: un programa no puede definir una función con su nombre. Con el de
 # cualquier otra sí: se usa la del programa, con un aviso (así añadir una integrada no rompe los programas que ya
@@ -133,7 +136,7 @@ const INTEGRADAS_FIJAS = " imprimir texto entero decimal rango retrollamada avis
 const NOMBRES_INTEGRADAS = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir mezclar elegir sacar claves valores tiene quitar insertar sublista suma aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico es_entero es_decimal retrollamada avisar argumentos_del_programa salir ejecutar_programa crear_carpeta borrar_archivo listar_carpeta es_carpeta leer_entrada imprimir_error liberar_ciclos letras empieza_con termina_con posicion subtexto repetir fallar afirmar obtener"
 
 func comprobador_nuevo(ar: Arbol) -> Comprobador:
-    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "", {}, [])
+    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "", {}, [], [])
     para n en dividir(NOMBRES_INTEGRADAS, " "):
         c.integradas[n] = verdadero
     devolver c
@@ -509,11 +512,31 @@ func c_argumentos(c: Comprobador, nombre: texto, args: entero, params: lista[ent
             tipos_incompatibles(c, c.t, esperado, a, "el argumento {k + 1} de `{nombre}` es de tipo {nombre_tipo(c, esperado)}")
         agregar(hs, ajustar(c, h, c.t, esperado))
 
+# Integradas que ni cambian una variable ni cortan el programa: con solo ellas en un bucle, su condición no cambia.
+const LLAMADAS_QUIETAS = "imprimir texto entero decimal largo"
+
+# Los nombres de las variables de una condición hecha solo de variables, literales y operaciones entre ellos.
+# Devuelve falso si hay algo más (una llamada, un campo, un índice): entonces no se puede saber si cambia.
+func variables_de(ar: Arbol, e: entero, nombres: lista[texto]) -> booleano:
+    t = ar.tipo[e]
+    si t == Nodo.n_var:
+        agregar(nombres, texto_de_nodo(ar, e))
+        devolver verdadero
+    si t == Nodo.n_entero o t == Nodo.n_decimal o t == Nodo.n_bool o t == Nodo.n_texto:
+        devolver verdadero
+    si t == Nodo.n_binaria:
+        devolver variables_de(ar, ar.b[e], nombres) y variables_de(ar, ar.c[e], nombres)
+    si t == Nodo.n_unaria:
+        devolver variables_de(ar, ar.b[e], nombres)
+    devolver falso
+
 func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     ar = c.ar
     nombre = texto_de_nodo(ar, ar.a[e])
     args = ar.b[e]
     n_args = ar.listas[args]
+    si no contiene(dividir(LLAMADAS_QUIETAS, " "), nombre) o tiene(c.propias, nombre):
+        agregar(c.movido, "!")
     si nombre == "retrollamada":
         devolver c_retrollamada(c, e)
     si nombre == "avisar":
@@ -1407,6 +1430,7 @@ func c_leer_campo(c: Comprobador, e: entero, amb: Ambito) -> entero:
 
 # `objeto.metodo(args)`, `Enumeracion.variante(datos)` o `modulo.funcion(args)`.
 func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
+    agregar(c.movido, "!")
     ar = c.ar
     objeto = ar.a[e]
     nombre_n = ar.b[e]
@@ -1652,6 +1676,7 @@ func c_asignar(c: Comprobador, s: entero, amb: Ambito) -> entero:
     ar = c.ar
     nombre_n = ar.a[s]
     nombre = texto_de_nodo(ar, nombre_n)
+    agregar(c.movido, nombre)
     tipo = ar.b[s]
     valor = ar.c[s]
     # `x = x` no cambia nada: casi siempre es una errata.
@@ -1762,6 +1787,7 @@ func c_paralelo(c: Comprobador, s: entero, amb: Ambito) -> entero:
         devolver -1
     fuera = largo(amb.tipos)
     variable = texto_de_nodo(ar, ar.a[s])
+    agregar(c.movido, variable)
     tapada = -1
     si tiene(amb.locales, variable):
         tapada = amb.locales[variable]
@@ -1891,6 +1917,7 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
     si lista >= 0:
         tipo_var = c.tipos.elemento[t_lista]
     variable = texto_de_nodo(ar, ar.a[s])
+    agregar(c.movido, variable)
     ranura = 0
     si tiene(amb.locales, variable):
         ranura = amb.locales[variable]
@@ -2313,13 +2340,26 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
             si ar.tipo[ar.a[s]] == Nodo.n_bool y ar.a[ar.a[s]] == 0:
                 agregar(c.avisos, Diagnostico(verdadero, "esta condición no se cumple nunca", ar.ini[ar.a[s]], ar.fin[ar.a[s]], "siempre es falso", "el bucle no da ninguna vuelta: bórralo o pon la condición que querías comprobar"))
             condicion = c_condicion(c, ar.a[s], amb)
+            antes = largo(c.movido)
             amb.bucles += 1
             cuerpo = c_bloque(c, ar.b[s], amb)
             amb.bucles -= 1
+            # Si la condición solo mira variables y dentro ninguna cambia (ni hay `romper`, `devolver` o una
+            # llamada que pueda cambiarlas), el bucle no acaba nunca.
+            de_la_condicion: lista[texto] = []
+            si variables_de(ar, ar.a[s], de_la_condicion) y largo(de_la_condicion) > 0 y largo(c.errores) == 0:
+                quieto = verdadero
+                para k en rango(antes, largo(c.movido)):
+                    si c.movido[k] == "!" o contiene(de_la_condicion, c.movido[k]):
+                        quieto = falso
+                si quieto:
+                    primera = de_la_condicion[0]
+                    agregar(c.avisos, Diagnostico(verdadero, "este bucle no termina nunca", ar.ini[ar.a[s]], ar.fin[ar.a[s]], "dentro del bucle esto no cambia", "nada cambia `{primera}` dentro del bucle, así que la condición vale siempre lo mismo: si entra, no sale. Cambia `{primera}` dentro o sal con `romper`"))
             devolver hn(c.h, H.h_mientras, condicion, cuerpo, 0, 0)
         caso Nodo.n_para:
             devolver c_para(c, s, amb)
         caso Nodo.n_devolver:
+            agregar(c.movido, "!")
             si amb.es_principal:
                 informar_en(c, "`devolver` solo se puede usar dentro de una función", s, "fuera de cualquier función", "`devolver` da el resultado de una función; para terminar el programa aquí usa `salir(0)`")
                 devolver -1
@@ -2336,6 +2376,8 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 tipos_incompatibles(c, t, r, ar.a[s], "la función devuelve {nombre_tipo(c, r)}")
             devolver hn(c.h, H.h_devolver, ajustar(c, h, t, r), 0, 0, 0)
         caso Nodo.n_romper, Nodo.n_continuar:
+            si ar.tipo[s] == Nodo.n_romper:
+                agregar(c.movido, "!")
             si amb.bucles == 0:
                 palabra = "continuar"
                 si ar.tipo[s] == Nodo.n_romper:
