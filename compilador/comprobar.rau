@@ -520,13 +520,33 @@ func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
 # Comprueba los argumentos de una llamada contra `params` (desde el parámetro `primero`) y los añade a `hs`.
 func c_argumentos(c: Comprobador, nombre: texto, args: entero, params: lista[entero], primero: entero, hs: lista[entero], amb: Ambito):
     ar = c.ar
+    # Los que no encajan se dicen al final, cuando ya se sabe el tipo de todos: así se ve si están cambiados.
+    dados: lista[entero] = []
+    malos: lista[entero] = []
     para k en rango(ar.listas[args]):
         a = ar.listas[args + 1 + k]
         esperado = params[primero + k]
         h = c_expr_esperado(c, a, amb, esperado)
+        agregar(dados, c.t)
         si no encaja(c.tipos, c.t, esperado):
-            tipos_incompatibles(c, c.t, esperado, a, "el argumento {k + 1} de `{nombre}` es de tipo {nombre_tipo(c, esperado)}")
+            agregar(malos, k)
         agregar(hs, ajustar(c, h, c.t, esperado))
+    para k en malos:
+        a = ar.listas[args + 1 + k]
+        esperado = params[primero + k]
+        contexto = "el argumento {k + 1} de `{nombre}` es de tipo {nombre_tipo(c, esperado)}"
+        # ¿Hay otro argumento que sí es de ese tipo, y este vale para el sitio del otro? Entonces están cambiados.
+        cambiado = -1
+        para j en malos:
+            si j != k y dados[k] != T_ERROR y dados[j] != T_ERROR y encaja(c.tipos, dados[j], esperado) y encaja(c.tipos, dados[k], params[primero + j]):
+                cambiado = j
+        si cambiado >= 0 y cambiado < k:
+            # Ya se dijo al llegar al otro.
+            continuar
+        si cambiado >= 0:
+            informar_en(c, "tipos incompatibles", a, "se esperaba {nombre_tipo(c, esperado)}, pero esto es {nombre_tipo(c, dados[k])}", "{contexto}; parece que los argumentos {minimo(k, cambiado) + 1} y {maximo(k, cambiado) + 1} están cambiados de sitio")
+        sino:
+            tipos_incompatibles(c, dados[k], esperado, a, contexto)
 
 # Integradas que ni cambian una variable ni cortan el programa: con solo ellas en un bucle, su condición no cambia.
 const LLAMADAS_QUIETAS = "imprimir texto entero decimal largo"

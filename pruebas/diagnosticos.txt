@@ -3488,14 +3488,8 @@ error: tipos incompatibles
   |
 4 | f("a", 1)
   |   ^^^ se esperaba entero, pero esto es texto
-  = ayuda: el argumento 1 de `f` es de tipo entero; para convertir el texto en número usa `entero(...)`
-error: tipos incompatibles
-  --> target/pruebas_casos/caso.rau:4:8
-  |
-4 | f("a", 1)
-  |        ^ se esperaba texto, pero esto es entero
-  = ayuda: el argumento 2 de `f` es de tipo texto; para convertirlo en texto usa `texto(...)`, o insértalo en un texto: `"{valor}"`
-2 errores encontrados
+  = ayuda: el argumento 1 de `f` es de tipo entero; parece que los argumentos 1 y 2 están cambiados de sitio
+1 error encontrado
 === caso 281
 func f(a: entero):
     pasar
@@ -10832,3 +10826,15 @@ aviso: `principal` no se ejecuta sola
 1 | func principal():
   |      ^^^^^^^^^ nada de fuera de las funciones la llama
   = ayuda: Rau ejecuta el código que está fuera de las funciones, y este programa no tiene: añade al final una línea que la llame, `principal(...)`
+=== caso 650
+func f(a: entero, b: texto):
+    imprimir(a)
+f("x", 1)
+=== diagnostico
+error: tipos incompatibles
+  --> target/pruebas_casos/caso.rau:3:3
+  |
+3 | f("x", 1)
+  |   ^^^ se esperaba entero, pero esto es texto
+  = ayuda: el argumento 1 de `f` es de tipo entero; parece que los argumentos 1 y 2 están cambiados de sitio
+1 error encontrado
