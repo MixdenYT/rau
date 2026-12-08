@@ -31,6 +31,9 @@ func crecer(falta: entero):
     paginas = bits_der(falta + PAGINA - 1, 16)
     si memoria_crecer(maximo(paginas, maximo(bits_der(memoria_paginas(), 2), 16))) < 0:
         si memoria_crecer(paginas) < 0:
+            # No queda memoria que pedir: se dice antes de parar (aquí no hay contexto donde dejar el error).
+            aviso = dato("error en ejecución: se acabó la memoria: el programa ha llenado toda la que puede usar (lo normal es una lista o un texto que crece sin parar dentro de un bucle)\n")
+            anfitrion_escribir(aviso + 4, leer32(aviso))
             abortar()
     tope = memoria_paginas() * PAGINA
 
