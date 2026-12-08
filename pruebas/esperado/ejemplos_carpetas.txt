@@ -1,0 +1,8 @@
+ejemplos/servidor/
+    README.md
+    publico/
+        index.html
+    servidor.rau
+3 archivos
+Módulos: ejemplos/modulos/geometria.rau, ejemplos/modulos/texto.rau
+ejemplos/no_existe no es una carpeta

@@ -420,7 +420,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `crear_carpeta(ruta)` | Crea la carpeta y las que falten por encima: `crear_carpeta("datos/2026")`. No pasa nada si ya existe |
 | `borrar_archivo(ruta)` | Borra un archivo. Falla si no existe |
 | `es_carpeta(ruta)` | Si en esa ruta hay una carpeta (`existe_archivo` solo dice `verdadero` con los archivos) |
-| `listar_carpeta(ruta)` | Los nombres de lo que hay en la carpeta, ordenados: `para nombre en listar_carpeta("."):`. Falla si no existe o no es una carpeta |
+| `listar_carpeta(ruta)` | Los nombres de lo que hay en la carpeta, ordenados: `para nombre en listar_carpeta("."):`. Falla si no existe o no es una carpeta. Con `es_carpeta` se recorre un árbol entero: `ejemplos/carpetas.rau` |
 | `leer_entrada(n)` | Hasta `n` bytes de la entrada estándar, tal cual, como `lista[entero]`: los que haya ya (o los primeros que lleguen, esperando si hace falta). Una lista vacía si la entrada se acabó. Para protocolos que no van por líneas (`rau lsp` lee así los mensajes del editor); para leer líneas, `leer()` |
 | `ejecutar_programa(programa, argumentos)` | Ejecuta otro programa con esos argumentos (`lista[texto]`), espera a que termine y devuelve su código de salida: `ejecutar_programa("git", ["status"])`. Se busca en `PATH` si no lleva carpeta; escribe y lee donde tu programa. Falla si no se puede ejecutar |
 | `PI`, `E` | Constantes matemáticas (un programa puede definir las suyas con esos nombres) |
