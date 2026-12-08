@@ -115,7 +115,11 @@ func rau_concatenar_literal(a: entero, b: entero) -> entero:
 # `cifras` (48 bytes) y en el texto, y lo que sobra queda fuera del largo.
 func cifras_detras(a: entero, la: entero, n: entero) -> entero:
     fin = cifras + 24
-    ini = escribir_cifras(n, fin)
+    ini = 0
+    si menor_sin_signo(n, 4294967296):
+        ini = escribir_cifras_cortas(n, fin)
+    sino:
+        ini = escribir_cifras(n, fin)
     destino = a + TX_BYTES + la
     poner64(destino, leer64(ini))
     poner64(destino + 8, leer64(ini + 8))
@@ -178,6 +182,23 @@ func rau_comparar_textos(a: entero, b: entero, op: entero) -> entero:
     si op == 4:
         devolver entero(r > 0)
     devolver entero(r >= 0)
+
+# Lo mismo que `escribir_cifras` para lo más corriente, un número de 0 a 2^32 - 1: sin signo ni trozos, con dos
+# variables (así no hay registros que guardar al entrar).
+func escribir_cifras_cortas(n: entero, fin: entero) -> entero:
+    pares = dato("00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899") + 4
+    i = fin
+    v = n
+    mientras v >= 100:
+        arriba = bits_der(v * 1374389535, 37)
+        i -= 2
+        poner16(i, leer16(pares + (v - arriba * 100) * 2))
+        v = arriba
+    si v >= 10:
+        poner16(i - 2, leer16(pares + v * 2))
+        devolver i - 2
+    poner8(i - 1, 48 + v)
+    devolver i - 1
 
 # Escribe `n` en decimal de forma que acabe justo antes de `fin`, y devuelve dónde empieza (caben en 20 bytes).
 func escribir_cifras(n: entero, fin: entero) -> entero:

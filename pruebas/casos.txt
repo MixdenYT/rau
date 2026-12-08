@@ -6642,3 +6642,11 @@ imprimir(f(4))
 50
 3 21
 14
+=== caso 506
+# Números dentro de un texto: los corrientes (de 0 a 2^32 - 1) van por un camino corto; los demás, por el de siempre.
+imprimir("a{0}b{7}c{10}d{99}e{100}f{4294967295}g{4294967296}h{-1}i{-9223372036854775807 - 1}j{9223372036854775807}k{123456789}")
+x = 12345
+imprimir("v: {x} {x * 100000} {0 - x}")
+=== salida
+a0b7c10d99e100f4294967295g4294967296h-1i-9223372036854775808j9223372036854775807k123456789
+v: 12345 1234500000 -12345
