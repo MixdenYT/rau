@@ -1606,6 +1606,7 @@ error: se esperaba `=`, pero se encontró un salto de línea
   |
 1 | x: entero
   |          ^ aquí se esperaba `=`
+  = ayuda: una variable nace siempre con un valor: `nombre: tipo = valor` (o simplemente `nombre = valor`)
 === caso 130
 1 = 2
 === diagnostico
@@ -5997,6 +5998,7 @@ error: la estructura `Punto` no tiene el método `salta`
    |
 13 | p.salta()
    |   ^^^^^ método desconocido
+   = ayuda: sus métodos son: norma2, mover
 error: la estructura `Punto` no tiene el método `x`
   --> target/pruebas_casos/caso.rau:14:3
    |
@@ -6218,6 +6220,7 @@ error: la estructura `A` no tiene el método `suelto`
    |
 11 | imprimir(a.suelto())
    |            ^^^^^^ método desconocido
+   = ayuda: `A` no tiene métodos: se definen con `func suelto(este):` dentro de la estructura
 3 errores encontrados
 === caso 481
 estructura A:
@@ -9651,3 +9654,93 @@ error: la condición debe ser booleano
   |          ^^^^^^^ esto es lista[texto]
   = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `largo(lista) > 0`
 1 error encontrado
+=== caso 579
+estructura P:
+    x: entero
+    func doble(este) -> entero:
+        devolver x * 2
+=== diagnostico
+error: la variable `x` no está definida
+  --> target/pruebas_casos/caso.rau:4:18
+  |
+4 |         devolver x * 2
+  |                  ^ nombre desconocido
+  = ayuda: `x` es un campo: dentro de un método se escribe `este.x`
+1 error encontrado
+=== caso 580
+estructura P:
+    x: entero
+    func mover(este):
+        pasar
+    func girar(este):
+        pasar
+p = P(1)
+p.saltar()
+=== diagnostico
+error: la estructura `P` no tiene el método `saltar`
+  --> target/pruebas_casos/caso.rau:8:3
+  |
+8 | p.saltar()
+  |   ^^^^^^ método desconocido
+  = ayuda: sus métodos son: mover, girar
+1 error encontrado
+=== caso 581
+estructura P:
+    x: entero
+p = P(x=1)
+=== diagnostico
+error: se esperaba `)` o `,`, pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:3:8
+  |
+3 | p = P(x=1)
+  |        ^ aquí se esperaba `)` o `,`
+  = ayuda: los argumentos se pasan en orden, sin su nombre: `Punto(1, 2)`, no `Punto(x=1, y=2)`
+=== caso 582
+edad: entero
+=== diagnostico
+error: se esperaba `=`, pero se encontró un salto de línea
+  --> target/pruebas_casos/caso.rau:1:13
+  |
+1 | edad: entero
+  |             ^ aquí se esperaba `=`
+  = ayuda: una variable nace siempre con un valor: `nombre: tipo = valor` (o simplemente `nombre = valor`)
+=== caso 583
+enumeracion Color:
+    rojo
+    verde
+c = rojo
+=== diagnostico
+error: la variable `rojo` no está definida
+  --> target/pruebas_casos/caso.rau:4:5
+  |
+4 | c = rojo
+  |     ^^^^ nombre desconocido
+  = ayuda: `rojo` es una variante de `Color`: se escribe `Color.rojo`
+1 error encontrado
+=== caso 584
+class P:
+    pass
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `P`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | class P:
+  |       ^ aquí se esperaba el final de la línea
+  = ayuda: en Rau, `class` se escribe `estructura`
+=== caso 585
+func f(l: lista, d: diccionario):
+    pasar
+=== diagnostico
+error: tipo desconocido `lista`
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | func f(l: lista, d: diccionario):
+  |           ^^^^^ este tipo no existe
+  = ayuda: a `lista` le falta el tipo de sus elementos: `lista[entero]`, `lista[texto]`...
+error: tipo desconocido `diccionario`
+  --> target/pruebas_casos/caso.rau:1:21
+  |
+1 | func f(l: lista, d: diccionario):
+  |                     ^^^^^^^^^^^ este tipo no existe
+  = ayuda: a `diccionario` le faltan los tipos de sus claves y valores: `diccionario[texto, entero]`
+2 errores encontrados

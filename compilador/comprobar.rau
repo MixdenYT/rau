@@ -233,6 +233,10 @@ func tipo_anot(c: Comprobador, n: entero) -> entero:
     si t >= 0:
         devolver t
     nota = nota_de_traduccion(nombre)
+    si nombre == "lista":
+        nota = "a `lista` le falta el tipo de sus elementos: `lista[entero]`, `lista[texto]`..."
+    sino si nombre == "diccionario":
+        nota = "a `diccionario` le faltan los tipos de sus claves y valores: `diccionario[texto, entero]`"
     si nota == "":
         nota = "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)"
     informar_en(c, "tipo desconocido `{nombre}`", n, "este tipo no existe", nota)
@@ -368,6 +372,17 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
             agregar(candidatos, "PI")
             agregar(candidatos, "E")
             nota = nota_de_parecido(n, candidatos)
+        # Un campo dentro de un método, o la variante de una enumeración sin su nombre delante.
+        si tiene(amb.locales, "este"):
+            t_este = amb.tipos[amb.locales["este"]]
+            si c.tipos.estr[t_este] >= 0 y contiene(c.estructuras[c.tipos.estr[t_este]].campos, n):
+                nota = "`{n}` es un campo: dentro de un método se escribe `este.{n}`"
+        para enu en c.enums:
+            si contiene(enu.variantes, n):
+                nota = "`{n}` es una variante de `{enu.nombre}`: se escribe `{enu.nombre}.{n}`"
+        para est en c.estructuras:
+            si contiene(est.variantes, n):
+                nota = "`{n}` es una variante de `{est.nombre}`: se escribe `{est.nombre}.{n}`"
         si nota == "" y no amb.es_principal:
             nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
     informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
@@ -1349,6 +1364,16 @@ func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
         nota = ""
         si contiene(est.campos, nombre):
             nota = "`{nombre}` es un campo, no un método: escribe `.{nombre}` sin paréntesis"
+        sino:
+            metodos: lista[texto] = []
+            para f en claves(c.firmas):
+                si empieza(f, "{est.nombre}."):
+                    agregar(metodos, texto_de_bytes(bytes(f), largo(bytes(est.nombre)) + 1, largo(bytes(f))))
+            nota = nota_de_parecido(nombre, metodos)
+            si nota == "" y largo(metodos) > 0:
+                nota = "sus métodos son: {unir(metodos, ", ")}"
+            sino si nota == "":
+                nota = "`{est.nombre}` no tiene métodos: se definen con `func {nombre}(este):` dentro de la estructura"
         informar_en(c, "la estructura `{est.nombre}` no tiene el método `{nombre}`", nombre_n, "método desconocido", nota)
         devolver c_error(c)
     firma = c.firmas[completo]

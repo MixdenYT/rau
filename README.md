@@ -300,7 +300,7 @@ sh herramientas/probar-todo.sh    # pasa todas las pruebas y dice al final cuál
 Las pruebas están escritas en Rau y las ejecuta la propia `rau`:
 
 - `herramientas/probar-ejemplos.sh`: los ejemplos y los benchmarks contra sus salidas guardadas, en código máquina y en WebAssembly, el formato y el punto fijo (93 comprobaciones);
-- `pruebas/probar.rau`: 487 casos del lenguaje (`pruebas/casos.txt`) y 578 diagnósticos exactos (`pruebas/diagnosticos.txt`);
+- `pruebas/probar.rau`: 487 casos del lenguaje (`pruebas/casos.txt`) y 585 diagnósticos exactos (`pruebas/diagnosticos.txt`);
 - `pruebas/red.rau` (TCP y HTTP), `pruebas/orden.rau` (la orden `rau` desde fuera), `pruebas/lsp.rau` (368 respuestas del servidor de lenguaje) y `pruebas/documentacion.rau` (las 95 funciones integradas están documentadas);
 - `web/construir.rau`, que falla si la web tiene un enlace interno roto;
 - con Node: `herramientas/probar-navegador.mjs` (31 programas en Chromium, con Playwright) , `probar-compilador-web.mjs` (el compilador para JavaScript) y `probar-juegos.mjs` (las clases de juego, con un motor de juguete).
