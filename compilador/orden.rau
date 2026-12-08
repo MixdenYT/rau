@@ -24,6 +24,7 @@ importar runtime_incrustado
 importar formato
 importar paquetes
 importar lsp
+importar pistas
 
 const VERSION = "0.4.0"
 
@@ -117,10 +118,65 @@ estructura Comprobado:
 # Código que se añade al final del programa principal al cargarlo (`rau probar` añade las llamadas a las pruebas).
 global anadido_al_programa = ""
 
+const ORDENES = "ejecutar comprobar probar compilar wasm formato lsp instalar ayuda version"
+
+# Cómo se llama en `rau` la orden que en otras herramientas se llama `palabra`; vacío si no es ninguna.
+func orden_traducida(palabra: texto) -> texto:
+    si palabra == "run" o palabra == "correr" o palabra == "exec":
+        devolver "ejecutar"
+    si palabra == "build" o palabra == "compile" o palabra == "construir":
+        devolver "compilar"
+    si palabra == "check" o palabra == "revisar":
+        devolver "comprobar"
+    si palabra == "test" o palabra == "pruebas":
+        devolver "probar"
+    si palabra == "fmt" o palabra == "format" o palabra == "formatear":
+        devolver "formato"
+    si palabra == "help":
+        devolver "ayuda"
+    si palabra == "install":
+        devolver "instalar"
+    devolver ""
+
+# El error de un archivo que no existe, con lo que seguramente se quiso escribir.
+func no_existe(ruta: texto):
+    si existe_archivo(ruta + ".rau"):
+        imprimir_error("error: no existe el archivo `{ruta}`\n  nota: ¿quisiste decir `{ruta}.rau`?")
+        devolver
+    # Sin punto ni barra parece una orden mal escrita, no un archivo.
+    si no ("." en ruta) y no ("/" en ruta) y no ("\\" en ruta):
+        traducida = orden_traducida(ruta)
+        si traducida != "":
+            imprimir_error("error: `{ruta}` no es una orden de rau\n  nota: en rau se escribe `rau {traducida}`")
+            devolver
+        nota = nota_de_parecido(ruta, dividir(ORDENES, " "))
+        si nota != "":
+            imprimir_error("error: `{ruta}` no es una orden de rau ni un archivo que exista\n  nota: {nota}")
+            devolver
+        imprimir_error("error: no existe el archivo `{ruta}`\n  nota: los programas de Rau acaban en `.rau`; `rau ayuda` muestra las órdenes")
+        devolver
+    imprimir_error("error: no existe el archivo `{ruta}`")
+
+# Cómo se usa una orden, para cuando se llama mal.
+func uso_de(orden: texto) -> texto:
+    si orden == "ejecutar":
+        devolver "rau ejecutar <archivo.rau> [argumentos]"
+    si orden == "comprobar":
+        devolver "rau comprobar <archivo.rau>"
+    si orden == "probar":
+        devolver "rau probar <archivo.rau> [texto]"
+    si orden == "compilar":
+        devolver "rau compilar <archivo.rau> [-o salida]"
+    si orden == "wasm":
+        devolver "rau wasm <archivo.rau> [-o carpeta]"
+    si orden == "formato":
+        devolver "rau formato <archivo.rau> [--comprobar | --stdout]"
+    devolver "rau {orden}"
+
 func comprobar_archivo(ruta: texto) -> Comprobado:
     vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()), fuentes_nuevas())
     si no existe_archivo(ruta):
-        imprimir_error("error: no existe el archivo `{ruta}`")
+        no_existe(ruta)
         devolver vacio
     ar = arbol_nuevo()
     err = diagnostico_nuevo()
@@ -280,7 +336,7 @@ func probar_archivo(ruta: texto, filtro: texto) -> entero:
         imprimir_error("error: en Windows esta orden todavía no sabe ejecutar un programa directamente, así que tampoco sus pruebas")
         devolver 2
     si no existe_archivo(ruta):
-        imprimir_error("error: no existe el archivo `{ruta}`")
+        no_existe(ruta)
         devolver 1
     nombres = pruebas_de(leer_archivo(ruta))
     si largo(nombres) == 0:
@@ -354,7 +410,7 @@ func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
 # avisa) o "--stdout" (lo escribe en la salida). Devuelve si salió bien.
 func formato_archivo(ruta: texto, modo: texto) -> booleano:
     si no existe_archivo(ruta):
-        imprimir_error("error: no existe el archivo `{ruta}`")
+        no_existe(ruta)
         devolver falso
     fuente = leer_archivo(ruta)
     err = diagnostico_nuevo()
@@ -385,8 +441,6 @@ func formato_archivo(ruta: texto, modo: texto) -> booleano:
     devolver verdadero
 
 # ---------- La orden ----------
-
-const ORDENES = "ejecutar comprobar probar compilar wasm formato lsp instalar ayuda version"
 
 # ¿Es `a` un programa que ejecutar (y no una orden ni una opción)?
 func es_programa(a: texto) -> booleano:
@@ -458,6 +512,12 @@ sino si orden == "instalar" y largo(args) == 1:
 sino si orden == "lsp" y largo(args) == 1:
     salir(servir_lsp())
 sino:
-    imprimir_error("argumentos no válidos\n")
-    mostrar_ayuda()
+    si contiene(dividir(ORDENES, " "), orden):
+        si largo(args) == 1 y uso_de(orden) != "rau {orden}":
+            imprimir_error("error: a `rau {orden}` le falta el archivo")
+        sino:
+            imprimir_error("error: `rau {orden}` no se usa así")
+        imprimir_error("  uso: {uso_de(orden)}\n  nota: `rau ayuda` muestra todas las órdenes")
+    sino:
+        imprimir_error("error: `{orden}` no es una opción de rau\n  nota: `rau ayuda` muestra las órdenes y las opciones")
     salir(2)
