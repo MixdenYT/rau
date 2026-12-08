@@ -240,7 +240,7 @@ Los argumentos se evalúan de izquierda a derecha y se pasan por valor (las refe
 
 ### 5.1 Conversión con `entero`, `decimal`, `texto`
 
-`entero(decimal)` trunca hacia cero y falla si no cabe o es NaN/infinito («no se puede convertir el decimal a entero»); `entero(texto)` interpreta un entero decimal y falla si no lo es; `entero(booleano)` da 0 o 1; `entero(variante)` da la posición de la variante en su enumeración. `decimal(x)` análogo (sin variantes). Cualquier otro tipo es un error de compilación. `texto(x)` convierte cualquier valor a su representación impresa.
+`entero(decimal)` trunca hacia cero y falla si no cabe o es NaN/infinito («no se puede convertir el decimal a entero»); `entero(texto)` interpreta un entero decimal y falla si no lo es (`es_entero(texto)` y `es_decimal(texto)` dicen, sin fallar, si `entero(texto)` o `decimal(texto)` darían un número); `entero(booleano)` da 0 o 1; `entero(variante)` da la posición de la variante en su enumeración. `decimal(x)` análogo (sin variantes). Cualquier otro tipo es un error de compilación. `texto(x)` convierte cualquier valor a su representación impresa.
 
 ### 5.2 Impresión
 

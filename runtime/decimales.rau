@@ -579,3 +579,10 @@ func rau_texto_a_decimal(ctx: entero, p: entero) -> decimal:
     si negativo:
         devolver -valor
     devolver valor
+
+# `es_decimal(texto)`: si `decimal(texto)` daría un número en vez de un error. Consume el texto.
+func rau_lib_es_decimal(ctx: entero, p: entero) -> entero:
+    rau_texto_a_decimal(ctx, p)
+    vale = leer64(ctx) == 0
+    rau_wasm_limpiar_error(ctx)
+    devolver entero(vale)

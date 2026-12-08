@@ -91,3 +91,10 @@ func rau_texto_a_entero(ctx: entero, p: entero) -> entero:
     si negativo:
         devolver 0 - v
     devolver v
+
+# `es_entero(texto)`: si `entero(texto)` daría un número en vez de un error. Consume el texto.
+func rau_lib_es_entero(ctx: entero, p: entero) -> entero:
+    rau_texto_a_entero(ctx, p)
+    vale = leer64(ctx) == 0
+    rau_wasm_limpiar_error(ctx)
+    devolver entero(vale)

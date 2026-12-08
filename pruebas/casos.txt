@@ -6268,3 +6268,22 @@ a entero: es demasiado grande para un entero de 64 bits
 imprimir(entero("3,5"))
 === error
 a entero: tiene una coma (un entero no lleva decimales, y los decimales se escriben con punto)
+=== caso 487
+para t en ["12", " -7 ", "+3", "", "3.5", "abc", "12a", "99999999999999999999", "-"]:
+    imprimir("[{t}]", es_entero(t), es_decimal(t))
+imprimir(es_decimal("1e3"), es_decimal("1,5"), es_decimal(".5"))
+respuesta = "42"
+si es_entero(respuesta):
+    imprimir(entero(respuesta) + 1)
+=== salida
+[12] verdadero verdadero
+[ -7 ] verdadero verdadero
+[+3] verdadero verdadero
+[] falso falso
+[3.5] falso verdadero
+[abc] falso falso
+[12a] falso falso
+[99999999999999999999] falso verdadero
+[-] falso falso
+verdadero falso verdadero
+43
