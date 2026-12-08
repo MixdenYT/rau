@@ -61,6 +61,11 @@ func nota_de_funcion(nombre: texto) -> texto:
         "absoluto": "abs", "exit": "salir", "quit": "salir", "terminar": "salir", "assert": "afirmar",
         "panic": "fallar", "error": "fallar", "repeat": "repetir",
         "maximo_lista": "maximo", "minimo_lista": "minimo", "mayor": "maximo", "menor": "minimo",
+        "mostrar": "imprimir", "muestra": "imprimir", "escribir": "imprimir", "escribe": "imprimir", "decir": "imprimir",
+        "puts": "imprimir", "pintar": "imprimir",
+        "preguntar": "leer", "pedir": "leer", "entrada": "leer", "leer_linea": "leer", "readline": "leer", "scan": "leer",
+        "numero": "entero", "parse_int": "entero", "parseInt": "entero", "to_int": "entero", "a_numero": "entero",
+        "texto_de": "texto", "to_string": "texto", "toString": "texto", "largo_de": "largo",
         "readFile": "leer_archivo", "read_file": "leer_archivo", "writeFile": "escribir_archivo", "write_file": "escribir_archivo"
     }
     # Lo que no es una función sino una cuenta corta.

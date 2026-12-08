@@ -11163,3 +11163,35 @@ error: el valor "b" ya tiene un caso
   |          ^^^ caso repetido
   = ayuda: se queda con el primero, así que este no se cumpliría nunca: borra el repetido o cambia el valor
 1 error encontrado
+=== caso 677
+mostrar("hola")
+=== diagnostico
+error: la función `mostrar` no existe
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | mostrar("hola")
+  | ^^^^^^^ nombre desconocido
+  = ayuda: en Rau, `mostrar` se escribe `imprimir`
+1 error encontrado
+=== caso 678
+nombre = preguntar("¿Cómo te llamas? ")
+imprimir(nombre)
+=== diagnostico
+error: la función `preguntar` no existe
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | nombre = preguntar("¿Cómo te llamas? ")
+  |          ^^^^^^^^^ nombre desconocido
+  = ayuda: en Rau, `preguntar` se escribe `leer`
+1 error encontrado
+=== caso 679
+n = numero("3")
+imprimir(n)
+=== diagnostico
+error: la función `numero` no existe
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | n = numero("3")
+  |     ^^^^^^ nombre desconocido
+  = ayuda: en Rau, `numero` se escribe `entero`
+1 error encontrado
