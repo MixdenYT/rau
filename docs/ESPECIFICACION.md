@@ -382,5 +382,6 @@ Lo que quedaba por decidir queda así. Lo que «no entra» sigue siendo un error
 - **Funciones propias con nombre de integrada:** un aviso, no un error (§10.3).
 - **Código que no se ejecuta nunca:** lo que sigue a `devolver`, `romper` o `continuar` en el mismo bloque da un aviso («este código no se ejecuta nunca»), no un error: el programa compila y se ejecuta igual.
 - **División entre un cero escrito tal cual:** `x / 0`, `x // 0` y `x % 0` (también con `0.0`) dan un aviso («división entre cero») al comprobar; al ejecutar, el programa se detiene en esa línea con el mismo error.
+- **Líneas que no hacen nada:** `x = x` («se guarda en sí misma») y comparar una variable consigo misma (`x == x`, `x < x`...: «se compara consigo misma», con lo que da siempre) dan un aviso; con decimales no se avisa de la comparación.
 
 Lo que no está en este documento puede cambiar.

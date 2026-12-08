@@ -2533,6 +2533,12 @@ ps = [p, Punto(0, 0)]
 ps[1].x += 1
 imprimir(ps[0].norma2(), largo(ps))
 === diagnostico
+aviso: `p` se compara consigo misma
+  --> target/pruebas_casos/caso.rau:16:50
+   |
+16 | imprimir(p, p.x, p.norma2(), p == Punto(3, 2.5), p != p)
+   |                                                  ^^^^^^ siempre da falso
+   = ayuda: a los dos lados está la misma variable: ¿querías comparar con otra?
 === caso 239
 estructura Cuadrado:
     lado: entero
@@ -2580,6 +2586,12 @@ n.hijos[0].valor += 10
 n.hijos[0].hijos += [Nodo(5, [])]
 imprimir(n.suma(), n == n)
 === diagnostico
+aviso: `n` se compara consigo misma
+  --> target/pruebas_casos/caso.rau:15:20
+   |
+15 | imprimir(n.suma(), n == n)
+   |                    ^^^^^^ siempre da verdadero
+   = ayuda: a los dos lados está la misma variable: ¿querías comparar con otra?
 === caso 241
 estructura Linea:
     inicio: Punto
@@ -6160,6 +6172,12 @@ si p == 1:
 si p < p:
     pasar
 === diagnostico
+aviso: `p` se compara consigo misma
+  --> target/pruebas_casos/caso.rau:16:4
+   |
+16 | si p < p:
+   |    ^^^^^ siempre da falso
+   = ayuda: a los dos lados está la misma variable: ¿querías comparar con otra?
 error: la variable `Punto` no está definida
   --> target/pruebas_casos/caso.rau:13:10
    |
@@ -6183,6 +6201,12 @@ estructura A:
 a = A({})
 imprimir(a == a, [a] == [a], {"x": 1} == {"x": 1})
 === diagnostico
+aviso: `a` se compara consigo misma
+  --> target/pruebas_casos/caso.rau:5:10
+  |
+5 | imprimir(a == a, [a] == [a], {"x": 1} == {"x": 1})
+  |          ^^^^^^ siempre da verdadero
+  = ayuda: a los dos lados está la misma variable: ¿querías comparar con otra?
 error: no se puede usar `==` entre A y A
   --> target/pruebas_casos/caso.rau:5:10
   |
@@ -8302,6 +8326,12 @@ clase A extiende Nodo:
     cuando empieza():
         yo = yo
 === diagnostico
+aviso: `yo` se guarda en sí misma
+  --> target/pruebas_casos/caso.rau:21:9
+   |
+21 |         yo = yo
+   |         ^^^^^^^ esta línea no cambia nada
+   = ayuda: `yo = yo` deja la variable como estaba: bórrala o pon el valor que querías guardar
 error: `yo` no se puede cambiar
   --> target/pruebas_casos/caso.rau:21:9
    |
@@ -9136,6 +9166,12 @@ entero(p)
 ordenar(grupo("a"))
 w = contiene(grupo("a"), p)
 === diagnostico
+aviso: `p` se compara consigo misma
+  --> target/pruebas_casos/caso.rau:22:5
+   |
+22 | s = p < p
+   |     ^^^^^ siempre da falso
+   = ayuda: a los dos lados está la misma variable: ¿querías comparar con otra?
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:20:16
    |
@@ -10066,3 +10102,46 @@ error: `largo` solo funciona con textos, listas y diccionarios
   |                ^ esto es entero
   = ayuda: un número no tiene largo; para contar sus cifras: `largo(texto(numero))`
 1 error encontrado
+=== caso 612
+x = 1
+x = x
+imprimir(x)
+=== diagnostico
+aviso: `x` se guarda en sí misma
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | x = x
+  | ^^^^^ esta línea no cambia nada
+  = ayuda: `x = x` deja la variable como estaba: bórrala o pon el valor que querías guardar
+=== caso 613
+x = 3
+si x == x:
+    imprimir(1)
+si x < x:
+    imprimir(2)
+=== diagnostico
+aviso: `x` se compara consigo misma
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si x == x:
+  |    ^^^^^^ siempre da verdadero
+  = ayuda: a los dos lados está la misma variable: ¿querías comparar con otra?
+aviso: `x` se compara consigo misma
+  --> target/pruebas_casos/caso.rau:4:4
+  |
+4 | si x < x:
+  |    ^^^^^ siempre da falso
+  = ayuda: a los dos lados está la misma variable: ¿querías comparar con otra?
+=== caso 614
+estructura P:
+    x: entero
+
+    func poner(este, x: entero):
+        x = x
+=== diagnostico
+aviso: `x` se guarda en sí misma
+  --> target/pruebas_casos/caso.rau:5:9
+  |
+5 |         x = x
+  |         ^^^^^ esta línea no cambia nada
+  = ayuda: `x = x` deja la variable como estaba: bórrala o pon el valor que querías guardar

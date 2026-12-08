@@ -1506,6 +1506,12 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 tb = c.t
             si ta == T_ERROR o tb == T_ERROR:
                 devolver c_error(c)
+            # `x == x`, `x < x`...: el resultado se sabe sin ejecutar; casi siempre es una errata.
+            si op >= OP_IGUAL y op < OP_Y y ar.tipo[izq] == Nodo.n_var y ar.tipo[der] == Nodo.n_var y texto_de_nodo(ar, izq) == texto_de_nodo(ar, der) y ta != T_DECIMAL:
+                siempre = "falso"
+                si op == OP_IGUAL o op == OP_MENOR_IG o op == OP_MAYOR_IG:
+                    siempre = "verdadero"
+                agregar(c.avisos, Diagnostico(verdadero, "`{texto_de_nodo(ar, izq)}` se compara consigo misma", ar.ini[e], ar.fin[e], "siempre da {siempre}", "a los dos lados está la misma variable: ¿querías comparar con otra?"))
             # Dividir entre un 0 escrito tal cual falla siempre: se avisa al comprobar, sin esperar a ejecutar.
             si op >= OP_DIV y op <= OP_MODULO y es_numero(ta) y es_numero(tb):
                 cero = ar.tipo[der] == Nodo.n_entero y ar.a[der] == 0
@@ -1565,6 +1571,9 @@ func c_asignar(c: Comprobador, s: entero, amb: Ambito) -> entero:
     nombre = texto_de_nodo(ar, nombre_n)
     tipo = ar.b[s]
     valor = ar.c[s]
+    # `x = x` no cambia nada: casi siempre es una errata.
+    si ar.d[s] < 0 y tipo < 0 y ar.tipo[valor] == Nodo.n_var y texto_de_nodo(ar, valor) == nombre:
+        agregar(c.avisos, Diagnostico(verdadero, "`{nombre}` se guarda en sí misma", ar.ini[nombre_n], ar.fin[valor], "esta línea no cambia nada", "`{nombre} = {nombre}` deja la variable como estaba: bórrala o pon el valor que querías guardar"))
     # `x += v` es azúcar de `x = x + v`.
     si ar.d[s] >= 0:
         variable = nodo(ar, Nodo.n_var, ar.ini[nombre_n], ar.fin[nombre_n], ar.a[nombre_n], 0, 0, 0)
