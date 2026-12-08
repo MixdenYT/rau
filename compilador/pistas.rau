@@ -159,6 +159,14 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "Rau no tiene `condición ? a : b`: usa un bloque `si condición:` y, debajo, `sino:`"
     si empieza(mensaje, "se esperaba `:` entre la clave y el valor"):
         devolver "entre llaves va un diccionario, `{{clave: valor}}`; Rau no tiene conjuntos: para varios valores usa una lista, `[1, 2]`"
+    si empieza(mensaje, "se esperaba el nombre de la función") y ini < largo(cs) y cs[ini] == 40:
+        devolver "una función siempre lleva nombre, `func nombre(a: entero):`; Rau no tiene funciones anónimas"
+    si empieza(mensaje, "se esperaba un tipo"):
+        antes = ini
+        mientras antes > 0 y cs[antes - 1] == 32:
+            antes -= 1
+        si antes >= 2 y cs[antes - 1] == 62 y cs[antes - 2] == 45:
+            devolver "detrás de `->` va el tipo que devuelve la función (`-> entero`); si no devuelve nada, quita el `->`"
     si empieza(mensaje, "se esperaba una expresión"):
         # `lista[] = valor`
         si ini >= 1 y ini < largo(cs) y cs[ini - 1] == 91 y cs[ini] == 93:

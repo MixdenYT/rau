@@ -1047,6 +1047,7 @@ error: se esperaba el nombre de la función, pero se encontró `(`
   |
 1 | func (x: entero):
   |      ^ aquí se esperaba el nombre de la función
+  = ayuda: una función siempre lleva nombre, `func nombre(a: entero):`; Rau no tiene funciones anónimas
 === caso 69
 func si():
     pasar
@@ -1066,6 +1067,7 @@ error: se esperaba un tipo (entero, decimal, texto, booleano o lista[...]), pero
   |
 1 | func f(x: entero) ->:
   |                     ^ aquí se esperaba un tipo (entero, decimal, texto, booleano o lista[...])
+  = ayuda: detrás de `->` va el tipo que devuelve la función (`-> entero`); si no devuelve nada, quita el `->`
 === caso 71
 func f(x: entero
     pasar
@@ -10800,3 +10802,33 @@ error: `para` solo funciona con `rango(...)`, una lista, un texto o un diccionar
   |           ^^^^^^ esto es P
   = ayuda: una estructura no se recorre: recorre uno de sus campos que sea una lista, `para x en valor.campo:`
 1 error encontrado
+=== caso 647
+func f(a: entero) -> :
+    devolver a
+=== diagnostico
+error: se esperaba un tipo (entero, decimal, texto, booleano o lista[...]), pero se encontró `:`
+  --> target/pruebas_casos/caso.rau:1:22
+  |
+1 | func f(a: entero) -> :
+  |                      ^ aquí se esperaba un tipo (entero, decimal, texto, booleano o lista[...])
+  = ayuda: detrás de `->` va el tipo que devuelve la función (`-> entero`); si no devuelve nada, quita el `->`
+=== caso 648
+func (a: entero):
+    devolver a
+=== diagnostico
+error: se esperaba el nombre de la función, pero se encontró `(`
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | func (a: entero):
+  |      ^ aquí se esperaba el nombre de la función
+  = ayuda: una función siempre lleva nombre, `func nombre(a: entero):`; Rau no tiene funciones anónimas
+=== caso 649
+func principal():
+    imprimir(1)
+=== diagnostico
+aviso: `principal` no se ejecuta sola
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | func principal():
+  |      ^^^^^^^^^ nada de fuera de las funciones la llama
+  = ayuda: Rau ejecuta el código que está fuera de las funciones, y este programa no tiene: añade al final una línea que la llame, `principal(...)`

@@ -2853,6 +2853,12 @@ func comprobar(c: Comprobador, prog: Programa):
         h = c_sentencia(c, s, amb)
         si h >= 0:
             agregar(cuerpo, h)
+    # Un programa que solo define funciones, con una `principal` o `main`: en Rau no se llama sola.
+    si largo(prog.sentencias) == 0 y largo(prog.clases) == 0:
+        para f en prog.funciones:
+            nombre_f = texto_de_nodo(ar, ar.a[f])
+            si nombre_f == "principal" o nombre_f == "main":
+                agregar(c.avisos, Diagnostico(verdadero, "`{nombre_f}` no se ejecuta sola", ar.ini[ar.a[f]], ar.fin[ar.a[f]], "nada de fuera de las funciones la llama", "Rau ejecuta el código que está fuera de las funciones, y este programa no tiene: añade al final una línea que la llame, `{nombre_f}(...)`"))
     si largo(prog.clases) == 0 o c.juego.crea_objetos:
         para i en rango(largo(c.tipos_globales)):
             si es_contado(c.tipos, c.tipos_globales[i]):
