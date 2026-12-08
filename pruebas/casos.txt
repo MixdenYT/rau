@@ -6603,3 +6603,42 @@ para i en rango(20):
 imprimir(marcar2(b, -21, 7), b)
 === error
 índice -21 fuera de rango: la lista tiene 20 elementos
+=== caso 505
+# La variable de un `para` que nadie lee dentro: su valor al salir sigue siendo el de la última vuelta.
+l: lista[entero] = []
+para i en rango(5):
+    agregar(l, 1)
+imprimir(i)
+para j en rango(6):
+    agregar(l, 2)
+si largo(l) > 100:
+    j = 70
+imprimir(j)
+para k en rango(7):
+    agregar(l, 3)
+k = 50
+imprimir(k)
+para m en rango(8):
+    agregar(l, 4)
+    si largo(l) > 20:
+        romper
+m = m + 1
+imprimir(m, largo(l))
+
+func f(n: entero) -> entero:
+    v: lista[entero] = []
+    para a en rango(n):
+        agregar(v, 1)
+    para a en rango(3):
+        agregar(v, a)
+    para b en rango(n):
+        agregar(v, 1)
+    devolver b + largo(v)
+
+imprimir(f(4))
+=== salida
+4
+5
+50
+3 21
+14

@@ -7863,6 +7863,66 @@ func copia_de_paso(ops: lista[entero], var: lista[entero], que: lista[entero], l
     que[j + 1] = -2
     devolver verdadero
 
+# ¿Sobra el `local.get A; local.set X` de `j`? Sobra si está en un bucle de los de arriba del todo (no dentro de
+# otro), nada de ese bucle lee X y, al salir, lo primero que se hace con X es escribirla, también arriba del todo
+# (`para i en rango(…)` sin usar `i`, que más abajo vuelve a empezar: `i = 2`). Lo que hay tras el bloque del cuerpo
+# (a donde saltan los errores) tampoco puede leerla.
+func copia_sin_lector(ops: lista[entero], var: lista[entero], que: lista[entero], np: entero, j: entero) -> booleano:
+    x = var[j + 1]
+    si x < np:
+        devolver falso
+    # El bloque del cuerpo (el que abre a nivel 0 y contiene a `j`) y, dentro, lo de arriba del todo que contiene a `j`.
+    cuerpo = -1
+    arriba = -1
+    hondo = 0
+    para k en rango(j):
+        op = ops[k]
+        si op == 2 o op == 3 o op == 4:
+            si hondo == 0:
+                cuerpo = k
+            si hondo == 1:
+                arriba = k
+            hondo += 1
+        sino si op == 11:
+            hondo -= 1
+    si hondo < 2 o cuerpo < 0 o arriba < cuerpo:
+        devolver falso
+    # Dentro de eso (hasta su `end`): un bucle por lo menos, y ninguna lectura de X.
+    hondo = 2
+    con_bucle = ops[arriba] == 3
+    k = arriba + 1
+    mientras k < largo(ops) y hondo > 1:
+        op = ops[k]
+        si op == 2 o op == 3 o op == 4:
+            hondo += 1
+            si op == 3 y k < j:
+                con_bucle = verdadero
+        sino si op == 11:
+            hondo -= 1
+        sino si op == 32 y var[k] == x:
+            devolver falso
+        k += 1
+    si no con_bucle:
+        devolver falso
+    # Después: la primera vez que sale X, se escribe, y arriba del todo.
+    primera = verdadero
+    mientras k < largo(ops):
+        op = ops[k]
+        si op == 2 o op == 3 o op == 4:
+            hondo += 1
+        sino si op == 11:
+            hondo -= 1
+        sino si op == 32 y var[k] == x y (primera o hondo < 1):
+            devolver falso
+        sino si (op == 33 o op == 34) y var[k] == x y primera:
+            si hondo != 1:
+                devolver falso
+            primera = falso
+        k += 1
+    que[j] = -2
+    que[j + 1] = -2
+    devolver verdadero
+
 # Las variables de paso que deja el generador y lo que dejan `copiar_en_linea` y `propagar_copias`:
 #   - `set T; get T` justo antes de un salto según T o de otro `local.set`, con T escrita y leída una sola vez: fuera
 #     las dos (el valor sigue en la pila: el salto se hace con la comparación, sin `setcc`, y la otra variable recibe el
@@ -7871,7 +7931,8 @@ func copia_de_paso(ops: lista[entero], var: lista[entero], que: lista[entero], l
 #     la constante;
 #   - escrituras en variables que nada lee: `local.set X` pasa a `drop` y `local.tee X` desaparece;
 #   - `local.get A; local.set B` con B escrita solo ahí: B es A (ver `copia_de_paso`);
-#   - `local.get X; drop`: fuera los dos (el contexto que se le pasaba a una función copiada en el sitio).
+#   - `local.get X; drop`: fuera los dos (el contexto que se le pasaba a una función copiada en el sitio);
+#   - `local.get A; local.set X` en un bucle sin que nadie lea X antes de volver a escribirla (ver `copia_sin_lector`).
 # Sin esto cada una cuesta un `mov` a la pila (o un `setcc` que nadie mira). Si no hay nada que hacer, no se copia.
 func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
     b = m.b
@@ -7939,6 +8000,9 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
             hay = verdadero
             continuar
         si op == 32 y ops[j + 1] == 33 y que[j] == -1 y que[j + 1] == -1 y copia_de_paso(ops, var, que, leidas, escritas, np, j):
+            hay = verdadero
+            continuar
+        si op == 32 y ops[j + 1] == 33 y que[j] == -1 y que[j + 1] == -1 y copia_sin_lector(ops, var, que, np, j):
             hay = verdadero
             continuar
         si op == 26 y que[j] == -1:
