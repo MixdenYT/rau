@@ -310,6 +310,9 @@ func tipos_incompatibles(c: Comprobador, de: entero, a: entero, n: entero, conte
             nota = pista
         sino:
             nota = "{contexto}; {pista}"
+    # `x = agregar(x, 3)`: la función no devuelve nada; lo que hace, ya lo hace sobre la lista.
+    si de == T_NADA y nota_de_nada(c, n) != "":
+        nota = nota_de_nada(c, n)
     informar_en(c, "tipos incompatibles", n, "se esperaba {nombre_tipo(c, a)}, pero esto es {nombre_tipo(c, de)}", nota)
 
 # ---------- Expresiones ----------
@@ -1499,6 +1502,14 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
             op = ar.a[e]
             si op == OP_Y o op == OP_O:
                 ha = c_condicion(c, ar.b[e], amb)
+                # `x == 3 o 4`: la comparación no se reparte; hay que escribirla entera a cada lado.
+                iz = ar.b[e]
+                de_ = ar.c[e]
+                suelto = ar.tipo[de_] == Nodo.n_entero o ar.tipo[de_] == Nodo.n_decimal o ar.tipo[de_] == Nodo.n_texto
+                si suelto y ar.tipo[iz] == Nodo.n_binaria y ar.a[iz] >= OP_IGUAL y ar.a[iz] < OP_Y y ar.tipo[ar.b[iz]] == Nodo.n_var:
+                    var_iz = texto_de_nodo(ar, ar.b[iz])
+                    informar_en(c, "a este lado de `{simbolo_op(op)}` falta la comparación", de_, "esto es un valor suelto, no una condición", "la comparación se escribe entera a cada lado: `{var_iz} {simbolo_op(ar.a[iz])} ... {simbolo_op(op)} {var_iz} {simbolo_op(ar.a[iz])} ...`")
+                    devolver c_error(c)
                 hb = c_condicion(c, ar.c[e], amb)
                 c.t = T_BOOLEANO
                 si op == OP_Y:

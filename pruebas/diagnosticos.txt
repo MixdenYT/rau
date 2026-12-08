@@ -10329,3 +10329,34 @@ aviso: este `rango` está vacío
 1 | para i en rango(5, 1):
   |           ^^^^^^^^^^^ empieza en 5 y acaba antes de 1
   = ayuda: el bucle no da ninguna vuelta; para contar hacia atrás se pone el paso: `rango(5, 1, -1)`
+=== caso 621
+x = 3
+si x == 3 o 4:
+    pasar
+si x > 1 y "a":
+    pasar
+=== diagnostico
+error: a este lado de `o` falta la comparación
+  --> target/pruebas_casos/caso.rau:2:13
+  |
+2 | si x == 3 o 4:
+  |             ^ esto es un valor suelto, no una condición
+  = ayuda: la comparación se escribe entera a cada lado: `x == ... o x == ...`
+error: a este lado de `y` falta la comparación
+  --> target/pruebas_casos/caso.rau:4:12
+  |
+4 | si x > 1 y "a":
+  |            ^^^ esto es un valor suelto, no una condición
+  = ayuda: la comparación se escribe entera a cada lado: `x > ... y x > ...`
+2 errores encontrados
+=== caso 622
+x = [1, 2]
+x = agregar(x, 3)
+=== diagnostico
+error: tipos incompatibles
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 | x = agregar(x, 3)
+  |     ^^^^^^^^^^^^^ se esperaba lista[entero], pero esto es nada
+  = ayuda: `agregar` no devuelve nada: llámala en su propia línea, sin guardar su resultado
+1 error encontrado
