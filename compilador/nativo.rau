@@ -2750,8 +2750,9 @@ func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
             ctx_local = t.v_dato[base]
     rc = -1
     si ctx_local < 0:
-        rc = en_registro(t, base, -1, -1)
-    rt = en_registro(t, base + 1, rc, -1)
+        rc = leer_registro(t, base, -1)
+    # El texto solo se lee: si es una variable que ya está en un registro, desde él, sin copiarlo a otro.
+    rt = leer_registro(t, base + 1, rc)
     r = tomar(t, rc, rt)
     para x en rango(16):
         si t.reg_de[x] >= 0:
