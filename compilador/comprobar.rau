@@ -1379,6 +1379,12 @@ func c_expr_esperado(c: Comprobador, e: entero, amb: Ambito, esperado: entero) -
         devolver c_dic_literal(c, e, amb, esperado)
     devolver c_expr(c, e, amb)
 
+# Cómo nombrar un valor en una ayuda: su nombre si es una variable, o `valor`.
+func nombre_del_valor(ar: Arbol, n: entero) -> texto:
+    si ar.tipo[n] == Nodo.n_var:
+        devolver texto_de_nodo(ar, n)
+    devolver "valor"
+
 # Comprueba `objeto.campo`. Devuelve el objeto, o -1 si hay un error; el número del campo queda en `c.aux`, el
 # tipo del objeto en `c.contenedor` y el del campo en `c.t`.
 func c_campo(c: Comprobador, obj: entero, nombre_n: entero, amb: Ambito) -> entero:
@@ -1395,7 +1401,7 @@ func c_campo(c: Comprobador, obj: entero, nombre_n: entero, amb: Ambito) -> ente
         c.contenedor = to
         devolver ho
     si c.tipos.estr[to] < 0:
-        nota_campo = nota_de_miembro(texto_de_nodo(c.ar, nombre_n))
+        nota_campo = nota_de_miembro_de(nombre_del_valor(c.ar, obj), texto_de_nodo(c.ar, nombre_n))
         si c.tipos.clave[to] == T_TEXTO y funcion_de_miembro(texto_de_nodo(c.ar, nombre_n)) == "":
             nota_campo = "el valor de una clave se lee con corchetes: `diccionario[\"{texto_de_nodo(c.ar, nombre_n)}\"]`"
         sino si c.tipos.enu[to] >= 0:
@@ -1544,7 +1550,7 @@ func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si c.tipos.base[to] != -1:
         devolver metodo_externo(c, ho, to, e, amb)
     si c.tipos.estr[to] < 0:
-        informar_en(c, "solo las estructuras tienen métodos, y esto es {nombre_tipo(c, to)}", objeto, "no tiene métodos", nota_de_miembro(texto_de_nodo(ar, nombre_n)))
+        informar_en(c, "solo las estructuras tienen métodos, y esto es {nombre_tipo(c, to)}", objeto, "no tiene métodos", nota_de_miembro_de(nombre_del_valor(ar, objeto), texto_de_nodo(ar, nombre_n)))
         devolver c_error(c)
     est = c.estructuras[c.tipos.estr[to]]
     nombre = texto_de_nodo(ar, nombre_n)

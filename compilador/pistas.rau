@@ -362,13 +362,17 @@ func funcion_de_miembro(nombre: texto) -> texto:
 
 # La nota para `valor.nombre` cuando el valor no es una estructura.
 func nota_de_miembro(nombre: texto) -> texto:
+    devolver nota_de_miembro_de("valor", nombre)
+
+# Lo mismo, con el nombre de la variable de la que se pide (`xs.agregar(3)` → `agregar(xs, ...)`).
+func nota_de_miembro_de(valor: texto, nombre: texto) -> texto:
     f = funcion_de_miembro(nombre)
     si f == "":
         devolver "en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`"
     resto = ""
     si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar":
         resto = ", ..."
-    devolver "en Rau se escribe `{f}(valor{resto})` en vez de `valor.{nombre}`"
+    devolver "en Rau se escribe `{f}({valor}{resto})` en vez de `{valor}.{nombre}`"
 
 # Qué conversión hace falta cuando se esperaba un tipo básico y llega otro; vacío si no hay una directa.
 # Los tipos van como números: 2 entero, 3 decimal, 4 texto, 5 booleano (los de `tipos.rau`).

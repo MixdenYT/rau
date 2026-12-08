@@ -11336,3 +11336,21 @@ error: no se puede usar `+` entre entero y texto
   |          ^^^^^^^^^ tipos incompatibles
   = ayuda: inserta el valor dentro del texto: `"{x} cm"`
 2 errores encontrados
+=== caso 689
+xs = [1, 2]
+xs.agregar(3)
+imprimir(xs.largo)
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es lista[entero]
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | xs.agregar(3)
+  | ^^ no tiene métodos
+  = ayuda: en Rau se escribe `agregar(xs, ...)` en vez de `xs.agregar`
+error: solo las estructuras tienen campos, y esto es lista[entero]
+  --> target/pruebas_casos/caso.rau:3:10
+  |
+3 | imprimir(xs.largo)
+  |          ^^ no tiene campos
+  = ayuda: en Rau se escribe `largo(xs)` en vez de `xs.largo`
+2 errores encontrados
