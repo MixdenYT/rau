@@ -6344,3 +6344,19 @@ t = "hola"
 imprimir(t[largo(t)])
 === error
 posición 4 fuera del texto: tiene 4 letras (la última es la posición 3: se empieza a contar en 0)
+=== caso 492
+imprimir(decimal("abc"))
+=== error
+no se puede convertir el texto "abc" a decimal: no tiene ninguna cifra
+=== caso 493
+imprimir(decimal(""))
+=== error
+no se puede convertir el texto "" a decimal: está vacío
+=== caso 494
+afirmar(1 == 2, "")
+=== error
+no se cumple lo que `afirmar` daba por cierto
+=== caso 495
+fallar("")
+=== error
+el programa se detuvo con `fallar`, sin mensaje

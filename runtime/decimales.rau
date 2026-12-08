@@ -567,12 +567,23 @@ func rau_texto_a_decimal(ctx: entero, p: entero) -> decimal:
         tira_dato(m, dato("no se puede convertir el texto \""))
         tira_texto(m, p)
         tira_dato(m, dato("\" a decimal"))
+        # Por qué, cuando se sabe: no hay nada, no hay cifras o lleva coma.
         i_coma = 0
+        hay_coma = falso
+        hay_cifra = falso
         mientras i_coma < largo_de_texto(p):
-            si leer8(p + TX_BYTES + i_coma) == 44:
-                tira_dato(m, dato("; los decimales se escriben con punto, no con coma"))
-                i_coma = largo_de_texto(p)
+            letra = leer8(p + TX_BYTES + i_coma)
+            si letra == 44:
+                hay_coma = verdadero
+            si letra >= 48 y letra <= 57:
+                hay_cifra = verdadero
             i_coma += 1
+        si largo_de_texto(p) == 0:
+            tira_dato(m, dato(": está vacío"))
+        sino si hay_coma:
+            tira_dato(m, dato("; los decimales se escriben con punto, no con coma"))
+        sino si no hay_cifra:
+            tira_dato(m, dato(": no tiene ninguna cifra"))
         valor = 0.0
         negativo = falso
     rau_soltar(p)

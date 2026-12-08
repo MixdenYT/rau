@@ -128,14 +128,20 @@ func rau_lib_posicion(ctx: entero, t: entero, sub: entero) -> entero:
 
 # `error_fijo(mensaje)`: acaba el programa con ese error.
 func rau_lib_fallar(ctx: entero, mensaje: entero) -> entero:
-    tira_texto(fallo(ctx), mensaje)
+    m = fallo(ctx)
+    si largo_de_texto(mensaje) == 0:
+        tira_dato(m, dato("el programa se detuvo con `fallar`, sin mensaje"))
+    tira_texto(m, mensaje)
     rau_soltar(mensaje)
     devolver 0
 
 # `afirmar(condicion, mensaje)`: si la condición es falsa, acaba el programa con ese error.
 func rau_lib_afirmar(ctx: entero, condicion: entero, mensaje: entero) -> entero:
     si condicion == 0:
-        tira_texto(fallo(ctx), mensaje)
+        m = fallo(ctx)
+        si largo_de_texto(mensaje) == 0:
+            tira_dato(m, dato("no se cumple lo que `afirmar` daba por cierto"))
+        tira_texto(m, mensaje)
     rau_soltar(mensaje)
     devolver 0
 
