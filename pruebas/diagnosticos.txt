@@ -557,7 +557,7 @@ error: la variable `a` no está definida
   |
 1 | si a:
   |    ^ nombre desconocido
-  = ayuda: `a` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor
+  = ayuda: a `a` le falta su primer valor: dáselo antes de usarla (por ejemplo `a = 0`); `a += ...` cambia una variable que ya existe
 error: la variable `c` no está definida
   --> target/pruebas_casos/caso.rau:3:9
   |
@@ -573,18 +573,19 @@ error: la variable `a` no está definida
   |
 9 | si a:
   |    ^ nombre desconocido
-  = ayuda: `a` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor
+  = ayuda: a `a` le falta su primer valor: dáselo antes de usarla (por ejemplo `a = 0`); `a += ...` cambia una variable que ya existe
 error: la variable `a` no está definida
   --> target/pruebas_casos/caso.rau:11:10
    |
 11 | mientras a < 3:
    |          ^ nombre desconocido
-   = ayuda: `a` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor
+   = ayuda: a `a` le falta su primer valor: dáselo antes de usarla (por ejemplo `a = 0`); `a += ...` cambia una variable que ya existe
 error: la variable `a` no está definida
   --> target/pruebas_casos/caso.rau:12:5
    |
 12 |     a += 1
    |     ^ nombre desconocido
+   = ayuda: a `a` le falta su primer valor: dáselo antes de usarla (por ejemplo `a = 0`); `a += ...` cambia una variable que ya existe
 error: la variable `lista` no está definida
   --> target/pruebas_casos/caso.rau:18:11
    |
@@ -3450,6 +3451,7 @@ error: la variable `x` no está definida
   |
 1 | x += 1
   | ^ nombre desconocido
+  = ayuda: a `x` le falta su primer valor: dáselo antes de usarla (por ejemplo `x = 0`); `x += ...` cambia una variable que ya existe
 1 error encontrado
 === caso 278
 func f(a: entero):
@@ -10965,3 +10967,51 @@ error: se esperaba el final de la línea, pero se encontró `if`
 1 | x = 1 if verdadero else 2
   |       ^^ aquí se esperaba el final de la línea
   = ayuda: Rau no tiene `valor if condición else otro` en una línea: usa un bloque `si condición:` y, debajo, `sino:`
+=== caso 663
+l = [1, 2, 3]
+mientras i < largo(l):
+    imprimir(l[i])
+    i += 1
+=== diagnostico
+error: la variable `i` no está definida
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | mientras i < largo(l):
+  |          ^ nombre desconocido
+  = ayuda: a `i` le falta su primer valor: dáselo antes de usarla (por ejemplo `i = 0`); `i += ...` cambia una variable que ya existe
+error: la variable `i` no está definida
+  --> target/pruebas_casos/caso.rau:3:16
+  |
+3 |     imprimir(l[i])
+  |                ^ nombre desconocido
+  = ayuda: a `i` le falta su primer valor: dáselo antes de usarla (por ejemplo `i = 0`); `i += ...` cambia una variable que ya existe
+error: la variable `i` no está definida
+  --> target/pruebas_casos/caso.rau:4:5
+  |
+4 |     i += 1
+  |     ^ nombre desconocido
+  = ayuda: a `i` le falta su primer valor: dáselo antes de usarla (por ejemplo `i = 0`); `i += ...` cambia una variable que ya existe
+3 errores encontrados
+=== caso 664
+total -= 2
+imprimir(total)
+=== diagnostico
+error: la variable `total` no está definida
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | total -= 2
+  | ^^^^^ nombre desconocido
+  = ayuda: a `total` le falta su primer valor: dáselo antes de usarla (por ejemplo `total = 0`); `total -= ...` cambia una variable que ya existe
+1 error encontrado
+=== caso 665
+imprimir(n)
+n = 3
+n += 1
+=== diagnostico
+error: la variable `n` no está definida
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | imprimir(n)
+  |          ^ nombre desconocido
+  = ayuda: `n` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor
+1 error encontrado

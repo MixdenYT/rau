@@ -412,9 +412,19 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
         # Se usa antes de la línea que la crea.
         si nota == "" y amb.es_principal:
             para k en rango(largo(c.ar.tipo)):
-                si c.ar.tipo[k] == Nodo.n_asignar y c.ar.ini[k] > c.ar.ini[e] y texto_de_nodo(c.ar, c.ar.a[k]) == n:
-                    nota = "`{n}` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor"
-                    romper
+                si c.ar.tipo[k] == Nodo.n_asignar y (c.ar.ini[k] > c.ar.ini[e] o (c.ar.d[k] >= 0 y c.ar.ini[k] == c.ar.ini[e])) y texto_de_nodo(c.ar, c.ar.a[k]) == n:
+                    si c.ar.d[k] < 0:
+                        nota = "`{n}` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor"
+                        romper
+                    # Solo se cambia (`i += 1`), nunca se crea: le falta su primer valor.
+                    signo = "+"
+                    si c.ar.d[k] == OP_RESTA:
+                        signo = "-"
+                    sino si c.ar.d[k] == OP_MULT:
+                        signo = "*"
+                    sino si c.ar.d[k] == OP_DIV:
+                        signo = "/"
+                    nota = "a `{n}` le falta su primer valor: dáselo antes de usarla (por ejemplo `{n} = 0`); `{n} {signo}= ...` cambia una variable que ya existe"
         si nota == "" y no amb.es_principal:
             nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
     informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
