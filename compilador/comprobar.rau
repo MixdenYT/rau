@@ -342,6 +342,16 @@ func c_condicion(c: Comprobador, e: entero, amb: Ambito) -> entero:
         informar_en(c, "la condición debe ser booleano", e, "esto es {nombre_tipo(c, c.t)}", "Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo {ejemplo}")
     devolver h
 
+# El signo de `+=`, `-=`, `*=` o `/=` (por su operación).
+func signo_de_operador(op: entero) -> texto:
+    si op == OP_RESTA:
+        devolver "-"
+    si op == OP_MULT:
+        devolver "*"
+    si op == OP_DIV:
+        devolver "/"
+    devolver "+"
+
 func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
     n = c.ar.textos[c.ar.a[e]]
     # Dentro de una clase, un campo o una propiedad del tipo base (si no hay una variable local que se llame así).
@@ -417,16 +427,23 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
                         nota = "`{n}` se crea más abajo: una variable solo existe a partir de la línea que le da su primer valor"
                         romper
                     # Solo se cambia (`i += 1`), nunca se crea: le falta su primer valor.
-                    signo = "+"
-                    si c.ar.d[k] == OP_RESTA:
-                        signo = "-"
-                    sino si c.ar.d[k] == OP_MULT:
-                        signo = "*"
-                    sino si c.ar.d[k] == OP_DIV:
-                        signo = "/"
+                    signo = signo_de_operador(c.ar.d[k])
                     nota = "a `{n}` le falta su primer valor: dáselo antes de usarla (por ejemplo `{n} = 0`); `{n} {signo}= ...` cambia una variable que ya existe"
         si nota == "" y no amb.es_principal:
-            nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
+            # Dentro de una función: si en ningún sitio del programa se le da un valor y solo se cambia (`total += n`),
+            # lo que falta es crearla; si existe fuera, la función no la ve.
+            creada = falso
+            cambiada = -1
+            para k en rango(largo(c.ar.tipo)):
+                si c.ar.tipo[k] == Nodo.n_asignar y texto_de_nodo(c.ar, c.ar.a[k]) == n:
+                    si c.ar.d[k] < 0:
+                        creada = verdadero
+                    sino:
+                        cambiada = c.ar.d[k]
+            si creada o cambiada < 0:
+                nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
+            sino:
+                nota = "a `{n}` le falta su primer valor: dáselo antes de usarla (por ejemplo `{n} = 0`); `{n} {signo_de_operador(cambiada)}= ...` cambia una variable que ya existe"
     informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
     devolver c_error(c)
 
