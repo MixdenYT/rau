@@ -734,6 +734,13 @@ estructura Traduccion:
     cmp_a: entero
     cmp_b: entero
     cmp_fin: entero
+    # Para quitar la comprobación de profundidad de las salidas tempranas (ver `sin_limite_aqui`): el número de
+    # esta función, dónde está el 10000 de su `cmp r9, 10000` de la entrada, dónde acaba la entrada (tras el
+    # `add r9, 1`), y si ya se sabe que el cuerpo nunca corre con la profundidad en el límite.
+    yo: entero
+    limite_pos: entero
+    tras_entrada: entero
+    sin_limite: booleano
 
 # Dónde estaba cada cosa en un momento de la traducción.
 estructura Copia:
@@ -2416,37 +2423,102 @@ func llamada(t: Traduccion, a: entero, n_args: entero, n_res: entero):
 # La llamada a una función que empieza por una salida temprana (`si n < 2: devolver n`: ver `salida_temprana`), con
 # los argumentos ya en sus registros: la salida se mira aquí, y si se cumple no hace falta llamar (en una función
 # recursiva, la mitad de las llamadas o más son así). Si no, se llama a su cuerpo, pasada la salida.
-#     cmp parámetro, constante; j(no) llamar; [cmp r9, 10000; jge llamar;] mov rax, …; jmp fin; llamar: call cuerpo; fin:
+#     mov rax, …; cmp parámetro, constante; j(sí) fin; call cuerpo; fin:
+# y si hay que mirar la profundidad (en el límite, llamar es un error: ver `sin_limite_aqui`):
+#     mov rax, …; cmp parámetro, constante; j(no) llamar; cmp r9, 10000; jl fin; llamar: call cuerpo; fin:
 func llamada_con_salida(t: Traduccion, a: entero):
     c = t.c
     p = t.nat.pronto[a]
     ini = largo(c)
-    x_ri(c, 1, 7, registros_argumentos()[p[1]], p[2])
-    alinear_par(c, ini, 2)
-    c += [p[0], 0]
-    a_llamar = largo(c) - 1
-    a_llamar_2 = -1
-    si p[5] == 1:
-        ini = largo(c)
-        c += [73, 129, 249, 16, 39, 0, 0]
-        alinear_par(c, ini, 2)
-        c += [125, 0]
-        a_llamar_2 = largo(c) - 1
+    mirar = p[5] == 1 y no sin_limite_aqui(t, a, ini)
+    # El resultado de la salida, por delante (no toca las banderas, y `rax` lo cambia la llamada de todos modos).
     si p[3] == 1:
         x_rr(c, 1, 139, 0, registros_argumentos()[p[4]])
     sino:
         c += [72, 199, 192]
         n32(c, p[4])
-    alinear_salto(c, 2)
-    c += [235, 0]
+    ini = largo(c)
+    x_ri(c, 1, 7, registros_argumentos()[p[1]], p[2])
+    alinear_par(c, ini, 2)
+    si no mirar:
+        # j(sí) fin; call cuerpo; fin:
+        c += [p[0] + 1 - 2 * (p[0] % 2), 0]
+        a_fin = largo(c) - 1
+        alinear_salto(c, 5)
+        agregar(c, 232)
+        n32(c, p[6] - largo(c) - 4)
+        c[a_fin] = largo(c) - a_fin - 1
+        devolver
+    # j(no) llamar; cmp r9, 10000; jl fin; llamar: call cuerpo; fin:
+    c += [p[0], 0]
+    a_llamar = largo(c) - 1
+    ini = largo(c)
+    c += [73, 129, 249, 16, 39, 0, 0]
+    alinear_par(c, ini, 2)
+    c += [124, 0]
     a_fin = largo(c) - 1
     alinear_salto(c, 5)
     c[a_llamar] = largo(c) - a_llamar - 1
-    si a_llamar_2 >= 0:
-        c[a_llamar_2] = largo(c) - a_llamar_2 - 1
     agregar(c, 232)
     n32(c, p[6] - largo(c) - 4)
     c[a_fin] = largo(c) - a_fin - 1
+
+# Justo tras el `add r9, 1` de la entrada de una función: dónde está el 10000 del `cmp r9, 10000; jge …` de antes
+# (-1 si no es eso lo que hay).
+func limite_de_entrada(c: lista[entero]) -> entero:
+    k = largo(c) - 4
+    si k >= 13 y c[k - 6] == 15 y c[k - 5] == 141 y c[k - 13] == 73 y c[k - 12] == 129 y c[k - 11] == 249 y c[k - 10] == 16 y c[k - 9] == 39 y c[k - 8] == 0 y c[k - 7] == 0:
+        devolver k - 10
+    si k >= 9 y c[k - 2] == 125 y c[k - 9] == 73 y c[k - 8] == 129 y c[k - 7] == 249 y c[k - 6] == 16 y c[k - 5] == 39 y c[k - 4] == 0 y c[k - 3] == 0:
+        devolver k - 6
+    devolver -1
+
+# ¿Se puede llamar aquí a una función con salida temprana sin mirar la profundidad? La salida mira `r9 < 10000`
+# porque en el límite la llamada es un error. Si esta función se llama a sí misma y de su entrada a esa llamada
+# no hay más que cuentas sin efecto (`lea`, `mov` entre registros, relleno), un cuerpo que corriera en el límite
+# daría ese error siempre: se da ya en la entrada (su `cmp r9, 10000` pasa a ser `cmp r9, 9999`) y el cuerpo corre
+# siempre por debajo del límite, así que ninguna de sus salidas tempranas tiene que mirarlo.
+func sin_limite_aqui(t: Traduccion, a: entero, fin: entero) -> booleano:
+    si t.sin_limite:
+        devolver verdadero
+    si a != t.yo o t.limite_pos < 0:
+        devolver falso
+    c = t.c
+    k = t.tras_entrada
+    mientras k < fin:
+        si c[k] == 144:
+            k += 1
+        sino si c[k] == 102 y c[k + 1] == 144:
+            k += 2
+        sino si c[k] == 102 y c[k + 1] == 15 y c[k + 2] == 31 y c[k + 3] == 68:
+            k += 6
+        sino si c[k] == 15 y c[k + 1] == 31 y c[k + 2] == 132:
+            k += 8
+        sino si c[k] == 15 y c[k + 1] == 31 y c[k + 2] == 128:
+            k += 7
+        sino si c[k] == 15 y c[k + 1] == 31 y c[k + 2] == 68:
+            k += 5
+        sino si c[k] == 15 y c[k + 1] == 31 y c[k + 2] == 64:
+            k += 4
+        sino si c[k] == 15 y c[k + 1] == 31 y c[k + 2] == 0:
+            k += 3
+        sino si c[k] >= 72 y c[k] <= 79 y (c[k + 1] == 137 o c[k + 1] == 139) y c[k + 2] >= 192:
+            # mov registro, registro
+            k += 3
+        sino si c[k] >= 72 y c[k] <= 79 y c[k + 1] == 141 y c[k + 2] // 64 == 2 y c[k + 2] % 8 != 4:
+            # lea registro, [registro + d32]
+            k += 7
+        sino si c[k] >= 72 y c[k] <= 79 y c[k + 1] == 141 y c[k + 2] // 64 == 1 y c[k + 2] % 8 != 4:
+            # lea registro, [registro + d8]
+            k += 4
+        sino:
+            devolver falso
+    si k != fin:
+        devolver falso
+    # cmp r9, 9999
+    c[t.limite_pos] = 15
+    t.sin_limite = verdadero
+    devolver verdadero
 
 # Antes de llamar a algo: las temporales que de momento son una variable que vive en r10 o r11 (`alias_de`) dejan de
 # serlo y pasan a su propio sitio. La llamada cambia esos registros, y la temporal puede leerse después aunque la
@@ -4139,6 +4211,9 @@ func sumar_en_memoria(t: Traduccion, l: Lector) -> booleano:
         # add / sub r9, n
         t.lecturas[a] -= 2
         x_ri(t.c, 1, [0, 5][entero(resta)], PROFUNDIDAD, vars[2])
+        si no resta y vars[2] == 1 y t.tras_entrada < 0 y largo(t.marco.que) == 1:
+            t.tras_entrada = largo(t.c)
+            t.limite_pos = limite_de_entrada(t.c)
         l.pos = fin
         devolver verdadero
     t.lecturas[a] -= 2
@@ -8826,7 +8901,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     envueltas: lista[booleano] = []
     # Los registros para lo demás: los que no pueden ser fijos (una función no tiene por qué devolverlos como
     # estaban); rax, rcx y rdx, los últimos.
-    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1)
+    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1, m.numero * MODULO + largo(m.imp_tipo) + i, -1, -1, falso)
     para k en rango(16):
         agregar(t.reg_de, LIBRE)
     para k en rango(np + nl):
