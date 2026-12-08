@@ -523,6 +523,10 @@ Además de los errores, `rau` y `rau comprobar` dan **avisos**: el programa comp
 | este bucle no termina nunca | La condición de un `mientras` solo mira variables y dentro ninguna cambia, ni hay `romper` | `mientras x > 0:` sin tocar `x` |
 | esta condición ya se comprobó más arriba | Un `sino si` repite la condición de una rama anterior | `si x > 3: ... sino si x > 3:` |
 | a los dos lados de `y` (u `o`) está la misma condición | La misma comparación escrita dos veces | `x > 1 y x > 1` |
+| esta lista crece mientras se recorre | Dentro de `para x en lista:` se añade a esa misma lista: el bucle no acabaría | `para x en xs:` con `agregar(xs, x)` |
+| la variable `b` no se usa | En una función, una variable recibe un valor que luego nadie lee | `b = a * 2` y no volver a nombrar `b` |
+| cambiar `x` no cambia `xs` | El `para x en xs:` acaba dando otro valor a `x`: la lista sigue igual | `para x en xs:` con `x = x * 2` |
+| el resultado de `mayusculas` no se usa | Una integrada que solo calcula, llamada en su propia línea: no cambia lo que recibe | `mayusculas(nombre)` |
 | `largo` también es una función integrada | Defines una función con el nombre de una integrada: se usa la tuya | `func largo(x: entero)` |
 
 ## Formato del código
