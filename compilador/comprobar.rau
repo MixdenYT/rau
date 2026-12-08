@@ -397,8 +397,18 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
         si nota == "":
             para k en rango(largo(c.ar.tipo)):
                 si c.ar.tipo[k] == Nodo.n_binaria y c.ar.a[k] == OP_DIV_ENTERA y c.ar.c[k] == e:
-                    nota = "en Rau `//` es la división entera; si querías un comentario, empiezan con `#`"
+                    # Solo si la división es lo último de la expresión: dentro de otra operación es una cuenta.
+                    dentro_de_otra = falso
+                    para m en rango(largo(c.ar.tipo)):
+                        si c.ar.tipo[m] == Nodo.n_binaria y (c.ar.b[m] == k o c.ar.c[m] == k) y c.ar.fin[m] > c.ar.fin[k]:
+                            dentro_de_otra = verdadero
+                    si no dentro_de_otra:
+                        nota = "en Rau `//` es la división entera; si querías un comentario, empiezan con `#`"
                     romper
+        # El nombre de una estructura, usado como si fuera un valor.
+        para est en c.estructuras:
+            si est.nombre == n y largo(est.variantes) == 0:
+                nota = "`{n}` es una estructura, no un valor: para crear uno se escribe `{n}({unir(est.campos, ", ")})`"
         # Se usa antes de la línea que la crea.
         si nota == "" y amb.es_principal:
             para k en rango(largo(c.ar.tipo)):
@@ -1130,6 +1140,12 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
         nota = "un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`"
     sino si (op == OP_IGUAL o op == OP_DISTINTO) y (ta == T_BOOLEANO o tb == T_BOOLEANO):
         nota = "un booleano ya es `verdadero` o `falso`: se usa tal cual (`si listo:`) o negado (`si no listo:`)"
+    sino si op < OP_IGUAL y (c.tipos.estr[ta] >= 0 o c.tipos.estr[tb] >= 0):
+        nota = "las operaciones son para números y textos: con una estructura, opera campo a campo (`a.x {simbolo_op(op)} b.x`) o escribe una función que lo haga"
+    sino si op == OP_SUMA y es_lista(c.tipos, ta) y no es_lista(c.tipos, tb):
+        nota = "`+` une dos listas; para añadir un elemento al final se usa `agregar(lista, valor)`"
+    sino si op < OP_IGUAL y (es_lista(c.tipos, ta) o es_lista(c.tipos, tb)) y op != OP_SUMA:
+        nota = "las operaciones son para números y textos: recorre la lista con `para` y opera con cada elemento"
     informar(c, "no se puede usar `{simbolo_op(op)}` entre {nombre_tipo(c, ta)} y {nombre_tipo(c, tb)}", ini, fin, "tipos incompatibles", nota)
     devolver c_error(c)
 

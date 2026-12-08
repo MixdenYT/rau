@@ -693,7 +693,6 @@ error: la variable `g` no está definida
   |
 1 | x = a o b y no c == d + e * -f // g % h - i / j
   |                                   ^ nombre desconocido
-  = ayuda: en Rau `//` es la división entera; si querías un comentario, empiezan con `#`
 error: la variable `h` no está definida
   --> target/pruebas_casos/caso.rau:1:39
   |
@@ -5046,6 +5045,7 @@ error: no se puede usar `-` entre lista[entero] y lista[entero]
   |
 1 | x = [1] - [1]
   |     ^^^^^^^^^ tipos incompatibles
+  = ayuda: las operaciones son para números y textos: recorre la lista con `para` y opera con cada elemento
 1 error encontrado
 === caso 418
 x = [1] + 1
@@ -5055,6 +5055,7 @@ error: no se puede usar `+` entre lista[entero] y entero
   |
 1 | x = [1] + 1
   |     ^^^^^^^ tipos incompatibles
+  = ayuda: `+` une dos listas; para añadir un elemento al final se usa `agregar(lista, valor)`
 1 error encontrado
 === caso 419
 func f() -> lista[entero]:
@@ -6353,6 +6354,7 @@ error: la variable `Punto` no está definida
    |
 13 | imprimir(Punto)
    |          ^^^^^ nombre desconocido
+   = ayuda: `Punto` es una estructura, no un valor: para crear uno se escribe `Punto(x, y)`
 error: no se puede usar `==` entre Punto y entero
   --> target/pruebas_casos/caso.rau:14:4
    |
@@ -10724,3 +10726,53 @@ error: se esperaba el final de la línea, pero se encontró `as`
 1 | x = 3 as entero
   |       ^^ aquí se esperaba el final de la línea
   = ayuda: para convertir un valor se usan `entero(x)`, `decimal(x)` o `texto(x)`
+=== caso 641
+estructura P:
+    x: entero
+p = P(1)
+imprimir(p)
+q = p + p
+=== diagnostico
+error: no se puede usar `+` entre P y P
+  --> target/pruebas_casos/caso.rau:5:5
+  |
+5 | q = p + p
+  |     ^^^^^ tipos incompatibles
+  = ayuda: las operaciones son para números y textos: con una estructura, opera campo a campo (`a.x + b.x`) o escribe una función que lo haga
+1 error encontrado
+=== caso 642
+estructura P:
+    x: entero
+func f(p: P):
+    imprimir(p.x)
+f(P)
+=== diagnostico
+error: la variable `P` no está definida
+  --> target/pruebas_casos/caso.rau:5:3
+  |
+5 | f(P)
+  |   ^ nombre desconocido
+  = ayuda: `P` es una estructura, no un valor: para crear uno se escribe `P(x)`
+1 error encontrado
+=== caso 643
+l = [1,2]
+m = l + 2
+=== diagnostico
+error: no se puede usar `+` entre lista[entero] y entero
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 | m = l + 2
+  |     ^^^^^ tipos incompatibles
+  = ayuda: `+` une dos listas; para añadir un elemento al final se usa `agregar(lista, valor)`
+1 error encontrado
+=== caso 644
+l = [1,2]
+m = l - [1]
+=== diagnostico
+error: no se puede usar `-` entre lista[entero] y lista[entero]
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 | m = l - [1]
+  |     ^^^^^^^ tipos incompatibles
+  = ayuda: las operaciones son para números y textos: recorre la lista con `para` y opera con cada elemento
+1 error encontrado
