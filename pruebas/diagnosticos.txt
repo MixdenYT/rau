@@ -11365,3 +11365,18 @@ error: solo las estructuras tienen campos, y esto es diccionario[texto, entero]
   | ^ no tiene campos
   = ayuda: el valor de una clave se lee con corchetes: `d["a"]`
 1 error encontrado
+=== caso 691
+estructura P:
+    x: entero
+    func mover(este, dx: entero):
+        x = este.x + dx
+p = P(1)
+p.mover(2)
+imprimir(p.x)
+=== diagnostico
+aviso: la variable `x` no se usa
+  --> target/pruebas_casos/caso.rau:4:9
+  |
+4 |         x = este.x + dx
+  |         ^ recibe un valor que nadie lee
+  = ayuda: `x` es también un campo: para cambiar el del objeto se escribe `este.x = ...`; así, sin `este.`, es una variable nueva que se pierde al acabar el método

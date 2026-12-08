@@ -2714,7 +2714,13 @@ func avisar_de_variables_sin_usar(c: Comprobador, f: entero, amb: Ambito, n: ent
         si amb.locales[nombre] < n o tiene(leidas, nombre) o no tiene(primera, nombre) o empieza_con(nombre, "_"):
             continuar
         donde = primera[nombre]
-        agregar(c.avisos, Diagnostico(verdadero, "la variable `{nombre}` no se usa", ar.ini[donde], ar.fin[donde], "recibe un valor que nadie lee", "si no hace falta, borra la línea; si debía usarse más abajo, revisa que el nombre esté bien escrito"))
+        nota = "si no hace falta, borra la línea; si debía usarse más abajo, revisa que el nombre esté bien escrito"
+        # En un método, con el nombre de un campo: casi seguro que se quería cambiar el campo.
+        si tiene(amb.locales, "este"):
+            t_este = amb.tipos[amb.locales["este"]]
+            si c.tipos.estr[t_este] >= 0 y contiene(c.estructuras[c.tipos.estr[t_este]].campos, nombre):
+                nota = "`{nombre}` es también un campo: para cambiar el del objeto se escribe `este.{nombre} = ...`; así, sin `este.`, es una variable nueva que se pierde al acabar el método"
+        agregar(c.avisos, Diagnostico(verdadero, "la variable `{nombre}` no se usa", ar.ini[donde], ar.fin[donde], "recibe un valor que nadie lee", nota))
 
 func c_funcion(c: Comprobador, i: entero, f: entero):
     ar = c.ar
