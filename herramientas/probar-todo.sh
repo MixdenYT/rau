@@ -21,6 +21,11 @@ paso() {
 mkdir -p target
 paso "los ejemplos y el punto fijo" sh herramientas/probar-ejemplos.sh
 paso "casos del lenguaje" target/rau-propio/rau pruebas/probar.rau
+# El CI y las publicaciones construyen desde la `rau` de partida del repositorio: el compilador no puede usar nada
+# que ella no conozca (una integrada nueva, por ejemplo), aunque la `rau` recién hecha sí lo entienda.
+if [ "$(uname -s) $(uname -m)" = "Linux x86_64" ]; then
+    paso "la rau de partida entiende el compilador" sh -c 'semilla/rau-linux-x86_64 comprobar compilador/orden.rau && semilla/rau-linux-x86_64 comprobar compilador/rau.rau'
+fi
 paso "diagnósticos" target/rau-propio/rau pruebas/probar.rau target/rau-propio/rau pruebas/diagnosticos.txt
 paso "la red" target/rau-propio/rau pruebas/red.rau
 paso "la documentación de las integradas" target/rau-propio/rau pruebas/documentacion.rau
