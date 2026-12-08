@@ -86,6 +86,9 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
                     nota = "se busca el archivo `{importado}` junto al programa principal"
                 fallo_lexico(cg.err, "no se encontró el módulo `{ar.textos[ar.a[imp]]}`", ar.ini[imp], ar.fin[imp], "no existe", nota)
                 devolver unido
+        si no utf8_valido(leer_bytes(donde)):
+            fallo_lexico(cg.err, "el módulo `{ar.textos[ar.a[imp]]}` no es un archivo de texto", ar.ini[imp], ar.fin[imp], "no se puede leer", "`{donde}` tiene que ser texto en UTF-8; guárdalo con esa codificación desde tu editor")
+            devolver unido
         modulo = cargar_archivo(cg, donde, leer_archivo(donde), falso)
         si cg.err.hay:
             devolver unido
@@ -96,6 +99,31 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
         agregar(unido.modulos, alias_de(ruta))
         agregar(unido.miembros, propios)
     devolver unido
+
+# ¿Son estos bytes texto UTF-8 bien formado?
+func utf8_valido(bs: lista[entero]) -> booleano:
+    i = 0
+    n = largo(bs)
+    mientras i < n:
+        b = bs[i]
+        mas = 0
+        si b < 128:
+            mas = 0
+        sino si b >= 194 y b < 224:
+            mas = 1
+        sino si b >= 224 y b < 240:
+            mas = 2
+        sino si b >= 240 y b < 245:
+            mas = 3
+        sino:
+            devolver falso
+        si i + mas >= n y mas > 0:
+            devolver falso
+        para k en rango(1, mas + 1):
+            si bs[i + k] < 128 o bs[i + k] >= 192:
+                devolver falso
+        i += mas + 1
+    devolver verdadero
 
 # Carga el programa de `ruta` con todos los módulos que importe (también los de los módulos), que se buscan
 # junto a él. Devuelve el programa unido: primero lo importado y al final el código del principal.

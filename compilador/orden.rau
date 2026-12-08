@@ -139,31 +139,6 @@ func orden_traducida(palabra: texto) -> texto:
     devolver ""
 
 # El error de un archivo que no existe, con lo que seguramente se quiso escribir.
-# ¿Son estos bytes texto UTF-8 bien formado?
-func utf8_valido(bs: lista[entero]) -> booleano:
-    i = 0
-    n = largo(bs)
-    mientras i < n:
-        b = bs[i]
-        mas = 0
-        si b < 128:
-            mas = 0
-        sino si b >= 194 y b < 224:
-            mas = 1
-        sino si b >= 224 y b < 240:
-            mas = 2
-        sino si b >= 240 y b < 245:
-            mas = 3
-        sino:
-            devolver falso
-        si i + mas >= n y mas > 0:
-            devolver falso
-        para k en rango(1, mas + 1):
-            si bs[i + k] < 128 o bs[i + k] >= 192:
-                devolver falso
-        i += mas + 1
-    devolver verdadero
-
 # Antes de leer un programa: si no es texto, se dice aquí en vez de fallar al leerlo.
 func es_texto(ruta: texto) -> booleano:
     si utf8_valido(leer_bytes(ruta)):
@@ -176,6 +151,19 @@ func parece_carpeta(ruta: texto) -> booleano:
     si en_windows() o ruta == "":
         devolver falso
     devolver ejecutar_programa("test", ["-d", ruta]) == 0
+
+# ¿Se puede escribir ahí? `que` es "archivo" o "carpeta" (que se crea si falta). Si no se puede, lo dice.
+# Solo se comprueba fuera de Windows, que es donde hay `sh`.
+func se_puede_escribir(ruta: texto, que: texto) -> booleano:
+    si en_windows():
+        devolver verdadero
+    prueba = ": >> \"$1\""
+    si que == "carpeta":
+        prueba = "mkdir -p \"$1\" && test -w \"$1\""
+    si ejecutar_programa("sh", ["-c", "({prueba}) 2>/dev/null", "sh", ruta]) == 0:
+        devolver verdadero
+    imprimir_error("error: no se puede escribir en `{ruta}`\n  nota: mira que tengas permiso para escribir ahí, o elige otra salida con `-o`")
+    devolver falso
 
 func no_existe(ruta: texto):
     si parece_carpeta(ruta):
@@ -372,6 +360,8 @@ func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano
             corte = i
     si corte > 0:
         crear_carpeta(subtexto(salida, 0, corte))
+    si no se_puede_escribir(salida, "archivo"):
+        devolver falso
     escribir_bytes(salida, ejecutable)
     si no callado:
         imprimir("✔ ejecutable: {salida}")
@@ -504,6 +494,8 @@ func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
     modulo = compilar_wasm(r.c, leer_runtime(runtime))
     si existe_archivo(carpeta):
         imprimir_error("error: la salida `{carpeta}` es un archivo, y `rau wasm` necesita una carpeta\n  nota: da el nombre de una carpeta, por ejemplo `-o web`")
+        devolver falso
+    si no se_puede_escribir(carpeta, "carpeta"):
         devolver falso
     crear_carpeta(carpeta)
     escribir_bytes("{carpeta}/programa.wasm", modulo)
