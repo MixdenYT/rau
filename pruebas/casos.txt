@@ -3687,7 +3687,7 @@ func r(n: entero) -> entero:
     devolver r(n + 1)
 imprimir(r(0))
 === error
-demasiada recursión: más de 10000 llamadas anidadas
+demasiada recursión: más de 10000 llamadas anidadas (una función se llama a sí misma sin parar: revisa la condición que la detiene)
 === caso 223
 func rango(x: entero):
     pasar
@@ -4742,7 +4742,7 @@ imprimir(minimo([3, -1, 2]), maximo([3, -1, 2]), minimo([2.5, 1.5]), maximo([2.5
 === caso 319
 imprimir(piso(1e30))
 === error
-no se puede convertir 1e+30 a entero
+no se puede convertir 1e+30 a entero: es demasiado grande, infinito o no es un número
 === caso 320
 imprimir(potencia(-8.0, 0.5))
 === error

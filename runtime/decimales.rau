@@ -341,7 +341,7 @@ func a_entero(ctx: entero, original: decimal, redondeado: decimal) -> entero:
     m = fallo(ctx)
     tira_dato(m, dato("no se puede convertir "))
     escribir_decimal(m, original)
-    tira_dato(m, dato(" a entero"))
+    tira_dato(m, dato(" a entero: es demasiado grande, infinito o no es un número"))
     devolver 0
 
 func rau_piso(ctx: entero, x: decimal) -> entero:

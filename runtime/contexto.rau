@@ -111,7 +111,7 @@ func rau_wasm_mensaje(ctx: entero) -> entero:
     sino si codigo == 2:
         tira_dato(m, dato("división entre cero"))
     sino si codigo == 3:
-        tira_dato(m, dato("demasiada recursión: más de 10000 llamadas anidadas"))
+        tira_dato(m, dato("demasiada recursión: más de 10000 llamadas anidadas (una función se llama a sí misma sin parar: revisa la condición que la detiene)"))
     sino si codigo == 4:
         tira_dato(m, dato("no se puede convertir el decimal a entero: es demasiado grande, infinito o no es un número"))
     sino si codigo == ERROR_CON_MENSAJE:
