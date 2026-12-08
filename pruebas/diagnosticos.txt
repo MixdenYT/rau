@@ -11120,3 +11120,14 @@ error: la función `mayor` no existe
   |          ^^^^^ nombre desconocido
   = ayuda: en Rau, `mayor` se escribe `maximo`
 1 error encontrado
+=== caso 674
+x = 5
+imprimir(tipo(x))
+=== diagnostico
+error: la función `tipo` no existe
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(tipo(x))
+  |          ^^^^ nombre desconocido
+  = ayuda: Rau no tiene `tipo`: el tipo de cada variable es fijo y se sabe al escribir el programa, no hace falta preguntarlo
+1 error encontrado
