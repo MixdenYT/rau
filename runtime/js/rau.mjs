@@ -590,7 +590,23 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
   } else if (r.error) {
     // Si el programa lleva la tabla de sus archivos (`rau wasm`), el mensaje ya dice el archivo, la línea y la columna.
     const conLugar = r.error.mensaje.includes('\n  --> ');
-    console.error(`error en ejecución: ${r.error.mensaje}` + (r.error.inicio != null && !conLugar ? ` (bytes ${r.error.inicio}..${r.error.fin} del código)` : ''));
+    let codigo = '';
+    const lugar = conLugar && /\n  --> (.*):(\d+):(\d+)$/.exec(r.error.mensaje);
+    if (lugar && r.error.inicio != null) {
+      // La línea subrayada, como en los ejecutables, si el archivo sigue ahí.
+      try {
+        const linea = fs.readFileSync(lugar[1], 'utf8').split('\n')[Number(lugar[2]) - 1]?.replace(/\r$/, '');
+        const columna = Number(lugar[3]);
+        if (linea != null && columna <= [...linea].length + 1) {
+          const margen = ' '.repeat(lugar[2].length);
+          // (Las posiciones del error cuentan bytes; las marcas, letras.)
+          const resto = new TextEncoder().encode([...linea].slice(columna - 1).join(''));
+          const marcas = Math.max(1, [...new TextDecoder().decode(resto.subarray(0, r.error.fin - r.error.inicio))].length);
+          codigo = `\n${margen} |\n${lugar[2]} | ${linea}\n${margen} | ${' '.repeat(columna - 1)}${'^'.repeat(marcas)} falló aquí`;
+        }
+      } catch { /* sin el archivo, basta con el lugar */ }
+    }
+    console.error(`error en ejecución: ${r.error.mensaje}${codigo}` + (r.error.inicio != null && !conLugar ? ` (bytes ${r.error.inicio}..${r.error.fin} del código)` : ''));
     process.exitCode = 1;
   } else if (r.vivos > 0) {
     // Lo que queda al terminar bien son datos que se apuntan en círculo (el conteo de referencias no los libera).
