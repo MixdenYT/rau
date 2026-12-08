@@ -527,7 +527,7 @@ Además de los errores, `rau` y `rau comprobar` dan **avisos**: el programa comp
 
 ## Formato del código
 
-`rau formato programa.rau` reescribe el archivo con el estilo habitual: sangría de 4 espacios (las tabulaciones se convierten), sin espacios al final de línea, comas como `a, b`, comentarios al final de línea separados por dos espacios, como mucho dos líneas en blanco seguidas y un único salto de línea al final. Conserva los comentarios y no cambia lo que hace el programa; darle formato dos veces da lo mismo que una. Con `--comprobar` no escribe nada y falla si el archivo necesita formato (útil en CI); con `--stdout` muestra el resultado. Por ahora no reescribe los espacios alrededor de los operadores ni parte líneas largas, y rechaza los programas que tienen errores.
+`rau formato programa.rau` reescribe el archivo con el estilo habitual: sangría de 4 espacios (las tabulaciones se convierten), sin espacios al final de línea, comas como `a, b`, un espacio a cada lado de los operadores (`x = a + b`), uno detrás de los `:` (`a: entero`) y ninguno por dentro de paréntesis, corchetes y llaves (`f(a)`, `l[0]`), comentarios al final de línea separados por dos espacios, como mucho dos líneas en blanco seguidas y un único salto de línea al final. Conserva los comentarios y no cambia lo que hace el programa; darle formato dos veces da lo mismo que una. Con `--comprobar` no escribe nada y falla si el archivo necesita formato (útil en CI); con `--stdout` muestra el resultado. Lo que hay dentro de un texto no se toca. Por ahora no parte líneas largas, y rechaza los programas que tienen errores.
 
 ## Palabras reservadas
 

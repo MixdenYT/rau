@@ -99,6 +99,9 @@ codigo("compilar donde no se puede escribir", correr(".", "\"$RAU\" compilar {C}
 dentro("compilar donde no se puede escribir", errores(), "no se puede escribir en `/proc/no_se_puede`")
 codigo("wasm donde no se puede escribir", correr(".", "\"$RAU\" wasm {C}/uno.rau -o /proc/no_se_puede"), 1)
 dentro("wasm donde no se puede escribir", errores(), "no se puede escribir en `/proc/no_se_puede`")
+escribir_archivo("{C}/feo.rau", "x=1+2*-3\nl=[ x,2 ]\nfunc f( a:entero )->entero:\n    devolver a- -1\nt=\"a=b\"\n")
+codigo("formato de los operadores", correr(".", "\"$RAU\" formato feo.rau --stdout"), 0)
+dentro("formato de los operadores", salida(), "x = 1 + 2 * -3\nl = [x, 2]\nfunc f(a: entero) -> entero:\n    devolver a - -1\nt = \"a=b\"\n")
 codigo("una opción que no existe", correr(".", "\"$RAU\" --nada"), 2)
 dentro("una opción que no existe", errores(), "`--nada` no es una opción de rau")
 codigo("una orden mal escrita", correr(".", "\"$RAU\" ejectuar hola.rau"), 1)
@@ -167,7 +170,7 @@ dentro("el mensaje de fallar", errores(), "error en ejecución: hasta aquí\n  -
 
 # `rau formato`: `--comprobar` avisa sin tocar, `--stdout` lo escribe y sin opciones cambia el archivo.
 desordenado = "si verdadero:\n\timprimir( 1 ,2 )   # dos\n"
-ordenado = "si verdadero:\n    imprimir( 1, 2 )  # dos\n"
+ordenado = "si verdadero:\n    imprimir(1, 2)  # dos\n"
 escribir_archivo("{C}/formato.rau", desordenado)
 codigo("formato --comprobar", correr(".", "\"$RAU\" formato formato.rau --comprobar"), 1)
 igual("formato --comprobar no toca el archivo", leer_archivo("{C}/formato.rau"), desordenado)

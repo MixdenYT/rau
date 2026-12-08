@@ -6,6 +6,8 @@
 #
 # - la sangría pasa a 4 espacios por nivel (las tabulaciones se convierten);
 # - se quitan los espacios al final de las líneas y las comas quedan como `a, b`;
+# - los operadores llevan un espacio a cada lado (`x = a + b`), los `:` uno detrás (`a: entero`) y los paréntesis,
+#   corchetes y llaves ninguno por dentro (`f(a)`, `l[0]`);
 # - los comentarios al final de una línea van separados por dos espacios;
 # - nunca hay más de dos líneas en blanco seguidas, ni al principio ni al final del archivo;
 # - el archivo acaba en un solo salto de línea.
@@ -33,27 +35,69 @@ func espacios(n: entero) -> texto:
 func es_hueco(b: entero) -> booleano:
     devolver b == 32 o b == 9
 
-# Los bytes de `a` a `b` sin espacios antes de cada coma y con uno detrás (`f(a,b )` → `f(a, b )`), y sin
-# espacios al final.
-func espaciar_comas(cs: lista[entero], a: entero, b: entero, comas: diccionario[entero, booleano]) -> texto:
+# Qué se hace con los espacios alrededor de un símbolo.
+const M_COMA = 1
+# Un operador de dos lados (`+`, `==`, `=`, `->`...): un espacio a cada lado.
+const M_OPERADOR = 2
+# `:`: sin espacio antes y con uno después (si le sigue algo en la línea).
+const M_DOS_PUNTOS = 3
+# `(`, `[`, `{`: sin espacios después.
+const M_ABRE = 4
+# `)`, `]`, `}`: sin espacios antes.
+const M_CIERRA = 5
+
+func quitar_huecos_finales(r: lista[entero]):
+    mientras largo(r) > 0 y es_hueco(r[largo(r) - 1]):
+        sacar(r)
+
+# Los bytes de `a` a `b` con los espacios en su sitio alrededor de los símbolos marcados en `marcas` (la posición
+# de cada uno → qué es; `fines` dice dónde acaba): `f( a,b )` → `f(a, b)`, `x=1+2` → `x = 1 + 2`, `a :entero` →
+# `a: entero`. Sin espacios al final.
+func espaciar(cs: lista[entero], a: entero, b: entero, marcas: diccionario[entero, entero], fines: diccionario[entero, entero]) -> texto:
     r: lista[entero] = []
     i = a
     mientras i < b:
-        si tiene(comas, i):
-            mientras largo(r) > 0 y es_hueco(r[largo(r) - 1]):
-                sacar(r)
-            agregar(r, 44)
+        que = 0
+        si tiene(marcas, i):
+            que = marcas[i]
+        si que == M_COMA o que == M_DOS_PUNTOS:
+            quitar_huecos_finales(r)
+            agregar(r, cs[i])
             i += 1
             mientras i < b y es_hueco(cs[i]):
                 i += 1
             si i < b:
                 agregar(r, 32)
+        sino si que == M_OPERADOR:
+            quitar_huecos_finales(r)
+            si largo(r) > 0:
+                agregar(r, 32)
+            fin_op = fines[i]
+            mientras i < fin_op y i < b:
+                agregar(r, cs[i])
+                i += 1
+            mientras i < b y es_hueco(cs[i]):
+                i += 1
+            si i < b:
+                agregar(r, 32)
+        sino si que == M_ABRE:
+            agregar(r, cs[i])
+            i += 1
+            mientras i < b y es_hueco(cs[i]):
+                i += 1
+        sino si que == M_CIERRA:
+            quitar_huecos_finales(r)
+            agregar(r, cs[i])
+            i += 1
         sino:
             agregar(r, cs[i])
             i += 1
-    mientras largo(r) > 0 y es_hueco(r[largo(r) - 1]):
-        sacar(r)
+    quitar_huecos_finales(r)
     devolver texto_de_bytes(r, 0, largo(r))
+
+# ¿Acaba un valor en un token de este tipo? (Entonces un `-` detrás es una resta, no un signo.)
+func acaba_valor(t: Tok) -> booleano:
+    devolver t == Tok.t_entero o t == Tok.t_decimal o t == Tok.t_texto o t == Tok.t_interpolado o t == Tok.t_ident o t == Tok.t_verdadero o t == Tok.t_falso o t == Tok.t_paren_der o t == Tok.t_corchete_der o t == Tok.t_llave_der
 
 # El código de `fuente` con formato. Si el programa no es válido, el error queda en `err` y devuelve "".
 func formatear(fuente: texto, err: Diagnostico) -> texto:
@@ -64,7 +108,8 @@ func formatear(fuente: texto, err: Diagnostico) -> texto:
     toks = tokens_nuevos()
     tokenizar(lx, 0, largo(lx.cs), toks)
     cs = lx.cs
-    comas: diccionario[entero, booleano] = {}
+    marcas: diccionario[entero, entero] = {}
+    fines: diccionario[entero, entero] = {}
     textos_ini: lista[entero] = []
     textos_fin: lista[entero] = []
     par_pos: lista[entero] = []
@@ -72,16 +117,28 @@ func formatear(fuente: texto, err: Diagnostico) -> texto:
     para k en rango(largo(toks.tipo)):
         tp = toks.tipo[k]
         si tp == Tok.t_coma:
-            comas[toks.ini[k]] = verdadero
+            marcas[toks.ini[k]] = M_COMA
+        sino si tp == Tok.t_dos_puntos:
+            marcas[toks.ini[k]] = M_DOS_PUNTOS
+        sino si tp == Tok.t_menos:
+            # Un `-` es una resta si delante acaba un valor; si no, es el signo de lo que sigue y no se toca.
+            si k > 0 y acaba_valor(toks.tipo[k - 1]):
+                marcas[toks.ini[k]] = M_OPERADOR
+                fines[toks.ini[k]] = toks.fin[k]
+        sino si tp == Tok.t_flecha o tp == Tok.t_mas o tp == Tok.t_por o tp == Tok.t_entre o tp == Tok.t_entre_entero o tp == Tok.t_modulo o tp == Tok.t_igual o tp == Tok.t_mas_igual o tp == Tok.t_menos_igual o tp == Tok.t_por_igual o tp == Tok.t_entre_igual o tp == Tok.t_igual_igual o tp == Tok.t_distinto o tp == Tok.t_menor o tp == Tok.t_menor_igual o tp == Tok.t_mayor o tp == Tok.t_mayor_igual:
+            marcas[toks.ini[k]] = M_OPERADOR
+            fines[toks.ini[k]] = toks.fin[k]
         sino si tp == Tok.t_texto o tp == Tok.t_interpolado:
             agregar(textos_ini, toks.ini[k])
             agregar(textos_fin, toks.fin[k])
         sino si tp == Tok.t_paren_izq o tp == Tok.t_corchete_izq o tp == Tok.t_llave_izq:
             agregar(par_pos, toks.ini[k])
             agregar(par_abre, verdadero)
+            marcas[toks.ini[k]] = M_ABRE
         sino si tp == Tok.t_paren_der o tp == Tok.t_corchete_der o tp == Tok.t_llave_der:
             agregar(par_pos, toks.ini[k])
             agregar(par_abre, falso)
+            marcas[toks.ini[k]] = M_CIERRA
 
     # De cada línea: qué es, el ancho de su sangría original, su texto y su comentario final ("" si no tiene).
     tipos: lista[entero] = []
@@ -130,7 +187,7 @@ func formatear(fuente: texto, err: Diagnostico) -> texto:
             mientras cf > ci y es_hueco(cs[cf - 1]):
                 cf -= 1
             comentario = texto_de_bytes(cs, ci, cf)
-        codigo = espaciar_comas(cs, d, ci, comas)
+        codigo = espaciar(cs, d, ci, marcas, fines)
         agregar(anchos, ancho)
         si d == hasta:
             agregar(tipos, L_BLANCA)
