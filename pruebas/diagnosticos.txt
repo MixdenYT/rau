@@ -3813,6 +3813,7 @@ error: no se puede usar `-` entre texto y texto
   |
 1 | x = "a" - "b"
   |     ^^^^^^^^^ tipos incompatibles
+  = ayuda: dos textos solo se unen (`+`) o se comparan; si guardan números, conviértelos antes: `entero(...)` o `decimal(...)`
 1 error encontrado
 === caso 311
 x = verdadero < falso
@@ -3841,6 +3842,7 @@ error: no se puede usar `+` entre booleano y entero
   |
 1 | x = verdadero + 1
   |     ^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: un booleano no es un número; para contar cuántas veces se cumple algo: `si condición:` y dentro `cuenta += 1`
 1 error encontrado
 === caso 314
 x = (1 + "a") + (2 - verdadero)
@@ -3856,6 +3858,7 @@ error: no se puede usar `-` entre entero y booleano
   |
 1 | x = (1 + "a") + (2 - verdadero)
   |                 ^^^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: un booleano no es un número; para contar cuántas veces se cumple algo: `si condición:` y dentro `cuenta += 1`
 2 errores encontrados
 === caso 315
 x = 1 y verdadero
@@ -8861,6 +8864,7 @@ error: no se puede usar `+` entre decimal y booleano
    |
 24 |         yo.x += verdadero
    |         ^^^^^^^^^^^^^^^^^ tipos incompatibles
+   = ayuda: un booleano no es un número; para contar cuántas veces se cumple algo: `si condición:` y dentro `cuenta += 1`
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:25:18
    |
@@ -10837,4 +10841,38 @@ error: tipos incompatibles
 3 | f("x", 1)
   |   ^^^ se esperaba entero, pero esto es texto
   = ayuda: el argumento 1 de `f` es de tipo entero; parece que los argumentos 1 y 2 están cambiados de sitio
+1 error encontrado
+=== caso 651
+x = "8" - "3"
+imprimir(x)
+=== diagnostico
+error: no se puede usar `-` entre texto y texto
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = "8" - "3"
+  |     ^^^^^^^^^ tipos incompatibles
+  = ayuda: dos textos solo se unen (`+`) o se comparan; si guardan números, conviértelos antes: `entero(...)` o `decimal(...)`
+1 error encontrado
+=== caso 652
+listo = verdadero
+total = listo + 1
+imprimir(total)
+=== diagnostico
+error: no se puede usar `+` entre booleano y entero
+  --> target/pruebas_casos/caso.rau:2:9
+  |
+2 | total = listo + 1
+  |         ^^^^^^^^^ tipos incompatibles
+  = ayuda: un booleano no es un número; para contar cuántas veces se cumple algo: `si condición:` y dentro `cuenta += 1`
+1 error encontrado
+=== caso 653
+a = "ab" // "c"
+imprimir(a)
+=== diagnostico
+error: no se puede usar `//` entre texto y texto
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | a = "ab" // "c"
+  |     ^^^^^^^^^^^ tipos incompatibles
+  = ayuda: dos textos solo se unen (`+`) o se comparan; si guardan números, conviértelos antes: `entero(...)` o `decimal(...)`
 1 error encontrado
