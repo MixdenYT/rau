@@ -1043,6 +1043,8 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
     si no tiene(c.firmas, nombre):
         nota = nota_de_traduccion(nombre)
         si nota == "":
+            nota = nota_de_funcion(nombre)
+        si nota == "":
             # Primero las funciones del programa: si una se parece, es más probable que una integrada.
             nota = nota_de_parecido(nombre, claves(c.firmas))
             si nota == "":

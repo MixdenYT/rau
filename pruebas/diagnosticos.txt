@@ -10876,3 +10876,56 @@ error: no se puede usar `//` entre texto y texto
   |     ^^^^^^^^^^^ tipos incompatibles
   = ayuda: dos textos solo se unen (`+`) o se comparan; si guardan números, conviértelos antes: `entero(...)` o `decimal(...)`
 1 error encontrado
+=== caso 654
+x = upper("hola")
+imprimir(x)
+=== diagnostico
+error: la función `upper` no existe
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = upper("hola")
+  |     ^^^^^ nombre desconocido
+  = ayuda: en Rau, `upper` se escribe `mayusculas`
+1 error encontrado
+=== caso 655
+partes = split("a b", " ")
+imprimir(partes)
+=== diagnostico
+error: la función `split` no existe
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | partes = split("a b", " ")
+  |          ^^^^^ nombre desconocido
+  = ayuda: en Rau, `split` se escribe `dividir`
+1 error encontrado
+=== caso 656
+sleep(1)
+=== diagnostico
+error: la función `sleep` no existe
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | sleep(1)
+  | ^^^^^ nombre desconocido
+  = ayuda: en Rau, `sleep` se escribe `esperar`
+1 error encontrado
+=== caso 657
+n = random()
+imprimir(n)
+=== diagnostico
+error: la función `random` no existe
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | n = random()
+  |     ^^^^^^ nombre desconocido
+  = ayuda: en Rau, `random` se escribe `aleatorio`
+1 error encontrado
+=== caso 658
+count = 3
+imprimir(count + size)
+=== diagnostico
+error: la variable `size` no está definida
+  --> target/pruebas_casos/caso.rau:2:18
+  |
+2 | imprimir(count + size)
+  |                  ^^^^ nombre desconocido
+1 error encontrado

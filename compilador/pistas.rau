@@ -38,6 +38,34 @@ func nota_de_traduccion(palabra: texto) -> texto:
         devolver ""
     devolver "en Rau, `{palabra}` se escribe `{t}`"
 
+# La nota para una función que en otros lenguajes (o por costumbre) se llama de otra manera, o vacío. Solo para
+# llamadas: muchos de estos nombres (`count`, `size`, `sum`…) son nombres corrientes de variables.
+func nota_de_funcion(nombre: texto) -> texto:
+    otras = {
+        "upper": "mayusculas", "toUpperCase": "mayusculas", "to_upper": "mayusculas", "mayus": "mayusculas",
+        "lower": "minusculas", "toLowerCase": "minusculas", "to_lower": "minusculas", "minus": "minusculas",
+        "split": "dividir", "separar": "dividir", "partir": "dividir", "join": "unir", "juntar": "unir",
+        "trim": "recortar", "strip": "recortar", "replace": "reemplazar", "sustituir": "reemplazar",
+        "contains": "contiene", "includes": "contiene", "incluye": "contiene",
+        "startswith": "empieza_con", "startsWith": "empieza_con", "starts_with": "empieza_con",
+        "endswith": "termina_con", "endsWith": "termina_con", "ends_with": "termina_con",
+        "substring": "subtexto", "substr": "subtexto", "subcadena": "subtexto",
+        "find": "posicion", "indexOf": "posicion", "index": "posicion", "buscar": "posicion",
+        "sleep": "esperar", "dormir": "esperar", "pausa": "esperar", "pausar": "esperar", "delay": "esperar",
+        "sort": "ordenar", "sorted": "ordenar", "reverse": "invertir", "reversed": "invertir",
+        "shuffle": "mezclar", "barajar": "mezclar", "choice": "elegir",
+        "pop": "sacar", "remove": "sacar", "eliminar": "sacar", "borrar": "sacar", "insert": "insertar",
+        "keys": "claves", "values": "valores", "size": "largo", "count": "largo", "tamaño": "largo",
+        "random": "aleatorio", "rand": "aleatorio", "azar": "aleatorio",
+        "floor": "piso", "suelo": "piso", "ceil": "techo", "round": "redondear", "sum": "suma", "sumar": "suma",
+        "absoluto": "abs", "exit": "salir", "quit": "salir", "terminar": "salir", "assert": "afirmar",
+        "panic": "fallar", "error": "fallar", "repeat": "repetir",
+        "readFile": "leer_archivo", "read_file": "leer_archivo", "writeFile": "escribir_archivo", "write_file": "escribir_archivo"
+    }
+    si no tiene(otras, nombre):
+        devolver ""
+    devolver "en Rau, `{nombre}` se escribe `{otras[nombre]}`"
+
 # La distancia de edición (cambios, letras de más o de menos) entre dos nombres, byte a byte.
 func distancia(a: lista[entero], b: lista[entero]) -> entero:
     fila: lista[entero] = []
