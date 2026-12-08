@@ -4710,7 +4710,7 @@ imprimir(largo(5))
 === caso 311
 imprimir(leer_archivo("/no/existe/rau.txt"))
 === error
-no se pudo leer el archivo "/no/existe/rau.txt": no existe
+no se pudo leer el archivo "/no/existe/rau.txt": no existe (para saberlo antes de leerlo: `existe_archivo(ruta)`)
 === caso 312
 imprimir(leer_bytes("/no/existe/rau.bin"))
 === error

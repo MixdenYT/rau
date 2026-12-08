@@ -52,7 +52,7 @@ func pedir_archivo(ctx: entero, ruta: entero) -> entero:
     si r == -1:
         si hay_sistema():
             # Por qué: se le pregunta al sistema qué hay en esa ruta (si no sabe decirlo, «no existe»).
-            motivo = dato("no existe")
+            motivo = dato("no existe (para saberlo antes de leerlo: `existe_archivo(ruta)`)")
             que_hay = pedir_al_sistema(8, ruta + TX_BYTES, largo_de_texto(ruta), 0, 0)
             si que_hay == -2:
                 motivo = dato("es una carpeta")
