@@ -1,6 +1,6 @@
 # Rau para juegos
 
-Estado: hecho (fase 8). El lenguaje (secciones 1 a 3) es de la parte 2; la conexión con Falcon (sección 4), de las partes 3 y 4; el conversor y las medidas (secciones 5 y 6), de la parte 5. Las pruebas del lenguaje están en `crates/rau_wasm/tests/juegos.rs`, con un motor de juguete en Node (`motor_pruebas.mjs`); las de Falcon, en `pruebas/rau.test.js` de Falcon Engine.
+Estado: hecho (fase 8). El lenguaje (secciones 1 a 3) es de la parte 2; la conexión con Falcon (sección 4), de las partes 3 y 4; el conversor y las medidas (secciones 5 y 6), de la parte 5. Las pruebas del lenguaje están en `herramientas/probar-juegos.mjs`: un motor de juguete en Node que compila cada juego con el compilador para JavaScript y mueve un escenario (eventos, externas, `esperar`, la descripción del juego y la foto de la memoria). Además las cubren `herramientas/probar-compilador-web.mjs` y los diagnósticos de `pruebas/diagnosticos.txt` (los errores de `externa`, `clase` y `cuando`); las de Falcon están en `pruebas/rau.test.js` de Falcon Engine.
 
 Objetivo: que los scripts de [Falcon Engine](https://mixden.net/falcon-engine/) se escriban en Rau en vez de en Águila, compilados a WebAssembly ([`WASM.md`](WASM.md)), sin perder lo que hace cómodo a Águila:
 
@@ -35,7 +35,7 @@ externa evento se_actualiza(delta: decimal)         # un evento al que pueden re
   - los tipos que cruzan son `f64` para `decimal`, `i32` para `booleano`, para los tipos externos y para los textos y listas (punteros), e `i64` para `entero`;
   - un texto que llega al anfitrión se le **presta** (lo lee con `leerTexto(p)` del cargador); uno que devuelve es nuevo (`textoNuevo(s)`).
 - **Errores:** el anfitrión puede hacer fallar la operación con `fallar(mensaje)` del cargador. El error sale con la posición de la llamada, como cualquier error de Rau.
-- **Con el JIT** (`rau programa.rau`), un programa con externas es un error de compilación que pide usar `rau wasm`.
+- **En un ejecutable** (`rau programa.rau` o `rau compilar`) no hay anfitrión: una externa sin cuerpo que se usa es un error de compilación que pide implementarla en Rau (`externa func ...:` con su cuerpo, ver [`NATIVO.md`](NATIVO.md)) o usar `rau wasm`.
 - **Funciones de una DLL** (`externa "user32.dll" func MessageBoxW(...)`): en un ejecutable de Windows x64 las da la biblioteca, no el anfitrión. Ver [`NATIVO.md`](NATIVO.md).
 - **Un anfitrión escrito en Rau** (para un ejecutable, donde no hay JavaScript): `externa func f(...):` con cuerpo implementa la externa `f`, `Clase(yo)` crea un objeto de una clase de script y `avisar(objeto, "evento", ...)` ejecuta sus `cuando`. Ver [`NATIVO.md`](NATIVO.md).
 
@@ -126,12 +126,12 @@ Todo está en `src/rau/` de Falcon:
 
 | Archivo | Qué es |
 |---|---|
-| `rau_web.wasm` | el compilador de Rau entero, compilado a WebAssembly: el de Rust (crate `rau_web`, con `herramientas/compilador-wasm.sh`) o el escrito en Rau (`compilador/web.rau`, con `herramientas/compilador-rau.sh`, sin Rust). Se usan igual y dan los mismos módulos byte a byte |
+| `rau_web.wasm` | el compilador de Rau entero, compilado a WebAssembly: el escrito en Rau (`compilador/web.rau`, con `herramientas/compilador-rau.sh`). Conserva el nombre que tenía cuando era el de Rust, para que Falcon no cambie |
 | `rau_runtime.wasm`, `rau.mjs`, `compilador.mjs` | el runtime, el cargador y la envoltura del compilador para JavaScript |
 | `motor.rau` | la API de Falcon en Rau: los 24 tipos de nodo con sus propiedades y métodos, las funciones del motor y los 10 eventos |
 | `puente.js` | compila los scripts y los une al mundo del juego |
 
-`herramientas/copiar-a-falcon.sh ruta/a/Falcon-engine` compila el compilador y copia esos archivos; con `--en-rau` detrás, el compilador que copia es el escrito en Rau (`compilador.mjs` distingue cuál le dan, así que Falcon no cambia).
+`herramientas/copiar-a-falcon.sh ruta/a/Falcon-engine` compila el compilador y copia esos archivos.
 
 - **En el juego.** Al empezar, todos los `.rau` del proyecto se compilan juntos con `motor.rau` (por eso dos clases no pueden llamarse igual). El script de un nodo es una `InstanciaRau`, que el mundo usa igual que un script de Águila: eventos, «Valores en vivo», el Inspector y la limpieza al eliminar el nodo. Las externas de `motor.rau` llaman a la misma API que usa Águila, así que se comportan igual. Un `.rau`, un `.agl` y un Blueprint pueden convivir en el mismo proyecto. Los `.ara` de proyectos de cuando Rau se llamaba Ara se compilan igual (con un aviso en la consola), y el editor los renombra a `.rau` al abrir el proyecto y cambia las escenas que los usan.
 - **Errores.** Los de compilación y los de ejecución llevan su archivo, su línea y su columna, y van a la consola como los de Águila. Tras un error, ese `cuando` deja de ejecutarse para no inundar la consola.

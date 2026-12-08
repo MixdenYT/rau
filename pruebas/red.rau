@@ -1,0 +1,66 @@
+# Prueba la red de la biblioteca con dos procesos: un servidor escrito en Rau (`pruebas/red_servidor.rau`) y este programa, que le pide
+# cosas con `http_obtener` y `http_pedir`.
+#
+#     rau pruebas/red.rau [rau]        (por defecto, target/rau-propio/rau)
+#
+# Necesita `sh` para lanzar el servidor en segundo plano y `curl`, que es con lo que piden los programas de Rau en Linux.
+
+const CARPETA = "target/pruebas_red"
+
+
+global bien = 0
+global mal = 0
+
+func comprobar(que: texto, obtenido: texto, esperado: texto):
+    si obtenido == esperado:
+        bien += 1
+    sino:
+        mal += 1
+        imprimir("FALLA {que}: se obtuvo «{subtexto(obtenido, 0, 80)}» ({largo(obtenido)} bytes) y se esperaba «{subtexto(esperado, 0, 80)}» ({largo(esperado)} bytes)")
+
+func comillas(t: texto) -> texto:
+    devolver "'" + reemplazar(t, "'", "'\\''") + "'"
+
+args = argumentos_del_programa()
+rau = "target/rau-propio/rau"
+si largo(args) > 0:
+    rau = args[0]
+crear_carpeta(CARPETA)
+puerto_txt = "{CARPETA}/puerto.txt"
+si existe_archivo(puerto_txt):
+    borrar_archivo(puerto_txt)
+datos = repetir("línea de datos con eñes: ñ\n", 400)
+escribir_archivo("{CARPETA}/datos.txt", datos)
+ejecutar_programa("sh", ["-c", "{comillas(rau)} pruebas/red_servidor.rau > {CARPETA}/salida.txt 2> {CARPETA}/errores.txt < /dev/null &"])
+intentos = 0
+mientras no existe_archivo(puerto_txt) o leer_archivo(puerto_txt) == "":
+    esperar(0.05)
+    intentos += 1
+    si intentos > 200:
+        imprimir("FALLA: el servidor no arranca:\n{leer_archivo("{CARPETA}/errores.txt")}")
+        salir(1)
+base = "http://127.0.0.1:{leer_archivo(puerto_txt)}"
+
+comprobar("http_obtener", http_obtener("{base}/hola"), "eco: GET /hola HTTP/1.1 ñ")
+comprobar("un archivo tal cual", http_obtener("{base}/archivo"), datos)
+# `http_obtener` no descomprime: lo pide `curl`, que sí.
+ejecutar_programa("sh", ["-c", "curl -s --compressed {base}/gzip > {CARPETA}/descomprimido.txt"])
+comprobar("un archivo en gzip", leer_archivo("{CARPETA}/descomprimido.txt"), datos)
+comprobar("un archivo en gzip, sin descomprimir", http_obtener("{base}/gzip"), "")
+comprobar("una respuesta 404", http_obtener("{base}/no"), "")
+comprobar("http_pedir con POST y cabecera", http_pedir("POST", "{base}/cabeceras", "cuerpo", "X-Prueba: rau"), "POST /cabeceras HTTP/1.1 | cabecera: sí")
+comprobar("http_pedir con DELETE", http_pedir("DELETE", "{base}/cabeceras", "", ""), "DELETE /cabeceras HTTP/1.1 | cabecera: no")
+comprobar("un método que no existe", http_pedir("VOLAR", "{base}/hola", "", ""), "")
+comprobar("la despedida", http_obtener("{base}/fin"), "adiós")
+# El servidor acaba solo y dice cuántas peticiones atendió.
+intentos = 0
+mientras leer_archivo("{CARPETA}/salida.txt") == "" y intentos < 100:
+    esperar(0.05)
+    intentos += 1
+comprobar("lo que escribe el servidor", leer_archivo("{CARPETA}/salida.txt"), "8\n")
+comprobar("los errores del servidor", leer_archivo("{CARPETA}/errores.txt"), "")
+comprobar("un puerto donde ya no hay nadie", http_obtener("{base}/hola"), "")
+
+imprimir("{bien} comprobaciones de red bien, {mal} mal")
+si mal > 0:
+    salir(1)

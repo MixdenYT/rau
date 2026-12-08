@@ -1,0 +1,576 @@
+# Genera el sitio web de Rau (HTML estático) a partir de los documentos del repositorio.
+#
+#     rau web/construir.rau [carpeta de salida]      (por defecto web/sitio; desde la raíz del repositorio)
+#
+# Convierte el Markdown de los documentos (títulos, párrafos, listas, tablas y bloques de código), resalta el
+# código Rau, reescribe los enlaces entre documentos y comprueba que todos los enlaces internos (a páginas y a
+# anclas) existen: si alguno está roto, acaba con un error. No usa nada más que la biblioteca de Rau.
+
+const REPO = "https://github.com/MixdenYT/rau"
+
+# Las páginas: archivo de origen, página de salida, título y texto del menú (cuatro datos por página).
+const PAGINAS = "docs/GUIA.md|guia.html|Guía del lenguaje|Guía|docs/ESPECIFICACION.md|especificacion.html|Especificación|Especificación|ROADMAP.md|roadmap.html|Hoja de ruta|Hoja de ruta|docs/INVESTIGACION.md|investigacion.html|Investigación del motor de ejecución|Investigación"
+
+const PALABRAS = " const global importar func estructura enumeracion segun caso devolver si sino mientras para en romper continuar pasar y o no "
+const CONSTANTES = " verdadero falso "
+const TIPOS = " booleano lista diccionario entero decimal texto "
+const INTEGRADAS = " imprimir fallar afirmar texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir mezclar elegir sacar claves valores tiene quitar obtener aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico es_entero es_decimal retrollamada avisar argumentos_del_programa salir ejecutar_programa crear_carpeta borrar_archivo listar_carpeta es_carpeta leer_entrada imprimir_error liberar_ciclos letras empieza_con termina_con posicion subtexto insertar sublista repetir suma "
+
+const FAVICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f6fd1'/%3E%3Cpath d='M9 6h9a6 6 0 0 1 1.5 11.8L24 26h-5.4l-4-8H14v8H9V6zm5 4.5v3.5h3.5a1.75 1.75 0 0 0 0-3.5H14z' fill='%23f2b705'/%3E%3C/svg%3E"
+
+# El único guion de la página: el botón que cambia entre el tema claro y el oscuro.
+const GUION = "(function(){{var r=document.documentElement,b=document.getElementById('tema');try{{var g=localStorage.getItem('tema');if(g)r.dataset.tema=g}}catch(e){{}}function oscuro(){{return r.dataset.tema?r.dataset.tema==='oscuro':matchMedia('(prefers-color-scheme: dark)').matches}}b.onclick=function(){{var n=oscuro()?'claro':'oscuro';r.dataset.tema=n;try{{localStorage.setItem('tema',n)}}catch(e){{}}}}}})();"
+
+const EJEMPLO = "# Una estructura con métodos, una enumeración y una interpolación\nenumeracion Color:\n    rojo\n    verde\n\nestructura Punto:\n    px: entero\n    py: entero\n\n    func distancia2(este) -> entero:\n        devolver este.px * este.px + este.py * este.py\n\nfunc fibonacci(n: entero) -> entero:\n    si n < 2:\n        devolver n\n    devolver fibonacci(n - 1) + fibonacci(n - 2)\n\np = Punto(3, 4)\nimprimir(\"distancia² =\", p.distancia2())\npara i en rango(10):\n    imprimir(\"fib({{i}}) =\", fibonacci(i))\n"
+
+const INSTALAR = "git clone https://github.com/MixdenYT/rau.git\ncd rau\nsh herramientas/construir.sh"
+
+const USO = "rau programa.rau              # ejecutar\nrau comprobar programa.rau    # solo sintaxis y tipos\nrau compilar programa.rau     # ejecutable independiente\nrau formato programa.rau      # dar formato al código\nrau instalar                  # descargar las dependencias de rau.toml\nrau lsp                       # servidor de lenguaje para editores"
+
+# ---------- Utilidades de texto ----------
+
+func escapar(t: texto) -> texto:
+    r = reemplazar(t, "&", "&amp;")
+    r = reemplazar(r, "<", "&lt;")
+    r = reemplazar(r, ">", "&gt;")
+    devolver reemplazar(r, "\"", "&quot;")
+
+# ¿Es una letra, una cifra o `_`? (Lo que no es ASCII cuenta como letra.)
+func de_palabra(c: texto) -> booleano:
+    si c == "":
+        devolver falso
+    b = bytes(c)[0]
+    devolver c == "_" o b >= 128 o es_alfanumerico(b)
+
+func es_cifra(c: texto) -> booleano:
+    devolver c != "" y posicion("0123456789", c) >= 0
+
+func espacios_delante(linea: texto) -> entero:
+    n = 0
+    para c en letras(linea):
+        si c != " ":
+            devolver n
+        n += 1
+    devolver n
+
+# Los trozos de `cs` entre `desde` y `hasta`, juntos.
+func trozo(cs: lista[texto], desde: entero, hasta: entero) -> texto:
+    devolver unir(sublista(cs, desde, hasta), "")
+
+# ---------- Resaltado de código Rau ----------
+
+func clase_de(palabra: texto) -> texto:
+    buscada = " {palabra} "
+    si buscada en PALABRAS:
+        devolver "clave"
+    si buscada en CONSTANTES:
+        devolver "const"
+    si buscada en INTEGRADAS:
+        devolver "func"
+    si buscada en TIPOS:
+        devolver "tipo"
+    devolver ""
+
+func marca(color: texto, contenido: texto) -> texto:
+    devolver "<span class=\"t-{color}\">{escapar(contenido)}</span>"
+
+# Colorea código Rau con <span class="t-…">; el resto se escapa tal cual.
+func resaltar(codigo: texto) -> texto:
+    cs = letras(codigo)
+    n = largo(cs)
+    partes: lista[texto] = []
+    i = 0
+    mientras i < n:
+        c = cs[i]
+        si c == "#":
+            j = i
+            mientras j < n y cs[j] != "\n":
+                j += 1
+            agregar(partes, marca("comentario", trozo(cs, i, j)))
+            i = j
+        sino si c == "\"" o c == "'":
+            # Un texto: hasta la misma comilla, sin salir de la línea; si no se cierra, es un carácter suelto.
+            j = i + 1
+            mientras j < n y cs[j] != c y cs[j] != "\n":
+                si cs[j] == "\\" y j + 1 < n y cs[j + 1] != "\n":
+                    j += 1
+                j += 1
+            si j < n y cs[j] == c:
+                agregar(partes, marca("texto", trozo(cs, i, j + 1)))
+                i = j + 1
+            sino:
+                agregar(partes, escapar(c))
+                i += 1
+        sino si es_cifra(c):
+            j = i
+            mientras j < n y (es_cifra(cs[j]) o cs[j] == "_"):
+                j += 1
+            si j + 1 < n y cs[j] == "." y es_cifra(cs[j + 1]):
+                j += 1
+                mientras j < n y (es_cifra(cs[j]) o cs[j] == "_"):
+                    j += 1
+            agregar(partes, marca("numero", trozo(cs, i, j)))
+            i = j
+        sino si de_palabra(c):
+            j = i
+            mientras j < n y de_palabra(cs[j]):
+                j += 1
+            palabra = trozo(cs, i, j)
+            color = clase_de(palabra)
+            si color == "":
+                agregar(partes, escapar(palabra))
+            sino:
+                agregar(partes, marca(color, palabra))
+            i = j
+        sino:
+            agregar(partes, escapar(c))
+            i += 1
+    devolver unir(partes, "")
+
+# ¿Empieza alguna línea con una palabra de Rau? (Para los bloques de código sin lenguaje.)
+func parece_rau(codigo: texto) -> booleano:
+    para linea en dividir(codigo, "\n"):
+        primera = dividir(dividir(recortar(linea), " ")[0], "(")[0]
+        si " {primera} " en " func si sino para mientras estructura enumeracion segun imprimir importar const global ":
+            devolver verdadero
+    devolver falso
+
+func bloque(codigo: texto, lenguaje: texto) -> texto:
+    si lenguaje == "python" o lenguaje == "rau" o (lenguaje == "" y parece_rau(codigo)):
+        devolver "<pre class=\"rau\"><code>{resaltar(codigo)}</code></pre>"
+    si lenguaje == "":
+        devolver "<pre><code>{escapar(codigo)}</code></pre>"
+    devolver "<pre><code class=\"language-{lenguaje}\">{escapar(codigo)}</code></pre>"
+
+# ---------- Enlaces ----------
+
+# A dónde lleva un enlace de un documento: a otra página del sitio, tal cual (los de fuera y las anclas), o al
+# archivo en GitHub (ejemplos, editores, herramientas…).
+func destino_de(enlace: texto, paginas: lista[texto]) -> texto:
+    si empieza_con(enlace, "http:") o empieza_con(enlace, "https:") o empieza_con(enlace, "mailto:") o empieza_con(enlace, "#"):
+        devolver enlace
+    ruta = enlace
+    ancla = ""
+    corte = posicion(enlace, "#")
+    si corte >= 0:
+        ruta = subtexto(enlace, 0, corte)
+        ancla = subtexto(enlace, corte, largo(enlace))
+    trozos = dividir(ruta, "/")
+    nombre = trozos[largo(trozos) - 1]
+    si nombre == "README.md":
+        devolver "index.html{ancla}"
+    para k en rango(largo(paginas) // 4):
+        origen = dividir(paginas[4 * k], "/")
+        si origen[largo(origen) - 1] == nombre:
+            devolver paginas[4 * k + 1] + ancla
+    mientras empieza_con(ruta, "./") o empieza_con(ruta, "../"):
+        ruta = subtexto(ruta, posicion(ruta, "/") + 1, largo(ruta))
+    devolver "{REPO}/blob/main/{ruta}{ancla}"
+
+# ---------- Markdown: lo que va dentro de una línea ----------
+
+# Dónde está `buscado` en `cs` a partir de `desde`, sin mirar dentro del código entre acentos graves; -1 si no está.
+func buscar(cs: lista[texto], buscado: texto, desde: entero) -> entero:
+    bs = letras(buscado)
+    n = largo(cs)
+    i = desde
+    mientras i < n:
+        si cs[i] == "\\" y bs[0] != "`":
+            i += 2
+            continuar
+        si cs[i] == "`" y bs[0] != "`":
+            cierre = i + 1
+            mientras cierre < n y cs[cierre] != "`":
+                cierre += 1
+            si cierre < n:
+                i = cierre + 1
+                continuar
+        coincide = i + largo(bs) <= n
+        k = 0
+        mientras coincide y k < largo(bs):
+            coincide = cs[i + k] == bs[k]
+            k += 1
+        si coincide:
+            devolver i
+        i += 1
+    devolver -1
+
+# El `]` que cierra el `[` de la posición `abre` (cuenta los corchetes de dentro); -1 si no lo hay.
+func cierre_de_corchete(cs: lista[texto], abre: entero) -> entero:
+    hondo = 0
+    i = abre
+    mientras i < largo(cs):
+        si cs[i] == "\\":
+            i += 2
+            continuar
+        si cs[i] == "`":
+            cierre = i + 1
+            mientras cierre < largo(cs) y cs[cierre] != "`":
+                cierre += 1
+            si cierre < largo(cs):
+                i = cierre
+        sino si cs[i] == "[":
+            hondo += 1
+        sino si cs[i] == "]":
+            hondo -= 1
+            si hondo == 0:
+                devolver i
+        i += 1
+    devolver -1
+
+# Convierte el texto de un párrafo, una celda o un título: código, negrita, cursiva y enlaces.
+func en_linea(t: texto, paginas: lista[texto]) -> texto:
+    cs = letras(t)
+    n = largo(cs)
+    partes: lista[texto] = []
+    i = 0
+    mientras i < n:
+        c = cs[i]
+        si c == "\\" y i + 1 < n y posicion("\\`*_[](){{}}#+-.!|<>", cs[i + 1]) >= 0:
+            agregar(partes, escapar(cs[i + 1]))
+            i += 2
+            continuar
+        si c == "`":
+            # Código: hasta la misma cantidad de acentos graves.
+            cuantos = 0
+            mientras i + cuantos < n y cs[i + cuantos] == "`":
+                cuantos += 1
+            cierre = buscar(cs, repetir("`", cuantos), i + cuantos)
+            si cierre >= 0:
+                agregar(partes, "<code>{escapar(recortar(trozo(cs, i + cuantos, cierre)))}</code>")
+                i = cierre + cuantos
+                continuar
+        si c == "[":
+            cierre = cierre_de_corchete(cs, i)
+            si cierre >= 0 y cierre + 1 < n y cs[cierre + 1] == "(":
+                fin = buscar(cs, ")", cierre + 2)
+                si fin >= 0:
+                    enlace = destino_de(trozo(cs, cierre + 2, fin), paginas)
+                    agregar(partes, "<a href=\"{escapar(enlace)}\">{en_linea(trozo(cs, i + 1, cierre), paginas)}</a>")
+                    i = fin + 1
+                    continuar
+        si c == "*" y i + 1 < n y cs[i + 1] == "*":
+            cierre = buscar(cs, "**", i + 2)
+            si cierre > i + 2:
+                agregar(partes, "<strong>{en_linea(trozo(cs, i + 2, cierre), paginas)}</strong>")
+                i = cierre + 2
+                continuar
+        si c == "*" y i + 1 < n y cs[i + 1] != " " y cs[i + 1] != "*":
+            cierre = buscar(cs, "*", i + 1)
+            si cierre > i + 1 y cs[cierre - 1] != " ":
+                agregar(partes, "<em>{en_linea(trozo(cs, i + 1, cierre), paginas)}</em>")
+                i = cierre + 1
+                continuar
+        agregar(partes, escapar(c))
+        i += 1
+    devolver unir(partes, "")
+
+# ---------- Markdown: títulos y sus anclas ----------
+
+# El identificador de un título, como los hace GitHub a grandes rasgos: en minúsculas, sin tildes ni signos y con
+# guiones en lugar de espacios.
+func ancla_de(titulo: texto) -> texto:
+    limpio = minusculas(titulo)
+    con = letras("áéíóúüñ")
+    sin = letras("aeiouun")
+    para k en rango(largo(con)):
+        limpio = reemplazar(limpio, con[k], sin[k])
+    partes: lista[texto] = []
+    para c en letras(limpio):
+        si c == " " o c == "-":
+            si largo(partes) > 0 y partes[largo(partes) - 1] != "-":
+                agregar(partes, "-")
+        sino si c == "_" o (largo(bytes(c)) == 1 y es_alfanumerico(bytes(c)[0])):
+            agregar(partes, c)
+    si largo(partes) > 0 y partes[largo(partes) - 1] == "-":
+        sacar(partes)
+    devolver unir(partes, "")
+
+# El texto de un título sin las marcas de Markdown (para hacer su ancla).
+func sin_marcas(t: texto) -> texto:
+    r = reemplazar(t, "`", "")
+    r = reemplazar(r, "*", "")
+    devolver r
+
+# ---------- Markdown: bloques ----------
+
+estructura Documento:
+    paginas: lista[texto]
+    # Las anclas ya usadas en la página y cuántas veces (una repetida lleva `_1`, `_2`…).
+    usadas: diccionario[texto, entero]
+
+func es_cerca(linea: texto) -> booleano:
+    devolver empieza_con(recortar(linea), "```")
+
+func nivel_de_titulo(linea: texto) -> entero:
+    n = 0
+    para c en letras(linea):
+        si c == "#":
+            n += 1
+        sino si c == " " y n >= 1 y n <= 6:
+            devolver n
+        sino:
+            devolver 0
+    devolver 0
+
+# Lo que mide la marca de un elemento de lista (`- `, `* `, `12. `) al principio de la línea, ya sin sangría; 0 si
+# la línea no empieza un elemento.
+func marca_de_lista(linea: texto) -> entero:
+    si empieza_con(linea, "- ") o empieza_con(linea, "* ") o empieza_con(linea, "+ "):
+        devolver 2
+    cs = letras(linea)
+    k = 0
+    mientras k < largo(cs) y es_cifra(cs[k]):
+        k += 1
+    si k > 0 y k + 1 < largo(cs) y cs[k] == "." y cs[k + 1] == " ":
+        devolver k + 2
+    devolver 0
+
+func es_separador_de_tabla(linea: texto) -> booleano:
+    limpia = recortar(linea)
+    si no ("-" en limpia) o no ("|" en limpia):
+        devolver falso
+    para c en letras(limpia):
+        si c != "|" y c != "-" y c != ":" y c != " ":
+            devolver falso
+    devolver verdadero
+
+# Las celdas de una fila de tabla: se corta por `|`, salvo dentro del código y tras `\`.
+func celdas_de(linea: texto) -> lista[texto]:
+    cs = letras(recortar(linea))
+    celdas: lista[texto] = []
+    actual: lista[texto] = []
+    en_codigo = falso
+    i = 0
+    mientras i < largo(cs):
+        c = cs[i]
+        si c == "\\" y i + 1 < largo(cs) y cs[i + 1] == "|":
+            agregar(actual, "|")
+            i += 2
+            continuar
+        si c == "`":
+            en_codigo = no en_codigo
+        si c == "|" y no en_codigo:
+            agregar(celdas, recortar(unir(actual, "")))
+            actual = []
+        sino:
+            agregar(actual, c)
+        i += 1
+    agregar(celdas, recortar(unir(actual, "")))
+    # La fila empieza y acaba en `|`: los trozos de fuera sobran.
+    si largo(celdas) > 0 y celdas[0] == "":
+        sacar(celdas, 0)
+    si largo(celdas) > 0 y celdas[largo(celdas) - 1] == "":
+        sacar(celdas)
+    devolver celdas
+
+func tabla(d: Documento, filas: lista[texto]) -> texto:
+    partes = ["<table>\n<thead>\n<tr>"]
+    para celda en celdas_de(filas[0]):
+        agregar(partes, "<th>{en_linea(celda, d.paginas)}</th>")
+    agregar(partes, "</tr>\n</thead>\n<tbody>\n")
+    para k en rango(2, largo(filas)):
+        agregar(partes, "<tr>")
+        para celda en celdas_de(filas[k]):
+            agregar(partes, "<td>{en_linea(celda, d.paginas)}</td>")
+        agregar(partes, "</tr>\n")
+    agregar(partes, "</tbody>\n</table>")
+    devolver unir(partes, "")
+
+func titulo(d: Documento, linea: texto, nivel: entero) -> texto:
+    contenido = recortar(subtexto(linea, nivel + 1, largo(linea)))
+    ancla = ancla_de(sin_marcas(contenido))
+    si tiene(d.usadas, ancla):
+        d.usadas[ancla] += 1
+        ancla = "{ancla}_{d.usadas[ancla] - 1}"
+    sino:
+        d.usadas[ancla] = 1
+    devolver "<h{nivel} id=\"{ancla}\">{en_linea(contenido, d.paginas)}<a class=\"headerlink\" href=\"#{ancla}\" title=\"Enlace a este apartado\">¶</a></h{nivel}>"
+
+# Una lista: los elementos que empiezan con la sangría de la primera línea; lo que va más adentro (otras listas,
+# párrafos, código) es parte del elemento. Devuelve el HTML y deja en `d.usadas["%fin"]` la línea donde acabó.
+func lista_md(d: Documento, lineas: lista[texto], desde: entero, hasta: entero) -> texto:
+    sangria = espacios_delante(lineas[desde])
+    primera = subtexto(lineas[desde], sangria, largo(lineas[desde]))
+    etiqueta = "ul"
+    si es_cifra(subtexto(primera, 0, 1)):
+        etiqueta = "ol"
+    partes = ["<{etiqueta}>\n"]
+    i = desde
+    mientras i < hasta:
+        linea = lineas[i]
+        si recortar(linea) == "" o espacios_delante(linea) != sangria:
+            romper
+        marca_n = marca_de_lista(subtexto(linea, sangria, largo(linea)))
+        si marca_n == 0:
+            romper
+        # El elemento: su primera línea y las siguientes con más sangría (las vacías, si después sigue).
+        dentro = [subtexto(linea, sangria + marca_n, largo(linea))]
+        j = i + 1
+        mientras j < hasta:
+            si recortar(lineas[j]) == "":
+                sigue = j + 1
+                mientras sigue < hasta y recortar(lineas[sigue]) == "":
+                    sigue += 1
+                si sigue < hasta y espacios_delante(lineas[sigue]) > sangria:
+                    agregar(dentro, "")
+                    j += 1
+                    continuar
+                romper
+            si espacios_delante(lineas[j]) <= sangria:
+                romper
+            quitar_n = minimo(espacios_delante(lineas[j]), sangria + marca_n)
+            agregar(dentro, subtexto(lineas[j], quitar_n, largo(lineas[j])))
+            j += 1
+        suelto = "" en dentro
+        # Las casillas de una lista de tareas.
+        si empieza_con(dentro[0], "[x] "):
+            dentro[0] = "☑ " + subtexto(dentro[0], 4, largo(dentro[0]))
+        sino si empieza_con(dentro[0], "[ ] "):
+            dentro[0] = "☐ " + subtexto(dentro[0], 4, largo(dentro[0]))
+        agregar(partes, "<li>{bloques(d, dentro, no suelto)}</li>\n")
+        i = j
+    agregar(partes, "</{etiqueta}>")
+    d.usadas["%fin"] = i
+    devolver unir(partes, "")
+
+# Convierte unas líneas de Markdown. Con `apretado`, un párrafo suelto va sin `<p>` (los elementos de una lista).
+func bloques(d: Documento, lineas: lista[texto], apretado: booleano) -> texto:
+    partes: lista[texto] = []
+    n = largo(lineas)
+    i = 0
+    mientras i < n:
+        linea = lineas[i]
+        si recortar(linea) == "":
+            i += 1
+            continuar
+        si es_cerca(linea):
+            sangria = espacios_delante(linea)
+            lenguaje = recortar(subtexto(recortar(linea), 3, largo(linea)))
+            codigo: lista[texto] = []
+            i += 1
+            mientras i < n y no es_cerca(lineas[i]):
+                agregar(codigo, subtexto(lineas[i], minimo(sangria, espacios_delante(lineas[i])), largo(lineas[i])))
+                i += 1
+            i += 1
+            agregar(partes, bloque(unir(codigo, "\n") + "\n", lenguaje))
+            continuar
+        nivel = nivel_de_titulo(linea)
+        si nivel > 0:
+            agregar(partes, titulo(d, linea, nivel))
+            i += 1
+            continuar
+        si "|" en linea y i + 1 < n y es_separador_de_tabla(lineas[i + 1]):
+            fin = i + 2
+            mientras fin < n y "|" en lineas[fin] y recortar(lineas[fin]) != "":
+                fin += 1
+            agregar(partes, tabla(d, sublista(lineas, i, fin)))
+            i = fin
+            continuar
+        si marca_de_lista(recortar(linea)) > 0:
+            agregar(partes, lista_md(d, lineas, i, n))
+            i = d.usadas["%fin"]
+            continuar
+        # Un párrafo: hasta una línea vacía o el principio de otro bloque.
+        parrafo: lista[texto] = []
+        mientras i < n y recortar(lineas[i]) != "" y no es_cerca(lineas[i]) y nivel_de_titulo(lineas[i]) == 0:
+            si largo(parrafo) > 0 y marca_de_lista(recortar(lineas[i])) > 0:
+                romper
+            agregar(parrafo, recortar(lineas[i]))
+            i += 1
+        contenido = en_linea(unir(parrafo, "\n"), d.paginas)
+        si apretado:
+            agregar(partes, contenido)
+        sino:
+            agregar(partes, "<p>{contenido}</p>")
+    devolver unir(partes, "\n")
+
+func convertir(ruta: texto, paginas: lista[texto]) -> texto:
+    vacio: diccionario[texto, entero] = {}
+    d = Documento(paginas, vacio)
+    lineas = dividir(reemplazar(leer_archivo(ruta), "\r\n", "\n"), "\n")
+    devolver bloques(d, lineas, falso)
+
+# ---------- Las páginas ----------
+
+func pagina(titulo_pagina: texto, cuerpo: texto, actual: texto, descripcion: texto, paginas: lista[texto], estilo: texto) -> texto:
+    menu: lista[texto] = []
+    para k en rango(largo(paginas) // 4):
+        aqui = ""
+        si paginas[4 * k + 1] == actual:
+            aqui = " aria-current=\"page\""
+        agregar(menu, "<a href=\"{paginas[4 * k + 1]}\"{aqui}>{escapar(paginas[4 * k + 3])}</a>")
+    nombre = "{titulo_pagina} · Rau"
+    si titulo_pagina == "Rau":
+        nombre = "Rau"
+    cabeza = "<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{escapar(nombre)}</title>\n<meta name=\"description\" content=\"{escapar(descripcion)}\">\n<link rel=\"icon\" href=\"{FAVICON}\">\n<style>{estilo}</style>\n</head>\n<body>\n"
+    barra = "<header><div class=\"barra\"><a class=\"logo\" href=\"index.html\">🦜 Rau</a><nav>{unir(menu, "")}<a href=\"{REPO}\">GitHub</a></nav><button id=\"tema\" type=\"button\" aria-label=\"Cambiar entre tema claro y oscuro\">Tema</button></div></header>\n"
+    pie = "<footer><div>Rau es software libre (licencia MIT). <a href=\"{REPO}\">Código en GitHub</a>.</div></footer>\n<script>{GUION}</script>\n</body>\n</html>\n"
+    devolver "{cabeza}{barra}<main>\n{cuerpo}\n</main>\n{pie}"
+
+func inicio() -> texto:
+    heroe = "<section class=\"heroe\">\n<h1>🦜 Rau</h1>\n<p class=\"lema\">Un lenguaje de programación en español, con la sencillez de Python y la velocidad de un lenguaje compilado.</p>\n<div class=\"botones\"><a class=\"boton primario\" href=\"guia.html\">Empezar con la guía</a><a class=\"boton\" href=\"especificacion.html\">Especificación</a><a class=\"boton\" href=\"{REPO}\">Código</a></div>\n</section>\n"
+    tarjetas = "<div class=\"tarjetas\">\n<div class=\"tarjeta\"><h3>En español</h3><p>Palabras clave, mensajes de error y documentación en tu idioma: <code>si</code>, <code>mientras</code>, <code>para</code>, <code>func</code>, <code>devolver</code>.</p></div>\n<div class=\"tarjeta\"><h3>Tipos estáticos</h3><p>Los tipos de las variables se infieren y los errores salen antes de ejecutar, con el código subrayado y una nota que ayuda.</p></div>\n<div class=\"tarjeta\"><h3>Rápido de verdad</h3><p>Compila a código máquina, con desbordamientos y divisiones comprobados.</p></div>\n<div class=\"tarjeta\"><h3>Escrito en Rau</h3><p>El compilador, el runtime y las herramientas están escritos en Rau y se compilan a sí mismos: formateador, servidor de lenguaje para tu editor, módulos, dependencias y ejecutables independientes.</p></div>\n</div>\n"
+    final = "<p>Sigue con la <a href=\"guia.html\">guía del lenguaje</a>, mira la <a href=\"roadmap.html\">hoja de ruta</a> o lee cómo se eligió el motor de ejecución en la <a href=\"investigacion.html\">investigación</a>.</p>"
+    devolver "{heroe}{bloque(EJEMPLO, "rau")}\n{tarjetas}<h2>Instalación</h2>\n<p>Se construye desde el código y no hay que instalar nada antes: Rau está escrito en Rau, y el repositorio lleva una <code>rau</code> de partida para Linux x86-64 con la que se rehace a sí mismo.</p>\n{bloque(INSTALAR, "")}\n<h2>Uso</h2>\n{bloque(USO, "")}\n{final}"
+
+# ---------- Comprobación de enlaces ----------
+
+# Los valores de `atributo="…"` que hay en una página.
+func valores_de(html: texto, atributo: texto) -> lista[texto]:
+    valores: lista[texto] = []
+    trozos = dividir(html, " {atributo}=\"")
+    para k en rango(1, largo(trozos)):
+        agregar(valores, dividir(trozos[k], "\"")[0])
+    devolver valores
+
+# Todos los enlaces internos (a páginas y a anclas) tienen que existir. Devuelve cuántos están rotos.
+func comprobar_enlaces(nombres: lista[texto], contenidos: lista[texto]) -> entero:
+    ids: diccionario[texto, lista[texto]] = {}
+    para k en rango(largo(nombres)):
+        ids[nombres[k]] = valores_de(contenidos[k], "id")
+    rotos = 0
+    para k en rango(largo(nombres)):
+        para enlace en valores_de(contenidos[k], "href"):
+            si ":" en enlace:
+                continuar
+            objetivo = nombres[k]
+            ancla = ""
+            corte = posicion(enlace, "#")
+            si corte < 0:
+                objetivo = enlace
+            sino:
+                ancla = subtexto(enlace, corte + 1, largo(enlace))
+                si corte > 0:
+                    objetivo = subtexto(enlace, 0, corte)
+            si no termina_con(objetivo, ".html"):
+                continuar
+            si objetivo no en ids:
+                imprimir_error("ERROR {nombres[k]}: enlace a una página que no existe: {objetivo}")
+                rotos += 1
+            sino si ancla != "" y ancla no en ids[objetivo]:
+                imprimir_error("ERROR {nombres[k]}: enlace a un ancla que no existe: {objetivo}#{ancla}")
+                rotos += 1
+    devolver rotos
+
+# ---------- Principal ----------
+
+args = argumentos_del_programa()
+salida = "web/sitio"
+si largo(args) > 0:
+    salida = args[0]
+crear_carpeta(salida)
+paginas = dividir(PAGINAS, "|")
+estilo = leer_archivo("web/estilo.css")
+nombres = ["index.html"]
+contenidos = [pagina("Rau", inicio(), "index.html", "Rau: un lenguaje de programación en español, con sintaxis tipo Python, tipos estáticos y compilación a código máquina.", paginas, estilo)]
+para k en rango(largo(paginas) // 4):
+    cuerpo = convertir(paginas[4 * k], paginas)
+    agregar(nombres, paginas[4 * k + 1])
+    agregar(contenidos, pagina(paginas[4 * k + 2], cuerpo, paginas[4 * k + 1], "{paginas[4 * k + 2]} del lenguaje de programación Rau.", paginas, estilo))
+para k en rango(largo(nombres)):
+    escribir_archivo("{salida}/{nombres[k]}", contenidos[k])
+rotos = comprobar_enlaces(nombres, contenidos)
+imprimir("{largo(nombres)} páginas en {salida}")
+si rotos > 0:
+    salir(1)

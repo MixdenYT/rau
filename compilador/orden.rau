@@ -1,6 +1,5 @@
-# La orden `rau` escrita en Rau: lo mismo que `crates/rau_cli` (la de Rust), pero hecha solo con el compilador de
-# esta carpeta. Compilada a código máquina por sí misma (`herramientas/rau-propio.sh`) es un `rau` que no necesita
-# Rust ni nada más: lleva dentro el runtime (`runtime_incrustado.rau`) y escribe ejecutables sin enlazador.
+# La orden `rau`, escrita en Rau y hecha solo con el compilador de esta carpeta. Se compila a código máquina a sí
+# misma (`herramientas/construir.sh`) y no necesita nada más: lleva dentro el runtime (`runtime_incrustado.rau`) y escribe ejecutables sin enlazador.
 #
 #     rau programa.rau [argumentos]       ejecuta un programa (lo compila a un ejecutable temporal y lo lanza)
 #     rau comprobar programa.rau          comprueba sintaxis y tipos
@@ -25,18 +24,22 @@ importar runtime_incrustado
 importar formato
 importar paquetes
 importar lsp
+importar pistas
 
 const VERSION = "0.4.0"
 
 func mostrar_ayuda():
     imprimir("Rau — un lenguaje de programación en español, con sintaxis tipo Python y tipos estáticos.")
-    imprimir("Esta orden `rau` está escrita en Rau y compilada por sí misma: no necesita Rust.")
+    imprimir("Esta orden `rau` está escrita en Rau y compilada por sí misma.")
     imprimir("")
     imprimir("USO:")
     imprimir("    rau <archivo.rau> [argumentos]           Ejecuta un programa (lo de detrás lo recibe con")
     imprimir("                                             `argumentos_del_programa()`)")
     imprimir("    rau ejecutar <archivo.rau> [argumentos]  Ejecuta un programa")
     imprimir("    rau comprobar <archivo.rau>              Solo comprueba sintaxis y tipos")
+    imprimir("    rau probar <archivo.rau> [texto]         Ejecuta sus pruebas: las funciones `prueba_...()`, que")
+    imprimir("                                             comprueban con `afirmar(condición, mensaje)`; con un texto,")
+    imprimir("                                             solo las que lo llevan en el nombre")
     imprimir("    rau compilar <archivo.rau> [-o salida]   Genera un ejecutable de código máquina (de Windows si la salida")
     imprimir("                                             acaba en .exe; si no se indica, el del sistema en el que estás)")
     imprimir("    rau wasm <archivo.rau> [-o carpeta]      Compila a WebAssembly (para el navegador, Node o Falcon Engine)")
@@ -57,12 +60,6 @@ func en_windows() -> booleano:
 
 # ---------- Errores ----------
 
-func repetir(t: texto, n: entero) -> texto:
-    r = ""
-    para i en rango(n):
-        r += t
-    devolver r
-
 # Cuántos caracteres (no bytes) hay en `letras` de `desde` a `hasta`.
 func caracteres(letras: lista[entero], desde: entero, hasta: entero) -> entero:
     n = 0
@@ -71,7 +68,7 @@ func caracteres(letras: lista[entero], desde: entero, hasta: entero) -> entero:
             n += 1
     devolver n
 
-# Muestra un error con su archivo, su línea y el código subrayado, como la orden de Rust.
+# Muestra un error con su archivo, su línea y el código subrayado.
 func mostrar_error(d: Diagnostico, fs: Fuentes):
     mostrar_como("error", d, fs)
 
@@ -118,15 +115,78 @@ estructura Comprobado:
     fs: Fuentes
 
 # Los errores y los avisos van por la salida de errores.
+# Código que se añade al final del programa principal al cargarlo (`rau probar` añade las llamadas a las pruebas).
+global anadido_al_programa = ""
+
+const ORDENES = "ejecutar comprobar probar compilar wasm formato lsp instalar ayuda version"
+
+# Cómo se llama en `rau` la orden que en otras herramientas se llama `palabra`; vacío si no es ninguna.
+func orden_traducida(palabra: texto) -> texto:
+    si palabra == "run" o palabra == "correr" o palabra == "exec":
+        devolver "ejecutar"
+    si palabra == "build" o palabra == "compile" o palabra == "construir":
+        devolver "compilar"
+    si palabra == "check" o palabra == "revisar":
+        devolver "comprobar"
+    si palabra == "test" o palabra == "pruebas":
+        devolver "probar"
+    si palabra == "fmt" o palabra == "format" o palabra == "formatear":
+        devolver "formato"
+    si palabra == "help":
+        devolver "ayuda"
+    si palabra == "install":
+        devolver "instalar"
+    devolver ""
+
+# El error de un archivo que no existe, con lo que seguramente se quiso escribir.
+func no_existe(ruta: texto):
+    si existe_archivo(ruta + ".rau"):
+        imprimir_error("error: no existe el archivo `{ruta}`\n  nota: ¿quisiste decir `{ruta}.rau`?")
+        devolver
+    # Sin punto ni barra parece una orden mal escrita, no un archivo.
+    si no ("." en ruta) y no ("/" en ruta) y no ("\\" en ruta):
+        traducida = orden_traducida(ruta)
+        si traducida != "":
+            imprimir_error("error: `{ruta}` no es una orden de rau\n  nota: en rau se escribe `rau {traducida}`")
+            devolver
+        nota = nota_de_parecido(ruta, dividir(ORDENES, " "))
+        si nota != "":
+            imprimir_error("error: `{ruta}` no es una orden de rau ni un archivo que exista\n  nota: {nota}")
+            devolver
+        imprimir_error("error: no existe el archivo `{ruta}`\n  nota: los programas de Rau acaban en `.rau`; `rau ayuda` muestra las órdenes")
+        devolver
+    imprimir_error("error: no existe el archivo `{ruta}`")
+
+# Cómo se usa una orden, para cuando se llama mal.
+func uso_de(orden: texto) -> texto:
+    si orden == "ejecutar":
+        devolver "rau ejecutar <archivo.rau> [argumentos]"
+    si orden == "comprobar":
+        devolver "rau comprobar <archivo.rau>"
+    si orden == "probar":
+        devolver "rau probar <archivo.rau> [texto]"
+    si orden == "compilar":
+        devolver "rau compilar <archivo.rau> [-o salida]"
+    si orden == "wasm":
+        devolver "rau wasm <archivo.rau> [-o carpeta]"
+    si orden == "formato":
+        devolver "rau formato <archivo.rau> [--comprobar | --stdout]"
+    devolver "rau {orden}"
+
 func comprobar_archivo(ruta: texto) -> Comprobado:
     vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()), fuentes_nuevas())
     si no existe_archivo(ruta):
-        imprimir_error("error: no existe el archivo `{ruta}`")
+        no_existe(ruta)
         devolver vacio
     ar = arbol_nuevo()
     err = diagnostico_nuevo()
     fs = fuentes_nuevas()
-    prog = cargar_con_fuentes(ruta, ar, err, fs)
+    prog = cargar_texto(ruta, leer_archivo(ruta) + anadido_al_programa, ar, err, fs)
+    si anadido_al_programa != "":
+        # En los errores de ejecución se enseña el archivo tal como está en el disco, sin lo añadido.
+        para i en rango(largo(fs.rutas)):
+            si fs.rutas[i] == ruta:
+                fs.textos[i] = leer_archivo(ruta)
     si err.hay:
         mostrar_error(err, fs)
         devolver vacio
@@ -202,7 +262,13 @@ func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano
     ejecutable = compilar_nativo(modulo, runtime, no_traducido, windows)
     si largo(no_traducido) > 0:
         para falta en no_traducido:
-            imprimir_error("error: el código máquina propio aún no sabe traducir {falta}")
+            # Lo que es cosa del programa se dice tal cual; lo demás es algo que al generador le falta.
+            si empieza_con(falta, "el programa ") o empieza_con(falta, "`"):
+                imprimir_error("error: {falta}")
+                si no windows y posicion(falta, "solo están en los ejecutables de Windows") >= 0:
+                    imprimir_error("  nota: para Windows, compílalo con un destino que acabe en .exe: `-o programa.exe`")
+            sino:
+                imprimir_error("error: el código máquina propio aún no sabe traducir {falta}")
         devolver falso
     escribir_bytes(salida, ejecutable)
     si no callado:
@@ -253,6 +319,76 @@ func ejecutar_archivo(ruta: texto, argumentos: lista[texto], tiempo: booleano) -
     borrar_archivo(temporal)
     devolver codigo
 
+# Los nombres de las pruebas de un programa: sus funciones sin parámetros que empiezan por `prueba_`, en orden.
+func pruebas_de(fuente: texto) -> lista[texto]:
+    nombres: lista[texto] = []
+    para linea en dividir(fuente, "\n"):
+        si empieza_con(linea, "func prueba_"):
+            fin = posicion(linea, "(")
+            si fin > 0 y empieza_con(subtexto(linea, fin, largo(linea)), "()"):
+                agregar(nombres, subtexto(linea, 5, fin))
+    devolver nombres
+
+# `rau probar archivo.rau`: ejecuta cada prueba del programa, una a una (cada una en su propia ejecución, así que
+# un error en una no para las demás), y dice cuáles pasan. Devuelve con qué código hay que salir.
+func probar_archivo(ruta: texto, filtro: texto) -> entero:
+    si en_windows():
+        imprimir_error("error: en Windows esta orden todavía no sabe ejecutar un programa directamente, así que tampoco sus pruebas")
+        devolver 2
+    si no existe_archivo(ruta):
+        no_existe(ruta)
+        devolver 1
+    nombres = pruebas_de(leer_archivo(ruta))
+    si largo(nombres) == 0:
+        imprimir_error("error: `{ruta}` no tiene pruebas")
+        imprimir_error("  nota: una prueba es una función sin parámetros cuyo nombre empieza por `prueba_`:")
+        imprimir_error("")
+        imprimir_error("      func prueba_suma():")
+        imprimir_error("          afirmar(2 + 2 == 4, \"la suma\")")
+        devolver 1
+    si filtro != "":
+        elegidas: lista[texto] = []
+        para nombre en nombres:
+            si contiene(nombre, filtro):
+                agregar(elegidas, nombre)
+        si largo(elegidas) == 0:
+            imprimir_error("error: ninguna prueba de `{ruta}` lleva `{filtro}` en el nombre")
+            imprimir_error("  nota: sus pruebas son: {unir(nombres, ", ")}")
+            devolver 1
+        nombres = elegidas
+    # El programa, con la elección de la prueba al final: se compila una sola vez.
+    anadido = "\nrau_prueba_elegida = argumentos_del_programa()\n"
+    para nombre en nombres:
+        anadido += "si largo(rau_prueba_elegida) > 0 y rau_prueba_elegida[0] == \"{nombre}\":\n    {nombre}()\n"
+    anadido_al_programa = anadido
+    carpeta = entorno("TMPDIR")
+    si carpeta == "":
+        carpeta = "/tmp"
+    temporal = "{carpeta}/rau_{entero(ahora() * 1000000.0)}_{aleatorio_entre(0, 999999999)}"
+    si no compilar_archivo(ruta, temporal, verdadero):
+        devolver 1
+    bien = 0
+    fallan: lista[texto] = []
+    para nombre en nombres:
+        si ejecutar_programa(temporal, [nombre]) == 0:
+            imprimir("✔ {nombre}")
+            bien += 1
+        sino:
+            imprimir("✘ {nombre}")
+            agregar(fallan, nombre)
+    borrar_archivo(temporal)
+    si largo(fallan) == 0:
+        si bien == 1:
+            imprimir("\n1 prueba, y pasa")
+        sino:
+            imprimir("\n{bien} pruebas, y pasan todas")
+        devolver 0
+    si largo(fallan) == 1:
+        imprimir("\n{bien + 1} pruebas: falla 1 ({fallan[0]})")
+    sino:
+        imprimir("\n{bien + largo(fallan)} pruebas: fallan {largo(fallan)} ({unir(fallan, ", ")})")
+    devolver 1
+
 # Compila a WebAssembly: deja en `carpeta` el módulo del programa, el runtime y el cargador de JavaScript. Se
 # ejecuta con `node rau.mjs programa.wasm`. Devuelve si salió bien.
 func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
@@ -274,7 +410,7 @@ func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
 # avisa) o "--stdout" (lo escribe en la salida). Devuelve si salió bien.
 func formato_archivo(ruta: texto, modo: texto) -> booleano:
     si no existe_archivo(ruta):
-        imprimir_error("error: no existe el archivo `{ruta}`")
+        no_existe(ruta)
         devolver falso
     fuente = leer_archivo(ruta)
     err = diagnostico_nuevo()
@@ -306,8 +442,6 @@ func formato_archivo(ruta: texto, modo: texto) -> booleano:
 
 # ---------- La orden ----------
 
-const ORDENES = "ejecutar comprobar compilar wasm formato lsp instalar ayuda version"
-
 # ¿Es `a` un programa que ejecutar (y no una orden ni una opción)?
 func es_programa(a: texto) -> booleano:
     devolver a != "" y bytes(a)[0] != 45 y no contiene(dividir(ORDENES, " "), a)
@@ -335,6 +469,10 @@ sino si orden == "ejecutar" y largo(args) >= 2:
     salir(ejecutar_archivo(args[1], resto(args, 2), con_tiempo))
 sino si es_programa(orden):
     salir(ejecutar_archivo(orden, resto(args, 1), con_tiempo))
+sino si orden == "probar" y largo(args) == 2:
+    salir(probar_archivo(args[1], ""))
+sino si orden == "probar" y largo(args) == 3:
+    salir(probar_archivo(args[1], args[2]))
 sino si orden == "comprobar" y largo(args) == 2:
     si comprobar_archivo(args[1]).bien:
         imprimir("✔ `{args[1]}` no tiene errores")
@@ -374,6 +512,12 @@ sino si orden == "instalar" y largo(args) == 1:
 sino si orden == "lsp" y largo(args) == 1:
     salir(servir_lsp())
 sino:
-    imprimir_error("argumentos no válidos\n")
-    mostrar_ayuda()
+    si contiene(dividir(ORDENES, " "), orden):
+        si largo(args) == 1 y uso_de(orden) != "rau {orden}":
+            imprimir_error("error: a `rau {orden}` le falta el archivo")
+        sino:
+            imprimir_error("error: `rau {orden}` no se usa así")
+        imprimir_error("  uso: {uso_de(orden)}\n  nota: `rau ayuda` muestra todas las órdenes")
+    sino:
+        imprimir_error("error: `{orden}` no es una opción de rau\n  nota: `rau ayuda` muestra las órdenes y las opciones")
     salir(2)

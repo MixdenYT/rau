@@ -76,9 +76,11 @@ estructura Juego:
     avisos_clase: lista[entero]
     avisos_evento: lista[texto]
     avisos_base: entero
+    # El programa crea él mismo objetos de sus clases (`Clase(yo)`): es su propio anfitrión.
+    crea_objetos: booleano
 
 func juego_nuevo() -> Juego:
-    devolver Juego({}, [], {}, {}, {}, {}, [], "", [], {}, -1, [], [], [], -1)
+    devolver Juego({}, [], {}, {}, {}, {}, [], "", [], {}, -1, [], [], [], -1, falso)
 
 # El tipo externo que se llama así, o -1.
 func ext_de(c: Comprobador, nombre: texto) -> entero:
@@ -549,7 +551,7 @@ func registrar_clases(c: Comprobador, prog: Programa):
         agregar(c.estructuras, Estr(nombre, t, ["yo"], [base], [], [], []))
         agregar(c.juego.clases_de_script, nombre)
 
-# Cómo escribe Rust un decimal (`2`, `1.5`): así se guarda el filtro de un `cuando` con un decimal.
+# Cómo se escribe un decimal (`2`, `1.5`): así se guarda el filtro de un `cuando` con un decimal.
 func decimal_sin_cero(x: decimal) -> texto:
     letras = bytes(texto(x))
     n = largo(letras)
@@ -749,6 +751,7 @@ func c_crear_de_clase(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> 
     para cl en c.juego.clases:
         si cl.nombre == nombre:
             c.t = est.tipo
+            c.juego.crea_objetos = verdadero
             devolver hn(c.h, H.h_llamar, cl.crear, h_lista(c.h, hs), 0, 0)
     devolver c_error(c)
 

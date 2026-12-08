@@ -1,6 +1,6 @@
 # Especificación del lenguaje Rau
 
-Versión de trabajo (borrador previo a la 1.0; implementación 0.4.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `crates/rau_interprete/tests` y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
+Versión de trabajo (borrador previo a la 1.0; implementación 0.4.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `pruebas/` (`casos.txt` y `diagnosticos.txt`) y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
 
 Notación: `A | B` alternativa, `[A]` opcional, `{A}` cero o más, `"x"` texto literal, `NL` salto de línea, `SANGRIA`/`DESANGRIA` inicio y fin de un bloque.
 
@@ -123,7 +123,7 @@ De menor a mayor precedencia:
 | 1 | `o` | izquierda |
 | 2 | `y` | izquierda |
 | 3 | `no` (prefijo) | derecha |
-| 4 | `== != < <= > >=` | no asociativa: encadenar es un error |
+| 4 | `== != < <= > >=`, `en`, `no en` | no asociativa: encadenar es un error |
 | 5 | `+ -` | izquierda |
 | 6 | `* / // %` | izquierda |
 | 7 | `-` (prefijo) | derecha |
@@ -138,7 +138,7 @@ primaria = entero | decimal | texto | "verdadero" | "falso"
          | ident "(" [ expr { "," expr } [ "," ] ] ")"
 ```
 
-Las comparaciones encadenadas (`a < b < c`) se rechazan con una nota que sugiere `a < b y b < c`. Un texto interpolado se reescribe a una concatenación con `texto(expr)` de cada trozo (§5.4).
+Las comparaciones encadenadas (`a < b < c`) se rechazan con una nota que sugiere `a < b y b < c`. `valor en coleccion` da un booleano: con una lista equivale a `contiene(lista, valor)`, con un texto a `contiene(texto, trozo)` y con un diccionario a `tiene(diccionario, clave)`; `valor no en coleccion` es su negación. La colección se evalúa antes que el valor. Un texto interpolado se reescribe a una concatenación con `texto(expr)` de cada trozo (§5.4).
 
 ## 3. Tipos
 
@@ -195,7 +195,7 @@ Una función con valor de retorno debe terminar en `devolver` en todas sus rutas
 - `//` y `%` redondean hacia abajo (como en Python): `-7 // 2 == -4`, `-7 % 2 == 1`. División o resto entre cero: error. `i64::MIN // -1` es desbordamiento.
 - `decimal` sigue IEEE-754 en el resto de operaciones (el desbordamiento da `inf`, sin error).
 - `texto + texto` concatena. No hay `texto * entero`.
-- `lista + lista` (del mismo tipo, de cualquier elemento) crea una lista **nueva** con los elementos de las dos; las originales no cambian y los elementos que son referencias (textos, listas, estructuras) se comparten. `[]` toma el tipo del otro lado. `a += b` con listas **no** crea una lista: añade los elementos de `b` al final de `a` en el sitio, como `extend` en Python, así que quien comparta `a` ve el cambio (`a += a` duplica sus elementos). Ampliar con `+=` una lista que aún no se ha creado es un error de ejecución, igual que `agregar`. No hay `lista * entero`.
+- `lista + lista` (del mismo tipo, de cualquier elemento) crea una lista **nueva** con los elementos de las dos; las originales no cambian y los elementos que son referencias (textos, listas, estructuras) se comparten. `[]` toma el tipo del otro lado. `a += b` con listas **no** crea una lista: añade los elementos de `b` al final de `a` en el sitio, como `extend` en Python, así que quien comparta `a` ve el cambio (`a += a` duplica sus elementos). Ampliar con `+=` una lista que aún no se ha creado es un error de ejecución, igual que `agregar`. `lista * entero` (o `entero * lista`) crea una lista nueva con los elementos repetidos esas veces (vacía si el número es cero o negativo); solo con listas de enteros, decimales, textos o booleanos.
 
 ### 4.3 Comparación y lógica
 
@@ -230,7 +230,7 @@ Si alguna variante lleva datos (`circulo(radio: decimal)`), los valores de la en
 
 ### 4.9 Bucles
 
-`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. `rango` solo es válido en la cabecera de un `para`. `para x en lista` recorre sus elementos; `para k en diccionario`, sus claves. Un `para` introduce la variable del bucle, que sigue viva al terminar.
+`para i en rango(n)` y `rango(a, b)` recorren enteros de `0` a `n-1`, y de `a` a `b-1`; los límites se evalúan una vez. `rango(a, b, p)` va de `p` en `p` sin llegar a `b` (hacia abajo si `p` es negativo; `p == 0` es un error de ejecución). En la cabecera de un `para`, `rango` con uno o dos argumentos no crea ninguna lista; en cualquier otro sitio es una expresión de tipo `lista[entero]` con esos enteros (vacía si `a >= b`). `para x en lista` recorre sus elementos; `para l en texto`, sus letras (como `letras(texto)`); `para k en diccionario`, sus claves. `para k, v en diccionario` recorre las claves (las que había al empezar) y pone en `v` el valor de cada una, leído al principio de la vuelta; quitar dentro del bucle una clave aún no recorrida es un error de ejecución. No vale con listas ni con `paralelo para`. Un `para` introduce la variable del bucle, que sigue viva al terminar.
 
 ### 4.10 Llamadas
 
@@ -240,7 +240,7 @@ Los argumentos se evalúan de izquierda a derecha y se pasan por valor (las refe
 
 ### 5.1 Conversión con `entero`, `decimal`, `texto`
 
-`entero(decimal)` trunca hacia cero y falla si no cabe o es NaN/infinito («no se puede convertir el decimal a entero»); `entero(texto)` interpreta un entero decimal y falla si no lo es; `entero(booleano)` da 0 o 1; `entero(variante)` da la posición de la variante en su enumeración. `decimal(x)` análogo (sin variantes). Cualquier otro tipo es un error de compilación. `texto(x)` convierte cualquier valor a su representación impresa.
+`entero(decimal)` trunca hacia cero y falla si no cabe o es NaN/infinito («no se puede convertir el decimal a entero»); `entero(texto)` interpreta un entero decimal y falla si no lo es (`es_entero(texto)` y `es_decimal(texto)` dicen, sin fallar, si `entero(texto)` o `decimal(texto)` darían un número); `entero(booleano)` da 0 o 1; `entero(variante)` da la posición de la variante en su enumeración. `decimal(x)` análogo (sin variantes). Cualquier otro tipo es un error de compilación. `texto(x)` convierte cualquier valor a su representación impresa.
 
 ### 5.2 Impresión
 
@@ -263,7 +263,7 @@ Se detectan antes de ejecutar nada y se muestran todos los de la fase semántica
 - **Léxicos:** carácter inesperado, texto sin cerrar, escape desconocido, sangría inconsistente, número demasiado grande, llaves de interpolación mal cerradas.
 - **Sintácticos:** se esperaba X pero se encontró Y; sangría inesperada; construcciones fuera de lugar; comparaciones encadenadas.
 - **Semánticos:** nombre no definido, tipos incompatibles, argumentos de más o de menos, función sin `devolver` en alguna ruta, `romper`/`continuar` fuera de bucle, `segun` no exhaustivo, asignación a constante, nombres duplicados, módulos que no existen o con sentencias sueltas.
-- **Pistas:** cuando se puede, el error lleva una ayuda: el nombre parecido ante una errata («¿quisiste decir `imprimir`?»), cómo se escribe en Rau una palabra de otro lenguaje (`if`, `else`, `while`, `def`, `return`, `print`, `true`, `and`, `int`…), `==` cuando se usa `=` para comparar, y que los bloques van con `:` y sangría, sin llaves ni `;`. Las dan igual los dos compiladores y las dos órdenes `rau`.
+- **Pistas:** cuando se puede, el error lleva una ayuda: el nombre parecido ante una errata («¿quisiste decir `imprimir`?»), cómo se escribe en Rau una palabra de otro lenguaje (`if`, `else`, `while`, `def`, `return`, `print`, `true`, `and`, `int`…), `==` cuando se usa `=` para comparar, y que los bloques van con `:` y sangría, sin llaves ni `;`. También se explica cómo escribir `lista.append(x)` o `texto.length` (`agregar(lista, x)`, `largo(texto)`), `&&`, `||` y `!` (`y`, `o`, `no`), `x++` (`x += 1`), que no hay valor nulo y qué función convierte un tipo en otro (`entero(...)`, `decimal(...)`, `texto(...)`) cuando no encajan. Las dan igual los dos compiladores y las dos órdenes `rau`.
 
 ### 6.2 Errores de ejecución
 
@@ -290,19 +290,34 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 
 - **Entrada y salida:** `imprimir`, `leer`.
 - **Conversión:** `texto`, `entero`, `decimal`.
-- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear`; la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
-- **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `sacar`, `contiene`, `claves`, `valores`, `tiene`, `quitar`.
-- **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`.
+- **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear` (con un segundo argumento entero, `redondear(x, n)` da un `decimal` con `n` cifras detrás del punto; `n` negativo es un error de ejecución); la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
+- **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `mezclar` (desordena la lista al azar, en el sitio), `elegir` (un elemento al azar, sin quitarlo; error si la lista está vacía), `sacar`, `insertar`, `sublista`, `suma`, `minimo`/`maximo` (de una lista), `contiene`, `claves`, `valores`, `tiene`, `quitar`, `obtener`.
+  `obtener(diccionario, clave, por_defecto)` da el valor de la clave, o `por_defecto` si no está (con valores que son números, textos o booleanos).
+  `sacar(lista)` quita y devuelve el último elemento; `sacar(lista, indice)`, el de esa posición.
+  `insertar(lista, indice, valor)` mete el valor en esa posición y corre los siguientes.
+  `sublista(lista, desde, hasta)` da una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`.
+- **Textos:** `mayusculas`, `minusculas`, `recortar`, `contiene`, `reemplazar`, `dividir`, `unir`, `letras`, `empieza_con`, `termina_con`, `posicion`, `subtexto`, `repetir`.
+  `unir(lista, separador)` acepta listas de textos, enteros, decimales o booleanos (cada elemento, como lo escribe `imprimir`).
+  `posicion(texto, trozo)` dice en qué letra empieza `trozo` por primera vez (la primera es la 0), o -1 si no está;
+  `posicion(lista, valor)`, el índice del primer elemento igual a `valor`, o -1.
+  `subtexto(texto, desde, hasta)` da las letras desde `desde` hasta justo antes de `hasta`: `subtexto("hola", 1, 3)` es `"ol"`.
+  `letras(texto)` da una lista con cada letra (cada carácter Unicode, aunque ocupe varios bytes):
+  `letras("año")` es `["a", "ñ", "o"]`. `texto[i]` lee la letra de la posición `i`
+  (negativa, desde el final; fuera del texto es un error de ejecución) y `para letra en texto:` las recorre. Las
+  letras no se pueden cambiar (`texto[i] = ...` es un error): un texto no cambia una vez creado. Cada `texto[i]`
+  cuenta las letras desde el principio, así que para recorrer un texto largo conviene `para` o `letras(texto)`.
 - **Archivos:** `leer_archivo`, `escribir_archivo`, `agregar_archivo`, `existe_archivo`. El error de uno que falla dice el motivo, el mismo en todos los motores: «no existe», «es una carpeta», «no existe la carpeta» (al escribir dentro de una que falta), «no hay permiso» o «no es texto UTF-8 válido». `crear_carpeta` falla si ya hay un archivo con ese nombre.
+- **¿Es un número?:** `es_entero(texto)` y `es_decimal(texto)` dicen, sin fallar, si `entero(texto)` o `decimal(texto)` darían un número (con las mismas reglas: espacios alrededor, signo…). Sirven para comprobar lo que escribe alguien antes de convertirlo.
 - **Bytes y caracteres:** `bytes(texto)` (sus bytes en UTF-8, como `lista[entero]`), `texto_de_bytes(lista, desde, hasta)` (error si el tramo se sale, si algún valor no está entre 0 y 255 o si no forman UTF-8 válido), `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)`, `es_letra(código)` y `es_alfanumerico(código)` (por código Unicode; `falso` si el código no es de ningún carácter).
 - **Aleatorios y tiempo:** `aleatorio()` (decimal en [0, 1)), `aleatorio_entre(a, b)` (entero entre `a` y `b`, ambos incluidos; error si `a > b`), `semilla(n)` (fija la secuencia: misma semilla, mismos números), `ahora()` (segundos desde 1970 UTC, decimal) y `esperar(segundos)` (error si es negativo). El generador no es criptográfico.
 - **La red fuera del JIT:** en los ejecutables de código máquina propio de Linux x86-64, `tcp_*` hace lo mismo que con el JIT (lo implementa el runtime escrito en Rau con llamadas al sistema; `tcp_enviar_archivo_gzip` comprime con deflate de códigos fijos, así que el resultado es gzip válido pero ocupa algo más que con el JIT). `http_obtener` y `http_pedir` también funcionan ahí, con los mismos límites (1 MiB, tiempos, solo `http://` y `https://`, hasta 3 redirecciones): como necesitan TLS, lanzan el `curl` del sistema, al que le pasan la dirección, las cabeceras y el cuerpo en archivos temporales privados (modo 0600, en `$TMPDIR` o `/tmp`) que borran al acabar, nunca en la línea de órdenes; si no hay `curl` en el `PATH` devuelven `""`. En los de Windows y en WebAssembly no hay red: `tcp_escuchar` falla y `http_obtener` y `http_pedir` devuelven `""`.
 - **Memoria:** `liberar_ciclos()` libera ahora los datos que solo se sostienen entre sí (ver §4.4) y devuelve cuántos objetos eran, contando lo que colgaba de ellos. Dentro de un `paralelo para` no hace nada y devuelve 0.
 - **Salida de errores:** `imprimir_error(mensaje)` escribe el texto y un salto de línea por la salida de errores estándar. Donde no la hay (WebAssembly con `rau wasm`, y por ahora los ejecutables de código máquina propio de Windows) lo escribe por la salida normal.
 - **Entrada en bytes:** `leer_entrada(n)` devuelve, como `lista[entero]`, hasta `n` bytes de la entrada estándar sin interpretarlos: los que ya hayan llegado o, si no hay ninguno, espera a los primeros. Una lista vacía si la entrada se acabó, si `n` no es positivo o si no hay entrada (WebAssembly sin sistema; por ahora, también en los ejecutables nativos de Windows).
-- **Programa:** `salir(código)` termina el programa con ese código de salida (se queda con los 8 bits bajos: de 0 a 255). `crear_carpeta(ruta)` crea la carpeta y las que falten por encima (no pasa nada si ya existe) y `borrar_archivo(ruta)` borra un archivo; fallan si no se puede. `ejecutar_programa(programa, argumentos)` ejecuta otro programa (se busca en `PATH` si no lleva carpeta) con esa `lista[texto]` de argumentos, espera a que termine y devuelve su código de salida como `entero` (128 + la señal si lo paró una); escribe y lee donde este programa, y falla si no se puede ejecutar (tampoco se puede en el navegador ni, por ahora, en los ejecutables nativos de Windows). `argumentos_del_programa()` devuelve, como `lista[texto]`, lo que se escribió detrás del programa al ejecutarlo (sin el nombre del programa); en Windows se separa como `CommandLineToArgvW`. Vacía si el anfitrión no la da (WebAssembly sin sistema, ejecutables nativos de Windows ARM64 por ahora).
+- **Errores propios:** `fallar(mensaje)` acaba el programa con ese error (se muestra como los demás errores de ejecución, con la línea de la llamada, y el código de salida es 1). `afirmar(condición, mensaje)` hace lo mismo solo si la condición es falsa. Son la base de las pruebas: `rau probar archivo.rau` ejecuta, cada una por separado, las funciones sin parámetros cuyo nombre empieza por `prueba_` y dice cuáles acaban bien.
+- **Programa:** `salir(código)` termina el programa con ese código de salida (se queda con los 8 bits bajos: de 0 a 255). `crear_carpeta(ruta)` crea la carpeta y las que falten por encima (no pasa nada si ya existe) y `borrar_archivo(ruta)` borra un archivo; fallan si no se puede. `es_carpeta(ruta)` dice si en esa ruta hay una carpeta. `listar_carpeta(ruta)` devuelve una `lista[texto]` con los nombres de lo que hay en la carpeta (archivos y carpetas, sin `.` ni `..`), ordenados; falla si no existe o no es una carpeta (en los ejecutables de Windows todavía no está: falla diciéndolo). `ejecutar_programa(programa, argumentos)` ejecuta otro programa (se busca en `PATH` si no lleva carpeta) con esa `lista[texto]` de argumentos, espera a que termine y devuelve su código de salida como `entero` (128 + la señal si lo paró una); escribe y lee donde este programa, y falla si no se puede ejecutar (tampoco se puede en el navegador ni, por ahora, en los ejecutables nativos de Windows). `argumentos_del_programa()` devuelve, como `lista[texto]`, lo que se escribió detrás del programa al ejecutarlo (sin el nombre del programa); en Windows se separa como `CommandLineToArgvW`. Vacía si el anfitrión no la da (WebAssembly sin sistema, ejecutables nativos de Windows ARM64 por ahora).
 - **Red y entorno:** `tcp_escuchar(puerto)` (servidor en todas las interfaces; el puerto 0 elige uno), `tcp_puerto(servidor)`, `tcp_aceptar(servidor)` (espera una conexión y vacía antes la salida pendiente), `tcp_esperar(servidor, milisegundos)` (de 0 a 3600000; acepta y lee sin bloquearse de todas las conexiones que van llegando y devuelve la primera cuya petición está completa, llega al límite, se cierra o pasa de 2 s, ya leída para el siguiente `tcp_leer`; -1 si no hay ninguna a tiempo; en las conexiones que devuelve, los envíos no se bloquean: lo que el cliente aún no acepta espera en una cola de hasta 4 MiB que vacían los siguientes `tcp_esperar`, también tras `tcp_cerrar`, y un cliente que no avanza en 2 s se abandona; al cerrar el servidor se termina de enviar lo pendiente y, si el programa acaba sin cerrarlo, lo pendiente se pierde), `tcp_leer(conexion)` (la petición hasta la línea en blanco, máximo 16 KiB; vacío si el otro lado se va o tarda más de 2 s), `tcp_enviar(conexion, texto)` (los fallos de envío se ignoran), `tcp_enviar_archivo(conexion, ruta)` (envía los bytes de un archivo, binario o de texto), `tcp_enviar_archivo_gzip(conexion, ruta)` (igual, pero comprimido en gzip sobre la marcha), `tamano_archivo(ruta)` (sus bytes), `modificado_archivo(ruta)` (su última modificación, en segundos desde 1970), `crear_fecha(año, mes, día, hora, minuto, segundo)` y `formatear_fecha(segundos, formato)` (calendario gregoriano en UTC, años 1 a 9999; códigos `%Y %m %d %H %M %S %j %u %A %B %z %%`, cualquier otro es un error), `formatear_fecha_en(segundos, formato, desfase)` (con la hora de una zona de desfase fijo, en minutos respecto a UTC, de -1439 a 1439; sin horarios de verano ni zonas por nombre; la fecha local también debe caer en los años 1 a 9999), `http_pedir(método, url, cuerpo, cabeceras)` (igual con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`; cuerpo solo con `POST`, `PUT` y `PATCH`; cabeceras una por línea; un método o una cabecera no válidos dan un texto vacío), `http_obtener(url)` (GET de una dirección `http://` o `https://` con TLS; devuelve el cuerpo, o un texto vacío si falla, tarda más de 5 s, no responde 2xx o pasa de 1 MiB), `tcp_cerrar(h)` y `entorno(nombre)` (variable de entorno, vacío si no existe). Un servidor o una conexión es un `entero`; usar uno cerrado o inexistente es un error. Todo corre en un solo hilo (el recuento de referencias no es atómico): `tcp_aceptar` atiende de uno en uno y `tcp_esperar` reparte entre varias conexiones. Los servidores no hablan TLS (el HTTPS lo pone quien los aloja); el cliente HTTP sí.
-- **Bucles:** `rango` (solo en `para`).
+- **Bucles:** `rango` (fuera de un `para`, la lista de sus enteros).
 - **Código nativo:** `retrollamada(f)` (la dirección de la función `f` del programa, para dársela a una DLL; solo en los ejecutables de Windows x64, ver [`NATIVO.md`](NATIVO.md)).
 - **Anfitrión escrito en Rau:** `avisar(objeto, "evento", datos...)` (ejecuta en orden los `cuando evento` de la clase de script del objeto; ver [`NATIVO.md`](NATIVO.md)).
 
@@ -365,5 +380,6 @@ Lo que quedaba por decidir queda así. Lo que «no entra» sigue siendo un error
 - **Versiones y registro de paquetes:** no entran en el lenguaje; `rau.toml` y `rau instalar` siguen siendo experimentales (§10.2).
 - **La salida de `imprimir` para decimales:** es estable, como la describe §5.2.
 - **Funciones propias con nombre de integrada:** un aviso, no un error (§10.3).
+- **Código que no se ejecuta nunca:** lo que sigue a `devolver`, `romper` o `continuar` en el mismo bloque da un aviso («este código no se ejecuta nunca»), no un error: el programa compila y se ejecuta igual.
 
 Lo que no está en este documento puede cambiar.

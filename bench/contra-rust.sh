@@ -8,10 +8,10 @@
 #     N=15 sh bench/contra-rust.sh             # el mejor de 15
 #     sh bench/contra-rust.sh --instrucciones  # y las instrucciones (millones), sin ruido
 #
-# En Windows (Git Bash) salen ejecutables .exe. `RAU` es el `rau` que se usa (si se da, no se compila) y
+# En Windows (Git Bash) salen ejecutables .exe. `RAU` es el `rau` que se usa (por defecto, target/rau-propio/rau) y
 # `RUST_TARGET`, el objetivo de rustc: en Windows ARM64, con x86_64-pc-windows-msvc los dos van emulados.
 #
-#     RAU=target/x86_64-pc-windows-msvc/release/rau.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
+#     RAU=ruta/a/rau.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
 #
 # Con `ORDEN=arm64`, Rau traduce a ARM64 (`compilador/arm64.rau`): contra Rust para ARM64 (sin `RUST_TARGET` en un
 # equipo ARM64).
@@ -19,15 +19,13 @@ set -e
 cd "$(dirname "$0")/.."
 command -v rustc >/dev/null || { echo "falta rustc"; exit 2; }
 N=${N:-7}
-R=crates/rau_wasm/runtime/rau_runtime.wasm
+R=runtime/wasm/rau_runtime.wasm
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 # (En Windows, las rutas de las órdenes van en la forma de Windows: `rau` no entiende `/tmp/…`.)
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe; T=$(cygpath -m "$T") ;; *) EXE= ;; esac
-if [ -z "$RAU" ]; then
-    cargo build --release -q -p rau_cli
-    RAU=./target/release/rau
-fi
+RAU=${RAU:-target/rau-propio/rau$EXE}
+[ -x "$RAU" ] || { echo "falta $RAU: hazla con herramientas/construir.sh"; exit 2; }
 
 # Los programas de Rau, a WebAssembly y de ahí a ejecutables (una sola pasada del compilador en Rau).
 ordenes="runtime $R"

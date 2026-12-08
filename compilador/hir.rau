@@ -137,7 +137,7 @@ const M_REDONDEAR = 11
 const M_SEN = 12
 const TRIGONOMETRICAS = "sen cos tan asen acos atan atan2"
 
-# Funciones de la biblioteca: su número es su posición en `Lib` (crates/rau_semantica/src/hir.rs). Las que
+# Funciones de la biblioteca: su número es su posición en `Lib`. Las que
 # reciben y devuelven tipos fijos están en `BIBLIOTECA` (comprobar.rau).
 const LIB_LARGO_TEXTO = 4
 const LIB_CONTIENE_TEXTO = 8
@@ -145,6 +145,24 @@ const LIB_ORDENAR = 12
 const LIB_INVERTIR = 13
 const LIB_CONTIENE_LISTA = 14
 const LIB_SACAR = 15
+const LIB_SACAR_EN = 61
+const LIB_INSERTAR = 62
+const LIB_SUBLISTA = 63
+const LIB_SUMA = 65
+const LIB_MINIMO_LISTA = 66
+const LIB_MAXIMO_LISTA = 67
+const LIB_UNIR = 11
+const LIB_LETRAS = 56
+const LIB_POSICION = 59
+const LIB_RANGO_LISTA = 70
+const LIB_RANGO_PASO = 71
+const LIB_REDONDEAR_A = 72
+const LIB_POSICION_LISTA = 73
+const LIB_REPETIR_LISTA = 74
+const LIB_OBTENER = 75
+const LIB_LETRA_EN = 76
+const LIB_MEZCLAR = 81
+const LIB_ELEGIR = 82
 const LIB_CLAVES = 16
 const LIB_VALORES = 17
 const LIB_TIENE = 18

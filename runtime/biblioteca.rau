@@ -71,7 +71,7 @@ func rau_lib_dividir(ctx: entero, t: entero, sep: entero) -> entero:
     l = rau_lista_nueva(ELEM_TEXTO, 0)
     ns = largo_de_texto(sep)
     si ns == 0:
-        fallar(ctx, dato("el separador de `dividir` no puede estar vacío"))
+        error_fijo(ctx, dato("el separador de `dividir` no puede estar vacío"))
     sino:
         ini = t + TX_BYTES
         fin = ini + largo_de_texto(t)
@@ -86,13 +86,171 @@ func rau_lib_dividir(ctx: entero, t: entero, sep: entero) -> entero:
     rau_soltar(sep)
     devolver l
 
+# ¿Son iguales los `n` bytes que hay en `a` y en `b`?
+func mismos_bytes(a: entero, b: entero, n: entero) -> booleano:
+    i = 0
+    mientras i < n:
+        si leer8(a + i) != leer8(b + i):
+            devolver falso
+        i += 1
+    devolver verdadero
+
+func rau_lib_empieza_con(ctx: entero, t: entero, sub: entero) -> entero:
+    n = largo_de_texto(sub)
+    r = n <= largo_de_texto(t) y mismos_bytes(t + TX_BYTES, sub + TX_BYTES, n)
+    rau_soltar(t)
+    rau_soltar(sub)
+    devolver entero(r)
+
+func rau_lib_termina_con(ctx: entero, t: entero, sub: entero) -> entero:
+    n = largo_de_texto(sub)
+    nt = largo_de_texto(t)
+    r = n <= nt y mismos_bytes(t + TX_BYTES + nt - n, sub + TX_BYTES, n)
+    rau_soltar(t)
+    rau_soltar(sub)
+    devolver entero(r)
+
+# `posicion(texto, trozo)`: en qué letra empieza `trozo` por primera vez (la primera es la 0); -1 si no está.
+func rau_lib_posicion(ctx: entero, t: entero, sub: entero) -> entero:
+    ini = t + TX_BYTES
+    p = buscar_bytes(ini, ini + largo_de_texto(t), sub + TX_BYTES, largo_de_texto(sub))
+    r = -1
+    si p >= 0:
+        r = 0
+        mientras ini < p:
+            # Los bytes 10xxxxxx continúan una letra: no empiezan otra.
+            si bits_y(leer8(ini), 192) != 128:
+                r += 1
+            ini += 1
+    rau_soltar(t)
+    rau_soltar(sub)
+    devolver r
+
+# `error_fijo(mensaje)`: acaba el programa con ese error.
+func rau_lib_fallar(ctx: entero, mensaje: entero) -> entero:
+    tira_texto(fallo(ctx), mensaje)
+    rau_soltar(mensaje)
+    devolver 0
+
+# `afirmar(condicion, mensaje)`: si la condición es falsa, acaba el programa con ese error.
+func rau_lib_afirmar(ctx: entero, condicion: entero, mensaje: entero) -> entero:
+    si condicion == 0:
+        tira_texto(fallo(ctx), mensaje)
+    rau_soltar(mensaje)
+    devolver 0
+
+# `repetir(texto, veces)`: el texto repetido esas veces, seguido (vacío si `veces` no es positivo).
+func rau_lib_repetir(ctx: entero, t: entero, veces: entero) -> entero:
+    r = tira_temporal
+    tira_vaciar(r)
+    k = 0
+    mientras k < veces:
+        tira_texto(r, t)
+        k += 1
+    rau_soltar(t)
+    devolver texto_de_tira(r)
+
+# `subtexto(texto, desde, hasta)`: las letras desde `desde` hasta justo antes de `hasta`; lo que se salga se recorta.
+func rau_lib_subtexto(ctx: entero, t: entero, desde: entero, hasta: entero) -> entero:
+    p = t + TX_BYTES
+    fin = p + largo_de_texto(t)
+    letra = 0
+    ini = fin
+    corte = fin
+    mientras p < fin:
+        # Los bytes 10xxxxxx continúan una letra: no empiezan otra.
+        si bits_y(leer8(p), 192) != 128:
+            si letra == desde o (letra == 0 y desde < 0):
+                ini = p
+            si letra == hasta:
+                corte = p
+                p = fin
+            letra += 1
+        p += 1
+    si hasta <= 0 o corte < ini:
+        corte = ini
+    r = texto_copiado(ini, corte - ini)
+    rau_soltar(t)
+    devolver r
+
+# `texto[i]`: la letra de la posición `i` (desde el final si es negativa). Falla si no hay tal letra.
+func rau_lib_letra_en(ctx: entero, t: entero, i: entero) -> entero:
+    ini = t + TX_BYTES
+    fin = ini + largo_de_texto(t)
+    # Cuántas letras hay: los bytes 10xxxxxx continúan una letra, no empiezan otra.
+    letras = 0
+    p = ini
+    mientras p < fin:
+        si bits_y(leer8(p), 192) != 128:
+            letras += 1
+        p += 1
+    k = i
+    si k < 0:
+        k += letras
+    si k < 0 o k >= letras:
+        m = fallo(ctx)
+        tira_dato(m, dato("posición "))
+        tira_entero(m, i)
+        tira_dato(m, dato(" fuera del texto: tiene "))
+        tira_entero(m, letras)
+        si letras == 1:
+            tira_dato(m, dato(" letra"))
+        sino:
+            tira_dato(m, dato(" letras"))
+        rau_soltar(t)
+        devolver 0
+    p = ini
+    mientras p < fin:
+        si bits_y(leer8(p), 192) != 128:
+            si k == 0:
+                romper
+            k -= 1
+        p += 1
+    n = 1
+    mientras p + n < fin y bits_y(leer8(p + n), 192) == 128:
+        n += 1
+    r = texto_copiado(p, n)
+    rau_soltar(t)
+    devolver r
+
+# `letras(texto)`: una lista con cada letra (cada carácter Unicode: de 1 a 4 bytes en UTF-8) del texto.
+func rau_lib_letras(ctx: entero, t: entero) -> entero:
+    l = rau_lista_nueva(ELEM_TEXTO, 0)
+    ini = t + TX_BYTES
+    fin = ini + largo_de_texto(t)
+    mientras ini < fin:
+        b = leer8(ini)
+        n = 1
+        si b >= 240:
+            n = 4
+        sino si b >= 224:
+            n = 3
+        sino si b >= 192:
+            n = 2
+        rau_lista_push(l, texto_copiado(ini, n))
+        ini += n
+    rau_soltar(t)
+    devolver l
+
 func rau_lib_unir(ctx: entero, l: entero, sep: entero) -> entero:
     r = tira_temporal
     tira_vaciar(r)
+    elem = leer32(l + L_ELEM)
     para i en rango(leer32(l + L_LARGO)):
         si i > 0:
             tira_texto(r, sep)
-        tira_texto(r, leer64(leer32(l + L_DATOS) + i * 8))
+        x = elemento(l, i)
+        si elem == ELEM_TEXTO:
+            tira_texto(r, x)
+        sino si elem == ELEM_DECIMAL:
+            escribir_decimal(r, decimal_de_bits(x))
+        sino si elem == ELEM_BOOLEANO:
+            si x != 0:
+                tira_dato(r, dato("verdadero"))
+            sino:
+                tira_dato(r, dato("falso"))
+        sino:
+            tira_entero(r, x)
     rau_soltar(sep)
     devolver texto_de_tira(r)
 
@@ -169,7 +327,7 @@ func rau_lib_texto_de_bytes(ctx: entero, l: entero, desde: entero, hasta: entero
             devolver 0
         poner8(r + TX_BYTES + i - desde, x)
     si no utf8_valido(r + TX_BYTES, hasta - desde):
-        fallar(ctx, dato("esos bytes no forman un texto (no son UTF-8 válido)"))
+        error_fijo(ctx, dato("esos bytes no forman un texto (no son UTF-8 válido)"))
         rau_soltar(r)
         devolver 0
     devolver r
@@ -260,6 +418,34 @@ func rau_lib_invertir(ctx: entero, l: entero) -> entero:
         j -= 8
     devolver 0
 
+# `mezclar(l)`: desordena la lista al azar, en el sitio (cada orden posible sale con la misma probabilidad).
+func rau_lib_mezclar(ctx: entero, l: entero) -> entero:
+    datos = leer32(l + L_DATOS)
+    booleanos = leer32(l + L_ELEM) == ELEM_BOOLEANO
+    i = leer32(l + L_LARGO) - 1
+    mientras i > 0:
+        j = rau_lib_aleatorio_entre(ctx, 0, i)
+        si booleanos:
+            x = leer8(datos + i)
+            poner8(datos + i, leer8(datos + j))
+            poner8(datos + j, x)
+        sino:
+            x = leer64(datos + i * 8)
+            poner64(datos + i * 8, leer64(datos + j * 8))
+            poner64(datos + j * 8, x)
+        i -= 1
+    devolver 0
+
+# `elegir(l)`: un elemento de la lista al azar (la lista no cambia). Falla si está vacía.
+func rau_lib_elegir(ctx: entero, l: entero) -> entero:
+    n = leer32(l + L_LARGO)
+    si n == 0:
+        error_fijo(ctx, dato("no se puede elegir un elemento de una lista vacía"))
+        devolver 0
+    x = elemento(l, rau_lib_aleatorio_entre(ctx, 0, n - 1))
+    retener_ranura(leer32(l + L_ELEM), x)
+    devolver x
+
 # `contiene(l, x)`: si `x` es un texto, lo consume.
 func rau_lib_contiene_lista(ctx: entero, l: entero, x: entero) -> entero:
     elem = leer32(l + L_ELEM)
@@ -278,14 +464,210 @@ func rau_lib_contiene_lista(ctx: entero, l: entero, x: entero) -> entero:
         rau_soltar(x)
     devolver entero(hay)
 
+# `lista * veces`: una lista nueva con los elementos de `l` repetidos `veces` veces (ninguno si `veces <= 0`).
+func rau_lib_repetir_lista(ctx: entero, l: entero, veces: entero) -> entero:
+    elem = leer32(l + L_ELEM)
+    n = leer32(l + L_LARGO)
+    nueva = rau_lista_nueva(elem, 0)
+    si n == 0:
+        devolver nueva
+    k = 0
+    mientras k < veces:
+        para i en rango(n):
+            x = elemento(l, i)
+            retener_ranura(elem, x)
+            rau_lista_push(nueva, x)
+        k += 1
+    devolver nueva
+
+# `posicion(lista, valor)`: el índice del primer elemento igual a `valor`, o -1 si no está.
+func rau_lib_posicion_lista(ctx: entero, l: entero, x: entero) -> entero:
+    elem = leer32(l + L_ELEM)
+    donde = -1
+    para i en rango(leer32(l + L_LARGO)):
+        z = elemento(l, i)
+        hay = z == x
+        si elem == ELEM_TEXTO:
+            hay = comparar_textos(z, x) == 0
+        sino si elem == ELEM_DECIMAL:
+            hay = decimal_de_bits(z) == decimal_de_bits(x)
+        si hay:
+            donde = i
+            romper
+    si elem == ELEM_TEXTO:
+        rau_soltar(x)
+    devolver donde
+
 # `sacar(l)`: quita el último elemento y lo entrega (la referencia pasa de la lista al resultado).
 func rau_lib_sacar(ctx: entero, l: entero) -> entero:
     n = leer32(l + L_LARGO)
     si n == 0:
-        fallar(ctx, dato("no se puede sacar un elemento de una lista vacía"))
+        error_fijo(ctx, dato("no se puede sacar un elemento de una lista vacía"))
         devolver 0
     poner32(l + L_LARGO, n - 1)
     devolver elemento(l, n - 1)
+
+# `sacar(lista, indice)`: quita el elemento de esa posición (desde el final si es negativa) y lo devuelve.
+func rau_lib_sacar_en(ctx: entero, l: entero, i: entero) -> entero:
+    n = leer32(l + L_LARGO)
+    p = i
+    si p < 0:
+        p += n
+    si p < 0 o p >= n:
+        rau_error_indice(ctx, i, n)
+        devolver 0
+    x = elemento(l, p)
+    datos = leer32(l + L_DATOS)
+    si leer32(l + L_ELEM) == ELEM_BOOLEANO:
+        mientras p < n - 1:
+            poner8(datos + p, leer8(datos + p + 1))
+            p += 1
+    sino:
+        mientras p < n - 1:
+            poner64(datos + p * 8, leer64(datos + (p + 1) * 8))
+            p += 1
+    poner32(l + L_LARGO, n - 1)
+    devolver x
+
+# `insertar(lista, indice, valor)`: mete el valor en esa posición (desde el final si es negativa) y corre los
+# siguientes. Una lista o un diccionario llegan prestados (se cuentan aquí); lo demás pasa a ser de la lista.
+func rau_lib_insertar(ctx: entero, l: entero, i: entero, x: entero) -> entero:
+    elem = leer32(l + L_ELEM)
+    prestado = elem == ELEM_LISTA o elem == ELEM_DICCIONARIO
+    n = leer32(l + L_LARGO)
+    p = i
+    si p < 0:
+        p += n
+    si leer32(l) >= INMORTAL o p < 0 o p > n:
+        si leer32(l) >= INMORTAL:
+            error_fijo(ctx, lista_sin_crear())
+        sino:
+            rau_error_indice(ctx, i, n)
+        si no prestado:
+            soltar_ranura(elem, x)
+        devolver 0
+    si prestado:
+        retener_ranura(elem, x)
+    rau_lista_push(l, x)
+    datos = leer32(l + L_DATOS)
+    k = n
+    si elem == ELEM_BOOLEANO:
+        mientras k > p:
+            poner8(datos + k, leer8(datos + k - 1))
+            k -= 1
+        poner8(datos + p, x)
+    sino:
+        mientras k > p:
+            poner64(datos + k * 8, leer64(datos + (k - 1) * 8))
+            k -= 1
+        poner64(datos + p * 8, x)
+    devolver 0
+
+# `sublista(lista, desde, hasta)`: una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`
+# (lo que se salga de la lista se recorta). La lista llega prestada.
+func rau_lib_sublista(ctx: entero, l: entero, desde: entero, hasta: entero) -> entero:
+    elem = leer32(l + L_ELEM)
+    n = leer32(l + L_LARGO)
+    k = minimo(maximo(desde, 0), n)
+    fin = minimo(maximo(hasta, 0), n)
+    nueva = rau_lista_nueva(elem, 0)
+    mientras k < fin:
+        x = elemento(l, k)
+        retener_ranura(elem, x)
+        rau_lista_push(nueva, x)
+        k += 1
+    devolver nueva
+
+# `rango(desde, hasta)` fuera de un `para`: la lista de los enteros desde `desde` hasta justo antes de `hasta`.
+func rau_lib_rango_lista(ctx: entero, desde: entero, hasta: entero) -> entero:
+    nueva = rau_lista_nueva(ELEM_ENTERO, 0)
+    k = desde
+    mientras k < hasta:
+        rau_lista_push(nueva, k)
+        k += 1
+    devolver nueva
+
+# `rango(desde, hasta, paso)`: los enteros desde `desde`, de `paso` en `paso`, sin llegar a `hasta` (hacia abajo si
+# el paso es negativo).
+func rau_lib_rango_paso(ctx: entero, desde: entero, hasta: entero, paso: entero) -> entero:
+    si paso == 0:
+        error_fijo(ctx, dato("el paso de `rango` no puede ser 0"))
+        devolver 0
+    nueva = rau_lista_nueva(ELEM_ENTERO, 0)
+    k = desde
+    mientras (paso > 0 y k < hasta) o (paso < 0 y k > hasta):
+        rau_lista_push(nueva, k)
+        # Si el siguiente no cabe en un entero, ya se pasó del final.
+        si (paso > 0 y k > 9223372036854775807 - paso) o (paso < 0 y k < -9223372036854775807 - paso):
+            romper
+        k += paso
+    devolver nueva
+
+# `redondear(x, decimales)`: el decimal más cercano a `x` con esas cifras detrás del punto (los empates, al par, como
+# `redondear(x)`). Con más de 15 cifras, o si `x` ya no tiene parte decimal, queda como está.
+func rau_lib_redondear_a(ctx: entero, patron: entero, decimales: entero) -> entero:
+    si decimales < 0:
+        error_fijo(ctx, dato("el número de decimales de `redondear` no puede ser negativo"))
+        devolver 0
+    x = decimal_de_bits(patron)
+    si decimales > 15 o x != x:
+        devolver patron
+    f = 1.0
+    para i en rango(decimales):
+        f = f * 10.0
+    escalado = x * f
+    si escalado >= 4503599627370496.0 o escalado <= -4503599627370496.0:
+        devolver patron
+    devolver bits_de_decimal(cercano_decimal(escalado) / f)
+
+# `suma(lista)`: la suma de una lista de enteros o de decimales, como ranura.
+func rau_lib_suma(ctx: entero, l: entero) -> entero:
+    n = leer32(l + L_LARGO)
+    si leer32(l + L_ELEM) == ELEM_DECIMAL:
+        total = 0.0
+        para i en rango(n):
+            total += decimal_de_bits(elemento(l, i))
+        devolver bits_de_decimal(total)
+    s = 0
+    para i en rango(n):
+        x = elemento(l, i)
+        r = s + x
+        # Se desborda si los dos sumandos tienen el mismo signo y el resultado, el contrario.
+        si bits_y(bits_xor(s, r), bits_xor(x, r)) < 0:
+            error_fijo(ctx, dato("desbordamiento: el resultado no cabe en un entero de 64 bits"))
+            devolver 0
+        s = r
+    devolver s
+
+# El menor (`mayor` falso) o el mayor elemento de una lista de enteros o de decimales, como ranura.
+func extremo_de_lista(ctx: entero, l: entero, mayor: booleano) -> entero:
+    n = leer32(l + L_LARGO)
+    si n == 0:
+        si mayor:
+            error_fijo(ctx, dato("no se puede calcular el máximo de una lista vacía"))
+        sino:
+            error_fijo(ctx, dato("no se puede calcular el mínimo de una lista vacía"))
+        devolver 0
+    decimales = leer32(l + L_ELEM) == ELEM_DECIMAL
+    r = elemento(l, 0)
+    para i en rango(1, n):
+        x = elemento(l, i)
+        gana = x < r
+        si decimales:
+            gana = decimal_de_bits(x) < decimal_de_bits(r)
+            si mayor:
+                gana = decimal_de_bits(x) > decimal_de_bits(r)
+        sino si mayor:
+            gana = x > r
+        si gana:
+            r = x
+    devolver r
+
+func rau_lib_minimo_lista(ctx: entero, l: entero) -> entero:
+    devolver extremo_de_lista(ctx, l, falso)
+
+func rau_lib_maximo_lista(ctx: entero, l: entero) -> entero:
+    devolver extremo_de_lista(ctx, l, verdadero)
 
 # ---------- Azar y tiempo ----------
 

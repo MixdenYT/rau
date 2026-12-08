@@ -1,59 +1,61 @@
 # El compilador de Rau, escrito en Rau
 
-Rau empezó escrito en Rust (`crates/`), porque un lenguaje nuevo no puede compilarse a sí mismo la primera vez. Esta carpeta es el compilador escrito en el propio Rau, que irá sustituyendo al de Rust pieza a pieza:
+Rau empezó escrito en Rust, porque un lenguaje nuevo no puede compilarse a sí mismo la primera vez. Esta carpeta es el compilador escrito en el propio Rau, que fue sustituyendo al de Rust pieza a pieza; en cada etapa se comprobó que daba lo mismo que aquel (los mismos tokens, el mismo árbol, la misma HIR, los mismos errores y el mismo módulo byte a byte). Cuando lo hacía todo, el de Rust se retiró: hoy en el repositorio no hay nada de Rust.
 
 | Etapa | Qué | Estado |
 |---|---|---|
 | 1 | Lo que le faltaba al lenguaje: bytes, caracteres y archivos binarios (`bytes`, `texto_de_bytes`, `leer_bytes`, `escribir_bytes`, `es_letra`, `es_alfanumerico`) | hecho |
 | 2 | Analizador léxico (`lexico.rau`) y sintáctico (`sintaxis.rau`, `arbol.rau`) | hecho |
 | 3a | Comprobador de tipos (`comprobar.rau`, `tipos.rau`, `hir.rau`, `paralelo.rau`, `juegos.rau`) y carga de módulos (`modulos.rau`) | hecho: comprueba el lenguaje entero (también `paralelo para` y las clases de los juegos) y se comprueba a sí mismo |
-| 3b | Optimizador (`optimizar.rau`) y generador de WebAssembly (`generar.rau`, `wasm.rau`) | hecho: **el compilador se compila a sí mismo**, el módulo es idéntico byte a byte al que saca el de Rust y, ejecutado, se vuelve a compilar igual. Falta cargar un proyecto de juego entero (varios archivos sin programa principal), que es como compila Falcon |
-| 4 | El runtime (textos, listas, diccionarios, memoria) en Rau: `nucleo.rau` compila el Rau de bajo nivel en el que está escrito, y el runtime está en [`runtime/`](../runtime/README.md) | hecho: sus 120 funciones. Hace lo mismo que el de Rust en todos los programas del repositorio y en sus pruebas, y **el compilador, compilado por sí mismo, corre sobre él y vuelve a compilarse igual**. Ya es el que va con los programas (`rau wasm`); falta probarlo dentro de Falcon y retirar el de Rust |
-| 5 | Código máquina propio (x86-64 y ARM64), sin Cranelift: `nativo.rau` traduce el programa y el runtime (dos módulos de WebAssembly) a un ejecutable | en marcha: ejecutables de Linux y de Windows para x86-64 que hacen lo mismo que en WebAssembly en todos los programas de prueba. **El compilador, traducido a código máquina por sí mismo, se vuelve a traducir igual byte a byte** y compila más rápido que con el JIT de Cranelift (en Linux y en Windows). ARM64 en Windows: hecho (`arm64.rau`), sin optimizar aún. Faltan macOS y Linux ARM64 |
-| 6 | La orden `rau` en Rau (`orden.rau`), con el runtime dentro (`runtime_incrustado.rau`): `herramientas/rau-propio.sh` la compila una vez con la semilla (este compilador bajo la orden de Rust) y desde ahí **se compila a sí misma sin Rust, igual byte a byte**. Sabe `comprobar` (errores con archivo, línea y el código subrayado), `compilar` (ejecutables de código máquina propio), `wasm`, `formato` (`formato.rau`, lo mismo que el de Rust) ejecutar un programa directamente (`rau programa.rau`; en Linux), `instalar` y `lsp` (`lsp.rau`: el servidor para editores) | en marcha: falta ejecutar directamente y `lsp` en Windows, y ARM64 |
+| 3b | Optimizador (`optimizar.rau`) y generador de WebAssembly (`generar.rau`, `wasm.rau`) | hecho: **el compilador se compila a sí mismo** y, ejecutado, se vuelve a compilar igual. También carga un proyecto de juego entero (varios archivos sin programa principal), que es como compila Falcon (`web.rau`) |
+| 4 | El runtime (textos, listas, diccionarios, memoria) en Rau: `nucleo.rau` compila el Rau de bajo nivel en el que está escrito, y el runtime está en [`runtime/`](../runtime/README.md) | hecho: sus 120 funciones. **El compilador, compilado por sí mismo, corre sobre él y vuelve a compilarse igual**. Es el único runtime; falta probarlo dentro de Falcon |
+| 5 | Código máquina propio (x86-64 y ARM64): `nativo.rau` traduce el programa y el runtime (dos módulos de WebAssembly) a un ejecutable | hecho para x86-64: ejecutables de Linux y de Windows que hacen lo mismo que en WebAssembly en todos los programas de prueba. **El compilador, traducido a código máquina por sí mismo, se vuelve a traducir igual byte a byte**. ARM64 en Windows: escrito (`arm64.rau`), sin optimizar y sin probar en esta etapa. Faltan macOS y Linux ARM64 |
+| 6 | La orden `rau` en Rau (`orden.rau`), con el runtime dentro (`runtime_incrustado.rau`): **se compila a sí misma, igual byte a byte**. Sabe `comprobar` (errores con archivo, línea y el código subrayado), `compilar` (ejecutables de código máquina propio), `wasm`, `formato` (`formato.rau`), ejecutar un programa directamente (`rau programa.rau`; en Linux), `instalar` y `lsp` (`lsp.rau`: el servidor para editores) | hecho en Linux: es la única orden `rau`. Falta ejecutar directamente y `lsp` en Windows, y ARM64 |
 
-## Rau sin Rust
+## Construir rau
 
 ```bash
-sh herramientas/rau-propio.sh            # deja target/rau-propio/rau.exe (o rau en Linux)
-target/rau-propio/rau.exe comprobar ejemplos/errores.rau
-target/rau-propio/rau.exe compilar ejemplos/hola.rau -o hola.exe
+sh herramientas/construir.sh             # deja target/rau-propio/rau (en unos 7 segundos)
+target/rau-propio/rau comprobar ejemplos/errores.rau
+target/rau-propio/rau compilar ejemplos/hola.rau -o hola
+target/rau-propio/rau compilar compilador/orden.rau -o rau.exe   # la rau de Windows, desde Linux
 ```
 
-Esa `rau` no necesita Rust ni nada más para hacer casi todo lo que hace la de Rust:
+`herramientas/construir.sh [rau de partida] [carpeta]` solo necesita una `rau` ya compilada: la que dejó la vez anterior en `target/rau-propio/rau` o, si no hay, la que va en el repositorio (`semilla/rau-linux-x86_64`, de Linux x86-64; en otro sistema se le pasa la `rau` de una publicación). Con ella compila este compilador, con él el runtime (`runtime/`, con las firmas de `runtime/firmas.txt`; queda en `runtime/wasm/`), lo incrusta (`herramientas/incrustar_runtime.rau`) y compila la orden tres veces: la segunda y la tercera tienen que ser iguales byte a byte (el punto fijo). `sh herramientas/todo.sh` rehace además el código de sistema de Linux y el compilador para JavaScript.
+
+La semilla tiene que conocer las funciones integradas que usa el compilador: si una versión añade una y la usa en `compilador/`, primero se hace una `rau` que la conozca y se guarda como semilla (`cp target/rau-propio/rau semilla/rau-linux-x86_64`).
+
+Lo que hace la orden:
 
 | | |
 |---|---|
 | `rau programa.rau [argumentos]`, `rau ejecutar …` | lo compila a un ejecutable temporal, lo lanza y sale con su código (en Linux). Si falla al ejecutarse, dice en qué archivo, línea y columna, y enseña el código (`runtime/lugar.rau`), igual que cualquier ejecutable de `rau compilar` |
 | `rau comprobar`, `rau compilar [-o]`, `rau wasm [-o]` | errores y avisos con su línea (por la salida de errores), ejecutables de código máquina propio y WebAssembly con su runtime y su cargador |
-| `rau formato [--comprobar \| --stdout]` | el mismo formato que el de Rust (`formato.rau`) |
-| `rau instalar` | descarga con `git` las dependencias de `rau.toml` (`paquetes.rau`); los módulos de las dependencias se cargan igual que con la orden de Rust |
+| `rau formato [--comprobar \| --stdout]` | da formato al código (`formato.rau`) |
+| `rau instalar` | descarga con `git` las dependencias de `rau.toml` (`paquetes.rau`) |
+| `rau lsp` | el servidor de lenguaje para editores (`lsp.rau`): errores mientras se escribe, formato, completar e ir a la definición. En Linux (en Windows al código del sistema le falta leer la entrada por bytes) |
 
-| `rau lsp` | el servidor de lenguaje para editores (`lsp.rau`): errores mientras se escribe, formato, completar e ir a la definición; contesta lo mismo que el de Rust. En Linux (en Windows al código del sistema le falta leer la entrada por bytes) |
+**Dentro de JavaScript.** `web.rau` es este compilador para un editor que corre en un navegador o en Electron: compila los scripts de un proyecto, todos módulos sin código suelto (`cargar_varios` en `modulos.rau`), y da el módulo o los errores con su archivo, línea y columna; también da formato. `sh herramientas/compilador-rau.sh` lo compila a WebAssembly con la propia `rau` (`target/rau_compilador.wasm`) y `runtime/js/compilador.mjs` lo envuelve. Lo prueba `node herramientas/probar-compilador-web.mjs`.
 
-**Dentro de JavaScript.** `web.rau` es este compilador para un editor que corre en un navegador o en Electron (lo que hace `crates/rau_web` con el de Rust): compila los scripts de un proyecto, todos módulos sin código suelto (`cargar_varios` en `modulos.rau`), y da el módulo o los errores con su archivo, línea y columna; también da formato. `sh herramientas/compilador-rau.sh` lo compila a WebAssembly con la propia `rau` (`target/rau_compilador.wasm`) y `crates/rau_wasm/js/compilador.mjs` lo envuelve con la misma interfaz que al de Rust. Los módulos salen iguales byte a byte (`node herramientas/probar-compilador-web.mjs`). Con los dos compiladores en WebAssembly, `node herramientas/comparar-compiladores.mjs [casos] [semilla]` hace una prueba diferencial al azar: estropea programas de `ejemplos/`, `bench/` y de este compilador (una línea que falta, un nombre cambiado, un sangrado roto…) y comprueba que los dos contestan lo mismo, los mismos errores en el mismo sitio o el mismo módulo byte a byte. También les pide el formato de cada programa: tiene que ser el mismo, no cambiar al darlo dos veces y dejar un programa que sigue compilando.
+Las publicaciones del repositorio llevan la orden ya compilada para Linux y Windows x64 (`rau-linux-x86_64` y `rau-windows-x86_64.exe`).
 
-Las publicaciones del repositorio llevan esta orden ya compilada para Linux y Windows x64 (`rau-propio`), y con ella se rehace a sí misma: `rau-propio compilar compilador/orden.rau -o rau`.
-
-Sin Rust: `sh herramientas/sin-rust.sh [rau de partida]` hace lo mismo con una `rau` escrita en Rau ya compilada en vez de con la semilla: compila este compilador, con él el runtime (`runtime/`, con las firmas de `runtime/firmas.txt`), lo incrusta (`herramientas/incrustar_runtime.rau`) y rehace la orden hasta el punto fijo. Da el mismo ejecutable que partiendo de Rust. Y `sh herramientas/probar-sin-rust.sh` la prueba sin Rust: cada programa de `ejemplos/` y `bench/` tiene que escribir lo que hay en `pruebas/esperado/` (también compilado a WebAssembly), los ejemplos tienen que estar formateados y la orden tiene que compilarse a sí misma igual byte a byte.
-
-La semilla (este compilador ejecutado una vez con la orden de Rust) hace la primera `rau`; esa se compila a sí misma, y la siguiente vez sale el mismo ejecutable byte a byte (`crates/rau_cli/tests/orden_en_rau.rs`). Para leer lo que se escribe detrás de la orden, Rau tiene `argumentos_del_programa()`.
+`sh herramientas/probar-ejemplos.sh` la prueba: cada programa de `ejemplos/` y `bench/` tiene que escribir lo que hay en `pruebas/esperado/` (también compilado a WebAssembly), los ejemplos tienen que estar formateados y la orden tiene que compilarse a sí misma igual byte a byte. Para leer lo que se escribe detrás de la orden, Rau tiene `argumentos_del_programa()`.
 
 ## Qué hay
 
 - `lexico.rau`: texto → tokens. Trabaja sobre los bytes del archivo y guarda los tokens en listas paralelas, sin un objeto por token.
 - `arbol.rau`: el árbol de sintaxis, también en listas paralelas: un nodo es un número.
-- `sintaxis.rau`: tokens → árbol, por descenso recursivo, con los mismos mensajes de error que el de Rust.
+- `sintaxis.rau`: tokens → árbol, por descenso recursivo.
 - `modulos.rau`: carga los módulos que se importan y los junta en un solo programa, cada archivo con su tramo de posiciones.
 - `paquetes.rau`: las dependencias de `rau.toml` (por ruta o por git) y `rau instalar`.
 - `tipos.rau`: los tipos, cada uno un número; las listas, los diccionarios, las estructuras y las enumeraciones se añaden a la tabla según aparecen.
 - `hir.rau`: el programa ya comprobado (la HIR), en listas paralelas como el árbol: los nombres son ranuras y cada operación está especializada por tipo. Es lo que recibirán los generadores de código.
-- `comprobar.rau`: árbol → HIR. Comprueba los tipos e informa de todos los errores, con los mismos mensajes que el de Rust. 
+- `comprobar.rau`: árbol → HIR. Comprueba los tipos e informa de todos los errores.
 - `paralelo.rau`: lo que se le exige al cuerpo de un `paralelo para` para poder repartir sus vueltas entre hilos.
 - `juegos.rau`: lo de los juegos: las declaraciones `externa` (lo que da el anfitrión) y las clases de script con sus `cuando`.
-- `optimizar.rau`: las optimizaciones sobre la HIR (plegado de constantes, código muerto, llamadas a funciones pequeñas y objetos que no salen de su función), con el mismo resultado que las de Rust.
+- `optimizar.rau`: las optimizaciones sobre la HIR (plegado de constantes, código muerto, llamadas a funciones pequeñas y objetos que no salen de su función).
 - `wasm.rau`: el formato binario de WebAssembly: escribe números, instrucciones y secciones, y lee del runtime (`rau_runtime.wasm`) qué funciones exporta y con qué firma.
-- `generar.rau`: HIR → módulo de WebAssembly, con los mismos valores, el mismo conteo de referencias y las mismas comprobaciones que `crates/rau_wasm`.
+- `generar.rau`: HIR → módulo de WebAssembly, con conteo de referencias y comprobaciones de índices y desbordamientos.
 - `volcar.rau` y `rau.rau`: el programa principal. Lee órdenes por la entrada: vuelca los tokens, el árbol o la HIR, o compila a WebAssembly:
 
 ```bash
@@ -61,51 +63,51 @@ echo "tokens ejemplos/hola.rau" | rau compilador/rau.rau
 echo "arbol ejemplos/hola.rau" | rau compilador/rau.rau
 echo "hir ejemplos/hola.rau" | rau compilador/rau.rau
 echo "hiro ejemplos/hola.rau" | rau compilador/rau.rau      # la HIR ya optimizada
-printf 'runtime crates/rau_wasm/runtime/rau_runtime.wasm\nwasm ejemplos/hola.rau hola.wasm\n' | rau compilador/rau.rau
+printf 'runtime runtime/wasm/rau_runtime.wasm\nwasm ejemplos/hola.rau hola.wasm\n' | rau compilador/rau.rau
 ```
 
 El compilador compilándose a sí mismo (sus 8.500 líneas dan un módulo de 1 MB en menos de 0,1 s, más unos 0,4 s de arranque):
 
 ```bash
-printf 'runtime crates/rau_wasm/runtime/rau_runtime.wasm\nwasm compilador/rau.rau rau.wasm\n' | rau compilador/rau.rau
+printf 'runtime runtime/wasm/rau_runtime.wasm\nwasm compilador/rau.rau rau.wasm\n' | rau compilador/rau.rau
 ```
 
-- `medir.rau`: cuánto tarda en analizar un archivo (`echo compilador/sintaxis.rau | rau compilador/medir.rau`). Para comparar con el de Rust: `cargo run --release -p rau_sintaxis --example medir compilador/sintaxis.rau`.
+- `medir.rau`: cuánto tarda en analizar un archivo (`echo compilador/sintaxis.rau | rau compilador/medir.rau`).
 
 ## Cómo se comprueba
 
-`crates/rau_interprete/tests/autoalojado.rs` ejecuta este compilador sobre todos los programas del repositorio (también sobre sí mismo) y sobre más de 170 casos pensados para cada rincón de la sintaxis y cada error. Los tokens, el árbol y los errores (mensaje, posición, etiqueta y nota) tienen que salir idénticos a los del compilador en Rust.
+Hoy, con las pruebas escritas en Rau (`sh herramientas/probar-todo.sh`):
 
-El comprobador se prueba igual: su HIR (antes de optimizar) y todos sus errores, en orden, tienen que ser los del comprobador en Rust, en unos 430 casos (uno por cada error y por cada conversión, y programas de varios archivos) y en todos los programas del repositorio, y entre ellos está este compilador entero. Es decir: **el comprobador escrito en Rau se comprueba a sí mismo y saca la misma HIR que el de Rust**. Comprobar y volcar las 4.700 líneas del compilador le cuesta unos 12 ms.
+- `pruebas/probar.rau` compila y ejecuta 463 casos del lenguaje (`pruebas/casos.txt`: su salida o su error) y compara 552 diagnósticos exactos (`pruebas/diagnosticos.txt`: mensaje, posición, etiqueta y nota);
+- `herramientas/probar-ejemplos.sh` ejecuta los programas del repositorio en código máquina y en WebAssembly contra sus salidas guardadas, y comprueba el punto fijo: la orden se compila a sí misma igual byte a byte;
+- `pruebas/orden.rau` prueba la orden desde fuera y `pruebas/lsp.rau`, el servidor de lenguaje (368 respuestas guardadas).
 
-La prueba final es el punto fijo: el compilador (ejecutado con el JIT) se compila a sí mismo a WebAssembly; ese módulo, ejecutado con Node y el runtime de consola, vuelve a compilar el compilador, y sale **el mismo módulo, byte a byte**. Además contesta lo mismo que con el JIT a los tokens, árboles y HIR de los ejemplos. A mano:
+Mientras existió el compilador en Rust, cada pieza de este se comprobó contra aquel: los tokens, el árbol y los errores en más de 170 casos; la HIR en unos 430 casos y en todos los programas del repositorio (este compilador entre ellos); y la HIR optimizada y el módulo de WebAssembly, idénticos byte a byte, en 126 programas. Los casos de aquellas pruebas son los que hoy están en `pruebas/`.
+
+El punto fijo en WebAssembly, a mano: el compilador se compila a sí mismo; ese módulo, ejecutado con Node y el runtime de consola, vuelve a compilar el compilador, y sale **el mismo módulo, byte a byte**:
 
 ```bash
-R=crates/rau_wasm/runtime
+R=runtime/wasm
 printf "runtime $R/rau_runtime.wasm\nwasm compilador/rau.rau primero.wasm\n" | rau compilador/rau.rau
-printf "runtime $R/rau_runtime.wasm\nwasm compilador/rau.rau segundo.wasm\n" | node --stack-size=7800 crates/rau_wasm/js/rau.mjs primero.wasm $R/rau_runtime_sistema.wasm
+printf "runtime $R/rau_runtime.wasm\nwasm compilador/rau.rau segundo.wasm\n" | node --stack-size=7800 runtime/js/rau.mjs primero.wasm $R/rau_runtime_sistema.wasm
 cmp primero.wasm segundo.wasm
 ```
 
-El optimizador y el generador se prueban igual de estrictos: la HIR optimizada tiene que ser la de `rau_semantica::comprobar`, y el módulo, idéntico byte a byte al de `rau_wasm::compilar`, en 126 programas: todos los del repositorio (los archivos de este compilador entre ellos), guiones de juego con clases y externas, los casos correctos del comprobador y del optimizador y programas de varios archivos.
-
-Diferencias conocidas: el filtro de un `cuando` con un decimal enorme o diminuto (`cuando cuenta(1e21):`) se escribe distinto en la descripción del juego; y si al plegar constantes sale un «no es un número» (`inf - inf` con literales enormes), su bit de signo puede no coincidir con el de Rust.
-
-Al portar el comprobador salieron fallos del de Rust, ya corregidos en los dos:
+Al portar el comprobador salieron fallos del de Rust, que se corrigieron en los dos:
 
 - `entero(lista)` devolvía la dirección de la lista y `decimal(estructura)` tiraba el compilador. Ahora son errores de compilación.
 - Un método sin `este` (`func crear():`) tiraba el compilador, y uno cuyo primer parámetro no era el objeto lo recibía igual, fuera del tipo que fuera. Ahora es un error: «el método debe recibir el objeto como primer parámetro».
 - En un `segun`, `caso modulo.Color.rojo:` no contaba como variante cubierta, y el `segun` daba «no cubre todas las variantes» aunque las cubriera.
 - `lista[i] = []` y `diccionario[clave] = []` no sabían el tipo de la lista vacía; ahora toman el del contenedor, como ya pasaba con los campos.
 
-Diferencia conocida: en el mensaje «se esperaba …, pero se encontró `1e+30`», un decimal con exponente se escribe distinto que en Rust (que pone todas sus cifras).
+
 
 ## Código máquina propio
 
 `nativo.rau` convierte un programa ya compilado a WebAssembly, junto con el runtime, en un ejecutable para x86-64 que no necesita nada más: de Windows si la ruta acaba en `.exe`, si no de Linux.
 
 ```
-R=crates/rau_wasm/runtime/rau_runtime.wasm
+R=runtime/wasm/rau_runtime.wasm
 printf "runtime $R\nwasm ejemplos/hola.rau hola.wasm\nnativo hola.wasm $R hola\n" | rau compilador/rau.rau
 chmod +x hola && ./hola
 # En Windows (Git Bash; las rutas de las órdenes, en la forma de Windows):
@@ -115,7 +117,7 @@ printf "runtime $R\nwasm ejemplos/hola.rau hola.wasm\nnativo hola.wasm $R hola.e
 
 El de Windows es un PE escrito sin enlazador, con tres secciones: las importaciones de `kernel32.dll`, los datos y el código (aparte y sin escribir en él: en Windows ARM el x64 se traduce al vuelo, y escribir junto al código obliga a traducirlo otra vez; `inline` iba 7 veces más lento). Se carga en direcciones fijas, así que el código es el mismo que en Linux salvo las llamadas al sistema: donde allí hay `syscall`, aquí se llama a una función que hace lo mismo con `kernel32.dll` (`herramientas/sistema_windows_x64.asm`; se ensambla y se copia en `nativo.rau` con `node herramientas/sistema-windows.mjs`). A la consola escribe y lee en UTF-16 (los acentos salen bien sin cambiar la página de códigos) y de la entrada quita los `\r`.
 
-Con el runtime de consola (`rau_runtime_sistema.wasm`) el ejecutable lee y escribe archivos y la entrada: así el propio compilador es un ejecutable, que se traduce a sí mismo igual byte a byte (`cargo test -p rau_interprete --test autoalojado el_compilador_en_codigo`).
+Con el runtime de consola (`rau_runtime_sistema.wasm`) el ejecutable lee y escribe archivos y la entrada: así el propio compilador es un ejecutable, que se traduce a sí mismo igual byte a byte (es lo que comprueba `herramientas/construir.sh`).
 
 Qué hace para ir rápido (cada cosa, comprobada programa a programa contra Node con `el_codigo_maquina`):
 
@@ -160,15 +162,15 @@ Qué hace para ir rápido (cada cosa, comprobada programa a programa contra Node
 
 `sh herramientas/medir-nativo.sh` cuenta las instrucciones de cada benchmark de `bench/` traducido a código máquina y falla si alguno empeora más de un 2 % respecto a `bench/nativo-base.txt` (con `--guardar`, las de ahora pasan a ser la base).
 
-En el optimizador (en Rau y en Rust), una lista literal que no sale de su función (`l = [a, b, c]`, siempre del mismo largo, y solo `l[k]` con k constante dentro de la lista) pasa a ser una variable por elemento, como ya los objetos: `memoria/listas_cortas`, de 274 a 22 millones de instrucciones (más rápido que Rust).
+En el optimizador, una lista literal que no sale de su función (`l = [a, b, c]`, siempre del mismo largo, y solo `l[k]` con k constante dentro de la lista) pasa a ser una variable por elemento, como ya los objetos: `memoria/listas_cortas`, de 274 a 22 millones de instrucciones (más rápido que Rust).
 
-Y antes, al generar el WebAssembly (en Rau y en Rust): una variable que solo se escribe con `v.campo…` o `lista[i]` y solo se usa dentro de un bucle también es prestada si mientras dura el bucle nada puede soltar lo que lee (ni el cuerpo ni las funciones a las que llama quitan o cambian elementos o campos contados, y de donde sale no se escribe en el bucle; `prestadas_de_campos`): `e = enemigos[i]; n = e.nombre` no cuentan ni sueltan nada (`memoria/campos`, de 357 a 251 millones de instrucciones; el compilador compilándose a sí mismo, un 0,6 % menos). Si se usa también fuera de todo bucle, vale para la función entera cuando ni ella ni las funciones a las que llama quitan ni cambian nada contado y de donde sale no cambia hasta el final (un parámetro que no se escribe, una variable escrita una vez fuera de todo bucle, la variable de un `para x en lista` cuya lista es de esas o se guarda una sola vez, o un texto literal): `n = ""; para p en ps: n = p.nombre` (`bench/objetos`, un 53 % menos).
+Y antes, al generar el WebAssembly: una variable que solo se escribe con `v.campo…` o `lista[i]` y solo se usa dentro de un bucle también es prestada si mientras dura el bucle nada puede soltar lo que lee (ni el cuerpo ni las funciones a las que llama quitan o cambian elementos o campos contados, y de donde sale no se escribe en el bucle; `prestadas_de_campos`): `e = enemigos[i]; n = e.nombre` no cuentan ni sueltan nada (`memoria/campos`, de 357 a 251 millones de instrucciones; el compilador compilándose a sí mismo, un 0,6 % menos). Si se usa también fuera de todo bucle, vale para la función entera cuando ni ella ni las funciones a las que llama quitan ni cambian nada contado y de donde sale no cambia hasta el final (un parámetro que no se escribe, una variable escrita una vez fuera de todo bucle, la variable de un `para x en lista` cuya lista es de esas o se guarda una sola vez, o un texto literal): `n = ""; para p en ps: n = p.nombre` (`bench/objetos`, un 53 % menos).
 
 Y antes, al generar el WebAssembly: la variable de un `para x en lista` es prestada (no cuenta una referencia ni suelta la anterior en cada vuelta) si ni el cuerpo ni las funciones a las que llama pueden quitar elementos de una lista o de un diccionario, y un parámetro contado que la función no cambia también (quien llama no cuenta la referencia y la función no lo suelta): `bench/objetos`, un 33 % menos de instrucciones, y `bench/juego`, un 19 % (con lo demás de esa tanda, de 204 a 112 y de 200 a 109 millones); una lista literal (`[a, b, c]`) se crea con sitio para todos y cada elemento va directo a su ranura, con el largo al final (`memoria/listas_cortas`, un 8,5 % menos); un `si` o un `mientras` cuya condición lleva `y` u `o` salta con cada lado por su cuenta, en vez de guardar la condición en una variable (en `bench/juego`, un 18 % menos de instrucciones; el compilador se traduce a sí mismo con un 11 % menos); una variable de tipo simple que es operando de una operación se usa tal cual, sin copiarla; y las funciones pequeñas se copian en el sitio de la llamada también cuando la llamada va dentro de una operación (`total += cuadrado(i % 1000)`). En el runtime (`nucleo.rau`), las condiciones con `y` y `o` son saltos, las constantes de una dirección van en el desplazamiento de la instrucción, y las funciones pequeñas (hasta 32 nodos, con su `devolver` al final) se copian en el sitio de cada llamada (el runtime pasa de 58 a 79 KiB); `largo` de un texto cuenta los caracteres de 8 en 8 bytes, y el texto que sale de concatenar tiene sitio para lo que casi siempre se le añade detrás (`"Puntos: {p} vidas: {v}"` crece en el sitio): `memoria/marcador`, un 20 % menos; crear una lista corta es una sola función, con el camino rápido de reservar dentro, y el bucle que suelta sus elementos va aparte (las funciones `…_aparte` no se copian en el sitio): `memoria/listas_cortas`, de 386 a 274 millones de instrucciones; los números se escriben de dos en dos cifras con una tabla; y una lista cuyos datos son el último bloque repartido crece ahí mismo, sin copiarlos (en `bench/criba`, de 140 a 85 ms).
 
 El archivo explica cómo es el código que genera y qué le falta.
 
-Tiempos (ms, el mejor de 7, en una máquina con bastante ruido; el JIT y Node incluyen compilar y arrancar):
+Tiempos (ms, el mejor de 7, en una máquina con bastante ruido; el JIT y Node incluyen compilar y arrancar). La columna del JIT es histórica: era el de la implementación en Rust, ya retirada:
 
 | | Ejecutable propio | JIT de Cranelift | Node (WebAssembly) |
 | --- | --- | --- | --- |
@@ -203,4 +205,4 @@ Como el ruido es mucho, la medida fiable son las instrucciones que ejecuta cada 
 
 El compilador compilándose a sí mismo ejecuta ahora 4931 millones de instrucciones (5597 en la tanda anterior, con más trabajo: el runtime es más grande).
 
-Ahora el ejecutable propio va más rápido que el JIT, o igual, en todo salvo `oleadas` (crear y soltar muchos objetos: allí manda el runtime, y el del JIT está escrito en Rust).
+Cuando se midió, el ejecutable propio iba más rápido que el JIT, o igual, en todo salvo `oleadas` (crear y soltar muchos objetos: allí manda el runtime, y el del JIT estaba escrito en Rust).

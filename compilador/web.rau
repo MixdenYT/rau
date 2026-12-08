@@ -1,8 +1,7 @@
-# El compilador de Rau para usarlo desde JavaScript (un navegador, Node o Electron) sin nada de Rust: compila los
-# scripts de un proyecto a un módulo de WebAssembly y da los errores con su archivo, línea y columna. Es lo que
-# hace `crates/rau_web`, con el compilador escrito en Rau.
+# El compilador de Rau para usarlo desde JavaScript (un navegador, Node o Electron): compila los
+# scripts de un proyecto a un módulo de WebAssembly y da los errores con su archivo, línea y columna.
 #
-# Se compila a WebAssembly (`herramientas/compilador-rau.sh`) y lo envuelve `crates/rau_wasm/js/compilador.mjs`,
+# Se compila a WebAssembly (`herramientas/compilador-rau.sh`) y lo envuelve `runtime/js/compilador.mjs`,
 # que le da los archivos del proyecto como si estuvieran en el disco. Cada vez que se ejecuta atiende un pedido,
 # el del archivo `:orden`:
 #

@@ -1,7 +1,7 @@
 name: Publicar
 
-# Al subir una etiqueta `v*` (por ejemplo `v0.3.0`) compila `rau` para cada sistema
-# y adjunta los binarios a la publicación de GitHub.
+# Al subir una etiqueta `v*` (por ejemplo `v1.0.0`) construye `rau` con Rau (desde la `rau` de partida del
+# repositorio), la prueba y adjunta los binarios de Linux y de Windows a la publicación de GitHub.
 on:
   push:
     tags: ["v*"]
@@ -10,63 +10,45 @@ on:
 permissions:
   contents: write
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   binarios:
-    name: ${{ matrix.nombre }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { nombre: linux-x86_64, os: ubuntu-latest, exe: rau, ext: tar.gz, propio: rau }
-          - { nombre: macos-arm64, os: macos-15, exe: rau, ext: tar.gz }
-          - { nombre: macos-x86_64, os: macos-15-intel, exe: rau, ext: tar.gz }
-          - { nombre: windows-x86_64, os: windows-latest, exe: rau.exe, ext: zip, propio: rau.exe }
+    name: Binarios
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked
+      - name: Construir rau con Rau
+        run: sh herramientas/construir.sh
       - name: Probar
-        run: cargo test --release --locked
-      # La orden `rau` escrita en Rau y compilada por sí misma a código máquina: no necesita Rust.
-      - name: Rau sin Rust
-        if: matrix.propio
-        shell: bash
-        run: sh herramientas/rau-propio.sh
+        run: |
+          sh herramientas/probar-ejemplos.sh
+          target/rau-propio/rau pruebas/probar.rau
+          target/rau-propio/rau pruebas/probar.rau target/rau-propio/rau pruebas/diagnosticos.txt
+          target/rau-propio/rau pruebas/orden.rau
+          target/rau-propio/rau pruebas/lsp.rau
       - name: Empaquetar
-        shell: bash
         run: |
           version="${GITHUB_REF_NAME:-dev}"
-          carpeta="rau-${version}-${{ matrix.nombre }}"
-          mkdir "$carpeta"
-          if [ -n "${{ matrix.propio }}" ]; then
-            cp "target/rau-propio/${{ matrix.propio }}" "$carpeta/rau-propio${{ matrix.propio == 'rau.exe' && '.exe' || '' }}"
-            # Y suelto, para descargarlo sin desempaquetar nada (`instalar.sh`, un Dockerfile).
-            cp "target/rau-propio/${{ matrix.propio }}" "rau-propio-${{ matrix.nombre }}${{ matrix.propio == 'rau.exe' && '.exe' || '' }}"
-          fi
-          # El compilador para JavaScript (un editor en el navegador o en Electron), hecho por la `rau` escrita en Rau.
-          if [ "${{ matrix.nombre }}" = linux-x86_64 ]; then
-            sh herramientas/compilador-rau.sh rau_compilador.wasm
-          fi
-          cp "target/release/${{ matrix.exe }}" README.md LICENSE "$carpeta"/
-          cp -r docs ejemplos "$carpeta"/
-          if [ "${{ matrix.ext }}" = "zip" ]; then
-            7z a "$carpeta.zip" "$carpeta" > /dev/null
-          else
-            tar czf "$carpeta.tar.gz" "$carpeta"
-          fi
-          echo "PAQUETE=$carpeta.${{ matrix.ext }}" >> "$GITHUB_ENV"
+          mkdir paquetes
+          # Sueltos, para descargarlos sin desempaquetar nada (`instalar.sh`, un Dockerfile).
+          cp target/rau-propio/rau paquetes/rau-linux-x86_64
+          target/rau-propio/rau compilar compilador/orden.rau -o paquetes/rau-windows-x86_64.exe
+          # El compilador para JavaScript (un editor en el navegador o en Electron).
+          sh herramientas/compilador-rau.sh paquetes/rau_compilador.wasm
+          linux="rau-${version}-linux-x86_64"
+          mkdir "$linux"
+          cp target/rau-propio/rau README.md LICENSE "$linux"/
+          cp -r docs ejemplos "$linux"/
+          tar czf "paquetes/$linux.tar.gz" "$linux"
+          windows="rau-${version}-windows-x86_64"
+          mkdir "$windows"
+          cp paquetes/rau-windows-x86_64.exe "$windows/rau.exe"
+          cp README.md LICENSE "$windows"/
+          cp -r docs ejemplos "$windows"/
+          zip -qr "paquetes/$windows.zip" "$windows"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.nombre }}
-          path: |
-            ${{ env.PAQUETE }}
-            rau-propio-${{ matrix.nombre }}*
-            rau_compilador.wasm
+          name: paquetes
+          path: paquetes/*
 
   publicar:
     name: Publicar en GitHub
@@ -76,8 +58,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          name: paquetes
           path: paquetes
-          merge-multiple: true
       - name: Sumas de comprobación
         run: cd paquetes && sha256sum * > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2

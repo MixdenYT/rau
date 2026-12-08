@@ -31,10 +31,8 @@ estructura Bufer:
     dir: entero
     largo: entero
 
-# shortcut: Rau no tiene una función para dar un error con un mensaje propio; convertir el mensaje a entero falla y lo
-# enseña. Cambiarlo cuando la haya.
 func fallar_bufer(mensaje: texto):
-    entero(mensaje)
+    fallar(mensaje)
 
 # Un búfer de `n` bytes, a cero.
 func bufer(n: entero) -> Bufer:

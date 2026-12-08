@@ -70,7 +70,7 @@ para n en notas:                  # recorre sus elementos
     imprimir(n)
 ```
 
-Un índice fuera de rango es un error de ejecución que señala el sitio exacto. Las listas se **comparten**, como en Python: si haces `b = a`, ambas variables son la misma lista, y una función puede modificar la que recibe. Se pueden pasar y devolver desde funciones (`func f(xs: lista[entero]) -> lista[entero]`) e imprimir directamente (`[1, 2, 3]`).
+Una lista de números, textos o booleanos se repite con `*`: `[0] * 5` es `[0, 0, 0, 0, 0]`. Un índice fuera de rango es un error de ejecución que señala el sitio exacto. Las listas se **comparten**, como en Python: si haces `b = a`, ambas variables son la misma lista, y una función puede modificar la que recibe. Se pueden pasar y devolver desde funciones (`func f(xs: lista[entero]) -> lista[entero]`) e imprimir directamente (`[1, 2, 3]`).
 
 Las listas pueden contener otras listas (`lista[lista[entero]]`, sin límite de niveles): `m[1][2] = 5`, `agregar(m[0], 7)`, `para fila en m:`. Las listas interiores se comparten por referencia, igual que en Python: `m = [a, a]` guarda la misma lista dos veces. Dos listas del mismo tipo se comparan con `==` y `!=` por contenido (`[1, 2] == [1, 2]`, `datos != []`; una lista vacía toma el tipo de la otra); valen las de números, textos, booleanos y estructuras, y las listas de ellas. Por ahora no se pueden ordenar con `<`. Se suman con `+`, que crea una lista nueva (`[1, 2] + [3]` da `[1, 2, 3]`; las originales no cambian); en cambio `a += b` amplía `a` en el sitio, como `extend` en Python, y quien comparta esa lista ve el cambio. En la sección de funciones integradas hay utilidades para listas (`ordenar`, `invertir`, `contiene`, `sacar`).
 
@@ -87,6 +87,8 @@ si tiene(edades, "luis"):
     quitar(edades, "luis")
 para nombre en edades:        # recorre las claves
     imprimir(nombre, edades[nombre])
+para nombre, edad en edades:  # la clave y su valor a la vez
+    imprimir(nombre, edad)
 imprimir(claves(edades), valores(edades))
 ```
 
@@ -273,6 +275,7 @@ Una variable **no puede cambiar de tipo**. La única conversión automática es 
 | Aritmética | `+ - * / // %` | `/` siempre da `decimal`; `//` y `%` redondean hacia abajo, como en Python |
 | Texto | `+` | Concatena dos textos |
 | Comparación | `== != < <= > >=` | No se pueden encadenar: usa `a < b y b < c` |
+| Pertenencia | `en`, `no en` | `3 en lista`, `"ol" en "hola"`, `clave en diccionario`; da un booleano |
 | Lógica | `y`, `o`, `no` | Cortocircuito; solo con booleanos |
 
 Por eso `y` y `o` son palabras reservadas y no pueden usarse como nombres de variable.
@@ -293,6 +296,8 @@ mientras condicion:
 para i en rango(10):        # 0..9
     ...
 para i en rango(2, 10):     # 2..9
+    ...
+para i en rango(10, 0, -1): # 10..1, de uno en uno hacia abajo (el tercero es el paso)
     ...
 ```
 
@@ -350,7 +355,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `agregar(lista, x)` | Añade `x` al final de la lista |
 | `entero(x)` | De `decimal` (trunca), `texto` (lo interpreta), `booleano` (0 o 1) o una variante de una enumeración (su posición) |
 | `decimal(x)` | De `entero`, `texto` o `booleano` |
-| `rango(fin)`, `rango(inicio, fin)` | Solo en bucles `para` |
+| `rango(fin)`, `rango(inicio, fin)`, `rango(inicio, fin, paso)` | En un `para`, recorre esos enteros; en cualquier otro sitio, da la lista: `rango(3)` es `[0, 1, 2]` |
 | `leer()`, `leer(mensaje)` | Escribe el mensaje, lee una línea de la entrada y la devuelve como `texto` (vacío si no hay más) |
 | `abs(x)` | Valor absoluto (`entero` o `decimal`) |
 | `raiz(x)` | Raíz cuadrada, siempre `decimal`; error si `x` es negativo |
@@ -360,15 +365,29 @@ func mayor(a: entero, b: entero) -> entero:
 | `asen(x)`, `acos(x)`, `atan(x)` | Las inversas, en radianes; fuera de [-1, 1], `asen` y `acos` dan «no es un número» (`nan`) |
 | `atan2(y, x)` | El ángulo, en radianes y entre -π y π, del punto (x, y) visto desde el origen (ojo: primero `y`) |
 | `piso(x)`, `techo(x)`, `redondear(x)` | Redondean un decimal a `entero` (hacia abajo, hacia arriba, al más cercano; los empates van al par, como `round` de Python) |
+| `redondear(x, decimales)` | El `decimal` más cercano con esas cifras detrás del punto: `redondear(3.14159, 2)` es `3.14` |
 | `largo(x)` | Elementos de una lista o diccionario, o caracteres de un texto |
 | `mayusculas(t)`, `minusculas(t)`, `recortar(t)` | Cambia las mayúsculas/minúsculas; `recortar` quita los espacios de los extremos |
-| `contiene(t, sub)`, `contiene(lista, x)` | ¿Está el trozo en el texto? ¿Está el valor en la lista? (listas de números, textos o booleanos) |
+| `contiene(t, sub)`, `contiene(lista, x)` | ¿Está el trozo en el texto? ¿Está el valor en la lista? (listas de números, textos o booleanos). También se escribe `sub en t` y `x en lista` |
 | `reemplazar(t, viejo, nuevo)` | Sustituye todas las apariciones |
-| `dividir(t, separador)`, `unir(lista, separador)` | De un texto a una `lista[texto]` y al revés |
-| `ordenar(lista)`, `invertir(lista)` | Modifican la lista (`ordenar` solo con números, textos o booleanos) |
+| `dividir(t, separador)`, `unir(lista, separador)` | De un texto a una `lista[texto]` y al revés. `unir` también junta números y booleanos: `unir([1, 2, 3], ", ")` es `"1, 2, 3"` |
+| `empieza_con(t, principio)`, `termina_con(t, final)` | `verdadero` si el texto empieza o termina así |
+| `posicion(t, trozo)` | En qué letra empieza `trozo` por primera vez (la primera es la 0); -1 si no está |
+| `posicion(lista, valor)` | El índice del primer elemento igual a `valor` (en listas de números, textos, booleanos o variantes); -1 si no está |
+| `repetir(t, veces)` | El texto repetido esas veces: `repetir("ab", 3)` es `"ababab"` |
+| `subtexto(t, desde, hasta)` | Un trozo del texto: las letras desde `desde` hasta justo antes de `hasta`. `subtexto("hola", 1, 3)` es `"ol"` |
+| `letras(t)` | Las letras del texto, una a una, en una `lista[texto]`: `letras("año")` es `["a", "ñ", "o"]`. Para leer una basta `t[i]`, y para recorrerlas, `para letra en t:` |
+| `elegir(lista)` | Un elemento de la lista al azar (la lista no cambia): `elegir(["piedra", "papel", "tijera"])`. Falla si está vacía |
+| `ordenar(lista)`, `invertir(lista)`, `mezclar(lista)` | Modifican la lista: la ordenan (solo números, textos o booleanos), le dan la vuelta o la desordenan al azar (con `semilla(n)` antes, siempre igual) |
 | `sacar(lista)` | Quita el último elemento y lo devuelve; error si la lista está vacía |
+| `minimo(lista)`, `maximo(lista)` | El menor y el mayor de una lista de números; error si está vacía |
+| `suma(lista)` | La suma de una lista de enteros o de decimales; 0 si está vacía |
+| `sublista(lista, desde, hasta)` | Una lista nueva con los elementos desde `desde` hasta justo antes de `hasta`. `sublista([1, 2, 3, 4], 1, 3)` es `[2, 3]` |
+| `insertar(lista, indice, valor)` | Mete el valor en esa posición y corre los siguientes un sitio. `insertar(l, 0, x)` lo pone el primero; `insertar(l, largo(l), x)` es como `agregar` |
+| `sacar(lista, indice)` | Quita el elemento de esa posición y lo devuelve; los siguientes se corren un sitio. `sacar(l, 0)` quita el primero y `sacar(l, -1)` el último |
 | `claves(d)`, `valores(d)` | Una lista nueva con las claves o los valores del diccionario |
-| `tiene(d, clave)`, `quitar(d, clave)` | ¿Existe la clave? / la quita (error si no existe) |
+| `tiene(d, clave)`, `quitar(d, clave)` | ¿Existe la clave? (también `clave en d`) / la quita (error si no existe) |
+| `obtener(d, clave, por_defecto)` | El valor de la clave, o `por_defecto` si no está: `veces[p] = obtener(veces, p, 0) + 1` cuenta sin comprobar antes |
 | `leer_archivo(ruta)` | Todo el contenido del archivo como `texto` |
 | `escribir_archivo(ruta, t)`, `agregar_archivo(ruta, t)` | Crea o reemplaza el archivo; o añade al final |
 | `existe_archivo(ruta)` | ¿Existe ese archivo? |
@@ -377,6 +396,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `leer_bytes(ruta)`, `escribir_bytes(ruta, lista)` | Lee o escribe un archivo tal cual, byte a byte (cada elemento entre 0 y 255) |
 | `retrollamada(f)` | La dirección de la función `f` del programa, para que la llame una DLL (función de ventana, `qsort`…). Solo en ejecutables de Windows x64: ver [NATIVO.md](NATIVO.md) |
 | `avisar(objeto, "evento", datos...)` | Ejecuta los `cuando evento` del objeto de una clase de script, en orden. Para un anfitrión escrito en Rau: ver [NATIVO.md](NATIVO.md) |
+| `es_entero(texto)`, `es_decimal(texto)` | ¿Se puede convertir ese texto con `entero(...)` o `decimal(...)`? Para comprobar lo que escribe alguien antes de convertirlo: `si es_entero(respuesta):` |
 | `es_letra(código)`, `es_alfanumerico(código)` | ¿Es una letra (o una letra o cifra) el carácter con ese código Unicode? Vale para cualquier alfabeto |
 | `aleatorio()`, `aleatorio_entre(a, b)` | Un decimal en [0, 1); un entero entre `a` y `b`, los dos incluidos (error si `a > b`) |
 | `semilla(n)` | Fija la semilla: con la misma, los aleatorios salen siempre iguales (útil para pruebas). No sirve para claves ni seguridad |
@@ -390,15 +410,18 @@ func mayor(a: entero, b: entero) -> entero:
 | `crear_fecha(año, mes, día, hora, minuto, segundo)` | Los segundos desde 1970 (UTC) de esa fecha; error si no existe (años 1 a 9999, con años bisiestos) |
 | `formatear_fecha(segundos, formato)` | Texto con la fecha: `%Y` año, `%m` mes, `%d` día, `%H:%M:%S` hora, `%j` día del año, `%u` día de la semana (1 = lunes), `%A` y `%B` nombres en español, `%z` el desfase (`+0000`), `%%`. Para sacar un número: `entero(formatear_fecha(t, "%m"))` |
 | `formatear_fecha_en(segundos, formato, desfase)` | Igual, pero con la hora de una zona de desfase fijo: `desfase` son los minutos respecto a UTC (`60` = UTC+01:00, `-330` = UTC-05:30; de -1439 a 1439). No conoce horarios de verano ni zonas por nombre: tú eliges el desfase de cada fecha |
-| `http_pedir(método, url, cuerpo, cabeceras)` | Con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`. El cuerpo solo se envía con `POST`, `PUT` y `PATCH`; las cabeceras van una por línea (`"Content-Type: application/json
-Authorization: Bearer ..."`). Pensada para APIs: espera hasta 10 minutos (10 s para conectar) y también devuelve el cuerpo de las respuestas de error (4xx y 5xx), que suele explicar qué falló. `""` si no hay conexión o se pasa del tiempo |
+| `http_pedir(método, url, cuerpo, cabeceras)` | Con `GET`, `POST`, `PUT`, `PATCH` o `DELETE`. El cuerpo solo se envía con `POST`, `PUT` y `PATCH`; las cabeceras van una por línea (`"Content-Type: application/json\nAuthorization: Bearer ..."`). Pensada para APIs: espera hasta 10 minutos (10 s para conectar) y también devuelve el cuerpo de las respuestas de error (4xx y 5xx), que suele explicar qué falló. `""` si no hay conexión o se pasa del tiempo |
 | `http_obtener(url)` | Pide una dirección `http://` o `https://` (GET, TLS incluido) y devuelve el cuerpo; `""` si falla, tarda más de 5 s o no responde 2xx |
 | `modificado_archivo(ruta)` | Última modificación del archivo, en segundos desde 1970 |
 | `entorno(nombre)` | Valor de una variable de entorno, o `""` si no existe |
+| `fallar(mensaje)` | Acaba el programa con ese error, que se muestra con la línea donde ocurrió: `fallar("{n} no es par")`. |
+| `afirmar(condición, mensaje)` | Si la condición es falsa, acaba el programa con ese error. Con ella se escriben las pruebas (ver «Pruebas», más abajo). |
 | `salir(código)` | Termina el programa en ese momento con ese código de salida (de 0 a 255; 0 es «todo bien»). Es lo que mira quien lo ejecutó: la terminal, un script o la integración continua. |
 | `argumentos_del_programa()` | Lo que se escribió detrás del programa al ejecutarlo, como `lista[texto]`: con `rau programa.rau uno "dos tres"`, `["uno", "dos tres"]` (también con un ejecutable de `rau compilar`). Sin el nombre del programa. En WebAssembly lo da el anfitrión (`node rau.mjs programa.wasm rau_runtime_sistema.wasm -- uno dos`); en los ejecutables nativos de Windows ARM64 todavía es una lista vacía |
 | `crear_carpeta(ruta)` | Crea la carpeta y las que falten por encima: `crear_carpeta("datos/2026")`. No pasa nada si ya existe |
 | `borrar_archivo(ruta)` | Borra un archivo. Falla si no existe |
+| `es_carpeta(ruta)` | Si en esa ruta hay una carpeta (`existe_archivo` solo dice `verdadero` con los archivos) |
+| `listar_carpeta(ruta)` | Los nombres de lo que hay en la carpeta, ordenados: `para nombre en listar_carpeta("."):`. Falla si no existe o no es una carpeta. Con `es_carpeta` se recorre un árbol entero: `ejemplos/carpetas.rau` |
 | `leer_entrada(n)` | Hasta `n` bytes de la entrada estándar, tal cual, como `lista[entero]`: los que haya ya (o los primeros que lleguen, esperando si hace falta). Una lista vacía si la entrada se acabó. Para protocolos que no van por líneas (`rau lsp` lee así los mensajes del editor); para leer líneas, `leer()` |
 | `ejecutar_programa(programa, argumentos)` | Ejecuta otro programa con esos argumentos (`lista[texto]`), espera a que termine y devuelve su código de salida: `ejecutar_programa("git", ["status"])`. Se busca en `PATH` si no lleva carpeta; escribe y lee donde tu programa. Falla si no se puede ejecutar |
 | `PI`, `E` | Constantes matemáticas (un programa puede definir las suyas con esos nombres) |
@@ -428,6 +451,60 @@ utiles = { git = "https://github.com/usuario/utiles", rev = "v1.0" }   # un repo
 Con eso, `importar mates.vectores` carga `vectores.rau` de la carpeta de `mates`, y `importar utiles.cadenas`, el archivo `cadenas.rau` del repositorio. Una carpeta propia con el mismo nombre que la dependencia tiene prioridad. Las dependencias por git se descargan con `rau instalar` en `.rau/paquetes/<nombre>` (añade `.rau/` a tu `.gitignore`); las que ya están descargadas no se tocan, y para actualizar una basta con borrar su carpeta. Un ejecutable hecho con `rau compilar` lleva dentro los módulos de sus dependencias.
 
 No hay registro central ni versiones: cada dependencia es una carpeta con archivos `.rau`. Dentro de un paquete, importa a sus hermanos con el nombre completo de la dependencia (`importar mates.otro`). El editor (`rau lsp`) también encuentra las dependencias.
+
+## Pruebas
+
+Una prueba es una función sin parámetros cuyo nombre empieza por `prueba_`. Dentro, `afirmar(condición, mensaje)` comprueba lo que tiene que cumplirse:
+
+```rau
+func mitad(n: entero) -> entero:
+    si n % 2 != 0:
+        fallar("{n} no es par")
+    devolver n // 2
+
+func prueba_mitad_de_un_par():
+    afirmar(mitad(10) == 5, "la mitad de 10 es 5")
+    afirmar(mitad(0) == 0, "la mitad de 0 es 0")
+```
+
+`rau probar programa.rau` ejecuta las pruebas una a una y dice cuáles pasan:
+
+```text
+✔ prueba_mitad_de_un_par
+
+1 prueba, y pasa
+```
+
+Si una falla, se ve su error (el mensaje de `afirmar`, o cualquier otro error de ejecución, con su línea) y las demás siguen: cada prueba se ejecuta por separado. La orden acaba con el código 1 si alguna falla, así que sirve en un script o en la integración continua. El código suelto del archivo se ejecuta antes de cada prueba, así que lo habitual es tener las pruebas en un archivo aparte que importa lo que prueba. Con un texto detrás, `rau probar programa.rau mitad`, solo se ejecutan las pruebas que lo llevan en el nombre. Hay un ejemplo en [`ejemplos/pruebas.rau`](../ejemplos/pruebas.rau).
+
+## Si vienes de Python
+
+Rau se parece mucho a Python, con las palabras en español y los tipos comprobados antes de ejecutar. Si escribes algo a la manera de Python, el error casi siempre te dice cómo se escribe en Rau; esta tabla lo resume:
+
+| En Python | En Rau |
+|---|---|
+| `if` / `elif` / `else` | `si` / `sino si` / `sino` |
+| `while`, `for x in xs`, `break`, `continue`, `pass` | `mientras`, `para x en xs`, `romper`, `continuar`, `pasar` |
+| `for i in range(10)` | `para i en rango(10)` (también `rango(desde, hasta)` y `rango(desde, hasta, paso)`) |
+| `def f(a, b=2):` | `func f(a: entero, b: entero) -> entero:` (los parámetros llevan tipo y no tienen valor por defecto) |
+| `return` | `devolver` |
+| `True`, `False`, `and`, `or`, `not`, `in` | `verdadero`, `falso`, `y`, `o`, `no`, `en` |
+| `None` | no hay valor nulo: una variable siempre tiene un valor de su tipo |
+| `print(x)`, `input("…")`, `len(x)` | `imprimir(x)`, `leer("…")`, `largo(x)` |
+| `int(x)`, `float(x)`, `str(x)` | `entero(x)`, `decimal(x)`, `texto(x)` |
+| `f"total: {x}"`, `"total: %d" % x` | `"total: {x}"` (todos los textos insertan valores) |
+| `xs.append(v)`, `xs.pop()`, `xs.sort()` | `agregar(xs, v)`, `sacar(xs)`, `ordenar(xs)`: funciones, no métodos |
+| `xs[1:3]`, `s[1:3]` | `sublista(xs, 1, 3)`, `subtexto(s, 1, 3)` |
+| `[x * 2 for x in xs]` | una lista vacía con su tipo y un bucle con `agregar` |
+| `d.get(k, 0)`, `k in d`, `d.keys()` | `obtener(d, k, 0)`, `k en d`, `claves(d)` |
+| `(1, 2)` | una lista `[1, 2]` o una estructura |
+| `2 ** 3`, `7 // 2`, `7 / 2` | `potencia(2, 3)`, `7 // 2`, `7 / 2` (la división `/` da siempre un decimal) |
+| `x = a if c else b` | un bloque `si c:` y, debajo, `sino:` |
+| `class P:` con `self` | `estructura P:` con sus campos y sus métodos, cuyo primer parámetro es `este` |
+| `lambda x: x * 2` | una función con nombre, con `func` |
+| `try` / `except`, `raise` | no hay excepciones: se comprueba antes (`existe_archivo`, `es_entero`, `tiene`, `obtener`) y se detiene el programa con `fallar(mensaje)` |
+| `import math`, `random`, `time`, `os` | ya vienen sin importar nada: `raiz`, `aleatorio`, `ahora`, `listar_carpeta`… |
+| `import mi_modulo` | `importar mi_modulo` (el archivo `mi_modulo.rau` junto al programa) |
 
 ## Formato del código
 

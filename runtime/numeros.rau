@@ -7,7 +7,7 @@ const ENTERO_MAXIMO = 9223372036854775807
 
 func rau_abs_entero(ctx: entero, n: entero) -> entero:
     si n == ENTERO_MINIMO:
-        fallar(ctx, desbordamiento())
+        error_fijo(ctx, desbordamiento())
         devolver 0
     si n < 0:
         devolver 0 - n
@@ -26,10 +26,10 @@ func cabe_producto(a: entero, b: entero) -> booleano:
 
 func rau_pot_entero(ctx: entero, a: entero, b: entero) -> entero:
     si b < 0:
-        fallar(ctx, dato("la potencia de enteros necesita un exponente que no sea negativo; usa decimales, por ejemplo `potencia(2.0, -1)`"))
+        error_fijo(ctx, dato("la potencia de enteros necesita un exponente que no sea negativo; usa decimales, por ejemplo `potencia(2.0, -1)`"))
         devolver 0
     si b > 4294967295:
-        fallar(ctx, desbordamiento())
+        error_fijo(ctx, desbordamiento())
         devolver 0
     # Elevando al cuadrado: la base solo se vuelve a multiplicar si todavía hace falta.
     base = a
@@ -38,13 +38,13 @@ func rau_pot_entero(ctx: entero, a: entero, b: entero) -> entero:
     mientras exponente > 0:
         si bits_y(exponente, 1) == 1:
             si no cabe_producto(resultado, base):
-                fallar(ctx, desbordamiento())
+                error_fijo(ctx, desbordamiento())
                 devolver 0
             resultado = resultado * base
         exponente = bits_der(exponente, 1)
         si exponente > 0:
             si no cabe_producto(base, base):
-                fallar(ctx, desbordamiento())
+                error_fijo(ctx, desbordamiento())
                 devolver 0
             base = base * base
     devolver resultado
@@ -76,8 +76,25 @@ func rau_texto_a_entero(ctx: entero, p: entero) -> entero:
         tira_dato(m, dato("no se puede convertir el texto \""))
         tira_texto(m, p)
         tira_dato(m, dato("\" a entero"))
+        # Por qué, cuando se sabe: no hay nada, tiene decimales o no cabe.
+        si i >= fin:
+            si v == 0:
+                tira_dato(m, dato(": no tiene ninguna cifra"))
+        sino si leer8(i) == 44:
+            tira_dato(m, dato(": tiene una coma (un entero no lleva decimales, y los decimales se escriben con punto)"))
+        sino si leer8(i) == 46:
+            tira_dato(m, dato(": tiene decimales (conviértelo con `decimal(...)`)"))
+        sino si leer8(i) >= 48 y leer8(i) <= 57:
+            tira_dato(m, dato(": es demasiado grande para un entero de 64 bits"))
         v = 0
     rau_soltar(p)
     si negativo:
         devolver 0 - v
     devolver v
+
+# `es_entero(texto)`: si `entero(texto)` daría un número en vez de un error. Consume el texto.
+func rau_lib_es_entero(ctx: entero, p: entero) -> entero:
+    rau_texto_a_entero(ctx, p)
+    vale = leer64(ctx) == 0
+    rau_wasm_limpiar_error(ctx)
+    devolver entero(vale)

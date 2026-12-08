@@ -1,6 +1,6 @@
 # El runtime de Rau, escrito en Rau: la memoria, los textos y las listas de los programas compilados a
 # WebAssembly. Está en el Rau de bajo nivel que compila `compilador/nucleo.rau` (ver ahí qué tiene de especial) y
-# sustituye a `rau_runtime.wasm`, el runtime escrito en Rust: exporta las mismas funciones `rau_*`.
+# exporta las funciones `rau_*` que esperan los programas (`runtime/firmas.txt`).
 #
 #     nucleo runtime/runtime.rau salida.wasm      (una orden de `compilador/rau.rau`)
 #

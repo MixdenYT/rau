@@ -1,5 +1,4 @@
-# Vuelca tokens y árboles como texto, para comparar con lo que da el compilador escrito en Rust
-# (`crates/rau_interprete/tests/autoalojado.rs` escribe lo mismo a partir de sus tokens y de su árbol).
+# Vuelca tokens y árboles como texto, para verlos y compararlos entre versiones del compilador.
 # Los textos se vuelcan como la lista de sus bytes: así da igual lo que lleven dentro.
 importar lexico
 importar arbol

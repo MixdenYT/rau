@@ -1,7 +1,5 @@
 # Las funciones que un programa de Rau espera de su runtime, con sus tipos de WebAssembly: lo que tiene que
 # exportar el runtime escrito en Rau (`runtime/`). Para añadirle una función, se añade aquí su línea.
-# (`herramientas/runtime-wasm.sh` lo rehace a partir del runtime de referencia, el de Rust.)
-
 rau_abs_entero(i32, i64) -> i64
 rau_acos(f64) -> f64
 rau_asen(f64) -> f64
@@ -31,6 +29,7 @@ rau_imprimir_fin(i32)
 rau_imprimir_lista(i32, i32)
 rau_imprimir_texto(i32, i32)
 rau_leer(i32, i32) -> i32
+rau_lib_afirmar(i32, i64, i32) -> i64
 rau_lib_agregar_archivo(i32, i32, i32) -> i64
 rau_lib_ahora(i32) -> i64
 rau_lib_aleatorio(i32) -> i64
@@ -45,34 +44,59 @@ rau_lib_crear_carpeta(i32, i32) -> i64
 rau_lib_crear_fecha(i32, i64, i64, i64, i64, i64, i64) -> i64
 rau_lib_dividir(i32, i32, i32) -> i32
 rau_lib_ejecutar_programa(i32, i32, i32) -> i64
+rau_lib_elegir(i32, i32) -> i64
+rau_lib_empieza_con(i32, i32, i32) -> i64
 rau_lib_entorno(i32, i32) -> i32
 rau_lib_es_alfanumerico(i32, i64) -> i64
+rau_lib_es_carpeta(i32, i32) -> i64
+rau_lib_es_decimal(i32, i32) -> i64
+rau_lib_es_entero(i32, i32) -> i64
 rau_lib_es_letra(i32, i64) -> i64
 rau_lib_escribir_archivo(i32, i32, i32) -> i64
 rau_lib_escribir_bytes(i32, i32, i32) -> i64
 rau_lib_esperar(i32, i64) -> i64
 rau_lib_existe_archivo(i32, i32) -> i64
+rau_lib_fallar(i32, i32) -> i64
 rau_lib_formatear_fecha(i32, i64, i32) -> i32
 rau_lib_formatear_fecha_en(i32, i64, i32, i64) -> i32
 rau_lib_http_obtener(i32, i32) -> i32
 rau_lib_http_pedir(i32, i32, i32, i32, i32) -> i32
 rau_lib_imprimir_error(i32, i32) -> i64
+rau_lib_insertar(i32, i32, i64, i64) -> i64
 rau_lib_invertir(i32, i32) -> i64
 rau_lib_largo_texto(i32, i32) -> i64
 rau_lib_leer_archivo(i32, i32) -> i32
 rau_lib_leer_bytes(i32, i32) -> i32
 rau_lib_leer_entrada(i32, i64) -> i32
+rau_lib_letra_en(i32, i32, i64) -> i32
+rau_lib_letras(i32, i32) -> i32
 rau_lib_liberar_ciclos(i32) -> i64
+rau_lib_listar_carpeta(i32, i32) -> i32
+rau_lib_maximo_lista(i32, i32) -> i64
 rau_lib_mayusculas(i32, i32) -> i32
+rau_lib_mezclar(i32, i32) -> i64
+rau_lib_minimo_lista(i32, i32) -> i64
 rau_lib_minusculas(i32, i32) -> i32
 rau_lib_modificado_archivo(i32, i32) -> i64
+rau_lib_obtener(i32, i32, i64, i64) -> i64
 rau_lib_ordenar(i32, i32) -> i64
+rau_lib_posicion(i32, i32, i32) -> i64
+rau_lib_posicion_lista(i32, i32, i64) -> i64
 rau_lib_quitar(i32, i32, i64) -> i64
+rau_lib_rango_lista(i32, i64, i64) -> i32
+rau_lib_rango_paso(i32, i64, i64, i64) -> i32
 rau_lib_recortar(i32, i32) -> i32
+rau_lib_redondear_a(i32, i64, i64) -> i64
 rau_lib_reemplazar(i32, i32, i32, i32) -> i32
+rau_lib_repetir(i32, i32, i64) -> i32
+rau_lib_repetir_lista(i32, i32, i64) -> i32
 rau_lib_sacar(i32, i32) -> i64
+rau_lib_sacar_en(i32, i32, i64) -> i64
 rau_lib_salir(i32, i64) -> i64
 rau_lib_semilla(i32, i64) -> i64
+rau_lib_sublista(i32, i32, i64, i64) -> i32
+rau_lib_subtexto(i32, i32, i64, i64) -> i32
+rau_lib_suma(i32, i32) -> i64
 rau_lib_tamano_archivo(i32, i32) -> i64
 rau_lib_tcp_aceptar(i32, i64) -> i64
 rau_lib_tcp_cerrar(i32, i64) -> i64
@@ -83,6 +107,7 @@ rau_lib_tcp_escuchar(i32, i64) -> i64
 rau_lib_tcp_esperar(i32, i64, i64) -> i64
 rau_lib_tcp_leer(i32, i64) -> i32
 rau_lib_tcp_puerto(i32, i64) -> i64
+rau_lib_termina_con(i32, i32, i32) -> i64
 rau_lib_texto_de_bytes(i32, i32, i64, i64) -> i32
 rau_lib_tiene(i32, i32, i64) -> i64
 rau_lib_unir(i32, i32, i32) -> i32

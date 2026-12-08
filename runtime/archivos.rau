@@ -183,6 +183,12 @@ func rau_lib_existe_archivo(ctx: entero, ruta: entero) -> entero:
     rau_soltar(ruta)
     devolver entero(r == 1)
 
+# `es_carpeta(ruta)`: si en esa ruta hay una carpeta (lo que el sistema dice que existe y no es un archivo).
+func rau_lib_es_carpeta(ctx: entero, ruta: entero) -> entero:
+    r = pedir_al_sistema(8, ruta + TX_BYTES, largo_de_texto(ruta), 0, 0)
+    rau_soltar(ruta)
+    devolver entero(r == -2)
+
 # El tamaño y la fecha de un archivo (`op` 8). -1: el anfitrión no sabe darlos; -3: no existe; -2: no es un archivo.
 func estado_de_archivo(ctx: entero, ruta: entero, cual: entero) -> entero:
     r = pedir_al_sistema(8, ruta + TX_BYTES, largo_de_texto(ruta), 0, cual)
@@ -289,6 +295,81 @@ func rau_lib_borrar_archivo(ctx: entero, ruta: entero) -> entero:
         fallo_con_ruta(ctx, dato("no se pudo borrar el archivo \""), ruta)
     rau_soltar(ruta)
     devolver 0
+
+# `listar_carpeta(ruta)`: los nombres de lo que hay en la carpeta (archivos y carpetas), ordenados, sin `.` ni `..`.
+# Se le pide al anfitrión (`op` 15: cada nombre terminado en un 0); si no sabe (un ejecutable de Linux), se lee la
+# carpeta con las llamadas del sistema `open` y `getdents64` (`op` 13). Falla si no existe o no es una carpeta.
+const SIS_ABRIR_CARPETA = 2
+const SIS_ENTRADAS = 217
+const ABRIR_SOLO_CARPETA = 65536
+const TROZO_DE_CARPETA = 4096
+
+func nombres_de_entrega(l: entero, ini: entero, fin: entero):
+    i = ini
+    mientras i < fin:
+        j = i
+        mientras j < fin y leer8(j) != 0:
+            j += 1
+        si j > i:
+            rau_lista_push(l, texto_copiado(i, j - i))
+        i = j + 1
+
+func llamar_carpeta(bloque: entero, numero: entero, a: entero, b: entero, c: entero, direcciones: entero) -> entero:
+    poner64(bloque, numero)
+    poner64(bloque + 8, a)
+    poner64(bloque + 16, b)
+    poner64(bloque + 24, c)
+    poner64(bloque + 32, 0)
+    poner64(bloque + 40, 0)
+    poner64(bloque + 48, 0)
+    devolver pedir_al_sistema(13, 0, 0, bloque, direcciones)
+
+func rau_lib_listar_carpeta(ctx: entero, ruta: entero) -> entero:
+    l = rau_lista_nueva(ELEM_TEXTO, 0)
+    n = largo_de_texto(ruta)
+    r = pedir_al_sistema(15, ruta + TX_BYTES, n, 0, 0)
+    si r != -1:
+        ini = bits_der(r, 32)
+        nombres_de_entrega(l, ini, ini + bits_y(r, TROZO))
+        liberar_entrega(r)
+    sino:
+        # El bloque: los 56 bytes de la llamada, la ruta acabada en 0 y sitio para lo que entregue el sistema.
+        total = 56 + n + 1 + TROZO_DE_CARPETA
+        bloque = reservar(total)
+        copiar_memoria(bloque + 56, ruta + TX_BYTES, n)
+        poner8(bloque + 56 + n, 0)
+        trozo = bloque + 56 + n + 1
+        fd = llamar_carpeta(bloque, SIS_ABRIR_CARPETA, bloque + 56, ABRIR_SOLO_CARPETA, 0, 1)
+        si fd < 0:
+            motivo = dato("este sistema todavía no sabe listar carpetas")
+            que_hay = pedir_al_sistema(8, ruta + TX_BYTES, n, 0, 0)
+            si que_hay == -3:
+                motivo = dato("no existe")
+            sino si que_hay >= 0:
+                motivo = dato("no es una carpeta, es un archivo")
+            sino si fd == -13:
+                motivo = dato("no hay permiso")
+            fallo_de_archivo(ctx, dato("no se pudo listar la carpeta \""), ruta, motivo)
+        sino:
+            k = llamar_carpeta(bloque, SIS_ENTRADAS, fd, trozo, TROZO_DE_CARPETA, 2)
+            mientras k > 0:
+                # Cada entrada: 8 bytes, 8 bytes, su largo (2), su tipo (1) y el nombre acabado en 0.
+                i = trozo
+                mientras i < trozo + k:
+                    nombre = i + 19
+                    j = nombre
+                    mientras leer8(j) != 0:
+                        j += 1
+                    punto = leer8(nombre) == 46 y (j - nombre == 1 o (j - nombre == 2 y leer8(nombre + 1) == 46))
+                    si no punto:
+                        rau_lista_push(l, texto_copiado(nombre, j - nombre))
+                    i += leer8(i + 16) + leer8(i + 17) * 256
+                k = llamar_carpeta(bloque, SIS_ENTRADAS, fd, trozo, TROZO_DE_CARPETA, 2)
+            llamar_carpeta(bloque, 3, fd, 0, 0, 0)
+        liberar(bloque, total)
+    rau_lib_ordenar(ctx, l)
+    rau_soltar(ruta)
+    devolver l
 
 # Las variables de entorno como las entrega el anfitrión (cada una `NOMBRE=valor` y un 0), o -1.
 func pedir_entorno() -> entero:

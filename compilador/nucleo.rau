@@ -2,8 +2,8 @@
 # nivel (memoria, bits y lo que da el anfitrión) que solo existen aquí. En él está escrito el runtime (`runtime/`):
 # los textos, las listas y la memoria de los programas de Rau.
 #
-# Se compila a un módulo de WebAssembly que sustituye a `rau_runtime.wasm` (el runtime escrito en Rust), al que se
-# llama «de referencia»: exporta las mismas funciones `rau_*`, con las mismas firmas, y su memoria. Las que el
+# Se compila a un módulo de WebAssembly, `rau_runtime.wasm`: exporta las funciones `rau_*`, con las firmas de
+# `runtime/firmas.txt`, y su memoria. Las que el
 # código del núcleo aún no define quedan como funciones que paran el programa (`unreachable`). Además exporta, con
 # la firma de sus tipos, las funciones cuyo nombre empieza por `rt_`: son para el anfitrión, no para los programas.
 #

@@ -1,21 +1,16 @@
 # Benchmarks
 
-Programas equivalentes en Rau y Python: recursión (`fib`), bucles con llamadas (`primos`), aritmética decimal (`pi`), textos (`textos`), listas (`criba`), una estructura con listas como las de un juego (`bandada`), una lista de objetos con textos (`objetos`), un bucle de juego con métodos pequeños (`juego`) y llamadas a funciones pequeñas que el optimizador sustituye por su cuerpo (`inline.rau`, solo en Rau).
+Programas de prueba en Rau: recursión (`fib`), bucles con llamadas (`primos`), aritmética decimal (`pi`), textos (`textos`), listas (`criba`), una estructura con listas como las de un juego (`bandada`), una lista de objetos con textos (`objetos`), un bucle de juego con métodos pequeños (`juego`) y llamadas a funciones pequeñas que el optimizador sustituye por su cuerpo (`inline`).
 
-```bash
-cargo build --release
-python3 bench/correr.py '[["python3",["python3"]],["rau",["./target/release/rau"]]]'
-```
-
-El script se queda con el mejor de 5 intentos (variable `INTENTOS`) y comprueba que las salidas coinciden.
+`rau programa.rau` compila el programa a código máquina y lo ejecuta. Los archivos `bench/rust/*.rs` no son parte del lenguaje: son los mismos programas en Rust, para comparar con [`contra-rust.sh`](#contra-rust).
 
 ## Memoria
 
-`bench/memoria/` mide lo que más pesa en un juego: objetos y textos que viven un instante, listas cortas, oleadas de objetos y diccionarios. `bench/memoria/medir.sh` ejecuta cada programa con el JIT y en WebAssembly (hace falta Node) y se queda con el mejor de 3.
+`bench/memoria/` mide lo que más pesa en un juego: objetos y textos que viven un instante, listas cortas, oleadas de objetos y diccionarios. `bench/memoria/medir.sh` ejecuta cada programa en código máquina y en WebAssembly (hace falta Node) y se queda con el mejor de 3.
 
 ## Contra Rust
 
-`bench/rust/` tiene cada benchmark escrito en Rust como lo escribiría alguien de Rust (estructuras por valor, `&str` prestados, `Vec`, `HashMap` de la biblioteca estándar; `paralelo` en un solo hilo, como el ejecutable de Rau hoy). `bench/contra-rust.sh` traduce los de Rau a código máquina (`compilador/nativo.rau`), compila los de Rust con `rustc -C opt-level=3` tal cual y con `-C overflow-checks=on` (Rau comprueba cada suma y cada producto), comprueba que los tres escriben lo mismo y da el mejor de 7 (con `--instrucciones`, también las instrucciones con callgrind).
+`bench/rust/` tiene cada benchmark escrito en Rust como lo escribiría alguien de Rust (estructuras por valor, `&str` prestados, `Vec`, `HashMap` de la biblioteca estándar; `paralelo` en un solo hilo, como el ejecutable de Rau hoy). `bench/contra-rust.sh` traduce los de Rau a código máquina (`compilador/nativo.rau`), compila los de Rust con `rustc -C opt-level=3` tal cual y con `-C overflow-checks=on` (Rau comprueba cada suma y cada producto), comprueba que los tres escriben lo mismo y da el mejor de 7 (con `--instrucciones`, también las instrucciones con callgrind). Usa la `rau` de `RAU` o `target/rau-propio/rau` (`sh herramientas/construir.sh`); `rustc` solo hace falta para esta comparación.
 
 Medido el 17 nov 2026 (Linux x86-64, rustc 1.97, el mejor de 15). La máquina tiene mucho ruido: por debajo de ~20 ms pesa sobre todo el arranque y los tiempos bailan un 20 %; las instrucciones (callgrind) son la medida fiable.
 
@@ -86,7 +81,7 @@ Donde Rust sigue por delante: guarda las estructuras por valor (`juego`), desenr
 `bench/contra-rust.sh` también va en Git Bash, con ejecutables `.exe` (`RAU` es el `rau` que se usa y
 `RUST_TARGET`, el objetivo de rustc):
 
-    RAU=target/x86_64-pc-windows-msvc/release/rau.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
+    RAU=ruta/a/rau.exe RUST_TARGET=x86_64-pc-windows-msvc sh bench/contra-rust.sh
 
 Medido el 19 nov 2026 (hasta la vigésima tanda) en Windows 11 ARM64 (Snapdragon X Plus), los dos en x64 emulado (Prism), el mejor de 7, en ms.
 Unos 70 ms de cada medida son el arranque de un proceso emulado, así que los programas cortos salen parejos:
@@ -147,28 +142,3 @@ bucles que la llenan), el mejor de 11 en ms (unos
 | `memoria/oleadas` | 94 | 119 | 0,8× |
 | `memoria/paralelo` | 145 | 148 | 1,0× |
 | `memoria/vectores` | 65 | 67 | 1,0× |
-
-## Sin ruido
-
-Los tiempos de reloj bailan en una máquina compartida (otros procesos, frecuencia, caché fría) y en los programas
-de pocos milisegundos pesa más el arranque que el trabajo. `herramientas/medir-sin-ruido.py` compara Rau con Rust
-de dos formas:
-
-- `--ciclos`: callgrind con la caché simulada; ciclos estimados = instrucciones + 10 × fallos de L1 + 100 × fallos
-  de la última caché. **Determinista** (dos ejecuciones dan lo mismo al ciclo) y, a diferencia de contar solo
-  instrucciones, ve la memoria (`criba`).
-- por defecto, tiempo de CPU: contador `task-clock` de Linux (al nanosegundo; si no se puede abrir, `wait4`), un
-  núcleo fijo, 2 de calentamiento y `VECES` (21) medidas; se da el mínimo (el ruido solo suma), la mediana y su
-  dispersión, y se resta el arranque de un programa vacío de cada lenguaje. Reduce el ruido pero no lo quita: por
-  debajo de ~5 ms (`juego`, `listas_cortas`) aún varía entre ejecuciones.
-
-    python3 herramientas/medir-sin-ruido.py --ciclos          # todos, deterministas
-    python3 herramientas/medir-sin-ruido.py --ciclos fib criba
-    VECES=41 python3 herramientas/medir-sin-ruido.py          # tiempo de CPU
-
-Ciclos estimados Rau/Rust (la última medida): bandada 1,19× (antes 1,67×), criba 1,97×, fib 2,27×, inline 1,83×, juego 1,92×,
-objetos 1,84×, pi 1,12× (antes 1,68×), primos 1,13×, textos 0,82×, campos 1,24×, dic 1,02×, listas_cortas 2,04×, locales 1,66×,
-marcador 0,95×, oleadas 0,66×, paralelo 0,83×, vectores 0,89× (antes 6,55×). Media geométrica: 1,28×.
-
-Ojo: los ciclos estimados no ven la latencia (lo que una instrucción espera a la anterior). En `vectores` el
-tiempo de CPU ya era casi el de Rust (1,06×) con 6,55× en ciclos estimados.

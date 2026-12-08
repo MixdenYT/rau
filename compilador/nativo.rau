@@ -3,7 +3,7 @@
 #
 # Recibe los dos módulos que ya salen de este compilador (el programa, de `generar.rau`, y el runtime, de
 # `nucleo.rau`), los enlaza y escribe un ejecutable (ELF, o PE en Windows: ver `ejecutable_windows`) que no necesita nada más: ni
-# Node, ni Rust.
+# Node, ni un enlazador.
 #
 # Cómo es el código:
 #   - los valores de la pila de WebAssembly van en registros mientras se puede (ver «Registros», más abajo): solo
@@ -9946,7 +9946,7 @@ func xmm_no_volatiles(c: lista[entero], op: entero):
 
 # `__rau_sistema(op, ruta, n_ruta, datos, n_datos)` para Linux: archivos y entrada con llamadas al sistema. Es
 # `herramientas/sistema_linux_x64.s` ya ensamblado; al final pide la memoria al runtime (`rau_wasm_reservar`), así que
-# esa llamada se escribe aparte. Ver en `crates/rau_runtime/src/wasm.rs` qué hace cada `op`.
+# esa llamada se escribe aparte. Qué hace cada `op` está en ese archivo.
 func sistema_linux(nat: Nativo):
     c = nat.c
     antes = sin_bytes()

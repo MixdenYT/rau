@@ -1,4 +1,4 @@
-# Mide cuánto tarda el compilador en Rau en analizar un archivo muchas veces (para compararlo con el de Rust).
+# Mide cuánto tarda el compilador en Rau en analizar un archivo muchas veces.
 importar lexico
 importar arbol
 importar sintaxis

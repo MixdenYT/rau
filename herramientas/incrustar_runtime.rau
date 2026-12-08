@@ -1,8 +1,7 @@
-# Escribe `compilador/runtime_incrustado.rau`: el runtime de consola (`crates/rau_wasm/runtime/rau_runtime_sistema.wasm`),
-# el del navegador y el cargador de JavaScript en base64, para que la orden `rau` escrita en Rau
-# (`compilador/orden.rau`) los lleve dentro y no dependa de encontrar los archivos. Lo llaman
-# `herramientas/runtime-rau.sh` y `herramientas/sin-rust.sh` cada vez que recompilan el runtime; la prueba
-# `el_runtime_incrustado_esta_al_dia` de `crates/rau_cli/tests/orden_en_rau.rs` avisa si se queda viejo.
+# Escribe `compilador/runtime_incrustado.rau`: el runtime de consola (`runtime/wasm/rau_runtime_sistema.wasm`),
+# el del navegador y el cargador de JavaScript en base64, para que la orden `rau`
+# (`compilador/orden.rau`) los lleve dentro y no dependa de encontrar los archivos. Lo llama
+# `herramientas/construir.sh` cada vez que recompila el runtime; la CI avisa si se queda viejo.
 #
 #     rau herramientas/incrustar_runtime.rau        (desde la raíz del repositorio)
 
@@ -79,9 +78,9 @@ cola = [
     "    devolver de_base64(CARGADOR)",
 ]
 
-runtime = leer_bytes("crates/rau_wasm/runtime/rau_runtime_sistema.wasm")
-web = leer_bytes("crates/rau_wasm/runtime/rau_runtime.wasm")
-cargador = leer_bytes("crates/rau_wasm/js/rau.mjs")
+runtime = leer_bytes("runtime/wasm/rau_runtime_sistema.wasm")
+web = leer_bytes("runtime/wasm/rau_runtime.wasm")
+cargador = leer_bytes("runtime/js/rau.mjs")
 si largo(runtime) == 0 o largo(web) == 0 o largo(cargador) == 0:
     imprimir("error: faltan los runtimes o el cargador (hay que ejecutarlo desde la raíz del repositorio)")
     salir(1)

@@ -567,9 +567,22 @@ func rau_texto_a_decimal(ctx: entero, p: entero) -> decimal:
         tira_dato(m, dato("no se puede convertir el texto \""))
         tira_texto(m, p)
         tira_dato(m, dato("\" a decimal"))
+        i_coma = 0
+        mientras i_coma < largo_de_texto(p):
+            si leer8(p + TX_BYTES + i_coma) == 44:
+                tira_dato(m, dato("; los decimales se escriben con punto, no con coma"))
+                i_coma = largo_de_texto(p)
+            i_coma += 1
         valor = 0.0
         negativo = falso
     rau_soltar(p)
     si negativo:
         devolver -valor
     devolver valor
+
+# `es_decimal(texto)`: si `decimal(texto)` daría un número en vez de un error. Consume el texto.
+func rau_lib_es_decimal(ctx: entero, p: entero) -> entero:
+    rau_texto_a_decimal(ctx, p)
+    vale = leer64(ctx) == 0
+    rau_wasm_limpiar_error(ctx)
+    devolver entero(vale)

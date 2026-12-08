@@ -340,7 +340,6 @@ func firmas_a_texto(rt: Runtime) -> texto:
     lineas = [
         "# Las funciones que un programa de Rau espera de su runtime, con sus tipos de WebAssembly: lo que tiene que",
         "# exportar el runtime escrito en Rau (`runtime/`). Para añadirle una función, se añade aquí su línea.",
-        "# (`herramientas/runtime-wasm.sh` lo rehace a partir del runtime de referencia, el de Rust.)",
         "",
     ]
     para nombre en rt.nombres:

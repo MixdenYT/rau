@@ -135,7 +135,7 @@ func simbolo_de(t: Tok) -> texto:
             devolver texto_de_bytes(nombre, 6, largo(nombre))
 
 # Un decimal como aparece en los mensajes: `1` y no `1.0`.
-# shortcut: con exponente (1e+30) no se escribe igual que en el compilador en Rust; igualarlo si ese mensaje importa.
+# shortcut: con exponente (1e+30) se escribe en esa forma, no con todas sus cifras.
 func decimal_corto(x: decimal) -> texto:
     s = bytes(texto(x))
     n = largo(s)
@@ -168,7 +168,7 @@ func describir(t: Tokens, i: entero) -> texto:
 # ---------- Errores ----------
 
 func error(p: Analizador, mensaje: texto, ini: entero, fin: entero, etiqueta: texto, nota: texto):
-    fallar(p.err, mensaje, ini, fin, etiqueta, nota)
+    fallo_lexico(p.err, mensaje, ini, fin, etiqueta, nota)
 
 # El error en el token actual, que es donde está el analizador.
 func error_aqui(p: Analizador, mensaje: texto, etiqueta: texto, nota: texto):
@@ -184,6 +184,12 @@ func error_esperado(p: Analizador, que: texto, nota: texto):
 func nota_reservada(p: Analizador, i: entero, nota: texto) -> texto:
     si es_reservada(p.toks.tipo[i]):
         palabra = simbolo_de(p.toks.tipo[i])
+        si palabra == "sino":
+            devolver "`sino` va justo después del bloque de un `si`, con su misma sangría (es una palabra reservada: no sirve como nombre)"
+        si palabra == "caso":
+            devolver "`caso` va dentro de un `segun` (es una palabra reservada: no sirve como nombre)"
+        si palabra == "si" y i > 0 y simbolo_de(p.toks.tipo[i - 1]) == "=":
+            devolver "`si` abre un bloque y no da un valor: para elegir entre dos valores, dale uno a la variable y cámbialo dentro de un `si`"
         devolver "`{palabra}` es una palabra reservada de Rau y no se puede usar como nombre; elige otra (por ejemplo `{palabra}_1` o un nombre más descriptivo)"
     devolver nota
 
@@ -738,8 +744,17 @@ func p_sentencia(p: Analizador) -> entero:
             avanzar(p)
         avanzar(p)
         variable = nodo_nombre(p, ident(p, "el nombre de la variable del bucle"))
+        # `para clave, valor en d:`: lo que se recorre pasa a ser una llamada interna de nombre `para`
+        # (nadie más puede usarlo, por ser palabra reservada) con la segunda variable y el diccionario.
+        segunda = -1
+        si no paralelo y es(p, Tok.t_coma):
+            avanzar(p)
+            segunda = ident(p, "el nombre de la segunda variable del bucle")
         exigir(p, Tok.t_en, "`en`")
         recorrido = p_expr(p)
+        si segunda >= 0 y no p.err.hay:
+            leida = nodo(p.ar, Nodo.n_var, ini_de(p, segunda), fin_de(p, segunda), texto_en(p.ar, nombre_de(p, segunda)), 0, 0, 0)
+            recorrido = nodo(p.ar, Nodo.n_llamada, p.ar.ini[recorrido], p.ar.fin[recorrido], nodo_nombre_con(p, "para", ini_de(p, segunda), fin_de(p, segunda)), lista_de(p.ar, [leida, recorrido]), 0, 0)
         n = nodo(p.ar, Nodo.n_para, 0, 0, variable, recorrido, p_bloque(p), entero(paralelo))
     sino si t == Tok.t_devolver:
         avanzar(p)
@@ -842,12 +857,28 @@ func op_comparacion(t: Tok) -> entero:
 
 func p_comparacion(p: Analizador) -> entero:
     izq = p_suma(p)
+    # `valor en coleccion` y `valor no en coleccion`: una llamada interna de nombre `en` (que nadie más
+    # puede usar, por ser palabra reservada); el comprobador elige entre lista, texto y diccionario.
+    negado = es(p, Tok.t_no) y ver_en(p, 1) == Tok.t_en
+    si negado o es(p, Tok.t_en):
+        si negado:
+            avanzar(p)
+        i = p.pos
+        avanzar(p)
+        der = p_suma(p)
+        si op_comparacion(ver(p)) >= 0 o es(p, Tok.t_en):
+            error_aqui(p, "las comparaciones encadenadas aún no están soportadas", "segunda comparación", "usa paréntesis: `(a en b) == c`")
+            devolver 0
+        pertenece = nodo(p.ar, Nodo.n_llamada, p.ar.ini[izq], p.ar.fin[der], nodo_nombre_con(p, "en", ini_de(p, i), fin_de(p, i)), lista_de(p.ar, [der, izq]), 0, 0)
+        si negado:
+            devolver nodo(p.ar, Nodo.n_unaria, p.ar.ini[izq], p.ar.fin[der], UN_NO, pertenece, 0, 0)
+        devolver pertenece
     op = op_comparacion(ver(p))
     si op < 0:
         devolver izq
     avanzar(p)
     der = p_suma(p)
-    si op_comparacion(ver(p)) >= 0:
+    si op_comparacion(ver(p)) >= 0 o es(p, Tok.t_en):
         error_aqui(p, "las comparaciones encadenadas aún no están soportadas", "segunda comparación", "usa `a < b y b < c`")
         devolver 0
     devolver binaria(p, op, izq, der)

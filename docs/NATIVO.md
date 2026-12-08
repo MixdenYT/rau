@@ -270,7 +270,7 @@ Por qué así:
 - **Funciones de Rau con `f32`, `i32` o `u32`, o con textos, listas u objetos,** no se pueden dar a una DLL.
 - **Punteros a la memoria de Rau.** Una DLL no puede leer un texto, una lista ni un objeto de Rau. Lo que necesite
   leer o escribir va en un búfer (ver abajo).
-- **El intérprete y el JIT** (`rau programa.rau`) no ejecutan programas con `externa`.
+- **`rau programa.rau`** (compilar y ejecutar directamente) solo existe en Linux, donde no hay bibliotecas: un programa con `externa "…dll"` se compila con `rau compilar -o programa.exe` y se ejecuta en Windows.
 
 ## Búfer de bytes
 
@@ -350,32 +350,8 @@ ejemplo.
 
 ## Pruebas
 
-- `el_codigo_maquina_llama_a_bibliotecas_de_windows` (`crates/rau_interprete/tests/autoalojado.rs`) traduce y
-  ejecuta un programa que llama a kernel32.dll y a msvcrt.dll:
-  - con enteros, decimales y booleanos;
-  - con cinco argumentos (el quinto, en la pila);
-  - con resultados de 32 y 64 bits;
-  - con `f32`, `i32` y `u32` (sqrtf, powf, labs, _rotl y _rotr de msvcrt.dll).
+Las pruebas de la FFI (llamadas a kernel32.dll y msvcrt.dll con enteros, decimales, `f32`, `i32` y `u32`; `rau:indirecta`; funciones de Rau dadas a `qsort` y `EnumWindows`; el búfer de bytes; un anfitrión escrito en Rau con una clase de script) están en `pruebas/windows/` (las llamadas a DLL, `rau:indirecta`, las retrollamadas, el búfer y un error dentro de una fibra); la del anfitrión escrito en Rau no necesita Windows y está en `pruebas/casos.txt`. `herramientas/probar-windows.sh` las compila en cualquier sistema y, en Windows, las ejecuta y compara lo que escriben: la CI lo hace en su trabajo de Windows. Además:
 
-  Comprueba también que `arm64` lo rechaza.
-- `el_codigo_maquina_llama_a_una_direccion` llama con `rau:indirecta` a MulDiv, powf, pow y MultiByteToWideChar
-  (6 argumentos) por la dirección que da GetProcAddress, y compara con la llamada directa.
-- `el_codigo_maquina_da_funciones_a_una_dll` da funciones de Rau a qsort (msvcrt.dll) y a EnumWindows (user32.dll),
-  y llama a una con seis argumentos (decimales, un booleano y dos en la pila) por `rau:indirecta`, que a su vez llama a
-  una DLL. Comprueba también que `arm64` la rechaza.
-- `el_codigo_maquina_usa_un_anfitrion_en_rau` traduce y ejecuta un programa con una clase de script y su anfitrión
-  en Rau: externas con cuerpo (métodos, una propiedad leída y cambiada con `+=`, `esperar`), `Jugador(yo)`,
-  `avisar` con dos `cuando` del mismo evento, y `Nodo(n)`/`entero(nodo)`. Comprueba también el error de una externa
-  sin cuerpo que se usa y que un error dentro de una fibra acaba el programa con su mensaje.
-- Las externas con cuerpo, `Clase(yo)` y `avisar` también están en `CASOS_SINTACTICOS`, `CASOS_SEMANTICOS` y
-  `CASOS_SEMANTICOS_CON_ERROR`: el mismo árbol, la misma HIR, los mismos errores y el mismo WebAssembly en los dos
-  compiladores.
-- `el_codigo_maquina_usa_un_bufer_de_bytes` prueba el búfer:
-  - enteros de 8, 16, 32 y 64 bits, floats y textos UTF-16 con caracteres fuera del plano básico;
-  - funciones de kernel32.dll que leen o escriben en él (`lstrlenW`, `QueryPerformanceFrequency`,
-    `MultiByteToWideChar`, con 6 argumentos);
-  - el error al escribir fuera.
-- Los ejemplos de `ejemplos/nativo/`, `ejemplos/ventana_triangulo.rau` y `ejemplos/ventana_cubo.rau` no se ejecutan en las pruebas que comparan con
-  WebAssembly (`solo_windows_x64`). Sí se comprueban su árbol, su HIR y su WebAssembly contra el compilador en Rust.
-- Los casos de `CASOS_SINTACTICOS`, `CASOS_SEMANTICOS` y `CASOS_SEMANTICOS_CON_ERROR` comparan el árbol, la HIR, los
-  errores y el WebAssembly con el compilador en Rust.
+- los diagnósticos de `pruebas/diagnosticos.txt` cubren los errores de `externa` (con y sin cuerpo), `Clase(yo)` y `avisar`;
+- `herramientas/probar-ejemplos.sh` no ejecuta los programas que llaman a DLL (`ejemplos/ventana_triangulo.rau`, `ejemplos/ventana_cubo.rau`): solo son ejecutables de Windows x64;
+- la CI compila en Linux la `rau` de Windows, y en Windows la ejecuta y comprueba que se compila a sí misma igual byte a byte.

@@ -1,5 +1,5 @@
 # Pistas para los errores más comunes: palabras de otros lenguajes, erratas en un nombre, símbolos que Rau no
-# usa. (Lo mismo que `crates/rau_sintaxis/src/pistas.rs`: los dos compiladores tienen que dar las mismas.)
+# usa.
 
 # Cómo se escribe en Rau una palabra que empieza una sentencia en otros lenguajes; vacío si no es ninguna.
 func traduccion_de_sentencia(palabra: texto) -> texto:
@@ -7,7 +7,7 @@ func traduccion_de_sentencia(palabra: texto) -> texto:
         "if": "si", "elif": "sino si", "else": "sino", "while": "mientras", "for": "para", "def": "func",
         "function": "func", "fn": "func", "fun": "func", "funcion": "func", "función": "func",
         "return": "devolver", "retornar": "devolver", "break": "romper", "continue": "continuar", "pass": "pasar",
-        "import": "importar", "struct": "estructura", "enum": "enumeracion", "match": "segun", "switch": "segun",
+        "import": "importar", "struct": "estructura", "class": "estructura", "enum": "enumeracion", "match": "segun", "switch": "segun",
         "case": "caso"
     }
     si tiene(sentencias, palabra):
@@ -31,6 +31,8 @@ func traduccion(palabra: texto) -> texto:
 
 # La nota para una palabra de otro lenguaje, o vacío.
 func nota_de_traduccion(palabra: texto) -> texto:
+    si palabra == "null" o palabra == "None" o palabra == "nil" o palabra == "NULL" o palabra == "nulo" o palabra == "undefined":
+        devolver "Rau no tiene un valor nulo: una variable siempre tiene un valor de su tipo"
     t = traduccion(palabra)
     si t == "":
         devolver ""
@@ -109,8 +111,8 @@ func funciones_comunes() -> lista[texto]:
         "imprimir", "texto", "entero", "decimal", "rango", "largo", "agregar", "leer", "abs", "raiz", "potencia",
         "minimo", "maximo", "piso", "techo", "redondear", "sen", "cos", "tan", "leer_archivo", "escribir_archivo",
         "agregar_archivo", "existe_archivo", "mayusculas", "minusculas", "recortar", "contiene", "reemplazar",
-        "dividir", "unir", "ordenar", "invertir", "sacar", "claves", "valores", "tiene", "quitar", "aleatorio",
-        "aleatorio_entre", "ahora", "esperar", "salir"
+        "dividir", "unir", "ordenar", "invertir", "mezclar", "elegir", "sacar", "claves", "valores", "tiene", "quitar", "obtener", "aleatorio",
+        "aleatorio_entre", "ahora", "esperar", "salir", "letras", "empieza_con", "termina_con", "posicion", "subtexto", "insertar", "sublista", "repetir", "suma", "fallar", "afirmar"
     ]
 
 # Dónde acaba la palabra (letras, `_` y letras no ASCII) que empieza en `i`.
@@ -131,30 +133,125 @@ func empieza(t: texto, prefijo: texto) -> booleano:
             devolver falso
     devolver verdadero
 
+# Lo que se hace en Rau en vez de una sentencia de otro lenguaje que no tiene equivalente; vacío si no es ninguna.
+func sin_equivalente(palabra: texto) -> texto:
+    si palabra == "var" o palabra == "let" o palabra == "val" o palabra == "auto":
+        devolver "en Rau no hace falta `{palabra}`: una variable se crea al darle valor, `x = 5`"
+    si palabra == "try" o palabra == "except" o palabra == "catch" o palabra == "finally":
+        devolver "Rau no tiene excepciones: comprueba antes lo que puede fallar (`existe_archivo`, `es_entero`, `tiene`, `obtener`...)"
+    si palabra == "raise" o palabra == "throw":
+        devolver "para detener el programa con un error se usa `fallar(mensaje)`"
+    si palabra == "with" o palabra == "using":
+        devolver "Rau no tiene `{palabra}`: los archivos se leen y escriben de una vez, con `leer_archivo` y `escribir_archivo`"
+    devolver ""
+
 # La pista para un error de sintaxis en `ini..fin` de `cs`, cuando el error no trae ya una nota; vacío si no hay.
 func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, mensaje: texto) -> texto:
     ini = minimo(maximo(ini_error, 0), largo(cs))
     fin = minimo(maximo(fin_error, ini), largo(cs))
-    si empieza(mensaje, "carácter inesperado `;`"):
-        devolver "en Rau las líneas no terminan en `;`: quítalo"
+    si empieza(mensaje, "carácter inesperado `&`"):
+        devolver "en Rau, `&&` se escribe `y`"
+    si empieza(mensaje, "carácter inesperado `|`"):
+        devolver "en Rau, `||` se escribe `o`"
+    si empieza(mensaje, "carácter inesperado `!`"):
+        devolver "en Rau, `!` se escribe `no` (y «distinto de» es `!=`)"
+    si empieza(mensaje, "se esperaba una expresión"):
+        si ini >= 1 y cs[ini - 1] == 43 y ini < largo(cs) y cs[ini] == 43:
+            devolver "para sumar 1 a una variable se escribe `x += 1`"
+        si ini >= 2 y cs[ini - 1] == 45 y cs[ini - 2] == 45:
+            devolver "para restar 1 a una variable se escribe `x -= 1`"
+        si ini >= 1 y ini < largo(cs) y cs[ini - 1] == 42 y cs[ini] == 42:
+            devolver "Rau no tiene `**`: para elevar a una potencia usa `potencia(base, exponente)`"
     linea = ini
     mientras linea > 0 y cs[linea - 1] != 10:
         linea -= 1
     mientras linea < largo(cs) y (cs[linea] == 32 o cs[linea] == 9):
         linea += 1
     primera = texto_de_bytes(cs, linea, fin_de_palabra(cs, linea))
+    si empieza(mensaje, "carácter inesperado `;`"):
+        si primera == "para" o primera == "for":
+            devolver "el bucle con contador se escribe `para i en rango(10):` (o `rango(desde, hasta, paso)`), sin `;`"
+        devolver "en Rau las líneas no terminan en `;`: quítalo"
     t = traduccion_de_sentencia(primera)
     si t != "":
         devolver "en Rau, `{primera}` se escribe `{t}`"
+    si sin_equivalente(primera) != "":
+        devolver sin_equivalente(primera)
+    trozo = texto_de_bytes(cs, ini, fin)
+    # La palabra que hay justo antes del error, y si entre ella y el error hay un salto de línea.
+    atras = ini
+    mientras atras > 0 y cs[atras - 1] == 32:
+        atras -= 1
+    misma_linea = atras > 0 y cs[atras - 1] != 10
+    ini_anterior = atras
+    mientras ini_anterior > 0 y es_nombre_simple([cs[ini_anterior - 1]]):
+        ini_anterior -= 1
+    anterior = texto_de_bytes(cs, ini_anterior, atras)
+    si empieza(mensaje, "se esperaba el final de la línea"):
+        si anterior == "new":
+            devolver "en Rau no hace falta `new`: una estructura se crea con su nombre, `Punto(1, 2)`"
+        si anterior == "lambda":
+            devolver "Rau no tiene funciones anónimas: define una función con nombre, con `func`"
+        si anterior == "0" y ini < largo(cs) y (cs[ini] == 120 o cs[ini] == 98):
+            devolver "los números se escriben en decimal: Rau no tiene `0x...` ni `0b...`"
+    si empieza(mensaje, "se esperaba `") y contiene(mensaje, " o `,`") y misma_linea y trozo != "=" y trozo != "para" y trozo != "for":
+        si anterior == "f" y ini < largo(cs) y (cs[ini] == 34 o cs[ini] == 39):
+            devolver "en Rau todos los textos insertan valores con `{{...}}`: sobra la `f` de delante"
+        devolver "¿falta una coma? Los valores se separan con `,`"
+    si empieza(mensaje, "se esperaba `)`, ") y primera == "func" y misma_linea y trozo != "=" y trozo != ",":
+        devolver "¿falta una coma? Los parámetros se separan con `,`"
+    si empieza(mensaje, "se esperaba `)`, ") y trozo == ",":
+        devolver "Rau no tiene tuplas: para varios valores juntos usa una lista `[1, 2]` o una estructura"
+    si contiene(mensaje, "el nombre de un campo o método") y atras >= 2 y cs[atras - 1] == 46 y cs[atras - 2] >= 48 y cs[atras - 2] <= 57:
+        devolver "un decimal lleva cifras a los dos lados del punto: `3.0`"
+    si empieza(mensaje, "se esperaba una expresión") y ini + 1 < largo(cs) y cs[ini] == 46 y cs[ini + 1] >= 48 y cs[ini + 1] <= 57:
+        devolver "un decimal lleva cifras a los dos lados del punto: `0.5`"
+    si empieza(mensaje, "se esperaba el final de la línea"):
+        j = fin_de_palabra(cs, linea)
+        mientras j < largo(cs) y cs[j] == 32:
+            j += 1
+        si j == ini:
+            para f en funciones_comunes():
+                si f == primera:
+                    devolver "las funciones se llaman con paréntesis: `{primera}(...)`"
     trozo = texto_de_bytes(cs, ini, fin)
     nota = nota_de_traduccion(trozo)
     si nota != "":
         devolver nota
+    si empieza(mensaje, "se esperaba `]`") y trozo == ":":
+        devolver "Rau no tiene rebanadas `[a:b]`: usa `sublista(lista, a, b)` o, con un texto, `subtexto(texto, a, b)`"
+    si trozo == "en" y no empieza(mensaje, "se esperaba `en`"):
+        devolver "para saber si un valor está en una lista, un texto o un diccionario: `valor en coleccion`"
+    si empieza(mensaje, "se esperaba `en`") y trozo == ",":
+        devolver "un bucle `paralelo para` recorre con una sola variable: `paralelo para i en rango(n):`"
+    si contiene(mensaje, "el nombre de la variable del bucle") y trozo == "(":
+        devolver "el `para` va sin paréntesis: `para i en rango(10):`"
+    si contiene(mensaje, "un salto de línea después de `:`") y primera == "func":
+        devolver "el tipo que devuelve una función va con `->`: `func nombre() -> entero:`"
+    si contiene(mensaje, "antes del bloque") y (trozo == "entonces" o trozo == "then" o trozo == "hacer" o trozo == "do"):
+        devolver "sobra `{trozo}`: la condición termina directamente en `:`"
     si contiene(mensaje, "antes del bloque"):
         si trozo == "=":
             devolver "para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor"
         si trozo == "{{":
             devolver "en Rau los bloques empiezan con `:` y sangría, sin llaves"
+        si contiene(mensaje, "un salto de línea"):
+            devolver "falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`"
+    si empieza(mensaje, "se esperaba el final de la línea"):
+        si trozo == ",":
+            devolver "cada línea guarda o devuelve un solo valor: `a = 1` y, debajo, `b = 2` (para varios valores juntos, una lista o una estructura)"
+        si trozo == "si":
+            devolver "Rau no tiene `valor si condición sino otro` en una línea: usa un bloque `si condición:` y, debajo, `sino:`"
+    si empieza(mensaje, "se esperaba `=`") y contiene(mensaje, "un salto de línea"):
+        devolver "una variable nace siempre con un valor: `nombre: tipo = valor` (o simplemente `nombre = valor`)"
+    si empieza(mensaje, "se esperaba `)` o `,`") y trozo == "=" y primera != "func":
+        devolver "los argumentos se pasan en orden, sin su nombre: `Punto(1, 2)`, no `Punto(x=1, y=2)`"
+    si empieza(mensaje, "se esperaba `)`") y trozo == "=" y primera == "func":
+        devolver "los parámetros de Rau no tienen valor por defecto: quita el `= ...` y pasa siempre ese argumento"
+    si empieza(mensaje, "se esperaba `]`") y trozo == "para":
+        devolver "Rau no tiene listas por comprensión: crea la lista y llénala en un bucle `para` con `agregar(lista, valor)`"
+    si empieza(mensaje, "se esperaba `}}`") y trozo == ":":
+        devolver "dentro de `{{...}}` va solo el valor, sin formato: para fijar los decimales, `{{redondear(x, 2)}}`"
     si empieza(mensaje, "se esperaba `)`"):
         devolver "revisa que cada `(` tenga su `)`"
     si empieza(mensaje, "se esperaba `]`"):
@@ -169,3 +266,55 @@ func cuantos_de(n: entero, cosa: texto) -> texto:
     si largo(letras) > 0 y letras[largo(letras) - 1] == 114:
         devolver "{n} {cosa}es"
     devolver "{n} {cosa}s"
+
+# La función de Rau que hace lo que en otros lenguajes es un método o un campo (`lista.append`, `texto.length`).
+func funcion_de_miembro(nombre: texto) -> texto:
+    miembros = {
+        "length": "largo", "len": "largo", "size": "largo", "count": "largo", "largo": "largo", "longitud": "largo",
+        "append": "agregar", "push": "agregar", "add": "agregar", "agregar": "agregar", "añadir": "agregar",
+        "upper": "mayusculas", "toUpperCase": "mayusculas", "mayusculas": "mayusculas", "lower": "minusculas",
+        "toLowerCase": "minusculas", "minusculas": "minusculas", "strip": "recortar", "trim": "recortar",
+        "recortar": "recortar", "replace": "reemplazar", "reemplazar": "reemplazar", "split": "dividir",
+        "dividir": "dividir", "join": "unir", "unir": "unir", "sort": "ordenar", "ordenar": "ordenar",
+        "reverse": "invertir", "invertir": "invertir", "keys": "claves", "claves": "claves", "values": "valores",
+        "valores": "valores", "pop": "sacar", "sacar": "sacar", "contains": "contiene", "includes": "contiene",
+        "contiene": "contiene", "remove": "quitar", "quitar": "quitar"
+    }
+    si tiene(miembros, nombre):
+        devolver miembros[nombre]
+    devolver ""
+
+# La nota para `valor.nombre` cuando el valor no es una estructura.
+func nota_de_miembro(nombre: texto) -> texto:
+    f = funcion_de_miembro(nombre)
+    si f == "":
+        devolver "en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`"
+    resto = ""
+    si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar":
+        resto = ", ..."
+    devolver "en Rau se escribe `{f}(valor{resto})` en vez de `valor.{nombre}`"
+
+# Qué conversión hace falta cuando se esperaba un tipo básico y llega otro; vacío si no hay una directa.
+# Los tipos van como números: 2 entero, 3 decimal, 4 texto, 5 booleano (los de `tipos.rau`).
+func pista_de_conversion(esperado: entero, recibido: entero) -> texto:
+    si esperado == 2 y recibido == 3:
+        devolver "para quitarle los decimales usa `entero(...)`, o `redondear(...)` para redondearlo"
+    si esperado == 2 y recibido == 4:
+        devolver "para convertir el texto en número usa `entero(...)`"
+    si esperado == 3 y recibido == 4:
+        devolver "para convertir el texto en número usa `decimal(...)`"
+    si esperado == 4 y (recibido == 2 o recibido == 3 o recibido == 5):
+        devolver "para convertirlo en texto usa `texto(...)`, o insértalo en un texto: `\"{{valor}}\"`"
+    devolver ""
+
+# La pista para un `importar nombre` que no se encuentra y se llama como un módulo de otro lenguaje; vacío si no.
+func pista_de_modulo(nombre: texto) -> texto:
+    si nombre == "math":
+        devolver "las funciones matemáticas ya vienen con Rau, sin importar nada: `raiz(x)`, `potencia(a, b)`, `sen(x)`, `piso(x)`..."
+    si nombre == "random":
+        devolver "los números al azar ya vienen con Rau, sin importar nada: `aleatorio()` y `aleatorio_entre(desde, hasta)`"
+    si nombre == "time" o nombre == "datetime":
+        devolver "el tiempo ya viene con Rau, sin importar nada: `ahora()`, `esperar(segundos)` y `formatear_fecha(...)`"
+    si nombre == "os" o nombre == "sys":
+        devolver "eso ya viene con Rau, sin importar nada: `argumentos_del_programa()`, `entorno(nombre)`, `listar_carpeta(ruta)`, `salir(código)`..."
+    devolver ""

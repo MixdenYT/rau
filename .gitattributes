@@ -1,3 +1,6 @@
 # Los .rau se guardan y se sacan con LF en todos los sistemas: el formateador, las pruebas de
 # paridad byte a byte y los .wasm versionados no deben depender de los finales de línea de git.
 *.rau text eol=lf
+
+# GitHub todavía no conoce Rau: mientras tanto, colorea los .rau y los cuenta como Python (la sintaxis más parecida).
+*.rau linguist-language=Python

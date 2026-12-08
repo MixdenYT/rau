@@ -1,0 +1,37 @@
+# Recorrer carpetas: `listar_carpeta(ruta)` da los nombres de lo que hay dentro (ordenados) y
+# `es_carpeta(ruta)` dice si un nombre es otra carpeta, para entrar en ella.
+#
+#     rau ejemplos/carpetas.rau        (desde la raíz del repositorio)
+
+# Escribe el árbol de `ruta` y devuelve cuántos archivos hay dentro, contando los de sus carpetas.
+func mostrar(ruta: texto, sangria: texto) -> entero:
+    archivos = 0
+    para nombre en listar_carpeta(ruta):
+        completa = "{ruta}/{nombre}"
+        si es_carpeta(completa):
+            imprimir("{sangria}{nombre}/")
+            archivos += mostrar(completa, sangria + "    ")
+        sino:
+            imprimir("{sangria}{nombre}")
+            archivos += 1
+    devolver archivos
+
+# Los archivos de `ruta` (y de sus carpetas) cuyo nombre acaba en `final`.
+func buscar(ruta: texto, final: texto, encontrados: lista[texto]):
+    para nombre en listar_carpeta(ruta):
+        completa = "{ruta}/{nombre}"
+        si es_carpeta(completa):
+            buscar(completa, final, encontrados)
+        sino si termina_con(nombre, final):
+            agregar(encontrados, completa)
+
+imprimir("ejemplos/servidor/")
+total = mostrar("ejemplos/servidor", "    ")
+imprimir("{total} archivos")
+
+programas: lista[texto] = []
+buscar("ejemplos/modulos", ".rau", programas)
+imprimir("Módulos: {unir(programas, ", ")}")
+
+si no es_carpeta("ejemplos/no_existe"):
+    imprimir("ejemplos/no_existe no es una carpeta")

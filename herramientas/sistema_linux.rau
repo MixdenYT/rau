@@ -1,0 +1,45 @@
+# Pone en `sistema_linux` (compilador/nativo.rau) el código máquina de `sistema_linux_x64.s` ya ensamblado: sus
+# bytes, como líneas `antes += [...]`, sin la llamada final a `rau_wasm_reservar` ni el `ret`, que escribe el
+# generador. Lo usa `herramientas/sistema-linux.sh`.
+#
+#     rau herramientas/sistema_linux.rau codigo.bin      (desde la raíz del repositorio)
+
+const NATIVO = "compilador/nativo.rau"
+const MARCA = "    antes += ["
+
+args = argumentos_del_programa()
+si largo(args) != 1:
+    imprimir_error("uso: rau herramientas/sistema_linux.rau codigo.bin")
+    salir(2)
+codigo = leer_bytes(args[0])
+n = largo(codigo)
+si n < 6 o sublista(codigo, n - 6, n) != [232, 0, 0, 0, 0, 195]:
+    imprimir_error("error: el final tiene que ser la llamada a pedir memoria y el ret")
+    salir(1)
+nuevas: lista[texto] = []
+para i en rango((n - 6 + 23) // 24):
+    numeros: lista[texto] = []
+    para b en sublista(codigo, 24 * i, minimo(24 * i + 24, n - 6)):
+        agregar(numeros, texto(b))
+    agregar(nuevas, "{MARCA}{unir(numeros, ", ")}]")
+
+lineas = dividir(leer_archivo(NATIVO), "\n")
+salida: lista[texto] = []
+# 0: antes de la función; 1: dentro, sin llegar a los bytes; 2: en los bytes de antes; 3: ya cambiados.
+estado = 0
+para linea en lineas:
+    si estado == 0 y linea == "func sistema_linux(nat: Nativo):":
+        estado = 1
+    si estado == 1 y empieza_con(linea, MARCA):
+        estado = 2
+        salida += nuevas
+    si estado == 2:
+        si empieza_con(linea, MARCA):
+            continuar
+        estado = 3
+    agregar(salida, linea)
+si estado != 3:
+    imprimir_error("error: no se encontraron las líneas `antes += [...]` de `sistema_linux` en {NATIVO}")
+    salir(1)
+escribir_archivo(NATIVO, unir(salida, "\n"))
+imprimir("sistema_linux: {n - 6} bytes en {NATIVO}")

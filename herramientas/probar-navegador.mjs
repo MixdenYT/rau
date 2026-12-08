@@ -22,7 +22,7 @@ try {
   process.exit(2);
 }
 
-// Los mismos programas que `probar-sin-rust.sh` ejecuta en WebAssembly.
+// Los mismos programas que `probar-ejemplos.sh` ejecuta en WebAssembly.
 const NECESITA_SISTEMA = /archivo|leer\(|leer_entrada|esperar\(|entorno\(|paralelo|argumentos_del_programa|imprimir_error|^externa "/m;
 const programas = [];
 for (const carpeta of ['ejemplos', 'bench', 'bench/memoria']) {
@@ -45,7 +45,7 @@ for (const [i, programa] of programas.entries()) {
 // El compilador para JavaScript (`compilador/web.rau`), que también tiene que servir dentro de la página.
 execFileSync('sh', [join(raiz, 'herramientas/compilador-rau.sh'), join(tmp, 'rau_compilador.wasm'), rau], { stdio: 'ignore' });
 archivos.set('/compilador/rau_compilador.wasm', readFileSync(join(tmp, 'rau_compilador.wasm')));
-for (const f of ['rau.mjs', 'compilador.mjs']) archivos.set(`/compilador/${f}`, readFileSync(join(raiz, 'crates/rau_wasm/js', f)));
+for (const f of ['rau.mjs', 'compilador.mjs']) archivos.set(`/compilador/${f}`, readFileSync(join(raiz, 'runtime/js', f)));
 rmSync(tmp, { recursive: true, force: true });
 archivos.set('/', Buffer.from('<!doctype html><meta charset="utf-8"><title>Rau</title>'));
 

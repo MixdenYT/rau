@@ -20,17 +20,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install markdown
       - name: Generar el sitio (falla si hay enlaces internos rotos)
-        run: python3 web/construir.py web/sitio
+        run: semilla/rau-linux-x86_64 web/construir.rau web/sitio
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/sitio
 
+  # Solo publica si GitHub Pages está activado (Settings → Pages → Source: GitHub Actions) y el repositorio tiene la
+  # variable PUBLICAR_WEB con el valor `true` (Settings → Secrets and variables → Actions → Variables). Sin ella, el
+  # sitio se construye y se comprueban sus enlaces, pero no se intenta publicar.
   publicar:
+    if: vars.PUBLICAR_WEB == 'true'
     needs: construir
     runs-on: ubuntu-latest
     environment:

@@ -156,7 +156,7 @@ func lista_sin_crear() -> entero:
 # `agregar(l, x)`: la lista se presta; `x` pasa a ser suya.
 func rau_lista_agregar(ctx: entero, l: entero, x: entero):
     si leer32(l) >= INMORTAL:
-        fallar(ctx, lista_sin_crear())
+        error_fijo(ctx, lista_sin_crear())
     sino:
         rau_lista_push(l, x)
 
@@ -233,7 +233,7 @@ func rau_listas_concatenar(a: entero, b: entero, elem: entero) -> entero:
 # `a += b`: añade a `a` los elementos de `b`. No consume ninguna de las dos.
 func rau_lista_extender(ctx: entero, a: entero, b: entero, elem: entero):
     si leer32(a) >= INMORTAL:
-        fallar(ctx, lista_sin_crear())
+        error_fijo(ctx, lista_sin_crear())
         devolver
     lista_copiar(a, b, leer32(b + L_LARGO), elem)
 
@@ -332,6 +332,6 @@ func ranuras_iguales(elem: entero, x: entero, z: entero, profundidad: entero) ->
 func rau_valores_iguales(ctx: entero, a: entero, b: entero, elem: entero, op: entero) -> entero:
     r = ranuras_iguales(elem, a, b, 0)
     si r < 0:
-        fallar(ctx, dato("la comparación es demasiado profunda: ¿hay datos que se contienen a sí mismos?"))
+        error_fijo(ctx, dato("la comparación es demasiado profunda: ¿hay datos que se contienen a sí mismos?"))
         devolver 0
     devolver entero((r == 1) == (op == 0))

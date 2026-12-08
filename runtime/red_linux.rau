@@ -1,5 +1,5 @@
 # La red (`tcp_*`) de verdad, para los ejecutables de Linux: servidores TCP hechos con llamadas al sistema (la
-# `op` 13 de `pedir_al_sistema`). Hace lo mismo que el runtime de Rust (`crates/rau_runtime/src/biblioteca.rs`).
+# `op` 13 de `pedir_al_sistema`).
 # Donde el anfitrión no tiene esa `op` (Node, Windows) no hay red y todo falla como en `red.rau`.
 #
 # Un servidor o una conexión se maneja con un número entero: su puesto en una tabla. Con `tcp_aceptar` +
@@ -278,7 +278,7 @@ func red_peticion_lista(t: entero) -> booleano:
         i += 1
     devolver n >= MAXIMO_PETICION
 
-# Un texto con los `n` bytes de `dir`; lo que no sea UTF-8 válido se cambia por «�», como hace Rust.
+# Un texto con los `n` bytes de `dir`; lo que no sea UTF-8 válido se cambia por «�».
 func red_texto(dir: entero, n: entero) -> entero:
     si utf8_valido(dir, n):
         devolver texto_copiado(dir, n)

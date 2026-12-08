@@ -1,33 +1,23 @@
 // Prueba el compilador de Rau para JavaScript escrito en Rau (`compilador/web.rau`, hecho con
-// `herramientas/compilador-rau.sh`) a través de `crates/rau_wasm/js/compilador.mjs`: compila proyectos de varios
-// archivos, sitúa los errores, da formato y ejecuta lo compilado. Si también está el de referencia en Rust
-// (`target/rau_web.wasm`, de `herramientas/compilador-wasm.sh`), comprueba que los dos dan lo mismo: los mismos
-// módulos byte a byte y los mismos errores.
+// `herramientas/compilador-rau.sh`) a través de `runtime/js/compilador.mjs`: compila proyectos de varios
+// archivos, sitúa los errores, da formato y ejecuta lo compilado.
 //
-// Uso: node herramientas/probar-compilador-web.mjs [rau_compilador.wasm] [rau_web.wasm]
+// Uso: node herramientas/probar-compilador-web.mjs [rau_compilador.wasm]
 import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { crearCompilador, situar } from '../crates/rau_wasm/js/compilador.mjs';
-import { cargar } from '../crates/rau_wasm/js/rau.mjs';
+import { crearCompilador, situar } from '../runtime/js/compilador.mjs';
+import { cargar } from '../runtime/js/rau.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const rutaRau = process.argv[2] ?? join(raiz, 'target/rau_compilador.wasm');
-const rutaRust = process.argv[3] ?? join(raiz, 'target/rau_web.wasm');
 if (!existsSync(rutaRau)) {
   console.error(`no está ${rutaRau}: hazlo con herramientas/compilador-rau.sh`);
   process.exit(2);
 }
 const enRau = await crearCompilador(await readFile(rutaRau));
-let enRust = existsSync(rutaRust) ? await crearCompilador(await readFile(rutaRust)) : null;
-// Un `rau_web.wasm` de antes de cambiar el runtime o el compilador no sirve para comparar: se avisa y se sigue sin él.
 const iguales = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-let aviso = '';
-if (enRust && !iguales(enRau.runtime, enRust.runtime)) {
-  enRust = null;
-  aviso = ` (${rutaRust} lleva otro runtime: no se compara con él; rehazlo con herramientas/compilador-wasm.sh)`;
-}
 
 let pruebas = 0;
 const fallos = [];
@@ -35,16 +25,7 @@ const comprobar = (nombre, condicion, detalle = '') => {
   pruebas++;
   if (!condicion) fallos.push(`${nombre}${detalle ? `: ${detalle}` : ''}`);
 };
-/** Compila con el compilador en Rau y, si está el de Rust, comprueba que da lo mismo. */
-const compilar = (nombre, archivos) => {
-  const r = enRau.compilar(archivos);
-  if (enRust) {
-    const s = enRust.compilar(archivos);
-    comprobar(`${nombre}: mismos errores y archivos que el de Rust`, JSON.stringify({ ...r, modulo: null }, Object.keys(r.errores[0] ?? {}).concat(['ok', 'errores', 'archivos', 'clave', 'base']).sort()) === JSON.stringify({ ...s, modulo: null }, Object.keys(r.errores[0] ?? {}).concat(['ok', 'errores', 'archivos', 'clave', 'base']).sort()), `\n  Rau:  ${JSON.stringify({ ...r, modulo: null })}\n  Rust: ${JSON.stringify({ ...s, modulo: null })}`);
-    comprobar(`${nombre}: mismo módulo que el de Rust`, (r.modulo === null) === (s.modulo === null) && (r.modulo === null || iguales(r.modulo, s.modulo)));
-  }
-  return r;
-};
+const compilar = (nombre, archivos) => enRau.compilar(archivos);
 
 comprobar('el runtime es un módulo de WebAssembly', WebAssembly.validate(enRau.runtime));
 
@@ -101,6 +82,19 @@ comprobar('un módulo que no está', falta.errores[0]?.mensaje === 'no se encont
 
 // Las pistas: cada error común explica qué hacer, con las mismas palabras en los dos compiladores.
 const PISTAS = [
+  ['func f():\n    mientras verdadero:\n        romper\n    sino:\n        pasar\n', null, '`sino` va justo después del bloque de un `si`, con su misma sangría (es una palabra reservada: no sirve como nombre)'],
+  ['func f():\n    caso 1:\n        pasar\n', null, '`caso` va dentro de un `segun` (es una palabra reservada: no sirve como nombre)'],
+  ['func f():\n    imprimir("ab" * 3)\n', 'no se puede usar `*` entre texto y entero', 'para repetir un texto usa `repetir(texto, veces)`'],
+  ['func f():\n    l = [1, 2]\n    quitar(l, 0)\n', '`quitar` necesita un diccionario como primer argumento', 'para quitar un elemento de una lista: `sacar(lista, indice)`'],
+  ['func f():\n    l = [1, 2]\n    imprimir(sacar(l, "a"))\n', 'el índice de una lista debe ser entero', null],
+  ['func f():\n    l = [1, 2, 3]\n    imprimir(l[1:2])\n', null, 'Rau no tiene rebanadas `[a:b]`: usa `sublista(lista, a, b)` o, con un texto, `subtexto(texto, a, b)`'],
+  ['func f():\n    imprimir(1 en [1] == verdadero)\n', null, 'usa paréntesis: `(a en b) == c`'],
+  ['func f():\n    paralelo para k, v en rango(3):\n        pasar\n', null, 'un bucle `paralelo para` recorre con una sola variable: `paralelo para i en rango(n):`'],
+  ['func f():\n    para i, x en [1, 2]:\n        pasar\n', null, 'con una lista: `para i en rango(largo(lista)):` y dentro `lista[i]`'],
+  ['func f():\n    si verdadero\n        imprimir(1)\n', null, 'falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`'],
+  ['func f():\n    t = "hola"\n    t[0] = "H"\n', 'las letras de un texto no se pueden cambiar', 'crea un texto nuevo, por ejemplo con `reemplazar(texto, viejo, nuevo)` o uniendo trozos de `subtexto`'],
+  ['func f():\n    para c en 5:\n        imprimir(c)\n', '`para` solo funciona con `rango(...)`, una lista, un texto o un diccionario', 'ejemplos: `para i en rango(10):` o `para x en numeros:`'],
+  ['func f():\n    imprimir(letra("hola"))\n', 'la función `letra` no existe', '¿quisiste decir `letras`?'],
   ['func f():\n    imprimr("hola")\n', 'la función `imprimr` no existe', '¿quisiste decir `imprimir`?'],
   ['func f():\n    contador = 5\n    imprimir(contdor)\n', 'la variable `contdor` no está definida', '¿quisiste decir `contador`?'],
   ['func sumar(a: entero) -> entero:\n    devolver a\nfunc f():\n    imprimir(sumr(1))\n', 'la función `sumr` no existe', '¿quisiste decir `sumar`?'],
@@ -115,8 +109,17 @@ const PISTAS = [
   ['func f(x: entero) {\n    pasar\n}\n', null, 'en Rau los bloques empiezan con `:` y sangría, sin llaves'],
   ['func f():\n    x = 5;\n', 'carácter inesperado `;`', 'en Rau las líneas no terminan en `;`: quítalo'],
   ['func f():\n    imprimir("hola"\n', null, 'revisa que cada `(` tenga su `)`'],
-  ['func g(a: entero):\n    pasar\nfunc f():\n    g(1, 2)\n', '`g` espera 1 argumento, pero recibe 2', null],
-  ['func g(a: entero, b: entero):\n    pasar\nfunc f():\n    g(1)\n', '`g` espera 2 argumentos, pero recibe 1', null],
+  ['func f():\n    l = [1]\n    l.append(2)\n', null, 'en Rau se escribe `agregar(valor, ...)` en vez de `valor.append`'],
+  ['func f():\n    l = [1]\n    imprimir(l.length)\n', null, 'en Rau se escribe `largo(valor)` en vez de `valor.length`'],
+  ['func f(x: entero):\n    si x > 1 && x < 3:\n        pasar\n', 'carácter inesperado `&`', 'en Rau, `&&` se escribe `y`'],
+  ['func f(x: entero):\n    si !(x > 1):\n        pasar\n', 'carácter inesperado `!`', 'en Rau, `!` se escribe `no` (y «distinto de» es `!=`)'],
+  ['func f():\n    x = 5\n    x++\n', null, 'para sumar 1 a una variable se escribe `x += 1`'],
+  ['func f():\n    x = 5\n    x--\n', null, 'para restar 1 a una variable se escribe `x -= 1`'],
+  ['func f():\n    x = None\n', null, 'Rau no tiene un valor nulo: una variable siempre tiene un valor de su tipo'],
+  ['func f():\n    n: entero = 2.5\n', 'tipos incompatibles', '`n` se declaró como entero; para quitarle los decimales usa `entero(...)`, o `redondear(...)` para redondearlo'],
+  ['func f():\n    n: entero = "4"\n', 'tipos incompatibles', '`n` se declaró como entero; para convertir el texto en número usa `entero(...)`'],
+  ['func g(a: entero):\n    pasar\nfunc f():\n    g(1, 2)\n', '`g` espera 1 argumento, pero recibe 2', 'se llama así: `g(entero)`'],
+  ['func g(a: entero, b: entero):\n    pasar\nfunc f():\n    g(1)\n', '`g` espera 2 argumentos, pero recibe 1', 'se llama así: `g(entero, entero)`'],
 ];
 for (const [codigo, mensaje, nota] of PISTAS) {
   const e = compilar(`pista «${nota ?? mensaje}»`, [['a.rau', codigo]]).errores[0];
@@ -131,10 +134,6 @@ comprobar('después de los errores compila igual', otraVez.ok && iguales(otraVez
 // Dar formato.
 for (const [nombre, codigo] of [['desordenado', 'func  f( a:entero,b:entero )->entero:\n    devolver a+b\n\n\n\n\nx=f(1,2)\n'], ['con un error', 'func f(:\n'], ['vacío', '']]) {
   const f = enRau.formatear(codigo);
-  if (enRust) {
-    const g = enRust.formatear(codigo);
-    comprobar(`formato de un texto ${nombre}: igual que el de Rust`, f.ok === g.ok && f.texto === g.texto, `\n  Rau:  ${JSON.stringify(f)}\n  Rust: ${JSON.stringify(g)}`);
-  }
   comprobar(`formato de un texto ${nombre}`, f.ok === (nombre !== 'con un error') && (f.ok || f.texto !== ''), JSON.stringify(f));
 }
 
@@ -162,4 +161,4 @@ if (fallos.length > 0) {
   console.error(`${fallos.length} de ${pruebas} comprobaciones fallaron`);
   process.exit(1);
 }
-console.log(`✔ ${pruebas} comprobaciones${enRust ? ', iguales que el compilador en Rust' : aviso || ' (sin el compilador en Rust para comparar)'}; el compilador (${modulos.length} módulos) en ${Math.round(tardo)} ms`);
+console.log(`✔ ${pruebas} comprobaciones; el compilador (${modulos.length} módulos) en ${Math.round(tardo)} ms`);

@@ -2,6 +2,8 @@
 
 Plan para llegar a la versión 1.0. Cada fase termina con un hito comprobable.
 
+Las casillas de las primeras fases hablan del JIT (Cranelift), del «motor de referencia» y de comparaciones «con el de Rust»: son la historia de la primera implementación, escrita en Rust. Se retiró en la fase 9; hoy todo el lenguaje está escrito en Rau.
+
 ## ✅ Fase 0 — Diseño
 
 - [x] Palabras clave en español y sintaxis por sangría, como Python
@@ -33,7 +35,7 @@ Plan para llegar a la versión 1.0. Cada fase termina con un hito comprobable.
 - [x] JIT del programa completo, con comprobación de desbordamiento, división entre cero y recursión
 - [x] Textos con conteo de referencias en el código nativo, concatenación en el sitio y pruebas sin fugas
 - [x] Hito: benchmark publicado contra Python (de 4× a 29× más rápido) y contra C
-- [x] `rau compilar archivo.rau` genera un ejecutable independiente (copia de `rau` con el programa incrustado; sigue usando el JIT al arrancar, alrededor de 1 ms en programas pequeños; ver [`docs/AOT.md`](docs/AOT.md))
+- [x] `rau compilar archivo.rau` genera un ejecutable independiente (copia de `rau` con el programa incrustado; sigue usando el JIT al arrancar, alrededor de 1 ms en programas pequeños)
 - [x] Ubicación (línea y columna) en los errores de ejecución, con el código subrayado como en los de compilación
 
 ## ✅ Fase 4 — Lenguaje real
@@ -49,11 +51,11 @@ Hecha, incluidos los detalles que quedaban (ver «Pendiente de la fase 4», ya c
 - [x] Listas de listas (`lista[lista[entero]]`)
 - [x] Diccionarios (`diccionario[texto, entero]`, `{}`, `claves`, `valores`, `tiene`, `quitar`)
 - [x] Aleatorios (`aleatorio`, `aleatorio_entre`, `semilla`) y tiempo (`ahora`, `esperar`)
-- [x] Red mínima (`tcp_*`, `entorno`) y una web servida por un programa en Rau (`sitio_mixden/`)
+- [x] Red mínima (`tcp_*`, `entorno`) y una web servida por un programa en Rau (`ejemplos/servidor/`)
 - [x] Cliente HTTP(S) (`http_obtener`, con TLS por rustls; el TLS real no se ha probado de extremo a extremo), archivos binarios (`tcp_enviar_archivo`), fechas con calendario (`crear_fecha`, `formatear_fecha`, en UTC)
 - [x] Compresión gzip al enviar archivos (`tcp_enviar_archivo_gzip`)
 - [x] Cliente HTTP con `POST`, `PUT`, `PATCH`, `DELETE` y cabeceras (`http_pedir`)
-- [x] `http_obtener` y `http_pedir` en los ejecutables sin Rust de Linux (con el `curl` del sistema; un TLS escrito en Rau queda para más adelante)
+- [x] `http_obtener` y `http_pedir` en los ejecutables de Linux (con el `curl` del sistema; un TLS escrito en Rau queda para más adelante)
 - [x] Fechas con desfase horario fijo (`formatear_fecha_en`, `%z`)
 - [x] Varias conexiones a la vez en los servidores sin hilos (`tcp_esperar`: acepta, lee y envía sin bloquearse, con una cola de envío de hasta 4 MiB por conexión y cierre diferido; un cliente lento no frena a los demás). Los hilos se descartaron porque el recuento de referencias no es atómico y las tablas de la red son `thread_local`
 - [x] Constantes globales (`const`)
@@ -61,9 +63,9 @@ Hecha, incluidos los detalles que quedaban (ver «Pendiente de la fase 4», ya c
 
 ## ✅ Fase 5 — Velocidad máxima
 
-- [x] Estudio del backend LLVM ([`docs/LLVM.md`](docs/LLVM.md)): no compensa por ahora; de él salió la división rápida de 32 bits en el JIT (`primos` ×3,7)
-- [x] `agregar` en línea cuando la lista tiene sitio y `//`/`%` sin comprobaciones con divisor constante (`criba` de 107 a 86 ms, al nivel de C); `pi` y `fib` estudiados (ver `docs/LLVM.md`)
-- [x] Análisis de rangos estudiado y descartado: quitar **todas** las comprobaciones de desbordamiento e índice gana menos del 2 % salvo en `pi` (11 %, y ahí un análisis correcto no podría quitarlas); ver `docs/LLVM.md`
+- [x] Estudio del backend LLVM: no compensa por ahora; de él salió la división rápida de 32 bits en el JIT (`primos` ×3,7)
+- [x] `agregar` en línea cuando la lista tiene sitio y `//`/`%` sin comprobaciones con divisor constante (`criba` de 107 a 86 ms, al nivel de C); `pi` y `fib` estudiados
+- [x] Análisis de rangos estudiado y descartado: quitar **todas** las comprobaciones de desbordamiento e índice gana menos del 2 % salvo en `pi` (11 %, y ahí un análisis correcto no podría quitarlas)
 - [x] Optimizaciones propias sobre la HIR: plegado de constantes y eliminación de código muerto (`rau_semantica/src/optimizar.rs`; no pliega lo que puede fallar)
 - [x] *Inlining* de funciones pequeñas (un único `devolver` de una expresión corta, sin llamadas, y argumentos que sean variables o literales; `bench/inline.rau` va 1,7× más rápido)
 - [x] Compilación incremental con `salsa`: **descartada por ahora**. Comprobar un programa tarda entre 0,04 y 0,15 ms (`rau --tiempo`, programas de `bench/`; generar el código máquina, que `salsa` no evitaría, entre 0,4 y 1,2 ms), así que no hay nada que ahorrar; `salsa` añadiría una dependencia y mucha complejidad. Se retomará si los programas llegan a miles de líneas o si el servidor de lenguaje (que ya re-analiza todo en cada edición, sin que se note) lo necesita
@@ -79,7 +81,7 @@ Hecha; sin probar en real: el cliente de VS Code, la publicación de la web en G
 - [x] Gramática de tree-sitter (`editores/tree-sitter-rau`: escáner de sangría, resaltado y pruebas; falta publicarla)
 - [x] Formateador `rau formato` (sangría, espacios, comas, comentarios y líneas en blanco; no reescribe operadores)
 - [x] Gestor de paquetes mínimo: `rau.toml` con dependencias por ruta o git y `rau instalar` (crate `rau_paquetes`; sin registro central ni versiones); también en la orden escrita en Rau (`compilador/paquetes.rau`)
-- [x] Web y documentación: sitio estático generado desde los documentos (`web/construir.py`, tema claro/oscuro, enlaces comprobados) y flujo de GitHub Pages (`.github/workflows/web.yml`; sin ejecutar de verdad ni activar Pages)
+- [x] Web y documentación: sitio estático generado desde los documentos (`web/construir.rau`, tema claro/oscuro, enlaces comprobados) y flujo de GitHub Pages (`.github/workflows/web.yml`; sin ejecutar de verdad ni activar Pages)
 
 ## ✅ Pendiente de la fase 4
 
@@ -88,7 +90,7 @@ Hecha; sin probar en real: el cliente de VS Code, la publicación de la web en G
 - [x] Constructores propios en las estructuras (método `crear`, como `__init__`)
 - [x] Listas de enumeraciones (`lista[Color]`, también como valores de diccionario y campos)
 - [x] Enumeraciones con datos (`circulo(radio: decimal)`, `caso Forma.circulo(r):`, `==`, listas, campos y diccionarios)
-- [x] Ejecutable nativo puro (AOT) con `cranelift-object`: **estudiado y descartado por ahora** ([`docs/AOT.md`](docs/AOT.md)). Ahorraría alrededor de 1 ms al arrancar un programa pequeño, a cambio de exigir un enlazador en el ordenador de cada usuario; si llegan programas de miles de líneas, antes se probará compilar cada función la primera vez que se llama. `rau --tiempo` separa ahora comprobar, generar código y ejecutar
+- [x] Ejecutable nativo puro (AOT) con `cranelift-object`: **estudiado y descartado por ahora**. Ahorraría alrededor de 1 ms al arrancar un programa pequeño, a cambio de exigir un enlazador en el ordenador de cada usuario; si llegan programas de miles de líneas, antes se probará compilar cada función la primera vez que se llama. `rau --tiempo` separa ahora comprobar, generar código y ejecutar
 
 ## ✅ Fase 5b — Más velocidad para juegos
 
@@ -96,7 +98,7 @@ Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/b
 
 - [x] Leer un campo sin contar referencias cuando nada puede cambiarlo mientras se usa (`Expr::sin_efectos`, en el JIT y en WebAssembly): la bandada va 4,3 veces más rápido con el JIT y 4,7 en WebAssembly
 - [x] Cuentas de referencias en línea en el código generado (JIT y WebAssembly); solo se llama al runtime para liberar: `bench/objetos.rau` (nuevo: recorrer una lista de objetos con textos) va el doble de rápido
-- [x] Runtime ligero para la web (`herramientas/runtime-web.sh`: 96 KB en vez de 226 KB, mismo resultado), módulos fusionados con el runtime en mixden.net
+- [x] Runtime ligero para la web (96 KB en vez de 226 KB, mismo resultado; era del runtime de Rust y se retiró con él), módulos fusionados con el runtime en mixden.net
 - [x] Enteros a texto sin pasar por `fmt` (`soporte::escribir_entero`)
 - [x] Puente de Falcon: tablas por nombre, convertidores preparados y lo ya compilado reutilizado al volver a jugar (shooter con 300 drones de 0,56 a 0,25 ms por fotograma; volver a jugar sin cambios, de 50–80 ms a 2–6 ms)
 - [x] Estudiado y descartado: mimalloc como reserva de memoria del ejecutable (`criba` un 18 % más rápida, pero cada programa tarda 1 ms más en arrancar y añade una dependencia en C)
@@ -114,13 +116,13 @@ Medido con juegos de Falcon Engine (`docs/JUEGOS.md`, sección 6) y con `bench/b
 - [ ] Reutilizar en el sitio el bloque de un objeto que se suelta con la cuenta a 1 cuando justo después se crea otro del mismo tamaño (Perceus de Koka)
 - [ ] Reserva por páginas, con las listas de libres de cada página (como mimalloc): mejor localidad y montones por hilo; base de los hilos de verdad
 - [ ] Conteo sesgado para varios hilos (biased reference counting, como CPython sin GIL): el hilo dueño cuenta sin instrucciones atómicas
-- [x] Los errores de ejecución de los ejecutables sin Rust dicen dónde ocurrieron (archivo, línea, columna y el código), con una tabla de líneas dentro del ejecutable
+- [x] Los errores de ejecución de los ejecutables dicen dónde ocurrieron (archivo, línea, columna y el código), con una tabla de líneas dentro del ejecutable
 - [x] Recolector de ciclos, solo para los datos que pueden formarlos (como ORC de Nim, con el algoritmo de CPython): un registro de las listas, diccionarios y objetos que guardan otros, y borrado de prueba cada cierto número de objetos nuevos, con `liberar_ciclos()` y al terminar. En el JIT, en WebAssembly y en los ejecutables
 - [ ] Arenas por fotograma: objetos sin contador que se liberan juntos al acabar el fotograma
 
 ## 🟡 Fase 9 — Rau escrito en Rau
 
-El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), comprobado contra el de Rust en cada paso.
+El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), comprobado contra el de Rust en cada paso hasta sustituirlo. Las casillas de abajo que comparan «con el de Rust» cuentan cómo se hizo; aquel compilador y sus herramientas de comparación ya no están en el repositorio.
 
 - [x] Bytes, caracteres y archivos binarios en el lenguaje
 - [x] Analizador léxico y sintáctico en Rau: mismos tokens, mismo árbol y mismos errores que el de Rust
@@ -132,15 +134,29 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] El compilador compilado por sí mismo se ejecuta (Node, con el runtime de consola, que da archivos y entrada) y se vuelve a compilar igual, byte a byte
 - [x] `paralelo para` en el compilador en Rau
 - [x] Las clases de los juegos (`externa`, `clase`) en el compilador en Rau: mismos módulos que el de Rust
-- [x] El compilador en Rau para JavaScript (`compilador/web.rau`): carga un proyecto de varios archivos sin programa principal y da los errores situados, con la misma interfaz que `rau_web` (`compilador.mjs` acepta cualquiera de los dos) y los mismos módulos byte a byte; probado en Node y en Chromium
-- [x] Pruebas diferenciales al azar: programas estropeados contra los dos compiladores (`herramientas/comparar-compiladores.mjs`) y contra los dos runtimes (`herramientas/comparar-ejecuciones.mjs`), y programas generados que ejercitan la biblioteca con valores límite, también del JIT contra el código máquina propio (`herramientas/comparar-biblioteca.mjs`)
-- [ ] Cambiar Falcon al compilador en Rau (`herramientas/copiar-a-falcon.sh ruta --en-rau`) y probarlo dentro del editor
+- [x] El compilador en Rau para JavaScript (`compilador/web.rau`): carga un proyecto de varios archivos sin programa principal y da los errores situados, con la misma interfaz que tenía `rau_web` (el de Rust compilado a WebAssembly) y los mismos módulos byte a byte; probado en Node y en Chromium
+- [x] Pruebas diferenciales al azar: programas estropeados contra los dos compiladores y contra los dos runtimes, y programas generados que ejercitan la biblioteca con valores límite, también del JIT contra el código máquina propio (herramientas retiradas con el compilador en Rust)
+- [ ] Cambiar Falcon al compilador en Rau (`herramientas/copiar-a-falcon.sh ruta`) y probarlo dentro del editor
 - [x] El «núcleo»: Rau de bajo nivel (memoria, bits) para escribir el runtime, y su compilador (`compilador/nucleo.rau`)
 - [x] Runtime en Rau (`runtime/`): memoria, textos, listas, objetos, diccionarios, decimales, `imprimir`, archivos y casi toda la biblioteca. Sustituye al de Rust sin cambiar los programas ni el cargador; mismo resultado en los programas del repositorio y en sus pruebas, y el compilador compilado por sí mismo corre sobre él
 - [x] Todo lo que tenía el runtime de Rust: también la potencia de decimales, Unicode (letras, mayúsculas y minúsculas), fechas y red
-- [x] El runtime en Rau es el que va con los programas (`rau wasm`, el cargador, lo que se copia a Falcon); el de Rust queda como referencia de las pruebas
+- [x] El runtime en Rau es el que va con los programas (`rau wasm`, el cargador, lo que se copia a Falcon)
 - [x] Probar el runtime en Rau en el navegador: `node herramientas/probar-navegador.mjs` ejecuta los programas del repositorio en Chromium (en un Worker) y compara lo que escriben
-- [ ] Probar el runtime en Rau dentro de Falcon, y retirar el de Rust (también del JIT)
+- [x] Retirar el compilador, el runtime y el JIT de Rust: se borraron `crates/` y `Cargo.toml`. Todo se construye con `sh herramientas/construir.sh` a partir de una `rau` ya compilada (la de `semilla/`), hasta el punto fijo
+- [x] Las pruebas, en Rau: `pruebas/probar.rau` (489 casos y 608 diagnósticos), `pruebas/red.rau`, `pruebas/orden.rau`, `pruebas/lsp.rau` y `pruebas/documentacion.rau`; y el generador de la web (`web/construir.rau`)
+- [x] Pruebas propias: `fallar(mensaje)` y `afirmar(condición, mensaje)` paran el programa con un error tuyo, y `rau probar archivo.rau` ejecuta cada `func prueba_…()` y dice cuáles pasan
+- [x] `rango(n)` fuera de un `para` da la lista de sus enteros, y `rango(desde, hasta, paso)` va de paso en paso (también hacia abajo)
+- [x] `para letra en texto:` recorre las letras de un texto
+- [x] `texto[i]` lee la letra de una posición
+- [x] `redondear(x, decimales)` da un decimal con esas cifras detrás del punto
+- [x] `posicion(lista, valor)`: dónde está un valor en una lista
+- [x] `unir` junta también listas de números y booleanos
+- [x] `lista * veces` repite una lista: `[0] * 5`
+- [x] `obtener(diccionario, clave, por_defecto)`
+- [ ] Probar el runtime en Rau dentro de Falcon
+- [x] Recuperadas las pruebas de las clases de juego con un motor de juguete (`herramientas/probar-juegos.mjs`, sobre el compilador para JavaScript)
+- [x] Recuperadas las pruebas de las llamadas a DLL de Windows (`pruebas/windows/`, con `herramientas/probar-windows.sh`: la CI las ejecuta en Windows)
+- [ ] Un generador en Rau de las tablas de Unicode (`runtime/unicode_tablas.rau` salió de la biblioteca de Rust)
 - [x] Foto de la memoria en el cargador (`foto`, `rau.foto()`, `rau.restaurar()`): guardar y cargar el estado entero de un juego, y arrancar de un nivel ya construido
 - [x] Fotos más pequeñas: sin los ceros y, con el runtime en Rau, sin la memoria libre
 - [ ] Comprimir las fotos y elegir el modo de memoria de cada juego desde Falcon
@@ -188,7 +204,8 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
 - [x] Borrador de la especificación ([`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md)): gramática, tipos, semántica y errores según la implementación
 - [x] Borrador de especificación estable (§10: qué queda congelado para la 1.0, qué es experimental y la política de versiones) y prueba que comprueba que cada integrada y cada palabra reservada están documentadas
 - [x] Especificación 1.0 definitiva: los puntos de §10.4 están cerrados y una función propia con nombre de integrada es un aviso, no un error (§10.3)
-- [x] Flujo de release para binarios de Windows, macOS y Linux (`.github/workflows/release.yml`; se activa al subir una etiqueta `v*`)
+- [x] Flujo de release para binarios de Linux y Windows x86-64 (`.github/workflows/release.yml`; se activa al subir una etiqueta `v*`), construidos con Rau desde Linux
+- [ ] Binarios para macOS (los daba la implementación en Rust; el backend propio aún no escribe ejecutables de macOS) y ARM64 probado
 - [ ] Vídeo de presentación del proceso
 
 ## ✅ Fase 8 — Juegos: Rau en Falcon Engine

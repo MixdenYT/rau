@@ -1,4 +1,4 @@
-# El servidor de lenguaje (LSP) de Rau, escrito en Rau: lo mismo que `crates/rau_lsp` (el de Rust). Publica los
+# El servidor de lenguaje (LSP) de Rau, escrito en Rau. Publica los
 # errores de compilación mientras se escribe, da formato al documento, sugiere nombres y salta a la definición.
 # Habla por la entrada y la salida estándar (`rau lsp`), con mensajes JSON-RPC precedidos de su `Content-Length`.
 #

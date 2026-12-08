@@ -122,7 +122,7 @@ func rau_estructura_soltar(obj: entero):
     liberar_objeto(obj)
 
 func rau_error_sin_valor(ctx: entero):
-    fallar(ctx, dato("esta variable todavía no tiene valor: asígnale un objeto antes de usarla"))
+    error_fijo(ctx, dato("esta variable todavía no tiene valor: asígnale un objeto antes de usarla"))
 
 # ---------- Como texto ----------
 
