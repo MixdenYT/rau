@@ -1072,6 +1072,17 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
     nota = ""
     si op == OP_SUMA y (ta == T_TEXTO o tb == T_TEXTO):
         nota = "inserta el valor dentro del texto, por ejemplo: `\"edad: {{edad}}\"`"
+        # El texto no está escrito tal cual (una variable, `leer()`...) y lo otro es un número: quizá es una cuenta.
+        t_texto = a
+        otro = tb
+        si tb == T_TEXTO:
+            t_texto = b
+            otro = ta
+        si es_numero(otro) y c.h.tipo[t_texto] != H.h_texto:
+            conv = "entero"
+            si otro == T_DECIMAL:
+                conv = "decimal"
+            nota = "si el texto guarda un número (por ejemplo, viene de `leer()`), conviértelo antes de sumar: `{conv}(...)`; para unirlo a un texto, insértalo: `\"edad: {{edad}}\"`"
     sino si op == OP_MULT y ((ta == T_TEXTO y tb == T_ENTERO) o (ta == T_ENTERO y tb == T_TEXTO)):
         nota = "para repetir un texto usa `repetir(texto, veces)`"
     sino si op == OP_MODULO y ta == T_TEXTO:

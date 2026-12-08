@@ -10360,3 +10360,28 @@ error: tipos incompatibles
   |     ^^^^^^^^^^^^^ se esperaba lista[entero], pero esto es nada
   = ayuda: `agregar` no devuelve nada: llámala en su propia línea, sin guardar su resultado
 1 error encontrado
+=== caso 623
+n = leer()
+imprimir(n + 1)
+imprimir(2.5 + leer())
+imprimir("total: " + 3)
+=== diagnostico
+error: no se puede usar `+` entre texto y entero
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(n + 1)
+  |          ^^^^^ tipos incompatibles
+  = ayuda: si el texto guarda un número (por ejemplo, viene de `leer()`), conviértelo antes de sumar: `entero(...)`; para unirlo a un texto, insértalo: `"edad: {edad}"`
+error: no se puede usar `+` entre decimal y texto
+  --> target/pruebas_casos/caso.rau:3:10
+  |
+3 | imprimir(2.5 + leer())
+  |          ^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: si el texto guarda un número (por ejemplo, viene de `leer()`), conviértelo antes de sumar: `decimal(...)`; para unirlo a un texto, insértalo: `"edad: {edad}"`
+error: no se puede usar `+` entre texto y entero
+  --> target/pruebas_casos/caso.rau:4:10
+  |
+4 | imprimir("total: " + 3)
+  |          ^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: inserta el valor dentro del texto, por ejemplo: `"edad: {edad}"`
+3 errores encontrados
