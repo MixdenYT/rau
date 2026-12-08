@@ -584,6 +584,10 @@ func c_argumentos(c: Comprobador, nombre: texto, args: entero, params: lista[ent
 # Integradas que ni cambian una variable ni cortan el programa: con solo ellas en un bucle, su condición no cambia.
 const LLAMADAS_QUIETAS = "imprimir texto entero decimal largo"
 
+# Integradas que solo devuelven un valor, sin cambiar nada de lo que reciben: llamarlas sin usar lo que devuelven
+# no hace nada.
+const LLAMADAS_SOLO_CALCULAN = "texto entero decimal largo mayusculas minusculas recortar reemplazar absoluto maximo minimo redondear raiz dividir unir contiene empieza_con termina_con repetir potencia piso techo buscar"
+
 # Los nombres de las variables de una condición hecha solo de variables, literales y operaciones entre ellos.
 # Devuelve falso si hay algo más (una llamada, un campo, un índice): entonces no se puede saber si cambia.
 func variables_de(ar: Arbol, e: entero, nombres: lista[texto]) -> booleano:
@@ -2458,6 +2462,22 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 si tx == Nodo.n_binaria y ar.a[ex] == OP_IGUAL y ar.tipo[ar.b[ex]] == Nodo.n_var:
                     nota_suelta = "`==` compara; para guardar un valor se usa un solo `=`: `{texto_de_nodo(ar, ar.b[ex])} = ...`"
                 agregar(c.avisos, Diagnostico(verdadero, "este valor se calcula y no se usa", ar.ini[ex], ar.fin[ex], "no se guarda ni se imprime", nota_suelta))
+            # Una integrada que solo calcula, llamada en su propia línea: su resultado se pierde. Quien lo escribe suele
+            # creer que cambia lo que se le pasa (`mayusculas(nombre)`).
+            si tx == Nodo.n_llamada y largo(c.errores) == errores_antes:
+                llamada = texto_de_nodo(ar, ar.a[ex])
+                # (Las que pone el compilador por una interpolación no llevan el nombre escrito ahí.)
+                escrita = ar.ini[ar.a[ex]] == ar.ini[ex] y ar.fin[ar.a[ex]] - ar.ini[ar.a[ex]] == largo(llamada)
+                si escrita y contiene(dividir(LLAMADAS_SOLO_CALCULAN, " "), llamada) y no tiene(c.propias, llamada):
+                    nota_llamada = "guarda lo que devuelve (`resultado = {llamada}(...)`) o imprímelo"
+                    args = ar.b[ex]
+                    si ar.listas[args] >= 1 y ar.tipo[ar.listas[args + 1]] == Nodo.n_var:
+                        primero = texto_de_nodo(ar, ar.listas[args + 1])
+                        resto_args = ""
+                        si ar.listas[args] > 1:
+                            resto_args = ", ..."
+                        nota_llamada = "`{llamada}` no cambia `{primero}`: devuelve un valor nuevo. Para quedarse con él: `{primero} = {llamada}({primero}{resto_args})`, o guárdalo en otra variable"
+                    agregar(c.avisos, Diagnostico(verdadero, "el resultado de `{llamada}` no se usa", ar.ini[ex], ar.fin[ex], "no se guarda ni se imprime", nota_llamada))
             devolver hn(c.h, H.h_expr, hx, 0, 0, 0)
         caso Nodo.n_asignar:
             devolver c_asignar(c, s, amb)

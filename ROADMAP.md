@@ -199,6 +199,7 @@ El compilador en el propio lenguaje ([`compilador/`](compilador/README.md)), com
   - [x] Quedarse sin memoria lo dice («se acabó la memoria…») y acaba con el código 1, en vez de morir sin escribir nada; y `agregar(lista, ...)` suelto dentro de `para x en lista` avisa al compilar («esta lista crece mientras se recorre»)
   - [x] Una variable de una función a la que se da un valor que luego nadie lee se avisa («la variable `b` no se usa»): suele ser un resto de otra versión o un nombre mal escrito más abajo
   - [x] `para x en lista:` cuyo cuerpo acaba dando otro valor a `x` avisa («cambiar `x` no cambia `lista`») y enseña cómo cambiar el elemento por su posición
+  - [x] Una integrada que solo calcula (`mayusculas(t)`, `reemplazar(...)`, `raiz(...)`…) llamada en su propia línea avisa («el resultado de `mayusculas` no se usa») y explica que no cambia la variable que recibe
   - [x] `largo(texto)` en el nativo: el camino lento se aparta detrás de la función y el texto se lee desde su registro (`memoria/campos`: de 85,5 a 79,5 millones de instrucciones; de 1,10× a 0,88× Rust)
   - [x] `probar-todo.sh` comprueba que la `rau` de partida entiende el compilador (lo que hace el CI al construir desde cero)
   - [x] Listas compactas: las de booleanos, un byte por elemento, en los dos generadores, los dos runtimes, el JIT y el código máquina (`criba`: de 40 MB a 5 MB, 140 → 116 ms en Windows; Rust, 106). Además, las tablas de Unicode del runtime en Rau, regeneradas con el Rust de ahora (las de su biblioteca estándar cambiaron)
