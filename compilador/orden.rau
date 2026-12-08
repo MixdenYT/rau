@@ -49,7 +49,7 @@ func mostrar_ayuda():
     imprimir("    rau lsp                                  Servidor de lenguaje (errores en vivo, formato, completar e ir")
     imprimir("                                             a la definición) para editores")
     imprimir("    rau version                              Muestra la versión")
-    imprimir("    rau ayuda                                Muestra esta ayuda")
+    imprimir("    rau ayuda [orden]                        Muestra esta ayuda, o explica una orden")
     imprimir("")
     imprimir("OPCIONES:")
     imprimir("    --tiempo                                 Al ejecutar, muestra cuánto tardó en compilar y en ejecutarse")
@@ -170,6 +170,10 @@ func motivo_de_mal_uso(orden: texto, args: lista[texto]) -> texto:
             devolver "`rau {orden}` no tiene la opción `{a}`"
     si uso_de(orden) == "rau {orden}":
         devolver "`rau {orden}` se escribe sola, sin nada detrás"
+    si orden == "probar" y largo(args) > 3:
+        devolver "`rau probar` solo admite un texto: sobra `{args[3]}`"
+    si orden == "ayuda":
+        devolver "`rau ayuda` solo admite una orden: sobra `{args[2]}`"
     si largo(args) > 2 y orden != "probar" y no empieza_con(args[2], "-"):
         devolver "`rau {orden}` solo admite un archivo: sobra `{args[2]}`"
     devolver "`rau {orden}` no se usa así"
@@ -188,7 +192,31 @@ func uso_de(orden: texto) -> texto:
         devolver "rau wasm <archivo.rau> [-o carpeta]"
     si orden == "formato":
         devolver "rau formato <archivo.rau> [--comprobar | --stdout]"
+    si orden == "ayuda":
+        devolver "rau ayuda [orden]"
     devolver "rau {orden}"
+
+# Qué hace una orden, en una frase, para `rau ayuda <orden>`.
+func que_hace(orden: texto) -> texto:
+    si orden == "ejecutar":
+        devolver "Ejecuta un programa. Lo que va detrás del archivo lo recibe el programa con `argumentos_del_programa()`.\n  ejemplo: rau ejecutar hola.rau"
+    si orden == "comprobar":
+        devolver "Busca errores de sintaxis y de tipos sin ejecutar el programa.\n  ejemplo: rau comprobar hola.rau"
+    si orden == "probar":
+        devolver "Ejecuta las funciones `prueba_...()` del archivo y dice cuáles pasan. Con un texto, solo las que lo llevan en el nombre.\n  ejemplo: rau probar mates.rau suma"
+    si orden == "compilar":
+        devolver "Genera un ejecutable de código máquina. Es de Windows si la salida acaba en `.exe`; si no, del sistema en el que estás.\n  ejemplo: rau compilar hola.rau -o hola"
+    si orden == "wasm":
+        devolver "Compila a WebAssembly, para el navegador, Node o Falcon Engine.\n  ejemplo: rau wasm juego.rau -o web"
+    si orden == "formato":
+        devolver "Da formato al código. Con `--comprobar` solo avisa si hace falta; con `--stdout` lo muestra sin tocar el archivo.\n  ejemplo: rau formato hola.rau"
+    si orden == "instalar":
+        devolver "Descarga las dependencias por git que pide el `rau.toml` de esta carpeta (o de una superior)."
+    si orden == "lsp":
+        devolver "Servidor de lenguaje para editores: errores en vivo, formato, completar e ir a la definición."
+    si orden == "version":
+        devolver "Muestra la versión de rau."
+    devolver "Muestra la ayuda. Con una orden detrás, explica solo esa.\n  ejemplo: rau ayuda compilar"
 
 func comprobar_archivo(ruta: texto) -> Comprobado:
     vacio = Comprobado(falso, comprobador_nuevo(arbol_nuevo()), fuentes_nuevas())
@@ -479,7 +507,19 @@ orden = ""
 si largo(args) > 0:
     orden = args[0]
 si orden == "" o (largo(args) == 1 y (orden == "ayuda" o orden == "--help" o orden == "-h")):
+    si con_tiempo:
+        imprimir_error("error: a `rau --tiempo` le falta el programa\n  uso: rau --tiempo <archivo.rau> [argumentos]")
+        salir(2)
     mostrar_ayuda()
+sino si orden == "ayuda" y largo(args) == 2:
+    si contiene(dividir(ORDENES, " "), args[1]):
+        imprimir("uso: {uso_de(args[1])}\n\n{que_hace(args[1])}")
+    sino:
+        nota = nota_de_parecido(args[1], dividir(ORDENES, " "))
+        si nota == "":
+            nota = "las órdenes son: {reemplazar(ORDENES, " ", ", ")}"
+        imprimir_error("error: `{args[1]}` no es una orden de rau\n  nota: {nota}")
+        salir(2)
 sino si largo(args) == 1 y (orden == "version" o orden == "--version" o orden == "-V"):
     imprimir("rau {VERSION} (escrito en Rau)")
 sino si orden == "ejecutar" y largo(args) >= 2:
