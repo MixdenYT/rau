@@ -231,7 +231,7 @@ func numero(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
         x = decimal(texto_de_bytes(limpio, 0, largo(limpio)))
         # Un infinito por cero no da cero.
         si x * 0.0 != 0.0:
-            fallo_lexico(lx.err, "número demasiado grande", ini, i, "no cabe en un decimal de 64 bits", "")
+            fallo_lexico(lx.err, "número demasiado grande", ini, i, "no cabe en un decimal de 64 bits", "usa un número más pequeño")
             devolver -1
         agregar(toks.decimales, x)
         meter(toks, Tok.t_decimal, ini, i, largo(toks.decimales) - 1, 0)
@@ -241,7 +241,7 @@ func numero(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
         si cs[k] != 95:
             cifra = cs[k] - 48
             si valor > (9223372036854775807 - cifra) // 10:
-                fallo_lexico(lx.err, "número demasiado grande", ini, i, "no cabe en un entero de 64 bits", "")
+                fallo_lexico(lx.err, "número demasiado grande", ini, i, "no cabe en un entero de 64 bits", "el mayor entero es 9223372036854775807; para números más grandes usa un decimal, como `1.0e30`")
                 devolver -1
             valor = valor * 10 + cifra
     meter(toks, Tok.t_entero, ini, i, valor, 0)
@@ -266,7 +266,7 @@ func cadena(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
     primera = largo(toks.partes_expr)
     mientras verdadero:
         si i >= hasta o cs[i] == 10:
-            fallo_lexico(lx.err, "texto sin cerrar", ini, minimo(i, hasta), "falta la comilla de cierre " + texto_de_bytes([comilla], 0, 1), "")
+            fallo_lexico(lx.err, "texto sin cerrar", ini, minimo(i, hasta), "falta la comilla de cierre " + texto_de_bytes([comilla], 0, 1), "un texto empieza y acaba con la misma comilla, en la misma línea")
             devolver -1
         ch = cs[i]
         si ch == comilla:

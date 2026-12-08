@@ -63,6 +63,7 @@ error: número demasiado grande
   |
 1 | 9223372036854775808
   | ^^^^^^^^^^^^^^^^^^^ no cabe en un entero de 64 bits
+  = ayuda: el mayor entero es 9223372036854775807; para números más grandes usa un decimal, como `1.0e30`
 === caso 9
 1e999
 === diagnostico
@@ -71,6 +72,7 @@ error: número demasiado grande
   |
 1 | 1e999
   | ^^^^^ no cabe en un decimal de 64 bits
+  = ayuda: usa un número más pequeño
 === caso 10
 "{{a}}" '{{}}' "a{ x + 1 }b" "{x}{y}" "{ f("z\"}{") }!" "{ {1: 2}[1] }"
 === diagnostico
@@ -160,6 +162,7 @@ error: texto sin cerrar
   |
 1 | "abc\
   | ^^^^^ falta la comilla de cierre "
+  = ayuda: un texto empieza y acaba con la misma comilla, en la misma línea
 === caso 20 sin salto final
 "abc
 === diagnostico
@@ -168,6 +171,7 @@ error: texto sin cerrar
   |
 1 | "abc
   | ^^^^ falta la comilla de cierre "
+  = ayuda: un texto empieza y acaba con la misma comilla, en la misma línea
 === caso 21 sin salto final
 'abc
 '
@@ -177,6 +181,7 @@ error: texto sin cerrar
   |
 1 | 'abc
   | ^^^^ falta la comilla de cierre '
+  = ayuda: un texto empieza y acaba con la misma comilla, en la misma línea
 === caso 22 sin salto final
 "a\qb"
 === diagnostico
@@ -204,6 +209,7 @@ error: texto sin cerrar
   |
 1 | "{ 'a\
   |    ^^^ falta la comilla de cierre '
+  = ayuda: un texto empieza y acaba con la misma comilla, en la misma línea
 === caso 25
 si x:
         a = 1
@@ -296,6 +302,7 @@ error: texto sin cerrar
   |
 1 | x = "{a}
   |     ^^^^ falta la comilla de cierre "
+  = ayuda: un texto empieza y acaba con la misma comilla, en la misma línea
 === caso 35
     x = 1
 === diagnostico
@@ -1215,6 +1222,7 @@ error: después de `sino` no puede haber más casos
   |
 6 |     caso 2:
   |     ^^^^ `sino` debe ser lo último del `segun`
+  = ayuda: mueve el `sino:` al final del `segun`
 === caso 86
 segun x:
     y2 = 1
@@ -1224,6 +1232,7 @@ error: dentro de un `segun` solo caben `caso` y `sino`
   |
 2 |     y2 = 1
   |     ^^ aquí se esperaba `caso valor:` o `sino:`
+  = ayuda: cada rama empieza con `caso valor:`; lo que no encaja en ninguna va en `sino:`
 === caso 87
 segun x:
     sino:
@@ -1234,6 +1243,7 @@ error: un `segun` necesita al menos un `caso`
   |
 1 | segun x:
   |       ^ añade `caso valor:` debajo
+  = ayuda: por ejemplo: `caso 1:` y, debajo con más sangría, lo que se hace en ese caso
 === caso 88
 segun x:
 y2
@@ -1499,6 +1509,7 @@ error: no se pueden definir funciones dentro de bloques
   |
 2 |     func f():
   |     ^^^^ mueve esta función al nivel superior
+  = ayuda: define la función arriba, sin sangría, y llámala desde aquí
 === caso 117
 si x:
     importar a
@@ -1508,6 +1519,7 @@ error: `importar` solo puede ir en el nivel superior del archivo
   |
 2 |     importar a
   |     ^^^^^^^^ no dentro de funciones ni bloques
+  = ayuda: ponlo al principio del archivo, sin sangría
 === caso 118
 si x:
     const A = 1
@@ -1517,6 +1529,7 @@ error: `const` solo puede ir en el nivel superior del archivo
   |
 2 |     const A = 1
   |     ^^^^^ no dentro de funciones ni bloques
+  = ayuda: ponlo al principio del archivo, sin sangría
 === caso 119
 si x:
     global A = 1
@@ -1526,6 +1539,7 @@ error: `global` solo puede ir en el nivel superior del archivo
   |
 2 |     global A = 1
   |     ^^^^^^ no dentro de funciones ni bloques
+  = ayuda: ponlo al principio del archivo, sin sangría
 === caso 120
 x = 1
     y2 = 2
@@ -1618,6 +1632,7 @@ error: no se puede asignar a esta expresión
   |
 1 | 1 = 2
   | ^ aquí solo puede ir una variable, un elemento `lista[i]` o un campo `objeto.campo`
+  = ayuda: por ejemplo: `total = 5`, `lista[0] = 5` o `punto.x = 5`
 === caso 131
 f() = 2
 === diagnostico
@@ -1626,6 +1641,7 @@ error: no se puede asignar a esta expresión
   |
 1 | f() = 2
   | ^^^ aquí solo puede ir una variable, un elemento `lista[i]` o un campo `objeto.campo`
+  = ayuda: por ejemplo: `total = 5`, `lista[0] = 5` o `punto.x = 5`
 === caso 132
 a + b = 2
 === diagnostico
@@ -1634,6 +1650,7 @@ error: no se puede asignar a esta expresión
   |
 1 | a + b = 2
   | ^^^^^ aquí solo puede ir una variable, un elemento `lista[i]` o un campo `objeto.campo`
+  = ayuda: por ejemplo: `total = 5`, `lista[0] = 5` o `punto.x = 5`
 === caso 133
 a += 
 === diagnostico
@@ -1955,6 +1972,7 @@ error: texto sin cerrar
   |
 1 | x = "abc
   |     ^^^^ falta la comilla de cierre "
+  = ayuda: un texto empieza y acaba con la misma comilla, en la misma línea
 === caso 171
 x = 9223372036854775808
 === diagnostico
@@ -1963,6 +1981,7 @@ error: número demasiado grande
   |
 1 | x = 9223372036854775808
   |     ^^^^^^^^^^^^^^^^^^^ no cabe en un entero de 64 bits
+  = ayuda: el mayor entero es 9223372036854775807; para números más grandes usa un decimal, como `1.0e30`
 === caso 172
 x = "{f("{1 +}")}"
 === diagnostico

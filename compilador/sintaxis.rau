@@ -543,7 +543,7 @@ func p_enumeracion(p: Analizador) -> entero:
     si es(p, Tok.t_desangria):
         avanzar(p)
     si largo(variantes) == 0:
-        error(p, "la enumeración `{nombre_de(p, i)}` no tiene variantes", ini_de(p, i), fin_de(p, i), "añade al menos una", "")
+        error(p, "la enumeración `{nombre_de(p, i)}` no tiene variantes", ini_de(p, i), fin_de(p, i), "añade al menos una", "debajo, con sangría, se escribe una variante por línea, por ejemplo `rojo`")
         devolver 0
     devolver nodo(p.ar, Nodo.n_enumeracion, 0, 0, nodo_nombre(p, i), lista_de(p.ar, variantes), 0, 0)
 
@@ -577,14 +577,14 @@ func p_segun(p: Analizador) -> entero:
             bloque_sino = p_bloque(p)
         sino:
             si bloque_sino >= 0:
-                error_aqui(p, "después de `sino` no puede haber más casos", "`sino` debe ser lo último del `segun`", "")
+                error_aqui(p, "después de `sino` no puede haber más casos", "`sino` debe ser lo último del `segun`", "mueve el `sino:` al final del `segun`")
             sino:
-                error_aqui(p, "dentro de un `segun` solo caben `caso` y `sino`", "aquí se esperaba `caso valor:` o `sino:`", "")
+                error_aqui(p, "dentro de un `segun` solo caben `caso` y `sino`", "aquí se esperaba `caso valor:` o `sino:`", "cada rama empieza con `caso valor:`; lo que no encaja en ninguna va en `sino:`")
             devolver 0
     si es(p, Tok.t_desangria):
         avanzar(p)
     si largo(casos) == 0:
-        error(p, "un `segun` necesita al menos un `caso`", p.ar.ini[sujeto], p.ar.fin[sujeto], "añade `caso valor:` debajo", "")
+        error(p, "un `segun` necesita al menos un `caso`", p.ar.ini[sujeto], p.ar.fin[sujeto], "añade `caso valor:` debajo", "por ejemplo: `caso 1:` y, debajo con más sangría, lo que se hace en ese caso")
         devolver 0
     devolver nodo(p.ar, Nodo.n_segun, 0, 0, sujeto, lista_de(p.ar, casos), bloque_sino, 0)
 
@@ -683,7 +683,7 @@ func p_bloque(p: Analizador) -> entero:
             avanzar(p)
             continuar
         si es(p, Tok.t_func):
-            error_aqui(p, "no se pueden definir funciones dentro de bloques", "mueve esta función al nivel superior", "")
+            error_aqui(p, "no se pueden definir funciones dentro de bloques", "mueve esta función al nivel superior", "define la función arriba, sin sangría, y llámala desde aquí")
             devolver 0
         agregar(cuerpo, p_sentencia(p))
     si es(p, Tok.t_desangria):
@@ -729,7 +729,7 @@ func p_sentencia(p: Analizador) -> entero:
                 romper
         n = nodo(p.ar, Nodo.n_si, 0, 0, lista_de(p.ar, ramas), bloque_sino, 0, 0)
     sino si t == Tok.t_importar o t == Tok.t_const o t == Tok.t_global:
-        error_aqui(p, "{describir(p.toks, p.pos)} solo puede ir en el nivel superior del archivo", "no dentro de funciones ni bloques", "")
+        error_aqui(p, "{describir(p.toks, p.pos)} solo puede ir en el nivel superior del archivo", "no dentro de funciones ni bloques", "ponlo al principio del archivo, sin sangría")
         devolver 0
     sino si t == Tok.t_segun:
         n = p_segun(p)
@@ -792,7 +792,7 @@ func p_sentencia(p: Analizador) -> entero:
         op = op_de_asignacion(ver(p))
         si es(p, Tok.t_igual) o op >= 0:
             si p.ar.tipo[e] != Nodo.n_indice y p.ar.tipo[e] != Nodo.n_campo:
-                error(p, "no se puede asignar a esta expresión", p.ar.ini[e], p.ar.fin[e], "aquí solo puede ir una variable, un elemento `lista[i]` o un campo `objeto.campo`", "")
+                error(p, "no se puede asignar a esta expresión", p.ar.ini[e], p.ar.fin[e], "aquí solo puede ir una variable, un elemento `lista[i]` o un campo `objeto.campo`", "por ejemplo: `total = 5`, `lista[0] = 5` o `punto.x = 5`")
                 devolver 0
             avanzar(p)
             valor = p_expr(p)
