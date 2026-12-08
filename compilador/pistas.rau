@@ -318,3 +318,23 @@ func pista_de_modulo(nombre: texto) -> texto:
     si nombre == "os" o nombre == "sys":
         devolver "eso ya viene con Rau, sin importar nada: `argumentos_del_programa()`, `entorno(nombre)`, `listar_carpeta(ruta)`, `salir(código)`..."
     devolver ""
+
+# Cómo se llama una integrada, para quien le pasa argumentos de más o de menos; vacío si no se sabe.
+func uso_de_integrada(nombre: texto) -> texto:
+    usos = {
+        "abs": "abs(numero)", "raiz": "raiz(numero)", "piso": "piso(numero)", "techo": "techo(numero)",
+        "redondear": "redondear(numero)` o, con decimales, `redondear(numero, 2)",
+        "potencia": "potencia(base, exponente)", "minimo": "minimo(a, b)` o `minimo(lista)",
+        "maximo": "maximo(a, b)` o `maximo(lista)", "sen": "sen(angulo)", "cos": "cos(angulo)",
+        "tan": "tan(angulo)", "asen": "asen(numero)", "acos": "acos(numero)", "atan": "atan(numero)",
+        "atan2": "atan2(y, x)", "contiene": "contiene(lista, valor)", "texto": "texto(valor)",
+        "entero": "entero(valor)", "decimal": "decimal(valor)", "largo": "largo(valor)",
+        "esperar": "esperar(segundos)", "sublista": "sublista(lista, desde, hasta)",
+        "insertar": "insertar(lista, posicion, valor)", "tiene": "tiene(diccionario, clave)",
+        "quitar": "quitar(diccionario, clave)", "leer": "leer()` o `leer(\"mensaje: \")",
+        "claves": "claves(diccionario)", "valores": "valores(diccionario)", "ordenar": "ordenar(lista)",
+        "invertir": "invertir(lista)", "sumar": "sumar(lista)", "sacar": "sacar(lista)` o `sacar(lista, posicion)"
+    }
+    si tiene(usos, nombre):
+        devolver "se llama así: `{usos[nombre]}`"
+    devolver ""

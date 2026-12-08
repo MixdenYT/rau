@@ -3505,6 +3505,7 @@ error: `texto` espera 1 argumento, pero recibe 0
   |
 1 | x = texto()
   |     ^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `texto(valor)`
 1 error encontrado
 === caso 285
 x = texto(1, 2)
@@ -3514,6 +3515,7 @@ error: `texto` espera 1 argumento, pero recibe 2
   |
 1 | x = texto(1, 2)
   |     ^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `texto(valor)`
 1 error encontrado
 === caso 286
 func f():
@@ -3536,11 +3538,13 @@ error: `entero` espera 1 argumento, pero recibe 0
   |
 1 | x = entero()
   |     ^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `entero(valor)`
 error: `decimal` espera 1 argumento, pero recibe 2
   --> target/pruebas_casos/caso.rau:2:5
   |
 2 | z = decimal(1, 2)
   |     ^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `decimal(valor)`
 2 errores encontrados
 === caso 288
 x = entero(q)
@@ -3593,6 +3597,7 @@ error: `largo` espera 1 argumento, pero recibe 0
   |
 1 | x = largo()
   |     ^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `largo(valor)`
 1 error encontrado
 === caso 293
 x = largo(q)
@@ -3611,6 +3616,7 @@ error: `leer` espera como máximo 1 argumento (el mensaje), pero recibe 2
   |
 1 | x = leer(1, 2)
   |     ^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `leer()` o `leer("mensaje: ")`
 1 error encontrado
 === caso 295
 x = leer(1)
@@ -3638,6 +3644,7 @@ error: `potencia` espera 2 argumentos, pero recibe 1
   |
 1 | x = potencia(1)
   |     ^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `potencia(base, exponente)`
 1 error encontrado
 === caso 298
 x = minimo(1, "a")
@@ -3679,6 +3686,7 @@ error: `atan2` espera 2 argumentos, pero recibe 1
   |
 1 | x = atan2(1)
   |     ^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `atan2(y, x)`
 1 error encontrado
 === caso 302
 x = sen("a")
@@ -3697,6 +3705,7 @@ error: `piso` espera 1 argumento, pero recibe 2
   |
 1 | x = piso(1, 2)
   |     ^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `piso(numero)`
 1 error encontrado
 === caso 304
 x = rango(1, 2, 3, 4)
@@ -4810,6 +4819,7 @@ error: `sacar` espera 1 argumento, pero recibe 0
   |
 1 | x = sacar()
   |     ^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `sacar(lista)` o `sacar(lista, posicion)`
 1 error encontrado
 === caso 403
 invertir(q)
@@ -4842,6 +4852,7 @@ error: `contiene` espera 2 argumentos, pero recibe 1
   |
 1 | contiene(1)
   | ^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `contiene(lista, valor)`
 1 error encontrado
 === caso 406
 contiene(5, 1)
@@ -6515,6 +6526,7 @@ error: `valores` espera 1 argumento, pero recibe 0
   |
 2 | w = valores()
   |     ^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `valores(diccionario)`
 error: la variable `q` no está definida
   --> target/pruebas_casos/caso.rau:3:12
   |
@@ -6542,6 +6554,7 @@ error: `quitar` espera 2 argumentos (el diccionario y la clave), pero recibe 1
   |
 2 | quitar({"a": 1})
   | ^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `quitar(diccionario, clave)`
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:3:22
   |

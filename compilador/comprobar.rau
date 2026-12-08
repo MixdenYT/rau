@@ -405,7 +405,7 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
 func un_argumento(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> entero:
     args = c.ar.b[e]
     si c.ar.listas[args] != 1:
-        informar_en(c, "`{nombre}` espera 1 argumento, pero recibe {c.ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` espera 1 argumento, pero recibe {c.ar.listas[args]}", e, "número de argumentos incorrecto", uso_de_integrada(nombre))
         devolver c_error(c)
     h = c_expr(c, c.ar.listas[args + 1], amb)
     si c.t == T_NADA:
@@ -439,7 +439,7 @@ func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
         c.t = T_DECIMAL
         devolver hp(c.h, H.h_lib, LIB_REDONDEAR_A, h_lista(c.h, [hx, hd]), T_DECIMAL, 0, ar.ini[e], ar.fin[e])
     si ar.listas[args] != n:
-        informar_en(c, "`{nombre}` espera {cuantos_de(n, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        informar_en(c, "`{nombre}` espera {cuantos_de(n, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", uso_de_integrada(nombre))
         devolver c_error(c)
     hs = sin_nodos()
     ts = sin_nodos()
@@ -523,7 +523,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si nombre == "esperar" y c.juego.esperar >= 0:
         # La implementa el programa: es una función más.
         si n_args != 1:
-            informar_en(c, "`esperar` espera 1 argumento, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`esperar` espera 1 argumento, pero recibe {n_args}", e, "número de argumentos incorrecto", uso_de_integrada("esperar"))
             devolver c_error(c)
         hs = sin_nodos()
         c_argumentos(c, nombre, args, [T_DECIMAL], 0, hs, amb)
@@ -615,7 +615,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver hp(c.h, H.h_lib, cual, h_lista(c.h, [h]), elem, 0, ar.ini[e], ar.fin[e])
     si nombre == "sublista":
         si n_args != 3:
-            informar_en(c, "`sublista` espera 3 argumentos (la lista, desde dónde y hasta dónde), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`sublista` espera 3 argumentos (la lista, desde dónde y hasta dónde), pero recibe {n_args}", e, "número de argumentos incorrecto", uso_de_integrada("sublista"))
             devolver c_error(c)
         h = c_expr(c, ar.listas[args + 1], amb)
         t = c.t
@@ -638,7 +638,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver hp(c.h, H.h_lib, LIB_SUBLISTA, h_lista(c.h, [h, hd, hh]), t, 0, ar.ini[e], ar.fin[e])
     si nombre == "insertar":
         si n_args != 3:
-            informar_en(c, "`insertar` espera 3 argumentos (la lista, la posición y el valor), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`insertar` espera 3 argumentos (la lista, la posición y el valor), pero recibe {n_args}", e, "número de argumentos incorrecto", uso_de_integrada("insertar"))
             devolver c_error(c)
         h = c_expr(c, ar.listas[args + 1], amb)
         t = c.t
@@ -769,7 +769,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver hp(c.h, H.h_lib, LIB_POSICION, h_lista(c.h, [h, trozo]), T_ENTERO, 0, ar.ini[e], ar.fin[e])
     si nombre == "contiene" o nombre == "en":
         si n_args != 2:
-            informar_en(c, "`contiene` espera 2 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`contiene` espera 2 argumentos, pero recibe {n_args}", e, "número de argumentos incorrecto", uso_de_integrada("contiene"))
             devolver c_error(c)
         h = c_expr(c, ar.listas[args + 1], amb)
         t = c.t
@@ -848,7 +848,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver hp(c.h, H.h_lib, LIB_OBTENER, h_lista(c.h, [h, clave, defecto]), t_valor, 0, ar.ini[e], ar.fin[e])
     si nombre == "tiene" o nombre == "quitar":
         si n_args != 2:
-            informar_en(c, "`{nombre}` espera 2 argumentos (el diccionario y la clave), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`{nombre}` espera 2 argumentos (el diccionario y la clave), pero recibe {n_args}", e, "número de argumentos incorrecto", uso_de_integrada(nombre))
             devolver c_error(c)
         h = c_expr(c, ar.listas[args + 1], amb)
         t = c.t
@@ -893,7 +893,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver hp(c.h, H.h_lib, lib.cual, h_lista(c.h, hs), lib.resultado, 0, ar.ini[e], ar.fin[e])
     si nombre == "leer":
         si n_args > 1:
-            informar_en(c, "`leer` espera como máximo 1 argumento (el mensaje), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            informar_en(c, "`leer` espera como máximo 1 argumento (el mensaje), pero recibe {n_args}", e, "número de argumentos incorrecto", uso_de_integrada("leer"))
             devolver c_error(c)
         mensaje = 0
         si n_args == 0:
