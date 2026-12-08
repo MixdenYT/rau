@@ -445,7 +445,7 @@ func p_clase(p: Analizador) -> entero:
     exigir(p, Tok.t_dos_puntos, "`:` antes del bloque")
     exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
     si no es(p, Tok.t_sangria):
-        error_esperado(p, "el bloque de la clase, con sangría", "")
+        error_esperado(p, "el bloque de la clase, con sangría", "debajo, con más sangría, van sus campos y sus funciones")
         devolver 0
     avanzar(p)
     campos = sin_nodos()
@@ -554,7 +554,7 @@ func p_segun(p: Analizador) -> entero:
     exigir(p, Tok.t_dos_puntos, "`:` antes de los casos")
     exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
     si no es(p, Tok.t_sangria):
-        error_esperado(p, "los `caso`, con sangría", "")
+        error_esperado(p, "los `caso`, con sangría", "debajo, con más sangría, va cada rama: `caso valor:`")
         devolver 0
     avanzar(p)
     casos = sin_nodos()
@@ -596,7 +596,7 @@ func p_estructura(p: Analizador) -> entero:
     exigir(p, Tok.t_dos_puntos, "`:` antes del bloque")
     exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
     si no es(p, Tok.t_sangria):
-        error_esperado(p, "el bloque de la estructura, con sangría", "")
+        error_esperado(p, "el bloque de la estructura, con sangría", "debajo, con más sangría, va un campo por línea: `nombre: tipo`")
         devolver 0
     avanzar(p)
     campos = sin_nodos()

@@ -1134,6 +1134,7 @@ error: se esperaba el bloque de la estructura, con sangría, pero se encontró `
   |
 2 | x: entero
   | ^ aquí se esperaba el bloque de la estructura, con sangría
+  = ayuda: debajo, con más sangría, va un campo por línea: `nombre: tipo`
 === caso 78
 estructura P:
     func m(este, a):
@@ -1253,6 +1254,7 @@ error: se esperaba los `caso`, con sangría, pero se encontró `y2`
   |
 2 | y2
   | ^^ aquí se esperaba los `caso`, con sangría
+  = ayuda: debajo, con más sangría, va cada rama: `caso valor:`
 === caso 89
 segun x
 === diagnostico
@@ -1433,6 +1435,7 @@ error: se esperaba el bloque de la clase, con sangría, pero se encontró `x`
   |
 2 | x = 1
   | ^ aquí se esperaba el bloque de la clase, con sangría
+  = ayuda: debajo, con más sangría, van sus campos y sus funciones
 === caso 110
 clase C extiende:
     pasar
