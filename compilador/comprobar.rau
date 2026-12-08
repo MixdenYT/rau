@@ -1463,7 +1463,12 @@ func c_indice(c: Comprobador, l: entero, i: entero, amb: Ambito) -> entero:
         informar_en(c, "no se puede indexar un valor de tipo {nombre_tipo(c, tl)}", l, "esto no es una lista", "")
         devolver -1
     si ti != T_ENTERO:
-        informar_en(c, "el índice de una lista debe ser entero", i, "esto es {nombre_tipo(c, ti)}", "")
+        nota_indice = ""
+        si ti == T_TEXTO:
+            nota_indice = "en una lista se lee por posición, empezando en 0: `lista[0]`; para buscar por nombre se usa un diccionario"
+        sino si ti == T_DECIMAL:
+            nota_indice = "una posición no tiene decimales: conviértela con `entero(...)`"
+        informar_en(c, "el índice de una lista debe ser entero", i, "esto es {nombre_tipo(c, ti)}", nota_indice)
         devolver -1
     c.aux = hi
     c.contenedor = tl
@@ -2172,12 +2177,26 @@ func c_segun(c: Comprobador, s: entero, amb: Ambito) -> entero:
                     si cubiertas[i]:
                         informar_en(c, "la variante `{nombre_enum}.{variantes[i]}` ya tiene un caso", p, "caso repetido", "")
                     cubiertas[i] = verdadero
+            # Un caso escrito con un valor de otro tipo que lo que se compara: no podría cumplirse nunca.
+            t_caso = -1
+            si ar.tipo[p] == Nodo.n_entero:
+                t_caso = T_ENTERO
+            sino si ar.tipo[p] == Nodo.n_decimal:
+                t_caso = T_DECIMAL
+            sino si ar.tipo[p] == Nodo.n_texto:
+                t_caso = T_TEXTO
+            sino si ar.tipo[p] == Nodo.n_bool:
+                t_caso = T_BOOLEANO
+            basico = ts == T_ENTERO o ts == T_DECIMAL o ts == T_TEXTO o ts == T_BOOLEANO
+            si t_caso >= 0 y basico y t_caso != ts y no (es_numero(t_caso) y es_numero(ts)):
+                informar_en(c, "este `caso` es {nombre_tipo(c, t_caso)}, pero `segun` compara un valor de tipo {nombre_tipo(c, ts)}", p, "no puede coincidir nunca", "todos los casos se escriben con valores de tipo {nombre_tipo(c, ts)}")
+                continuar
             igual = nodo(ar, Nodo.n_binaria, ar.ini[p], ar.fin[p], OP_IGUAL, oculta, p, 0)
             si cond < 0:
                 cond = igual
             sino:
                 cond = nodo(ar, Nodo.n_binaria, ar.ini[cond], ar.fin[p], OP_O, cond, igual, 0)
-        si ts == T_ERROR:
+        si ts == T_ERROR o cond < 0:
             agregar(condiciones, hn(c.h, H.h_bool, 0, 0, 0, 0))
         sino:
             agregar(condiciones, c_condicion(c, cond, amb))

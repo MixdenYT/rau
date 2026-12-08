@@ -4618,6 +4618,7 @@ error: el índice de una lista debe ser entero
   |
 2 | imprimir(xs["a"])
   |             ^^^ esto es texto
+  = ayuda: en una lista se lee por posición, empezando en 0: `lista[0]`; para buscar por nombre se usa un diccionario
 1 error encontrado
 === caso 384
 xs = [1]
@@ -4671,6 +4672,7 @@ error: el índice de una lista debe ser entero
   |
 2 | xs[1.5] = 2
   |    ^^^ esto es decimal
+  = ayuda: una posición no tiene decimales: conviértela con `entero(...)`
 1 error encontrado
 === caso 389
 x = 1
@@ -5451,12 +5453,12 @@ segun x:
     caso 2.5:
         pasar
 === diagnostico
-error: no se puede usar `==` entre entero y texto
+error: este `caso` es texto, pero `segun` compara un valor de tipo entero
   --> target/pruebas_casos/caso.rau:3:10
   |
 3 |     caso "a":
-  |          ^^^ tipos incompatibles
-  = ayuda: un texto no es un número: conviértelo con `entero(...)` o `decimal(...)`
+  |          ^^^ no puede coincidir nunca
+  = ayuda: todos los casos se escriben con valores de tipo entero
 1 error encontrado
 === caso 450
 segun q:
@@ -7657,6 +7659,7 @@ error: el índice de una lista debe ser entero
    |
 38 |     es[i] = es[xs[i]]
    |                ^^^^^ esto es decimal
+   = ayuda: una posición no tiene decimales: conviértela con `entero(...)`
 1 error encontrado
 === caso 515
 global cuenta_global = 0
@@ -10385,3 +10388,37 @@ error: no se puede usar `+` entre texto y entero
   |          ^^^^^^^^^^^^^ tipos incompatibles
   = ayuda: inserta el valor dentro del texto, por ejemplo: `"edad: {edad}"`
 3 errores encontrados
+=== caso 624
+c = 3
+segun c:
+    caso 1:
+        pasar
+    caso "a", 2:
+        pasar
+    caso verdadero:
+        pasar
+=== diagnostico
+error: este `caso` es texto, pero `segun` compara un valor de tipo entero
+  --> target/pruebas_casos/caso.rau:5:10
+  |
+5 |     caso "a", 2:
+  |          ^^^ no puede coincidir nunca
+  = ayuda: todos los casos se escriben con valores de tipo entero
+error: este `caso` es booleano, pero `segun` compara un valor de tipo entero
+  --> target/pruebas_casos/caso.rau:7:10
+  |
+7 |     caso verdadero:
+  |          ^^^^^^^^^ no puede coincidir nunca
+  = ayuda: todos los casos se escriben con valores de tipo entero
+2 errores encontrados
+=== caso 625
+x = [1, 2]
+imprimir(x["a"])
+=== diagnostico
+error: el índice de una lista debe ser entero
+  --> target/pruebas_casos/caso.rau:2:12
+  |
+2 | imprimir(x["a"])
+  |            ^^^ esto es texto
+  = ayuda: en una lista se lee por posición, empezando en 0: `lista[0]`; para buscar por nombre se usa un diccionario
+1 error encontrado

@@ -1860,7 +1860,7 @@ segun 1:
     caso "a":
         pasar
 === error
-no se puede usar `==` entre entero y texto
+este `caso` es texto, pero `segun` compara un valor de tipo entero
 === caso 90
 enumeracion C:
     a
