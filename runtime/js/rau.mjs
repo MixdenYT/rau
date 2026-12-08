@@ -588,7 +588,9 @@ if (esNode && import.meta.url === (await import('node:url')).pathToFileURL(proce
   if (r.error && r.error.salir != null) {
     process.exitCode = r.error.salir; // `salir(código)`: no es un error
   } else if (r.error) {
-    console.error(`error en ejecución: ${r.error.mensaje}` + (r.error.inicio != null ? ` (bytes ${r.error.inicio}..${r.error.fin} del código)` : ''));
+    // Si el programa lleva la tabla de sus archivos (`rau wasm`), el mensaje ya dice el archivo, la línea y la columna.
+    const conLugar = r.error.mensaje.includes('\n  --> ');
+    console.error(`error en ejecución: ${r.error.mensaje}` + (r.error.inicio != null && !conLugar ? ` (bytes ${r.error.inicio}..${r.error.fin} del código)` : ''));
     process.exitCode = 1;
   } else if (r.vivos > 0) {
     // Lo que queda al terminar bien son datos que se apuntan en círculo (el conteo de referencias no los libera).

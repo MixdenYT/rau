@@ -491,7 +491,8 @@ func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
         devolver falso
     optimizar(r.c)
     runtime = runtime_web_incrustado()
-    modulo = compilar_wasm(r.c, leer_runtime(runtime))
+    # Con la tabla de los archivos y sus líneas: un error al ejecutarlo dice el archivo, la línea y la columna.
+    modulo = compilar_wasm_con_fuentes(r.c, leer_runtime(runtime), tabla_de_fuentes(r.fs))
     si existe_archivo(carpeta):
         imprimir_error("error: la salida `{carpeta}` es un archivo, y `rau wasm` necesita una carpeta\n  nota: da el nombre de una carpeta, por ejemplo `-o web`")
         devolver falso
