@@ -7,7 +7,7 @@
 # - la sangría pasa a 4 espacios por nivel (las tabulaciones se convierten);
 # - se quitan los espacios al final de las líneas y las comas quedan como `a, b`;
 # - los operadores llevan un espacio a cada lado (`x = a + b`), los `:` uno detrás (`a: entero`) y los paréntesis,
-#   corchetes y llaves ninguno por dentro (`f(a)`, `l[0]`);
+#   corchetes y llaves ninguno por dentro (`f(a)`, `l[0]`); varios espacios seguidos quedan en uno;
 # - los comentarios al final de una línea van separados por dos espacios;
 # - nunca hay más de dos líneas en blanco seguidas, ni al principio ni al final del archivo;
 # - el archivo acaba en un solo salto de línea.
@@ -45,6 +45,8 @@ const M_DOS_PUNTOS = 3
 const M_ABRE = 4
 # `)`, `]`, `}`: sin espacios antes.
 const M_CIERRA = 5
+# Un texto: se copia tal cual.
+const M_TEXTO = 6
 
 func quitar_huecos_finales(r: lista[entero]):
     mientras largo(r) > 0 y es_hueco(r[largo(r) - 1]):
@@ -89,6 +91,16 @@ func espaciar(cs: lista[entero], a: entero, b: entero, marcas: diccionario[enter
             quitar_huecos_finales(r)
             agregar(r, cs[i])
             i += 1
+        sino si que == M_TEXTO:
+            fin_texto = fines[i]
+            mientras i < fin_texto y i < b:
+                agregar(r, cs[i])
+                i += 1
+        sino si es_hueco(cs[i]):
+            # Varios espacios seguidos (o una tabulación) entre dos palabras quedan en uno.
+            si largo(r) > 0 y no es_hueco(r[largo(r) - 1]):
+                agregar(r, 32)
+            i += 1
         sino:
             agregar(r, cs[i])
             i += 1
@@ -131,6 +143,8 @@ func formatear(fuente: texto, err: Diagnostico) -> texto:
         sino si tp == Tok.t_texto o tp == Tok.t_interpolado:
             agregar(textos_ini, toks.ini[k])
             agregar(textos_fin, toks.fin[k])
+            marcas[toks.ini[k]] = M_TEXTO
+            fines[toks.ini[k]] = toks.fin[k]
         sino si tp == Tok.t_paren_izq o tp == Tok.t_corchete_izq o tp == Tok.t_llave_izq:
             agregar(par_pos, toks.ini[k])
             agregar(par_abre, verdadero)
