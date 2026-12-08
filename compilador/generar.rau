@@ -410,6 +410,16 @@ func g_cargar_ranura(t: Traductor, dir: entero, desplazamiento: entero) -> enter
     w_mem(t.c, I_I64_LOAD, desplazamiento, 3)
     devolver g_guardar(t, V_I64)
 
+# Como `g_cargar_ranura`, sabiendo el tipo de lo que hay: un puntero se lee con 32 bits (sus 32 de arriba son cero),
+# y así el traductor a código máquina no tiene que recortarlo antes de usarlo de dirección (ver `variables_cortas`
+# en nativo.rau).
+func g_cargar_ranura_de(t: Traductor, dir: entero, desplazamiento: entero, tipo: entero) -> entero:
+    si no es_contado(t.e.tp, tipo):
+        devolver g_cargar_ranura(t, dir, desplazamiento)
+    g_puntero(t, dir)
+    w_mem(t.c, I_I64_LOAD32_U, desplazamiento, 2)
+    devolver g_guardar(t, V_I64)
+
 func g_guardar_ranura(t: Traductor, dir: entero, desplazamiento: entero, crudo: entero):
     g_puntero(t, dir)
     g_get(t, crudo)
@@ -425,7 +435,7 @@ func g_cargar_elemento(t: Traductor, dir: entero, elem: entero) -> entero:
         g_puntero(t, dir)
         w_mem(t.c, I_I64_LOAD8_U, 0, 0)
         devolver g_guardar(t, V_I64)
-    devolver g_cargar_ranura(t, dir, 0)
+    devolver g_cargar_ranura_de(t, dir, 0, elem)
 
 # Guarda `crudo` en el elemento (aún sin valor) de una lista de `elem` que está en `dir`.
 func g_guardar_elemento(t: Traductor, dir: entero, crudo: entero, elem: entero):
@@ -479,7 +489,7 @@ func g_prestada_si(t: Traductor, e: entero, despues: lista[entero]) -> entero:
         si libres:
             ov = g_var(g_prestada_si(t, h.a[e], []))
             g_con_valor(t, ov, h.ini[e], h.fin[e])
-            crudo = g_cargar_ranura(t, ov, OFF_CAMPOS + 8 * h.b[e])
+            crudo = g_cargar_ranura_de(t, ov, OFF_CAMPOS + 8 * h.b[e], h.c[e])
             devolver g_desde_crudo(t, crudo, h.c[e])
     devolver g_prestada(t, e)
 
@@ -1124,7 +1134,7 @@ func g_expr(t: Traductor, e: entero) -> entero:
         caso H.h_campo:
             objeto = g_prestada_si(t, h.a[e], [])
             g_con_valor(t, g_var(objeto), h.ini[e], h.fin[e])
-            crudo = g_cargar_ranura(t, g_var(objeto), OFF_CAMPOS + 8 * h.b[e])
+            crudo = g_cargar_ranura_de(t, g_var(objeto), OFF_CAMPOS + 8 * h.b[e], h.c[e])
             v = g_desde_crudo(t, crudo, h.c[e])
             # El campo leído es una referencia propia: se cuenta antes de soltar el objeto.
             g_retener(t, v, h.c[e])

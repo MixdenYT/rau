@@ -741,6 +741,8 @@ estructura Traduccion:
     limite_pos: entero
     tras_entrada: entero
     sin_limite: booleano
+    # Las variables que siempre tienen a cero los 32 bits de arriba (ver `variables_cortas`).
+    corta: lista[booleano]
 
 # Dónde estaba cada cosa en un momento de la traducción.
 estructura Copia:
@@ -2185,6 +2187,9 @@ func cargar_en_fija(t: Traduccion, l: Lector, d: entero, w: entero) -> booleano:
         si b[p0] != 173:
             devolver falso
         p0 += 1
+    # (Y `i64.load32_u d; local.set x`, con `w` 2: como la de 32 bits, sin el `i64.extend_i32_u`.)
+    si w == 2:
+        w = 0
     si b[p0] != 33 o b[p0 + 1] >= 128:
         devolver falso
     x = b[p0 + 1]
@@ -5452,6 +5457,43 @@ func es_de_generar(m: ModuloW, ini: entero, np: entero) -> booleano:
 func es_contexto(t: Traduccion, k: entero) -> booleano:
     devolver t.con_profundidad y t.v_que[k] == EN_LOCAL y t.v_dato[k] == 0
 
+# Las variables (no los parámetros) en las que solo se escribe lo recién leído de la memoria con 32 bits o menos sin
+# signo (`i64.load32_u`, `i64.load16_u`, `i64.load8_u`), `i64.extend_i32_u` o una copia de otra así: sus 32 bits de arriba son siempre cero,
+# y `local.get x; i32.wrap_i64` no tiene nada que recortar. Así leen `generar.rau` los punteros de las listas.
+func variables_cortas(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero) -> lista[booleano]:
+    corta: lista[booleano] = []
+    para k en rango(n):
+        agregar(corta, k >= np)
+    # Las copias (`local.get y; local.set x`, de 2 en 2: x, y): x lo es si lo es y.
+    copias = sin_bytes()
+    previo = 0
+    leida = 0
+    l = Lector(m.b, ini)
+    mientras l.pos < fin:
+        op = m.b[l.pos]
+        l.pos += 1
+        si op == 33 o op == 34:
+            i = l_u(l)
+            si previo == 32:
+                copias += [i, leida]
+            sino si previo != 53 y previo != 51 y previo != 49 y previo != 173:
+                corta[i] = falso
+        sino si op == 32:
+            leida = l_u(l)
+        sino si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino:
+            saltar_instruccion(l, op)
+        previo = op
+    cambio = verdadero
+    mientras cambio:
+        cambio = falso
+        para k en rango(largo(copias) // 2):
+            si corta[copias[2 * k]] y no corta[copias[2 * k + 1]]:
+                corta[copias[2 * k]] = falso
+                cambio = verdadero
+    devolver corta
+
 # De cada variable, dónde se escribe: -1 si en ningún sitio, la posición de la instrucción si en uno solo, o -2.
 # Y marca en `envueltas` las que se usan de dirección (`local.get x; i32.wrap_i64`).
 func variables_escritas(m: ModuloW, ini: entero, fin: entero, n: entero, envueltas: lista[booleano]) -> lista[entero]:
@@ -6779,7 +6821,7 @@ func sacar_de_bucles(m: ModuloW, i: entero, parametro: entero) -> ModuloW:
                 # (Las vacías son lo que queda de un patrón ya cambiado en esta pasada.)
                 si largo(a) == 0 o largo(b2) == 0 o largo(c3) == 0:
                     pasar
-                sino si a[0] == 32 y b2[0] == 167 y c3[0] == 41 y no tiene(en_frio, j) y no tiene(escritas, -1):
+                sino si a[0] == 32 y b2[0] == 167 y (c3[0] == 41 o c3[0] == 53) y no tiene(en_frio, j) y no tiene(escritas, -1):
                     largo_patron = 3
                 sino si a[0] == 32 y b2[0] == 167 y c3[0] == 40 y j + 3 < e y largo(ins[j + 3]) > 0 y ins[j + 3][0] == 173 y no tiene(en_frio, j):
                     largo_patron = 4
@@ -7861,7 +7903,7 @@ func releer_cerca(ops: lista[entero], var: lista[entero], saltos: lista[entero],
         mientras q >= 3 y pasos <= CERCA:
             pasos += 1
             op = ops[q]
-            si no corta y op == 33 y ops[q - 1] == 41 y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y var[q - 1] == d y que[q - 3] == -1 y que[q - 1] == -1:
+            si no corta y op == 33 y (ops[q - 1] == 41 o ops[q - 1] == 53) y ops[q - 2] == 167 y ops[q - 3] == 32 y raiz_de(var[q - 3], q - 3, copia_x, copia_en, copia_hasta) == base y var[q - 1] == d y que[q - 3] == -1 y que[q - 1] == -1:
                 t = var[q]
                 si escritas[t] == 1 y t >= np y t != base:
                     hallada = t
@@ -8966,7 +9008,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     envueltas: lista[booleano] = []
     # Los registros para lo demás: los que no pueden ser fijos (una función no tiene por qué devolverlos como
     # estaban); rax, rcx y rdx, los últimos.
-    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1, m.numero * MODULO + largo(m.imp_tipo) + i, -1, -1, falso)
+    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1, m.numero * MODULO + largo(m.imp_tipo) + i, -1, -1, falso, variables_cortas(m, l.pos, fin, np + nl, np))
     para k en rango(16):
         agregar(t.reg_de, LIBRE)
     para k en rango(np + nl):
@@ -9708,6 +9750,8 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 pasar
             sino si op == 40 y cargar_en_fija(t, l, d, 0):
                 pasar
+            sino si op == 53 y cargar_en_fija(t, l, d, 2):
+                pasar
             sino si op == 41:
                 leer_memoria(t, 1, 139, d)
             sino si op == 40 o op == 53:
@@ -9853,6 +9897,9 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 t.v_dato[arriba] = t.v_dato[arriba] % 4294967296
             sino si largo(c) == t.limpio_pos y ((t.v_que[arriba] == EN_REG y t.v_dato[arriba] == t.limpio_reg) o (t.v_que[arriba] == EN_LOCAL y t.local_reg[t.v_dato[arriba]] == t.limpio_reg y no es_fija(t, t.v_dato[arriba]) y xmm_de_entrada(t, arriba) < 0)):
                 # Recién leído de la memoria con 32 bits o menos: ya está recortado.
+                pasar
+            sino si t.v_que[arriba] == EN_LOCAL y t.v_dato[arriba] < largo(t.corta) y t.corta[t.v_dato[arriba]]:
+                # Solo se escribe con valores de 32 bits sin signo: no hay nada que recortar.
                 pasar
             sino si m.b[l.pos] == 65 y suma_corta(t, l):
                 pasar
