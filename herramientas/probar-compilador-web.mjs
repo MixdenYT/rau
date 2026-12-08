@@ -86,7 +86,7 @@ const PISTAS = [
   ['func f():\n    caso 1:\n        pasar\n', null, '`caso` va dentro de un `segun` (es una palabra reservada: no sirve como nombre)'],
   ['func f():\n    imprimir("ab" * 3)\n', 'no se puede usar `*` entre texto y entero', 'para repetir un texto usa `repetir(texto, veces)`'],
   ['func f():\n    l = [1, 2]\n    quitar(l, 0)\n', '`quitar` necesita un diccionario como primer argumento', 'para quitar un elemento de una lista: `sacar(lista, indice)`'],
-  ['func f():\n    l = [1, 2]\n    imprimir(sacar(l, "a"))\n', 'el índice de una lista debe ser entero', null],
+  ['func f():\n    l = [1, 2]\n    imprimir(sacar(l, "a"))\n', 'el índice de una lista debe ser entero', 'una posición es un número entero, empezando en 0; un decimal se convierte con `entero(...)`'],
   ['func f():\n    l = [1, 2, 3]\n    imprimir(l[1:2])\n', null, 'Rau no tiene rebanadas `[a:b]`: usa `sublista(lista, a, b)` o, con un texto, `subtexto(texto, a, b)`'],
   ['func f():\n    imprimir(1 en [1] == verdadero)\n', null, 'usa paréntesis: `(a en b) == c`'],
   ['func f():\n    paralelo para k, v en rango(3):\n        pasar\n', null, 'un bucle `paralelo para` recorre con una sola variable: `paralelo para i en rango(n):`'],

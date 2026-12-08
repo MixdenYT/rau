@@ -4899,6 +4899,7 @@ error: `contiene` busca en un texto o en una lista de números, textos, booleano
   |
 1 | contiene(5, 1)
   |          ^ esto es entero
+  = ayuda: se llama así: `contiene(lista, valor)` o `contiene(texto, trozo)`
 1 error encontrado
 === caso 407
 contiene([1], "a")
@@ -4933,6 +4934,7 @@ error: `contiene` busca en un texto o en una lista de números, textos, booleano
   |
 1 | contiene([[1]], [1])
   |          ^^^^^ esto es lista[lista[entero]]
+  = ayuda: en una lista de objetos o de listas, recórrela con `para` y compara tú cada elemento
 1 error encontrado
 === caso 410
 contiene("a", 1)
@@ -9365,6 +9367,7 @@ error: `contiene` busca en un texto o en una lista de números, textos, booleano
    |
 28 | w = contiene(grupo("a"), p)
    |              ^^^^^^^^^^ esto es lista[Nodo]
+   = ayuda: en una lista de objetos o de listas, recórrela con `para` y compara tú cada elemento
 7 errores encontrados
 === caso 547
 clase A:

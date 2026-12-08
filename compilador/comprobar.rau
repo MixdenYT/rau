@@ -629,10 +629,10 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             informar_en(c, "`sublista` necesita una lista como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `sublista(lista, desde, hasta)`; con un texto se usa `subtexto(texto, desde, hasta)`")
             devolver c_error(c)
         si td != T_ENTERO:
-            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, td)}", "")
+            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, td)}", "una posición es un número entero, empezando en 0; un decimal se convierte con `entero(...)`")
             devolver c_error(c)
         si th != T_ENTERO:
-            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 3], "esto es {nombre_tipo(c, th)}", "")
+            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 3], "esto es {nombre_tipo(c, th)}", "una posición es un número entero, empezando en 0; un decimal se convierte con `entero(...)`")
             devolver c_error(c)
         c.t = t
         devolver hp(c.h, H.h_lib, LIB_SUBLISTA, h_lista(c.h, [h, hd, hh]), t, 0, ar.ini[e], ar.fin[e])
@@ -653,7 +653,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         si ti == T_ERROR:
             devolver c_error(c)
         si ti != T_ENTERO:
-            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, ti)}", "")
+            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, ti)}", "una posición es un número entero, empezando en 0; un decimal se convierte con `entero(...)`")
             devolver c_error(c)
         si no encaja(c.tipos, c.t, elem):
             tipos_incompatibles(c, c.t, elem, ar.listas[args + 3], "la lista guarda valores de tipo {nombre_tipo(c, elem)}")
@@ -692,7 +692,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             informar_en(c, "`sacar` necesita una lista", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `sacar(lista)` o `sacar(lista, posicion)`; en un diccionario se usa `quitar(diccionario, clave)`")
             devolver c_error(c)
         si ti != T_ENTERO:
-            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, ti)}", "")
+            informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, ti)}", "una posición es un número entero, empezando en 0; un decimal se convierte con `entero(...)`")
             devolver c_error(c)
         c.t = elem
         devolver hp(c.h, H.h_lib, LIB_SACAR_EN, h_lista(c.h, [h, hi]), c.t, 0, ar.ini[e], ar.fin[e])
@@ -792,7 +792,10 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 donde = "`contiene` busca en un texto o en una lista de números, textos, booleanos o variantes"
                 si nombre == "en":
                     donde = "`en` busca en un texto, en un diccionario o en una lista de números, textos, booleanos o variantes"
-                informar_en(c, donde, ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                nota_busca = "se llama así: `contiene(lista, valor)` o `contiene(texto, trozo)`"
+                si es_lista(c.tipos, t):
+                    nota_busca = "en una lista de objetos o de listas, recórrela con `para` y compara tú cada elemento"
+                informar_en(c, donde, ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", nota_busca)
                 devolver c_error(c)
         valor = c_expr_esperado(c, ar.listas[args + 2], amb, esperado)
         si no encaja(c.tipos, c.t, esperado):
