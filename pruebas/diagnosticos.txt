@@ -4095,7 +4095,7 @@ error: `para` solo funciona con `rango(...)`, una lista, un texto o un diccionar
   |
 1 | para i en 5:
   |           ^ esto es entero
-  = ayuda: ejemplos: `para i en rango(10):` o `para x en numeros:`
+  = ayuda: para contar hasta un número se usa `rango`: `para i en rango(5):` (va de 0 al anterior a ese número)
 1 error encontrado
 === caso 336
 para i en q:
@@ -10775,4 +10775,28 @@ error: no se puede usar `-` entre lista[entero] y lista[entero]
 2 | m = l - [1]
   |     ^^^^^^^ tipos incompatibles
   = ayuda: las operaciones son para números y textos: recorre la lista con `para` y opera con cada elemento
+1 error encontrado
+=== caso 645
+para i en 5:
+    imprimir(i)
+=== diagnostico
+error: `para` solo funciona con `rango(...)`, una lista, un texto o un diccionario
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | para i en 5:
+  |           ^ esto es entero
+  = ayuda: para contar hasta un número se usa `rango`: `para i en rango(5):` (va de 0 al anterior a ese número)
+1 error encontrado
+=== caso 646
+estructura P:
+    l: lista[entero]
+para x en P([1]):
+    imprimir(x)
+=== diagnostico
+error: `para` solo funciona con `rango(...)`, una lista, un texto o un diccionario
+  --> target/pruebas_casos/caso.rau:3:11
+  |
+3 | para x en P([1]):
+  |           ^^^^^^ esto es P
+  = ayuda: una estructura no se recorre: recorre uno de sus campos que sea una lista, `para x en valor.campo:`
 1 error encontrado

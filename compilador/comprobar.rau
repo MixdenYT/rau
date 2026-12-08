@@ -1167,6 +1167,12 @@ func misma_expresion(ar: Arbol, p: entero, q: entero) -> booleano:
         devolver misma_expresion(ar, ar.a[p], ar.a[q]) y texto_de_nodo(ar, ar.b[p]) == texto_de_nodo(ar, ar.b[q])
     devolver falso
 
+# Cómo se escribió un entero literal o una variable: `5` o `n`.
+func texto_del_numero(ar: Arbol, e: entero) -> texto:
+    si ar.tipo[e] == Nodo.n_entero:
+        devolver texto(ar.a[e])
+    devolver texto_de_nodo(ar, e)
+
 func lista_vacia(ar: Arbol, e: entero) -> booleano:
     devolver ar.tipo[e] == Nodo.n_lista y ar.listas[ar.a[e]] == 0
 
@@ -1934,7 +1940,13 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
             t_lista = T_LISTA_TEXTO
             lista = hp(c.h, H.h_lib, LIB_LETRAS, h_lista(c.h, [h]), t_lista, 0, ar.ini[recorrido], ar.fin[recorrido])
         sino si c.t != T_ERROR:
-            informar_en(c, "`para` solo funciona con `rango(...)`, una lista, un texto o un diccionario", recorrido, "esto es {nombre_tipo(c, c.t)}", "ejemplos: `para i en rango(10):` o `para x en numeros:`")
+            nota_para = "ejemplos: `para i en rango(10):` o `para x en numeros:`"
+            # `para i en 5:` o `para i en n:`: se quería contar.
+            si c.t == T_ENTERO y (ar.tipo[recorrido] == Nodo.n_entero o ar.tipo[recorrido] == Nodo.n_var):
+                nota_para = "para contar hasta un número se usa `rango`: `para {texto_de_nodo(ar, ar.a[s])} en rango({texto_del_numero(ar, recorrido)}):` (va de 0 al anterior a ese número)"
+            sino si c.tipos.estr[c.t] >= 0:
+                nota_para = "una estructura no se recorre: recorre uno de sus campos que sea una lista, `para x en valor.campo:`"
+            informar_en(c, "`para` solo funciona con `rango(...)`, una lista, un texto o un diccionario", recorrido, "esto es {nombre_tipo(c, c.t)}", nota_para)
     tipo_var = T_ENTERO
     si lista >= 0:
         tipo_var = c.tipos.elemento[t_lista]

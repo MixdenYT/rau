@@ -93,7 +93,7 @@ const PISTAS = [
   ['func f():\n    para i, x en [1, 2]:\n        pasar\n', null, 'con una lista: `para i en rango(largo(lista)):` y dentro `lista[i]`'],
   ['func f():\n    si verdadero\n        imprimir(1)\n', null, 'falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`'],
   ['func f():\n    t = "hola"\n    t[0] = "H"\n', 'las letras de un texto no se pueden cambiar', 'crea un texto nuevo, por ejemplo con `reemplazar(texto, viejo, nuevo)` o uniendo trozos de `subtexto`'],
-  ['func f():\n    para c en 5:\n        imprimir(c)\n', '`para` solo funciona con `rango(...)`, una lista, un texto o un diccionario', 'ejemplos: `para i en rango(10):` o `para x en numeros:`'],
+  ['func f():\n    para c en 5:\n        imprimir(c)\n', '`para` solo funciona con `rango(...)`, una lista, un texto o un diccionario', 'para contar hasta un número se usa `rango`: `para c en rango(5):` (va de 0 al anterior a ese número)'],
   ['func f():\n    imprimir(letra("hola"))\n', 'la función `letra` no existe', '¿quisiste decir `letras`?'],
   ['func f():\n    imprimr("hola")\n', 'la función `imprimr` no existe', '¿quisiste decir `imprimir`?'],
   ['func f():\n    contador = 5\n    imprimir(contdor)\n', 'la variable `contdor` no está definida', '¿quisiste decir `contador`?'],
