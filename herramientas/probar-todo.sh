@@ -27,6 +27,8 @@ if [ "$(uname -s) $(uname -m)" = "Linux x86_64" ]; then
     paso "la rau de partida entiende el compilador" sh -c 'semilla/rau-linux-x86_64 comprobar compilador/orden.rau && semilla/rau-linux-x86_64 comprobar compilador/rau.rau'
 fi
 paso "diagnósticos" target/rau-propio/rau pruebas/probar.rau target/rau-propio/rau pruebas/diagnosticos.txt
+# Los avisos son para código dudoso: si uno nuevo salta en los ejemplos o en el propio compilador, es que avisa de más.
+paso "ningún aviso en los ejemplos ni en el compilador" sh -c 'for f in ejemplos/*.rau ejemplos/*/*.rau compilador/*.rau pruebas/*.rau; do target/rau-propio/rau comprobar "$f" 2>&1 | grep -A5 "^aviso" && exit 1; done; exit 0'
 paso "la red" target/rau-propio/rau pruebas/red.rau
 paso "la documentación de las integradas" target/rau-propio/rau pruebas/documentacion.rau
 paso "las DLL de Windows" sh herramientas/probar-windows.sh
