@@ -86,6 +86,8 @@ func rau_texto_a_entero(ctx: entero, p: entero) -> entero:
             tira_dato(m, dato(": tiene decimales (conviértelo con `decimal(...)`)"))
         sino si leer8(i) >= 48 y leer8(i) <= 57:
             tira_dato(m, dato(": es demasiado grande para un entero de 64 bits"))
+        sino:
+            tira_dato(m, dato(": un entero solo lleva cifras, con un signo delante si hace falta"))
         v = 0
     rau_soltar(p)
     si negativo:

@@ -6360,3 +6360,11 @@ no se cumple lo que `afirmar` daba por cierto
 fallar("")
 === error
 el programa se detuvo con `fallar`, sin mensaje
+=== caso 496
+imprimir(entero("12abc"))
+=== error
+no se puede convertir el texto "12abc" a entero: un entero solo lleva cifras, con un signo delante si hace falta
+=== caso 497
+imprimir(decimal("1.2.3"))
+=== error
+no se puede convertir el texto "1.2.3" a decimal: no tiene la forma de un número, como 3.14, -2 o 1.5e3

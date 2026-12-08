@@ -584,6 +584,8 @@ func rau_texto_a_decimal(ctx: entero, p: entero) -> decimal:
             tira_dato(m, dato("; los decimales se escriben con punto, no con coma"))
         sino si no hay_cifra:
             tira_dato(m, dato(": no tiene ninguna cifra"))
+        sino:
+            tira_dato(m, dato(": no tiene la forma de un número, como 3.14, -2 o 1.5e3"))
         valor = 0.0
         negativo = falso
     rau_soltar(p)
