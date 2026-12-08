@@ -380,5 +380,6 @@ Lo que quedaba por decidir queda así. Lo que «no entra» sigue siendo un error
 - **Versiones y registro de paquetes:** no entran en el lenguaje; `rau.toml` y `rau instalar` siguen siendo experimentales (§10.2).
 - **La salida de `imprimir` para decimales:** es estable, como la describe §5.2.
 - **Funciones propias con nombre de integrada:** un aviso, no un error (§10.3).
+- **Código que no se ejecuta nunca:** lo que sigue a `devolver`, `romper` o `continuar` en el mismo bloque da un aviso («este código no se ejecuta nunca»), no un error: el programa compila y se ejecuta igual.
 
 Lo que no está en este documento puede cambiar.

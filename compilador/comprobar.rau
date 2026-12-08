@@ -1522,8 +1522,20 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
 # Comprueba las sentencias de un bloque del árbol y devuelve las de la HIR.
 func c_sentencias(c: Comprobador, l: entero, amb: Ambito) -> lista[entero]:
     cuerpo = sin_nodos()
+    # La sentencia que corta el bloque (`devolver`, `romper` o `continuar`): lo que la sigue no se ejecuta nunca.
+    corte = ""
     para k en rango(l + 1, l + 1 + c.ar.listas[l]):
-        s = c_sentencia(c, c.ar.listas[k], amb)
+        n = c.ar.listas[k]
+        si corte != "":
+            agregar(c.avisos, Diagnostico(verdadero, "este código no se ejecuta nunca", c.ar.ini[n], c.ar.fin[n], "va después de `{corte}`", "lo que sigue a `{corte}` en el mismo bloque no se alcanza: bórralo o ponlo antes"))
+            corte = ""
+        si c.ar.tipo[n] == Nodo.n_devolver:
+            corte = "devolver"
+        sino si c.ar.tipo[n] == Nodo.n_romper:
+            corte = "romper"
+        sino si c.ar.tipo[n] == Nodo.n_continuar:
+            corte = "continuar"
+        s = c_sentencia(c, n, amb)
         si s >= 0:
             agregar(cuerpo, s)
     devolver cuerpo
