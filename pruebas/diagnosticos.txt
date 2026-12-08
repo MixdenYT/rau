@@ -9808,7 +9808,7 @@ error: se esperaba `]` o `,`, pero se encontró `para`
   |
 1 | x = [n * 2 para n en [1, 2]]
   |            ^^^^ aquí se esperaba `]` o `,`
-  = ayuda: Rau no tiene listas por comprensión: crea la lista y llénala en un bucle `para` con `agregar(lista, valor)`
+  = ayuda: Rau no tiene listas por comprensión: crea la lista vacía y llénala en un bucle `para`, con `agregar(lista, valor)`
 === caso 564
 z = si verdadero: 1 sino: 2
 === diagnostico
@@ -10929,3 +10929,39 @@ error: la variable `size` no está definida
 2 | imprimir(count + size)
   |                  ^^^^ nombre desconocido
 1 error encontrado
+=== caso 659
+imprimir("a" if verdadero else "b")
+=== diagnostico
+error: se esperaba `)` o `,`, pero se encontró `if`
+  --> target/pruebas_casos/caso.rau:1:14
+  |
+1 | imprimir("a" if verdadero else "b")
+  |              ^^ aquí se esperaba `)` o `,`
+  = ayuda: Rau no tiene `valor if condición else otro` en una línea: usa un bloque `si condición:` y, debajo, `sino:`
+=== caso 660
+x = [i * 2 for i in rango(3)]
+=== diagnostico
+error: se esperaba `]` o `,`, pero se encontró `for`
+  --> target/pruebas_casos/caso.rau:1:12
+  |
+1 | x = [i * 2 for i in rango(3)]
+  |            ^^^ aquí se esperaba `]` o `,`
+  = ayuda: Rau no tiene listas por comprensión: crea la lista vacía y llénala en un bucle `para`, con `agregar(lista, valor)`
+=== caso 661
+x = [i * 2 para i en rango(3)]
+=== diagnostico
+error: se esperaba `]` o `,`, pero se encontró `para`
+  --> target/pruebas_casos/caso.rau:1:12
+  |
+1 | x = [i * 2 para i en rango(3)]
+  |            ^^^^ aquí se esperaba `]` o `,`
+  = ayuda: Rau no tiene listas por comprensión: crea la lista vacía y llénala en un bucle `para`, con `agregar(lista, valor)`
+=== caso 662
+x = 1 if verdadero else 2
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `if`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | x = 1 if verdadero else 2
+  |       ^^ aquí se esperaba el final de la línea
+  = ayuda: Rau no tiene `valor if condición else otro` en una línea: usa un bloque `si condición:` y, debajo, `sino:`

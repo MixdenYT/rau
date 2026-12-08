@@ -252,6 +252,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "Rau no tiene funciones anónimas: define una función con nombre, con `func`"
         si anterior == "0" y ini < largo(cs) y (cs[ini] == 120 o cs[ini] == 98):
             devolver "los números se escriben en decimal: Rau no tiene `0x...` ni `0b...`"
+    si empieza(mensaje, "se esperaba `]`") y (trozo == "for" o trozo == "para"):
+        devolver "Rau no tiene listas por comprensión: crea la lista vacía y llénala en un bucle `para`, con `agregar(lista, valor)`"
+    si trozo == "if" y ini > linea y (empieza(mensaje, "se esperaba `") o empieza(mensaje, "se esperaba el final de la línea")):
+        devolver "Rau no tiene `valor if condición else otro` en una línea: usa un bloque `si condición:` y, debajo, `sino:`"
     si empieza(mensaje, "se esperaba `") y contiene(mensaje, " o `,`") y misma_linea y trozo != "=" y trozo != "para" y trozo != "for":
         si anterior == "f" y ini < largo(cs) y (cs[ini] == 34 o cs[ini] == 39):
             devolver "en Rau todos los textos insertan valores con `{{...}}`: sobra la `f` de delante"
