@@ -308,10 +308,24 @@ func tipos_incompatibles(c: Comprobador, de: entero, a: entero, n: entero, conte
 
 # ---------- Expresiones ----------
 
+# La pista para quien guarda el resultado de una llamada que no devuelve nada (la expresión `e`); vacío si no lo es.
+func nota_de_nada(c: Comprobador, e: entero) -> texto:
+    si c.ar.tipo[e] != Nodo.n_llamada:
+        devolver ""
+    llamada = texto_de_nodo(c.ar, c.ar.a[e])
+    si tiene(c.firmas, llamada):
+        devolver "`{llamada}` no devuelve nada: para que devuelva un valor, declara su tipo (`func {llamada}(...) -> entero:`) y usa `devolver`"
+    devolver "`{llamada}` no devuelve nada: llámala en su propia línea, sin guardar su resultado"
+
 func c_condicion(c: Comprobador, e: entero, amb: Ambito) -> entero:
     h = c_expr(c, e, amb)
     si c.t != T_BOOLEANO y c.t != T_ERROR:
-        informar_en(c, "la condición debe ser booleano", e, "esto es {nombre_tipo(c, c.t)}", "Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `x != 0`")
+        ejemplo = "`x != 0`"
+        si c.t == T_TEXTO:
+            ejemplo = "`nombre != \"\"`"
+        sino si es_lista(c.tipos, c.t) o c.tipos.clave[c.t] >= 0:
+            ejemplo = "`largo(lista) > 0`"
+        informar_en(c, "la condición debe ser booleano", e, "esto es {nombre_tipo(c, c.t)}", "Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo {ejemplo}")
     devolver h
 
 func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
@@ -932,6 +946,11 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
             nota = nota_de_parecido(nombre, claves(c.firmas))
             si nota == "":
                 nota = nota_de_parecido(nombre, funciones_comunes())
+        # Una variable con ese nombre: se la está llamando como si fuera una función.
+        si tiene(amb.locales, nombre):
+            nota = "`{nombre}` es una variable de tipo {nombre_tipo(c, amb.tipos[amb.locales[nombre]])}, no una función: no se puede llamar con `(...)`"
+        sino si tiene(c.globales, nombre):
+            nota = "`{nombre}` es una variable de tipo {nombre_tipo(c, c.tipos_globales[c.globales[nombre]])}, no una función: no se puede llamar con `(...)`"
         informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", nota)
         devolver c_error(c)
     firma = c.firmas[nombre]
@@ -1412,7 +1431,10 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
             simbolo = "no"
             si ar.a[e] == UN_NEG:
                 simbolo = "-"
-            informar_en(c, "no se puede aplicar `{simbolo}` a un valor {nombre_tipo(c, t)}", e, "operación no válida", "")
+            nota_un = "`-` solo cambia el signo de un número"
+            si ar.a[e] == UN_NO:
+                nota_un = "`no` solo niega un booleano: `no listo` o `no (a > b)`"
+            informar_en(c, "no se puede aplicar `{simbolo}` a un valor {nombre_tipo(c, t)}", e, "operación no válida", nota_un)
             devolver c_error(c)
         caso Nodo.n_binaria:
             op = ar.a[e]
@@ -1534,7 +1556,7 @@ func c_asignar(c: Comprobador, s: entero, amb: Ambito) -> entero:
             tipos_incompatibles(c, t_valor, t, valor, "`{nombre}` se declaró como {nombre_tipo(c, t)}")
         h = ajustar(c, h, t_valor, t)
     si t == T_NADA:
-        informar_en(c, "no se puede guardar `nada` en una variable", valor, "esta expresión no produce ningún valor", "")
+        informar_en(c, "no se puede guardar `nada` en una variable", valor, "esta expresión no produce ningún valor", nota_de_nada(c, valor))
     devolver hn(c.h, H.h_asignar, declarar(amb, nombre, t), h, 0, 0)
 
 # El nombre de cada ranura de la función, para los mensajes.
@@ -2272,7 +2294,7 @@ func c_global(c: Comprobador, k: entero, amb: Ambito) -> entero:
         h = ajustar(c, h, t, declarado)
         t = declarado
     si t == T_NADA:
-        informar_en(c, "no se puede guardar `nada` en una variable", ar.c[k], "esta expresión no produce ningún valor", "")
+        informar_en(c, "no se puede guardar `nada` en una variable", ar.c[k], "esta expresión no produce ningún valor", nota_de_nada(c, ar.c[k]))
     si t == T_NADA o t == T_ERROR:
         devolver -1
     c.globales[nombre] = largo(c.tipos_globales)

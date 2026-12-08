@@ -3311,6 +3311,7 @@ error: la función `x` no existe
   |
 2 | x()
   | ^ nombre desconocido
+  = ayuda: `x` es una variable de tipo entero, no una función: no se puede llamar con `(...)`
 1 error encontrado
 === caso 277
 x += 1
@@ -3619,6 +3620,7 @@ error: no se puede aplicar `-` a un valor texto
   |
 1 | x = -"a"
   |     ^^^^ operación no válida
+  = ayuda: `-` solo cambia el signo de un número
 1 error encontrado
 === caso 306
 x = no 1
@@ -3628,6 +3630,7 @@ error: no se puede aplicar `no` a un valor entero
   |
 1 | x = no 1
   |     ^^^^ operación no válida
+  = ayuda: `no` solo niega un booleano: `no listo` o `no (a > b)`
 1 error encontrado
 === caso 307
 x = -verdadero
@@ -3637,6 +3640,7 @@ error: no se puede aplicar `-` a un valor booleano
   |
 1 | x = -verdadero
   |     ^^^^^^^^^^ operación no válida
+  = ayuda: `-` solo cambia el signo de un número
 1 error encontrado
 === caso 308
 x = 1 + "a"
@@ -3728,7 +3732,7 @@ error: la condición debe ser booleano
   |
 1 | x = verdadero o "a"
   |                 ^^^ esto es texto
-  = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `x != 0`
+  = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `nombre != ""`
 1 error encontrado
 === caso 317
 si 1:
@@ -3750,7 +3754,7 @@ error: la condición debe ser booleano
   |
 1 | mientras "a":
   |          ^^^ esto es texto
-  = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `x != 0`
+  = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `nombre != ""`
 1 error encontrado
 === caso 319
 si verdadero:
@@ -3883,6 +3887,7 @@ error: no se puede guardar `nada` en una variable
   |
 4 | x = f()
   |     ^^^ esta expresión no produce ningún valor
+  = ayuda: `f` no devuelve nada: para que devuelva un valor, declara su tipo (`func f(...) -> entero:`) y usa `devolver`
 1 error encontrado
 === caso 331
 para i en rango(1.5):
@@ -4281,6 +4286,7 @@ error: no se puede aplicar `-` a un valor texto
   |
 1 | const D = -"a"
   |           ^^^^ operación no válida
+  = ayuda: `-` solo cambia el signo de un número
 error: la variable `D` no está definida
   --> target/pruebas_casos/caso.rau:2:10
   |
@@ -4648,6 +4654,7 @@ error: no se puede guardar `nada` en una variable
   |
 1 | x = agregar([1], 2)
   |     ^^^^^^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: `agregar` no devuelve nada: llámala en su propia línea, sin guardar su resultado
 1 error encontrado
 === caso 400
 ordenar(1)
@@ -4952,6 +4959,7 @@ error: no se puede guardar `nada` en una variable
   |
 1 | x = semilla(1)
   |     ^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: `semilla` no devuelve nada: llámala en su propia línea, sin guardar su resultado
 1 error encontrado
 === caso 428
 x = aleatorio(1)
@@ -6401,6 +6409,7 @@ error: no se puede guardar `nada` en una variable
   |
 3 | x = quitar({"a": 1}, 1)
   |     ^^^^^^^^^^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: `quitar` no devuelve nada: llámala en su propia línea, sin guardar su resultado
 error: la variable `q` no está definida
   --> target/pruebas_casos/caso.rau:4:11
   |
@@ -6507,6 +6516,7 @@ error: no se puede guardar `nada` en una variable
   |
 2 | global b = imprimir()
   |            ^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: `imprimir` no devuelve nada: llámala en su propia línea, sin guardar su resultado
 error: tipo desconocido `cosa`
   --> target/pruebas_casos/caso.rau:3:11
   |
@@ -8666,6 +8676,7 @@ error: no se puede guardar `nada` en una variable
    |
 22 | v = puntos(1)
    |     ^^^^^^^^^ esta expresión no produce ningún valor
+   = ayuda: `puntos` no devuelve nada: llámala en su propia línea, sin guardar su resultado
 4 errores encontrados
 === caso 540
 externa tipo Nodo
@@ -9594,4 +9605,49 @@ error: no se puede usar `==` entre booleano y entero
 2 | si listo == 1:
   |    ^^^^^^^^^^ tipos incompatibles
   = ayuda: un booleano ya es `verdadero` o `falso`: se usa tal cual (`si listo:`) o negado (`si no listo:`)
+1 error encontrado
+=== caso 575
+func saludar(nombre: texto):
+    imprimir(nombre)
+x = saludar("Ana")
+=== diagnostico
+error: no se puede guardar `nada` en una variable
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 | x = saludar("Ana")
+  |     ^^^^^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: `saludar` no devuelve nada: para que devuelva un valor, declara su tipo (`func saludar(...) -> entero:`) y usa `devolver`
+1 error encontrado
+=== caso 576
+edad = 5
+edad()
+=== diagnostico
+error: la función `edad` no existe
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | edad()
+  | ^^^^ nombre desconocido
+  = ayuda: `edad` es una variable de tipo entero, no una función: no se puede llamar con `(...)`
+1 error encontrado
+=== caso 577
+x = no 5
+=== diagnostico
+error: no se puede aplicar `no` a un valor entero
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = no 5
+  |     ^^^^ operación no válida
+  = ayuda: `no` solo niega un booleano: `no listo` o `no (a > b)`
+1 error encontrado
+=== caso 578
+nombres = ["a"]
+mientras nombres:
+    sacar(nombres)
+=== diagnostico
+error: la condición debe ser booleano
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | mientras nombres:
+  |          ^^^^^^^ esto es lista[texto]
+  = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `largo(lista) > 0`
 1 error encontrado
