@@ -572,7 +572,10 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         si es_lista(c.tipos, t) o c.tipos.clave[t] >= 0:
             c.t = T_ENTERO
             devolver hn(c.h, H.h_largo, h, 0, 0, 0)
-        informar_en(c, "`largo` solo funciona con textos, listas y diccionarios", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+        nota_largo = ""
+        si es_numero(t):
+            nota_largo = "un número no tiene largo; para contar sus cifras: `largo(texto(numero))`"
+        informar_en(c, "`largo` solo funciona con textos, listas y diccionarios", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", nota_largo)
         devolver c_error(c)
     si nombre == "suma":
         h = un_argumento(c, "suma", e, amb)
@@ -1503,6 +1506,13 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 tb = c.t
             si ta == T_ERROR o tb == T_ERROR:
                 devolver c_error(c)
+            # Dividir entre un 0 escrito tal cual falla siempre: se avisa al comprobar, sin esperar a ejecutar.
+            si op >= OP_DIV y op <= OP_MODULO y es_numero(ta) y es_numero(tb):
+                cero = ar.tipo[der] == Nodo.n_entero y ar.a[der] == 0
+                si ar.tipo[der] == Nodo.n_decimal:
+                    cero = ar.decimales[ar.a[der]] == 0.0
+                si cero:
+                    agregar(c.avisos, Diagnostico(verdadero, "división entre cero", ar.ini[e], ar.fin[e], "el divisor es 0", "dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí"))
             devolver c_binaria(c, op, ha, ta, hb, tb, ar.ini[e], ar.fin[e])
         caso Nodo.n_lista:
             devolver c_lista_literal(c, e, amb, -1)

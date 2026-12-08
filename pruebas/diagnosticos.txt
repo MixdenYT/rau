@@ -2695,6 +2695,30 @@ l = 9223372036854775806 + 1
 m = -9223372036854775807 + -1
 n = 0 - (-9223372036854775807 - 1)
 === diagnostico
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 | b = 1 // 0
+  |     ^^^^^^ el divisor es 0
+  = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 | c = 1 % 0
+  |     ^^^^^ el divisor es 0
+  = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:4:5
+  |
+4 | d = 1.0 / 0.0
+  |     ^^^^^^^^^ el divisor es 0
+  = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:11:5
+   |
+11 | k = 1.0 // 0.0
+   |     ^^^^^^^^^^ el divisor es 0
+   = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
 === caso 253
 a = 4611686018427387904 * 2
 b = 4611686018427387903 * 2
@@ -2930,6 +2954,12 @@ func dentro(datos: lista[entero], m: entero):
 
 dentro(es, 3)
 === diagnostico
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:63:13
+   |
+63 |     es[i] = 1 // 0
+   |             ^^^^^^ el divisor es 0
+   = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
 === caso 259
 paralelo = 3
 imprimir(paralelo + 1)
@@ -3507,6 +3537,7 @@ error: `largo` solo funciona con textos, listas y diccionarios
   |
 1 | x = largo(1)
   |           ^ esto es entero
+  = ayuda: un número no tiene largo; para contar sus cifras: `largo(texto(numero))`
 1 error encontrado
 === caso 292
 x = largo()
@@ -6471,6 +6502,7 @@ error: `largo` solo funciona con textos, listas y diccionarios
   |
 1 | x = largo(5)
   |           ^ esto es entero
+  = ayuda: un número no tiene largo; para contar sus cifras: `largo(texto(numero))`
 error: `entero` no puede convertir un valor de tipo diccionario[texto, entero]
   --> target/pruebas_casos/caso.rau:2:12
   |
@@ -9991,3 +10023,46 @@ aviso: este código no se ejecuta nunca
 3 |     imprimir("nunca")
   |     ^^^^^^^^^^^^^^^^^ va después de `romper`
   = ayuda: lo que sigue a `romper` en el mismo bloque no se alcanza: bórralo o ponlo antes
+=== caso 609
+imprimir(1 / 0)
+=== diagnostico
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | imprimir(1 / 0)
+  |          ^^^^^ el divisor es 0
+  = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
+=== caso 610
+x = 7
+imprimir(x % 0)
+imprimir(x // 0)
+imprimir(2.0 / 0.0)
+=== diagnostico
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(x % 0)
+  |          ^^^^^ el divisor es 0
+  = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:3:10
+  |
+3 | imprimir(x // 0)
+  |          ^^^^^^ el divisor es 0
+  = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
+aviso: división entre cero
+  --> target/pruebas_casos/caso.rau:4:10
+  |
+4 | imprimir(2.0 / 0.0)
+  |          ^^^^^^^^^ el divisor es 0
+  = ayuda: dividir entre 0 no tiene resultado: el programa se detendrá al llegar aquí
+=== caso 611
+imprimir(largo(5))
+=== diagnostico
+error: `largo` solo funciona con textos, listas y diccionarios
+  --> target/pruebas_casos/caso.rau:1:16
+  |
+1 | imprimir(largo(5))
+  |                ^ esto es entero
+  = ayuda: un número no tiene largo; para contar sus cifras: `largo(texto(numero))`
+1 error encontrado
