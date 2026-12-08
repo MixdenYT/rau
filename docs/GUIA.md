@@ -476,6 +476,35 @@ func prueba_mitad_de_un_par():
 
 Si una falla, se ve su error (el mensaje de `afirmar`, o cualquier otro error de ejecución, con su línea) y las demás siguen: cada prueba se ejecuta por separado. La orden acaba con el código 1 si alguna falla, así que sirve en un script o en la integración continua. El código suelto del archivo se ejecuta antes de cada prueba, así que lo habitual es tener las pruebas en un archivo aparte que importa lo que prueba. Con un texto detrás, `rau probar programa.rau mitad`, solo se ejecutan las pruebas que lo llevan en el nombre. Hay un ejemplo en [`ejemplos/pruebas.rau`](../ejemplos/pruebas.rau).
 
+## Si vienes de Python
+
+Rau se parece mucho a Python, con las palabras en español y los tipos comprobados antes de ejecutar. Si escribes algo a la manera de Python, el error casi siempre te dice cómo se escribe en Rau; esta tabla lo resume:
+
+| En Python | En Rau |
+|---|---|
+| `if` / `elif` / `else` | `si` / `sino si` / `sino` |
+| `while`, `for x in xs`, `break`, `continue`, `pass` | `mientras`, `para x en xs`, `romper`, `continuar`, `pasar` |
+| `for i in range(10)` | `para i en rango(10)` (también `rango(desde, hasta)` y `rango(desde, hasta, paso)`) |
+| `def f(a, b=2):` | `func f(a: entero, b: entero) -> entero:` (los parámetros llevan tipo y no tienen valor por defecto) |
+| `return` | `devolver` |
+| `True`, `False`, `and`, `or`, `not`, `in` | `verdadero`, `falso`, `y`, `o`, `no`, `en` |
+| `None` | no hay valor nulo: una variable siempre tiene un valor de su tipo |
+| `print(x)`, `input("…")`, `len(x)` | `imprimir(x)`, `leer("…")`, `largo(x)` |
+| `int(x)`, `float(x)`, `str(x)` | `entero(x)`, `decimal(x)`, `texto(x)` |
+| `f"total: {x}"`, `"total: %d" % x` | `"total: {x}"` (todos los textos insertan valores) |
+| `xs.append(v)`, `xs.pop()`, `xs.sort()` | `agregar(xs, v)`, `sacar(xs)`, `ordenar(xs)`: funciones, no métodos |
+| `xs[1:3]`, `s[1:3]` | `sublista(xs, 1, 3)`, `subtexto(s, 1, 3)` |
+| `[x * 2 for x in xs]` | una lista vacía con su tipo y un bucle con `agregar` |
+| `d.get(k, 0)`, `k in d`, `d.keys()` | `obtener(d, k, 0)`, `k en d`, `claves(d)` |
+| `(1, 2)` | una lista `[1, 2]` o una estructura |
+| `2 ** 3`, `7 // 2`, `7 / 2` | `potencia(2, 3)`, `7 // 2`, `7 / 2` (la división `/` da siempre un decimal) |
+| `x = a if c else b` | un bloque `si c:` y, debajo, `sino:` |
+| `class P:` con `self` | `estructura P:` con sus campos y sus métodos, cuyo primer parámetro es `este` |
+| `lambda x: x * 2` | una función con nombre, con `func` |
+| `try` / `except`, `raise` | no hay excepciones: se comprueba antes (`existe_archivo`, `es_entero`, `tiene`, `obtener`) y se detiene el programa con `fallar(mensaje)` |
+| `import math`, `random`, `time`, `os` | ya vienen sin importar nada: `raiz`, `aleatorio`, `ahora`, `listar_carpeta`… |
+| `import mi_modulo` | `importar mi_modulo` (el archivo `mi_modulo.rau` junto al programa) |
+
 ## Formato del código
 
 `rau formato programa.rau` reescribe el archivo con el estilo habitual: sangría de 4 espacios (las tabulaciones se convierten), sin espacios al final de línea, comas como `a, b`, comentarios al final de línea separados por dos espacios, como mucho dos líneas en blanco seguidas y un único salto de línea al final. Conserva los comentarios y no cambia lo que hace el programa; darle formato dos veces da lo mismo que una. Con `--comprobar` no escribe nada y falla si el archivo necesita formato (útil en CI); con `--stdout` muestra el resultado. Por ahora no reescribe los espacios alrededor de los operadores ni parte líneas largas, y rechaza los programas que tienen errores.
