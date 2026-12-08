@@ -2156,6 +2156,12 @@ si verdadero:
     dentro = 1
 imprimir(dentro)
 === diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | si verdadero:
+  |    ^^^^^^^^^ siempre es verdadero
+  = ayuda: el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar
 === caso 196
 func f(n: entero) -> entero:
     n = n + 1
@@ -2779,6 +2785,18 @@ para i en rango(2 + 1):
     si no verdadero:
         imprimir(i)
 === diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 |     si verdadero:
+  |        ^^^^^^^^^ siempre es verdadero
+  = ayuda: el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar
+aviso: esta condición no se cumple nunca
+  --> target/pruebas_casos/caso.rau:10:14
+   |
+10 |     mientras falso:
+   |              ^^^^^ siempre es falso
+   = ayuda: el bucle no da ninguna vuelta: bórralo o pon la condición que querías comprobar
 aviso: este código no se ejecuta nunca
   --> target/pruebas_casos/caso.rau:15:13
    |
@@ -2791,6 +2809,12 @@ aviso: este código no se ejecuta nunca
 18 |         n += 7
    |         ^^^^^^ va después de `continuar`
    = ayuda: lo que sigue a `continuar` en el mismo bloque no se alcanza: bórralo o ponlo antes
+aviso: esta condición no se cumple nunca
+  --> target/pruebas_casos/caso.rau:19:8
+   |
+19 |     si falso:
+   |        ^^^^^ siempre es falso
+   = ayuda: el bloque no se ejecuta nunca: bórralo o pon la condición que querías comprobar
 aviso: este código no se ejecuta nunca
   --> target/pruebas_casos/caso.rau:22:5
    |
@@ -2966,6 +2990,12 @@ func dentro(datos: lista[entero], m: entero):
 
 dentro(es, 3)
 === diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:56:8
+   |
+56 |     si verdadero:
+   |        ^^^^^^^^^ siempre es verdadero
+   = ayuda: el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar
 aviso: división entre cero
   --> target/pruebas_casos/caso.rau:63:13
    |
@@ -3824,6 +3854,12 @@ si verdadero:
 sino si 2.5:
     pasar
 === diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | si verdadero:
+  |    ^^^^^^^^^ siempre es verdadero
+  = ayuda: el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar
 error: la condición debe ser booleano
   --> target/pruebas_casos/caso.rau:3:9
   |
@@ -4051,6 +4087,12 @@ func f():
         romper
     continuar
 === diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 |     si verdadero:
+  |        ^^^^^^^^^ siempre es verdadero
+  = ayuda: el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar
 error: `romper` fuera de un bucle
   --> target/pruebas_casos/caso.rau:3:9
   |
@@ -4138,6 +4180,12 @@ func f() -> entero:
     si verdadero:
         devolver 1
 === diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 |     si verdadero:
+  |        ^^^^^^^^^ siempre es verdadero
+  = ayuda: el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar
 error: la función `f` puede terminar sin devolver un valor
   --> target/pruebas_casos/caso.rau:1:6
   |
@@ -4152,6 +4200,18 @@ func f() -> entero:
     sino si falso:
         devolver 2
 === diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 |     si verdadero:
+  |        ^^^^^^^^^ siempre es verdadero
+  = ayuda: el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar
+aviso: esta condición no se cumple nunca
+  --> target/pruebas_casos/caso.rau:4:13
+  |
+4 |     sino si falso:
+  |             ^^^^^ siempre es falso
+  = ayuda: el bloque no se ejecuta nunca: bórralo o pon la condición que querías comprobar
 error: la función `f` puede terminar sin devolver un valor
   --> target/pruebas_casos/caso.rau:1:6
   |
@@ -10204,3 +10264,39 @@ aviso: esta clave está repetida en el diccionario
 2 | e = {1: "x", 2: "y", 1: "z"}
   |                      ^ ya aparece antes
   = ayuda: solo se queda el último valor de cada clave: borra una de las dos o cambia su nombre
+=== caso 618
+si verdadero:
+    imprimir(1)
+si falso:
+    imprimir(2)
+sino si verdadero:
+    imprimir(3)
+mientras falso:
+    imprimir(4)
+mientras verdadero:
+    romper
+=== diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | si verdadero:
+  |    ^^^^^^^^^ siempre es verdadero
+  = ayuda: el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar
+aviso: esta condición no se cumple nunca
+  --> target/pruebas_casos/caso.rau:3:4
+  |
+3 | si falso:
+  |    ^^^^^ siempre es falso
+  = ayuda: el bloque no se ejecuta nunca: bórralo o pon la condición que querías comprobar
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:5:9
+  |
+5 | sino si verdadero:
+  |         ^^^^^^^^^ siempre es verdadero
+  = ayuda: si se llega a esta rama, se ejecuta siempre: escribe `sino:` o pon la condición que querías comprobar
+aviso: esta condición no se cumple nunca
+  --> target/pruebas_casos/caso.rau:7:10
+  |
+7 | mientras falso:
+  |          ^^^^^ siempre es falso
+  = ayuda: el bucle no da ninguna vuelta: bórralo o pon la condición que querías comprobar

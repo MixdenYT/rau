@@ -385,5 +385,6 @@ Lo que quedaba por decidir queda así. Lo que «no entra» sigue siendo un error
 - **Líneas que no hacen nada:** `x = x` («se guarda en sí misma») y comparar una variable consigo misma (`x == x`, `x < x`...: «se compara consigo misma», con lo que da siempre) dan un aviso; con decimales no se avisa de la comparación.
 - **Valor que no se usa:** una línea que solo calcula (`x + 1`, `x == 4`, `x`, `5`) da el aviso «este valor se calcula y no se usa»; si es `x == ...`, recuerda que para guardar se usa un solo `=`. Las llamadas sueltas (`f()`) no avisan.
 - **Clave repetida:** en un diccionario escrito con llaves, una clave (texto o entero) que aparece dos veces da el aviso «esta clave está repetida en el diccionario»: solo se queda el último valor.
+- **Condición fija:** `si verdadero:`, `si falso:` y `mientras falso:` dan un aviso («esta condición se cumple siempre» o «no se cumple nunca»). `mientras verdadero:` no avisa: es la forma normal de un bucle que se corta con `romper`.
 
 Lo que no está en este documento puede cambiar.

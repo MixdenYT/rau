@@ -2194,7 +2194,17 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
             condiciones = sin_nodos()
             cuerpos = sin_nodos()
             para k en rango(ar.listas[ramas] // 2):
-                agregar(condiciones, c_condicion(c, ar.listas[ramas + 1 + 2 * k], amb))
+                cond_n = ar.listas[ramas + 1 + 2 * k]
+                # `si verdadero:` o `si falso:`: no hay nada que decidir.
+                si ar.tipo[cond_n] == Nodo.n_bool:
+                    si ar.a[cond_n] == 1:
+                        nota_siempre = "el bloque se ejecuta siempre: quita el `si` o pon la condición que querías comprobar"
+                        si k > 0:
+                            nota_siempre = "si se llega a esta rama, se ejecuta siempre: escribe `sino:` o pon la condición que querías comprobar"
+                        agregar(c.avisos, Diagnostico(verdadero, "esta condición se cumple siempre", ar.ini[cond_n], ar.fin[cond_n], "siempre es verdadero", nota_siempre))
+                    sino:
+                        agregar(c.avisos, Diagnostico(verdadero, "esta condición no se cumple nunca", ar.ini[cond_n], ar.fin[cond_n], "siempre es falso", "el bloque no se ejecuta nunca: bórralo o pon la condición que querías comprobar"))
+                agregar(condiciones, c_condicion(c, cond_n, amb))
                 agregar(cuerpos, c_bloque(c, ar.listas[ramas + 2 + 2 * k], amb))
             # `si / sino si / sino` se convierte en `si`s anidados, del último al primero.
             anidado = 0
@@ -2205,6 +2215,8 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 k -= 1
             devolver anidado
         caso Nodo.n_mientras:
+            si ar.tipo[ar.a[s]] == Nodo.n_bool y ar.a[ar.a[s]] == 0:
+                agregar(c.avisos, Diagnostico(verdadero, "esta condición no se cumple nunca", ar.ini[ar.a[s]], ar.fin[ar.a[s]], "siempre es falso", "el bucle no da ninguna vuelta: bórralo o pon la condición que querías comprobar"))
             condicion = c_condicion(c, ar.a[s], amb)
             amb.bucles += 1
             cuerpo = c_bloque(c, ar.b[s], amb)
