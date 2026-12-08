@@ -6650,3 +6650,36 @@ imprimir("v: {x} {x * 100000} {0 - x}")
 === salida
 a0b7c10d99e100f4294967295g4294967296h-1i-9223372036854775808j9223372036854775807k123456789
 v: 12345 1234500000 -12345
+=== caso 507
+# `largo(texto)`: el camino corriente (corto y sin tildes) va recto; el vacío, el largo y el de letras de varios bytes
+# van por el apartado, también dentro de una función, en un bucle y con un texto recién hecho.
+estructura Cosa:
+    nombre: texto
+
+func cuenta(cosas: lista[Cosa]) -> entero:
+    total = 0
+    para vuelta en rango(3):
+        para c en cosas:
+            n = c.nombre
+            total += largo(n)
+    devolver total
+
+func suelto(n: entero) -> entero:
+    devolver largo("x{n}") + largo("ñandú número {n}") + largo("")
+
+cosas = [Cosa("abc"), Cosa(""), Cosa("ñu"), Cosa("un nombre bastante largo"), Cosa("añil"), Cosa("z")]
+imprimir(cuenta(cosas))
+imprimir(suelto(7), suelto(123456))
+t = ""
+para i en rango(6):
+    t = t + "é"
+    imprimir(largo(t), largo(t + "a"))
+=== salida
+102
+16 26
+1 2
+2 3
+3 4
+4 5
+5 6
+6 7

@@ -272,9 +272,11 @@ estructura Frias:
     llamadas: lista[lista[entero]]
     constantes: lista[lista[entero]]
     refs: lista[lista[entero]]
+    # Otros saltos del código que entran a mitad de un cuerpo apartado: [dónde, a cuál, en qué punto de él].
+    entradas: lista[lista[entero]]
 
 func frias_nuevas() -> Frias:
-    devolver Frias([], [], [], [], [])
+    devolver Frias([], [], [], [], [], [])
 
 estructura Nativo:
     c: lista[entero]
@@ -423,6 +425,8 @@ func escribir_frias(nat: Nativo):
             agregar(nat.errores, "un salto de un `si` frío apartado se quedó sin destino")
         sino:
             parchear(c, bases[r[0]] + r[1], r[2])
+    para e en f.entradas:
+        parchear(c, e[0], bases[e[1]] + e[2])
     nat.frias = frias_nuevas()
 
 func llamar(nat: Nativo, a: entero):
@@ -2732,7 +2736,21 @@ func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
             x_marco(c, 1, 137, t.local_reg[t.v_dato[k]], d_hueco(t, k))
             t.v_que[k] = EN_HUECO
     materializar_todas(t)
-    rc = en_registro(t, base, -1, -1)
+    # Lo que no es el camino corriente (el texto vacío, o uno largo o con letras de varios bytes, que hay que contar)
+    # se aparta detrás de la función, como los `si` fríos: el camino corriente sigue recto, sin un salto que lo
+    # esquive. (Dentro de un `si` frío no: su cuerpo puede acabar apartado, y con él estos saltos.)
+    aparte = verdadero
+    para k en rango(largo(t.marco.copia)):
+        si t.marco.copia[k] >= 0:
+            aparte = falso
+    # El contexto solo hace falta para llamar: si está en la memoria, se lee allí, en lo apartado.
+    ctx_local = -1
+    si aparte y t.v_que[base] == EN_LOCAL y xmm_de_entrada(t, base) < 0:
+        si t.local_reg[t.v_dato[base]] < 0 y no es_fija(t, t.v_dato[base]):
+            ctx_local = t.v_dato[base]
+    rc = -1
+    si ctx_local < 0:
+        rc = en_registro(t, base, -1, -1)
     rt = en_registro(t, base + 1, rc, -1)
     r = tomar(t, rc, rt)
     para x en rango(16):
@@ -2763,19 +2781,24 @@ func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
         agregar(c, 1)
         c += [15, 132, 0, 0, 0, 0]
         a_devolver = largo(c) - 4
-    c += [233, 0, 0, 0, 0]
-    a_fin = largo(c) - 4
+    a_fin = -1
+    si no aparte:
+        c += [233, 0, 0, 0, 0]
+        a_fin = largo(c) - 4
+    ini = largo(c)
     # cero: xor r, r; jmp fin
     parchear(c, a_cero, largo(c))
     x_rr(c, 0, 49, r, r)
     c += [233, 0, 0, 0, 0]
     a_fin_2 = largo(c) - 4
     # devolver_y_llamar: mov dword [t], 1
+    en_devolver = largo(c) - ini
     si no prestado:
         parchear(c, a_devolver, largo(c))
         x_memoria(c, 0, 199, 0, rt, 0)
         n32(c, 1)
     # llamar:
+    en_llamar = largo(c) - ini
     parchear(c, a_llamar, largo(c))
     parchear(c, a_llamar_2, largo(c))
     si prestado y tiene(t.nat.runtime.exportadas, "rau_largo_prestado"):
@@ -2785,7 +2808,18 @@ func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
         # add dword [t], 1
         x_memoria(c, 0, 131, 0, rt, 0)
         agregar(c, 1)
-    si usa_registros(t.nat, a):
+    si ctx_local >= 0 y usa_registros(t.nat, a):
+        # t a rdi y ctx, de la memoria, a rsi.
+        si rt != 7:
+            x_rr(c, 1, 139, 7, rt)
+        x_marco(c, 1, 139, 6, d_local(t, ctx_local))
+    sino si ctx_local >= 0:
+        x_marco(c, 1, 139, r, d_local(t, ctx_local))
+        para x en [r, rt]:
+            si x >= 8:
+                agregar(c, 65)
+            agregar(c, 80 + x % 8)
+    sino si usa_registros(t.nat, a):
         # ctx a rsi y t a rdi, sin pisar uno con otro.
         si rc == 7 y rt == 6:
             c += [72, 135, 254]
@@ -2805,8 +2839,35 @@ func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
     llamar(t.nat, a)
     si r != 0:
         x_rr(c, 1, 139, r, 0)
-    parchear(c, a_fin, largo(c))
-    parchear(c, a_fin_2, largo(c))
+    si aparte:
+        nat = t.nat
+        f = nat.frias
+        cual = largo(f.bytes)
+        # jmp fin
+        c += [233, 0, 0, 0, 0]
+        agregar(f.refs, [cual, a_fin_2 - ini, ini])
+        agregar(f.refs, [cual, largo(c) - 4 - ini, ini])
+        cuerpo: lista[entero] = []
+        para k en rango(ini, largo(c)):
+            agregar(cuerpo, c[k])
+        llamadas: lista[entero] = []
+        mientras largo(nat.llamadas_pos) > 0 y nat.llamadas_pos[largo(nat.llamadas_pos) - 1] >= ini:
+            agregar(llamadas, sacar(nat.llamadas_pos) - ini)
+            agregar(llamadas, sacar(nat.llamadas_a))
+        sin_constantes: lista[entero] = []
+        agregar(f.bytes, cuerpo)
+        agregar(f.salto, a_cero)
+        agregar(f.llamadas, llamadas)
+        agregar(f.constantes, sin_constantes)
+        agregar(f.entradas, [a_llamar, cual, en_llamar])
+        agregar(f.entradas, [a_llamar_2, cual, en_llamar])
+        si no prestado:
+            agregar(f.entradas, [a_devolver, cual, en_devolver])
+        mientras largo(c) > ini:
+            sacar(c)
+    sino:
+        parchear(c, a_fin, largo(c))
+        parchear(c, a_fin_2, largo(c))
     soltar(t)
     soltar(t)
     para x en rango(16):
