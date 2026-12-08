@@ -139,6 +139,38 @@ func orden_traducida(palabra: texto) -> texto:
     devolver ""
 
 # El error de un archivo que no existe, con lo que seguramente se quiso escribir.
+# ¿Son estos bytes texto UTF-8 bien formado?
+func utf8_valido(bs: lista[entero]) -> booleano:
+    i = 0
+    n = largo(bs)
+    mientras i < n:
+        b = bs[i]
+        mas = 0
+        si b < 128:
+            mas = 0
+        sino si b >= 194 y b < 224:
+            mas = 1
+        sino si b >= 224 y b < 240:
+            mas = 2
+        sino si b >= 240 y b < 245:
+            mas = 3
+        sino:
+            devolver falso
+        si i + mas >= n y mas > 0:
+            devolver falso
+        para k en rango(1, mas + 1):
+            si bs[i + k] < 128 o bs[i + k] >= 192:
+                devolver falso
+        i += mas + 1
+    devolver verdadero
+
+# Antes de leer un programa: si no es texto, se dice aquí en vez de fallar al leerlo.
+func es_texto(ruta: texto) -> booleano:
+    si utf8_valido(leer_bytes(ruta)):
+        devolver verdadero
+    imprimir_error("error: `{ruta}` no es un archivo de texto\n  nota: un programa de Rau es texto en UTF-8; si lo es, guárdalo con esa codificación desde tu editor")
+    devolver falso
+
 # ¿Es una carpeta? Solo se sabe en Linux (con `test -d`); en Windows se responde que no.
 func parece_carpeta(ruta: texto) -> booleano:
     si en_windows() o ruta == "":
@@ -232,6 +264,8 @@ func comprobar_archivo(ruta: texto) -> Comprobado:
     si no existe_archivo(ruta):
         no_existe(ruta)
         devolver vacio
+    si no es_texto(ruta):
+        devolver vacio
     ar = arbol_nuevo()
     err = diagnostico_nuevo()
     fs = fuentes_nuevas()
@@ -304,6 +338,9 @@ func tabla_de_fuentes(fs: Fuentes) -> lista[entero]:
 
 # Devuelve si salió bien.
 func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano:
+    si salida == ruta o termina_con(minusculas(salida), ".rau"):
+        imprimir_error("error: la salida `{salida}` es un programa de Rau: el ejecutable lo borraría\n  nota: dale otro nombre, por ejemplo `-o programa`")
+        devolver falso
     r = comprobar_archivo(ruta)
     si no r.bien:
         devolver falso
@@ -403,6 +440,8 @@ func probar_archivo(ruta: texto, filtro: texto) -> entero:
     si no existe_archivo(ruta):
         no_existe(ruta)
         devolver 1
+    si no es_texto(ruta):
+        devolver 1
     nombres = pruebas_de(leer_archivo(ruta))
     si largo(nombres) == 0:
         imprimir_error("error: `{ruta}` no tiene pruebas")
@@ -479,6 +518,8 @@ func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
 func formato_archivo(ruta: texto, modo: texto) -> booleano:
     si no existe_archivo(ruta):
         no_existe(ruta)
+        devolver falso
+    si no es_texto(ruta):
         devolver falso
     fuente = leer_archivo(ruta)
     err = diagnostico_nuevo()
