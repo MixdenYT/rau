@@ -1573,7 +1573,13 @@ func c_asignar(c: Comprobador, s: entero, amb: Ambito) -> entero:
     valor = ar.c[s]
     # `x = x` no cambia nada: casi siempre es una errata.
     si ar.d[s] < 0 y tipo < 0 y ar.tipo[valor] == Nodo.n_var y texto_de_nodo(ar, valor) == nombre:
-        agregar(c.avisos, Diagnostico(verdadero, "`{nombre}` se guarda en sí misma", ar.ini[nombre_n], ar.fin[valor], "esta línea no cambia nada", "`{nombre} = {nombre}` deja la variable como estaba: bórrala o pon el valor que querías guardar"))
+        nota_misma = "`{nombre} = {nombre}` deja la variable como estaba: bórrala o pon el valor que querías guardar"
+        # En un método, con un campo del mismo nombre: casi seguro que se quería guardar en el campo.
+        si tiene(amb.locales, "este"):
+            t_este = amb.tipos[amb.locales["este"]]
+            si c.tipos.estr[t_este] >= 0 y contiene(c.estructuras[c.tipos.estr[t_este]].campos, nombre):
+                nota_misma = "para guardarlo en el campo se escribe `este.{nombre} = {nombre}`"
+        agregar(c.avisos, Diagnostico(verdadero, "`{nombre}` se guarda en sí misma", ar.ini[nombre_n], ar.fin[valor], "esta línea no cambia nada", nota_misma))
     # `x += v` es azúcar de `x = x + v`.
     si ar.d[s] >= 0:
         variable = nodo(ar, Nodo.n_var, ar.ini[nombre_n], ar.fin[nombre_n], ar.a[nombre_n], 0, 0, 0)

@@ -8331,7 +8331,7 @@ aviso: `yo` se guarda en sí misma
    |
 21 |         yo = yo
    |         ^^^^^^^ esta línea no cambia nada
-   = ayuda: `yo = yo` deja la variable como estaba: bórrala o pon el valor que querías guardar
+   = ayuda: para guardarlo en el campo se escribe `este.yo = yo`
 error: `yo` no se puede cambiar
   --> target/pruebas_casos/caso.rau:21:9
    |
@@ -10144,4 +10144,4 @@ aviso: `x` se guarda en sí misma
   |
 5 |         x = x
   |         ^^^^^ esta línea no cambia nada
-  = ayuda: `x = x` deja la variable como estaba: bórrala o pon el valor que querías guardar
+  = ayuda: para guardarlo en el campo se escribe `este.x = x`
