@@ -310,8 +310,6 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "los argumentos se pasan en orden, sin su nombre: `Punto(1, 2)`, no `Punto(x=1, y=2)`"
     si empieza(mensaje, "se esperaba `)`") y trozo == "=" y primera == "func":
         devolver "los parámetros de Rau no tienen valor por defecto: quita el `= ...` y pasa siempre ese argumento"
-    si empieza(mensaje, "se esperaba `]`") y trozo == "para":
-        devolver "Rau no tiene listas por comprensión: crea la lista y llénala en un bucle `para` con `agregar(lista, valor)`"
     si empieza(mensaje, "se esperaba `}}`") y trozo == ":":
         devolver "dentro de `{{...}}` va solo el valor, sin formato: para fijar los decimales, `{{redondear(x, 2)}}`"
     si empieza(mensaje, "se esperaba `)`"):
