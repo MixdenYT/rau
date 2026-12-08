@@ -139,7 +139,16 @@ func orden_traducida(palabra: texto) -> texto:
     devolver ""
 
 # El error de un archivo que no existe, con lo que seguramente se quiso escribir.
+# ¿Es una carpeta? Solo se sabe en Linux (con `test -d`); en Windows se responde que no.
+func parece_carpeta(ruta: texto) -> booleano:
+    si en_windows() o ruta == "":
+        devolver falso
+    devolver ejecutar_programa("test", ["-d", ruta]) == 0
+
 func no_existe(ruta: texto):
+    si parece_carpeta(ruta):
+        imprimir_error("error: `{ruta}` es una carpeta, no un programa\n  nota: indica el archivo `.rau` que hay dentro, por ejemplo `{ruta}/principal.rau`")
+        devolver
     si existe_archivo(ruta + ".rau"):
         imprimir_error("error: no existe el archivo `{ruta}`\n  nota: ¿quisiste decir `{ruta}.rau`?")
         devolver
@@ -315,6 +324,17 @@ func compilar_archivo(ruta: texto, salida: texto, callado: booleano) -> booleano
             sino:
                 imprimir_error("error: el código máquina propio aún no sabe traducir {falta}")
         devolver falso
+    si parece_carpeta(salida):
+        imprimir_error("error: la salida `{salida}` es una carpeta\n  nota: da el nombre del ejecutable, por ejemplo `-o {salida}/programa`")
+        devolver falso
+    # Si la salida va en una carpeta que aún no existe, se crea.
+    corte = -1
+    ls = letras(salida)
+    para i en rango(largo(ls)):
+        si ls[i] == "/" o ls[i] == "\\":
+            corte = i
+    si corte > 0:
+        crear_carpeta(subtexto(salida, 0, corte))
     escribir_bytes(salida, ejecutable)
     si no callado:
         imprimir("✔ ejecutable: {salida}")
@@ -443,6 +463,9 @@ func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
     optimizar(r.c)
     runtime = runtime_web_incrustado()
     modulo = compilar_wasm(r.c, leer_runtime(runtime))
+    si existe_archivo(carpeta):
+        imprimir_error("error: la salida `{carpeta}` es un archivo, y `rau wasm` necesita una carpeta\n  nota: da el nombre de una carpeta, por ejemplo `-o web`")
+        devolver falso
     crear_carpeta(carpeta)
     escribir_bytes("{carpeta}/programa.wasm", modulo)
     escribir_bytes("{carpeta}/rau_runtime.wasm", runtime)
