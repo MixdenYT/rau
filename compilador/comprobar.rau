@@ -409,7 +409,7 @@ func un_argumento(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
         devolver c_error(c)
     h = c_expr(c, c.ar.listas[args + 1], amb)
     si c.t == T_NADA:
-        informar_en(c, "`{nombre}` no acepta `nada`", c.ar.listas[args + 1], "esta expresión no produce ningún valor", "")
+        informar_en(c, "`{nombre}` no acepta `nada`", c.ar.listas[args + 1], "esta expresión no produce ningún valor", "dentro de los paréntesis va un valor; una función que no devuelve nada se llama en su propia línea")
     devolver h
 
 # Las funciones matemáticas: `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear` y las
@@ -565,7 +565,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             devolver h
         # `entero(variante)` da la posición de la variante.
         si t > T_BOOLEANO y no (nombre == "entero" y c.tipos.enu[t] >= 0):
-            informar_en(c, "`{nombre}` no puede convertir un valor de tipo {nombre_tipo(c, t)}", ar.listas[args + 1], "solo se convierten números, textos y booleanos", "")
+            informar_en(c, "`{nombre}` no puede convertir un valor de tipo {nombre_tipo(c, t)}", ar.listas[args + 1], "solo se convierten números, textos y booleanos", "`{nombre}` convierte un solo número, texto o booleano; de una lista, convierte cada elemento: `{nombre}(lista[0])`")
             devolver c_error(c)
         si nombre == "entero":
             c.t = T_ENTERO
@@ -595,7 +595,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             devolver c_error(c)
         elem = c.tipos.elemento[t]
         si elem != T_ENTERO y elem != T_DECIMAL:
-            informar_en(c, "`suma` necesita una lista de números", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            informar_en(c, "`suma` necesita una lista de números", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "por ejemplo: `suma([1, 2, 3])`")
             devolver c_error(c)
         c.t = elem
         devolver hp(c.h, H.h_lib, LIB_SUMA, h_lista(c.h, [h]), elem, 0, ar.ini[e], ar.fin[e])
@@ -606,7 +606,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             devolver c_error(c)
         elem = c.tipos.elemento[t]
         si elem != T_ENTERO y elem != T_DECIMAL:
-            informar_en(c, "`{nombre}` espera 2 números o una lista de números", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            informar_en(c, "`{nombre}` espera 2 números o una lista de números", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "por ejemplo: `{nombre}(3, 7)` o `{nombre}([3, 7, 1])`")
             devolver c_error(c)
         cual = LIB_MINIMO_LISTA
         si nombre == "maximo":
@@ -626,7 +626,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         si t == T_ERROR o td == T_ERROR o th == T_ERROR:
             devolver c_error(c)
         si no es_lista(c.tipos, t):
-            informar_en(c, "`sublista` necesita una lista como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            informar_en(c, "`sublista` necesita una lista como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `sublista(lista, desde, hasta)`; con un texto se usa `subtexto(texto, desde, hasta)`")
             devolver c_error(c)
         si td != T_ENTERO:
             informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, td)}", "")
@@ -648,7 +648,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         valor = c_expr_esperado(c, ar.listas[args + 3], amb, elem)
         si elem < 0:
             si t != T_ERROR:
-                informar_en(c, "`insertar` necesita una lista como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                informar_en(c, "`insertar` necesita una lista como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `insertar(lista, posicion, valor)`")
             devolver c_error(c)
         si ti == T_ERROR:
             devolver c_error(c)
@@ -673,7 +673,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         valor = c_expr_esperado(c, ar.listas[args + 2], amb, elem)
         si elem < 0:
             si t != T_ERROR:
-                informar_en(c, "`agregar` necesita una lista como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                informar_en(c, "`agregar` necesita una lista como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `agregar(lista, valor)`; para unir textos se usa `+`")
             devolver c_error(c)
         si no encaja(c.tipos, c.t, elem):
             tipos_incompatibles(c, c.t, elem, ar.listas[args + 2], "la lista guarda valores de tipo {nombre_tipo(c, elem)}")
@@ -689,7 +689,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             devolver c_error(c)
         elem = c.tipos.elemento[t]
         si elem < 0:
-            informar_en(c, "`sacar` necesita una lista", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            informar_en(c, "`sacar` necesita una lista", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `sacar(lista)` o `sacar(lista, posicion)`; en un diccionario se usa `quitar(diccionario, clave)`")
             devolver c_error(c)
         si ti != T_ENTERO:
             informar_en(c, "el índice de una lista debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, ti)}", "")
@@ -703,10 +703,10 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
             devolver c_error(c)
         elem = c.tipos.elemento[t]
         si elem < 0:
-            informar_en(c, "`{nombre}` necesita una lista", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            informar_en(c, "`{nombre}` necesita una lista", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `{nombre}(lista)`")
             devolver c_error(c)
         si nombre == "ordenar" y (elem < T_ENTERO o elem > T_BOOLEANO):
-            informar_en(c, "no se puede ordenar una lista de {nombre_tipo(c, elem)}", ar.listas[args + 1], "solo se ordenan números, textos y booleanos", "")
+            informar_en(c, "no se puede ordenar una lista de {nombre_tipo(c, elem)}", ar.listas[args + 1], "solo se ordenan números, textos y booleanos", "ordena tú con un bucle, o guarda aparte una lista del dato por el que quieres ordenar")
             devolver c_error(c)
         cual = LIB_SACAR
         c.t = elem
@@ -808,7 +808,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         si t == T_ERROR:
             devolver c_error(c)
         si c.tipos.clave[t] < 0:
-            informar_en(c, "`{nombre}` necesita un diccionario", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+            informar_en(c, "`{nombre}` necesita un diccionario", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `{nombre}(diccionario)`")
             devolver c_error(c)
         cual = LIB_VALORES
         elem = c.tipos.valor[t]
@@ -830,7 +830,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         t_clave = c.tipos.clave[t]
         si t_clave < 0:
             si t != T_ERROR:
-                informar_en(c, "`obtener` necesita un diccionario como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "")
+                informar_en(c, "`obtener` necesita un diccionario como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", "se llama así: `obtener(diccionario, clave, valor_si_no_esta)`")
             devolver c_error(c)
         t_valor = c.tipos.valor[t]
         si t_valor < T_ENTERO o t_valor > T_BOOLEANO:
@@ -901,7 +901,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         sino:
             mensaje = c_expr(c, ar.listas[args + 1], amb)
             si c.t != T_TEXTO y c.t != T_ERROR:
-                informar_en(c, "el mensaje de `leer` debe ser un texto", ar.listas[args + 1], "esto es {nombre_tipo(c, c.t)}", "")
+                informar_en(c, "el mensaje de `leer` debe ser un texto", ar.listas[args + 1], "esto es {nombre_tipo(c, c.t)}", "por ejemplo: `leer(\"¿Cómo te llamas? \")`")
         c.t = T_TEXTO
         devolver hp(c.h, H.h_leer, mensaje, 0, 0, 0, ar.ini[e], ar.fin[e])
     si nombre == "abs" o nombre == "raiz" o nombre == "piso" o nombre == "techo" o nombre == "redondear" o nombre == "potencia" o nombre == "minimo" o nombre == "maximo" o nombre == "sen" o nombre == "cos" o nombre == "tan" o nombre == "asen" o nombre == "acos" o nombre == "atan" o nombre == "atan2":
@@ -1303,7 +1303,7 @@ func c_variante(c: Comprobador, i_estr: entero, v_n: entero, args: entero, e: en
     si n_args != largo(usados) o (args >= 0 y largo(usados) == 0):
         c_descartar(c, args, amb)
         si largo(usados) == 0:
-            informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", e, "quita los paréntesis", "")
+            informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", e, "quita los paréntesis", "se escribe sin paréntesis: `{est.nombre}.{v}`")
         sino:
             datos = datos_de(est, i)
             informar_en(c, "la variante `{est.nombre}.{v}` lleva {cuantos_de(largo(usados), "dato")} ({datos}), pero recibe {n_args}", e, "número de datos incorrecto", "se crea así: `{est.nombre}.{v}({datos})`")
@@ -1343,7 +1343,7 @@ func c_calificada(c: Comprobador, e: entero, amb: Ambito) -> entero:
     nombre_n = ar.b[e]
     nombre = texto_de_nodo(ar, nombre_n)
     si no contiene(c.tipos.modulos[modulo], nombre):
-        informar_en(c, "el módulo `{modulo}` no tiene `{nombre}`", nombre_n, "no existe en ese módulo", "")
+        informar_en(c, "el módulo `{modulo}` no tiene `{nombre}`", nombre_n, "no existe en ese módulo", "lo que ofrece `{modulo}`: {unir(c.tipos.modulos[modulo], ", ")}")
         devolver c_error(c)
     si ar.tipo[e] == Nodo.n_metodo:
         devolver c_expr(c, nodo(ar, Nodo.n_llamada, ar.ini[e], ar.fin[e], nombre_n, ar.c[e], 0, 0), amb)
@@ -2088,7 +2088,7 @@ func c_segun_datos(c: Comprobador, s: entero, i_estr: entero, ranura: entero, am
                 informar_en(c, "la enumeración `{est.nombre}` no tiene la variante `{v}`", v_n, "variante desconocida", "sus variantes son: {unir(est.variantes, ", ")}")
                 continuar
             si cubiertas[i]:
-                informar_en(c, "la variante `{est.nombre}.{v}` ya tiene un caso", p, "caso repetido", "")
+                informar_en(c, "la variante `{est.nombre}.{v}` ya tiene un caso", p, "caso repetido", "cada variante va en un solo `caso`: borra el repetido o júntalos con una coma")
             cubiertas[i] = verdadero
             es_i = hn(c.h, H.h_binaria, G_CMP_ENTERO, C_IGUAL, variante, hn(c.h, H.h_entero, i, 0, 0, 0))
             si cond < 0:
@@ -2102,7 +2102,7 @@ func c_segun_datos(c: Comprobador, s: entero, i_estr: entero, ranura: entero, am
                 informar_en(c, "un caso con varias variantes no puede tomar sus datos", p, "quita los paréntesis", "escribe un `caso` aparte para cada variante cuyos datos necesites")
             sino si ar.listas[args] != largo(usados):
                 si largo(usados) == 0:
-                    informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", p, "quita los paréntesis", "")
+                    informar_en(c, "la variante `{est.nombre}.{v}` no lleva datos", p, "quita los paréntesis", "se escribe sin paréntesis: `caso {est.nombre}.{v}:`")
                 sino:
                     informar_en(c, "la variante `{est.nombre}.{v}` lleva {cuantos_de(largo(usados), "dato")} ({datos_de(est, i)}), pero el patrón nombra {ar.listas[args]}", p, "número de datos incorrecto", "usa `_` para los datos que no necesites")
             sino:
@@ -2187,7 +2187,7 @@ func c_segun(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 i = posicion_de(variantes, texto_de_nodo(ar, ar.b[p]))
                 si i >= 0 y es_enumeracion(c, obj, amb) == i_enum:
                     si cubiertas[i]:
-                        informar_en(c, "la variante `{nombre_enum}.{variantes[i]}` ya tiene un caso", p, "caso repetido", "")
+                        informar_en(c, "la variante `{nombre_enum}.{variantes[i]}` ya tiene un caso", p, "caso repetido", "cada variante va en un solo `caso`: borra el repetido o júntalos con una coma")
                     cubiertas[i] = verdadero
             # Un caso escrito con un valor de otro tipo que lo que se compara: no podría cumplirse nunca.
             t_caso = -1

@@ -3528,6 +3528,7 @@ error: `texto` no acepta `nada`
   |
 4 | x = texto(f())
   |           ^^^ esta expresión no produce ningún valor
+  = ayuda: dentro de los paréntesis va un valor; una función que no devuelve nada se llama en su propia línea
 1 error encontrado
 === caso 287
 x = entero()
@@ -3563,6 +3564,7 @@ error: `entero` no puede convertir un valor de tipo lista[entero]
   |
 1 | x = entero([1])
   |            ^^^ solo se convierten números, textos y booleanos
+  = ayuda: `entero` convierte un solo número, texto o booleano; de una lista, convierte cada elemento: `entero(lista[0])`
 1 error encontrado
 === caso 290
 x = decimal(["a"])
@@ -3573,11 +3575,13 @@ error: `decimal` no puede convertir un valor de tipo lista[texto]
   |
 1 | x = decimal(["a"])
   |             ^^^^^ solo se convierten números, textos y booleanos
+  = ayuda: `decimal` convierte un solo número, texto o booleano; de una lista, convierte cada elemento: `decimal(lista[0])`
 error: `entero` no acepta `nada`
   --> target/pruebas_casos/caso.rau:2:12
   |
 2 | z = entero(imprimir())
   |            ^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: dentro de los paréntesis va un valor; una función que no devuelve nada se llama en su propia línea
 2 errores encontrados
 === caso 291
 x = largo(1)
@@ -3626,6 +3630,7 @@ error: el mensaje de `leer` debe ser un texto
   |
 1 | x = leer(1)
   |          ^ esto es entero
+  = ayuda: por ejemplo: `leer("¿Cómo te llamas? ")`
 1 error encontrado
 === caso 296
 x = abs("a")
@@ -4771,6 +4776,7 @@ error: `agregar` necesita una lista como primer argumento
   |
 1 | agregar(1, 2)
   |         ^ esto es entero
+  = ayuda: se llama así: `agregar(lista, valor)`; para unir textos se usa `+`
 1 error encontrado
 === caso 396
 agregar([1])
@@ -4819,6 +4825,7 @@ error: `ordenar` necesita una lista
   |
 1 | ordenar(1)
   |         ^ esto es entero
+  = ayuda: se llama así: `ordenar(lista)`
 1 error encontrado
 === caso 401
 ordenar([[1]])
@@ -4828,6 +4835,7 @@ error: no se puede ordenar una lista de lista[entero]
   |
 1 | ordenar([[1]])
   |         ^^^^^ solo se ordenan números, textos y booleanos
+  = ayuda: ordena tú con un bucle, o guarda aparte una lista del dato por el que quieres ordenar
 1 error encontrado
 === caso 402
 x = sacar()
@@ -4856,11 +4864,13 @@ error: `sacar` no acepta `nada`
   |
 1 | sacar(imprimir())
   |       ^^^^^^^^^^ esta expresión no produce ningún valor
+  = ayuda: dentro de los paréntesis va un valor; una función que no devuelve nada se llama en su propia línea
 error: `sacar` necesita una lista
   --> target/pruebas_casos/caso.rau:1:7
   |
 1 | sacar(imprimir())
   |       ^^^^^^^^^^ esto es nada
+  = ayuda: se llama así: `sacar(lista)`
 2 errores encontrados
 === caso 405
 contiene(1)
@@ -5273,6 +5283,7 @@ error: `decimal` no puede convertir un valor de tipo Color
   |
 6 | c = decimal(Color.rojo)
   |             ^^^^^^^^^^ solo se convierten números, textos y booleanos
+  = ayuda: `decimal` convierte un solo número, texto o booleano; de una lista, convierte cada elemento: `decimal(lista[0])`
 1 error encontrado
 === caso 439
 enumeracion Color:
@@ -5325,6 +5336,7 @@ error: no se puede ordenar una lista de Color
   |
 6 | ordenar([Color.rojo])
   |         ^^^^^^^^^^^^ solo se ordenan números, textos y booleanos
+  = ayuda: ordena tú con un bucle, o guarda aparte una lista del dato por el que quieres ordenar
 1 error encontrado
 === caso 442
 enumeracion Color:
@@ -5400,6 +5412,7 @@ error: la variante `Color.rojo` ya tiene un caso
   |
 8 |     caso Color.rojo, Color.rojo:
   |                      ^^^^^^^^^^ caso repetido
+  = ayuda: cada variante va en un solo `caso`: borra el repetido o júntalos con una coma
 1 error encontrado
 === caso 446
 enumeracion Color:
@@ -5567,11 +5580,13 @@ error: la variante `Forma.punto` no lleva datos
   |
 6 | f = Forma.punto()
   |     ^^^^^^^^^^^^^ quita los paréntesis
+  = ayuda: se escribe sin paréntesis: `Forma.punto`
 error: la variante `Forma.punto` no lleva datos
   --> target/pruebas_casos/caso.rau:7:5
   |
 7 | g = Forma.punto(1)
   |     ^^^^^^^^^^^^^^ quita los paréntesis
+  = ayuda: se escribe sin paréntesis: `Forma.punto`
 2 errores encontrados
 === caso 454
 enumeracion Forma:
@@ -5766,6 +5781,7 @@ error: la variante `Forma.punto` ya tiene un caso
   |
 8 |     caso Forma.punto, Forma.punto:
   |                       ^^^^^^^^^^^ caso repetido
+  = ayuda: cada variante va en un solo `caso`: borra el repetido o júntalos con una coma
 error: un caso con varias variantes no puede tomar sus datos
   --> target/pruebas_casos/caso.rau:10:10
    |
@@ -6541,6 +6557,7 @@ error: `claves` necesita un diccionario
   |
 1 | x = claves(1)
   |            ^ esto es entero
+  = ayuda: se llama así: `claves(diccionario)`
 error: `valores` espera 1 argumento, pero recibe 0
   --> target/pruebas_casos/caso.rau:2:5
   |
@@ -6611,6 +6628,7 @@ error: `ordenar` necesita una lista
   |
 5 | ordenar(d)
   |         ^ esto es diccionario[texto, entero]
+  = ayuda: se llama así: `ordenar(lista)`
 error: una lista no puede contener valores de tipo diccionario[texto, entero]
   --> target/pruebas_casos/caso.rau:6:6
   |
@@ -6633,6 +6651,7 @@ error: `entero` no puede convertir un valor de tipo diccionario[texto, entero]
   |
 2 | w = entero({"a": 1})
   |            ^^^^^^^^ solo se convierten números, textos y booleanos
+  = ayuda: `entero` convierte un solo número, texto o booleano; de una lista, convierte cada elemento: `entero(lista[0])`
 2 errores encontrados
 === caso 491
 global imprimir = 1
@@ -9308,6 +9327,7 @@ error: no se puede ordenar una lista de Nodo
    |
 27 | ordenar(grupo("a"))
    |         ^^^^^^^^^^ solo se ordenan números, textos y booleanos
+   = ayuda: ordena tú con un bucle, o guarda aparte una lista del dato por el que quieres ordenar
 error: `contiene` busca en un texto o en una lista de números, textos, booleanos o variantes
   --> target/pruebas_casos/caso.rau:28:14
    |
