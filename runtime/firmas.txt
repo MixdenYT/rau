@@ -44,6 +44,7 @@ rau_lib_crear_carpeta(i32, i32) -> i64
 rau_lib_crear_fecha(i32, i64, i64, i64, i64, i64, i64) -> i64
 rau_lib_dividir(i32, i32, i32) -> i32
 rau_lib_ejecutar_programa(i32, i32, i32) -> i64
+rau_lib_elegir(i32, i32) -> i64
 rau_lib_empieza_con(i32, i32, i32) -> i64
 rau_lib_entorno(i32, i32) -> i32
 rau_lib_es_alfanumerico(i32, i64) -> i64

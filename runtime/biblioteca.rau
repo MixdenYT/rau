@@ -436,6 +436,16 @@ func rau_lib_mezclar(ctx: entero, l: entero) -> entero:
         i -= 1
     devolver 0
 
+# `elegir(l)`: un elemento de la lista al azar (la lista no cambia). Falla si está vacía.
+func rau_lib_elegir(ctx: entero, l: entero) -> entero:
+    n = leer32(l + L_LARGO)
+    si n == 0:
+        error_fijo(ctx, dato("no se puede elegir un elemento de una lista vacía"))
+        devolver 0
+    x = elemento(l, rau_lib_aleatorio_entre(ctx, 0, n - 1))
+    retener_ranura(leer32(l + L_ELEM), x)
+    devolver x
+
 # `contiene(l, x)`: si `x` es un texto, lo consume.
 func rau_lib_contiene_lista(ctx: entero, l: entero, x: entero) -> entero:
     elem = leer32(l + L_ELEM)

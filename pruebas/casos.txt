@@ -6311,3 +6311,26 @@ imprimir(vacia)
 ['ana', 'eva', 'luis']
 [falso, falso, verdadero]
 []
+=== caso 489
+estructura Carta:
+    palo: texto
+    valor: entero
+
+semilla(3)
+manos = ["piedra", "papel", "tijera"]
+veces = {"piedra": 0, "papel": 0, "tijera": 0}
+para i en rango(300):
+    veces[elegir(manos)] += 1
+imprimir(veces["piedra"] > 50, veces["papel"] > 50, veces["tijera"] > 50, veces["piedra"] + veces["papel"] + veces["tijera"])
+imprimir(manos, elegir([7]), elegir([2.5]), elegir([verdadero]))
+cartas = [Carta("oros", 1), Carta("copas", 2)]
+c = elegir(cartas)
+imprimir(c.palo en ["oros", "copas"], largo(cartas))
+filas = [[1, 2], [3, 4]]
+fila = elegir(filas)
+agregar(fila, 9)
+imprimir(largo(filas[0]) + largo(filas[1]))
+vacia: lista[texto] = []
+imprimir(elegir(vacia))
+=== error
+no se puede elegir un elemento de una lista vacía

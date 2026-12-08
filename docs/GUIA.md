@@ -377,6 +377,7 @@ func mayor(a: entero, b: entero) -> entero:
 | `repetir(t, veces)` | El texto repetido esas veces: `repetir("ab", 3)` es `"ababab"` |
 | `subtexto(t, desde, hasta)` | Un trozo del texto: las letras desde `desde` hasta justo antes de `hasta`. `subtexto("hola", 1, 3)` es `"ol"` |
 | `letras(t)` | Las letras del texto, una a una, en una `lista[texto]`: `letras("año")` es `["a", "ñ", "o"]`. Para leer una basta `t[i]`, y para recorrerlas, `para letra en t:` |
+| `elegir(lista)` | Un elemento de la lista al azar (la lista no cambia): `elegir(["piedra", "papel", "tijera"])`. Falla si está vacía |
 | `ordenar(lista)`, `invertir(lista)`, `mezclar(lista)` | Modifican la lista: la ordenan (solo números, textos o booleanos), le dan la vuelta o la desordenan al azar (con `semilla(n)` antes, siempre igual) |
 | `sacar(lista)` | Quita el último elemento y lo devuelve; error si la lista está vacía |
 | `minimo(lista)`, `maximo(lista)` | El menor y el mayor de una lista de números; error si está vacía |

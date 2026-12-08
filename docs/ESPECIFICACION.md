@@ -291,7 +291,7 @@ Tabla completa con ejemplos en la [guía](GUIA.md#funciones-integradas). Resumen
 - **Entrada y salida:** `imprimir`, `leer`.
 - **Conversión:** `texto`, `entero`, `decimal`.
 - **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear` (con un segundo argumento entero, `redondear(x, n)` da un `decimal` con `n` cifras detrás del punto; `n` negativo es un error de ejecución); la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
-- **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `mezclar` (desordena la lista al azar, en el sitio), `sacar`, `insertar`, `sublista`, `suma`, `minimo`/`maximo` (de una lista), `contiene`, `claves`, `valores`, `tiene`, `quitar`, `obtener`.
+- **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `mezclar` (desordena la lista al azar, en el sitio), `elegir` (un elemento al azar, sin quitarlo; error si la lista está vacía), `sacar`, `insertar`, `sublista`, `suma`, `minimo`/`maximo` (de una lista), `contiene`, `claves`, `valores`, `tiene`, `quitar`, `obtener`.
   `obtener(diccionario, clave, por_defecto)` da el valor de la clave, o `por_defecto` si no está (con valores que son números, textos o booleanos).
   `sacar(lista)` quita y devuelve el último elemento; `sacar(lista, indice)`, el de esa posición.
   `insertar(lista, indice, valor)` mete el valor en esa posición y corre los siguientes.
