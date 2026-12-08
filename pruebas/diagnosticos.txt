@@ -5278,7 +5278,7 @@ error: solo las estructuras tienen campos, y esto es Color
   |
 7 | imprimir(c.rojo)
   |          ^ no tiene campos
-  = ayuda: en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`
+  = ayuda: para saber cuál de sus valores es, se compara: `valor == Color.rojo`
 1 error encontrado
 === caso 436
 enumeracion Color:
@@ -6286,13 +6286,13 @@ error: solo las estructuras tienen campos, y esto es entero
    |
 13 | imprimir(x.y)
    |          ^ no tiene campos
-   = ayuda: en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`
+   = ayuda: un valor de tipo entero no tiene partes con nombre como `y`: para juntar varios datos con nombre se define una `estructura`
 error: solo las estructuras tienen campos, y esto es entero
   --> target/pruebas_casos/caso.rau:14:1
    |
 14 | x.y = 1
    | ^ no tiene campos
-   = ayuda: en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`
+   = ayuda: un valor de tipo entero no tiene partes con nombre como `y`: para juntar varios datos con nombre se define una `estructura`
 error: solo las estructuras tienen métodos, y esto es entero
   --> target/pruebas_casos/caso.rau:15:1
    |
@@ -11194,4 +11194,37 @@ error: la función `numero` no existe
 1 | n = numero("3")
   |     ^^^^^^ nombre desconocido
   = ayuda: en Rau, `numero` se escribe `entero`
+1 error encontrado
+=== caso 680
+x = 3
+imprimir(x.valor)
+=== diagnostico
+error: solo las estructuras tienen campos, y esto es entero
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(x.valor)
+  |          ^ no tiene campos
+  = ayuda: un valor de tipo entero no tiene partes con nombre como `valor`: para juntar varios datos con nombre se define una `estructura`
+1 error encontrado
+=== caso 681
+x = 3
+x.y = 4
+=== diagnostico
+error: solo las estructuras tienen campos, y esto es entero
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | x.y = 4
+  | ^ no tiene campos
+  = ayuda: un valor de tipo entero no tiene partes con nombre como `y`: para juntar varios datos con nombre se define una `estructura`
+1 error encontrado
+=== caso 682
+x = 1
+imprimir(x.w)
+=== diagnostico
+error: solo las estructuras tienen campos, y esto es entero
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(x.w)
+  |          ^ no tiene campos
+  = ayuda: un valor de tipo entero no tiene partes con nombre como `w`: para juntar varios datos con nombre se define una `estructura`
 1 error encontrado
