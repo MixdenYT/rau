@@ -6860,7 +6860,10 @@ func desdoblar_cota(ins: lista[lista[entero]], desde: lista[entero], tipo_de: li
         para p2 en rango(k, e):
             si ins[p2][0] >= 32 y ins[p2][0] <= 34:
                 v = argumento_de(ins[p2])
-                dentro[v] = obtener(dentro, v, 0) + 1
+                # (Sin `obtener`: la `rau` de partida del repositorio no la conoce.)
+                si no tiene(dentro, v):
+                    dentro[v] = 0
+                dentro[v] += 1
         para p2 en rango(largo(ins)):
             si (p2 < k o p2 >= e) y ins[p2][0] >= 32 y ins[p2][0] <= 34 y tiene(dentro, argumento_de(ins[p2])):
                 dentro[argumento_de(ins[p2])] = -1
