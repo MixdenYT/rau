@@ -1,0 +1,44 @@
+# Genera las páginas de la wiki de GitHub a partir de `docs/`: `rau herramientas/wiki.rau [carpeta]` (por defecto
+# `target/wiki`). La wiki es un repositorio aparte (`rau.wiki.git`): lo que sale aquí se copia en él tal cual.
+# Los enlaces entre documentos pasan a ser enlaces entre páginas, y los que salen de `docs/`, al repositorio.
+
+const REPO = "https://github.com/MixdenYT/rau"
+const CRUDO = "https://raw.githubusercontent.com/MixdenYT/rau/main"
+
+# Cada documento de `docs/`, el nombre de su página y cómo se presenta en el índice.
+const ARCHIVOS = "GUIA.md ESPECIFICACION.md JUEGOS.md WASM.md NATIVO.md INVESTIGACION.md"
+const PAGINAS = "Guia Especificacion Juegos WebAssembly Nativo Investigacion"
+const TITULOS = "Guía del lenguaje|Especificación|Rau para juegos|Rau en WebAssembly|Bibliotecas del sistema|Investigación"
+const RESUMENES = "Una introducción paso a paso: variables, funciones, estructuras, la biblioteca, los avisos y las herramientas.|Lo que hace el lenguaje, con precisión: sintaxis, tipos, integradas y qué partes son estables.|Clases de script, señales y la conexión con Falcon Engine.|Cómo compilar a WebAssembly y ejecutar en el navegador o en Node.|Llamar a las DLL de Windows desde un ejecutable de Rau.|La investigación que guió el diseño (nota histórica)."
+
+func con_enlaces_de_wiki(texto_md: texto) -> texto:
+    r = texto_md
+    archivos = dividir(ARCHIVOS, " ")
+    paginas = dividir(PAGINAS, " ")
+    para i en rango(largo(archivos)):
+        r = reemplazar(r, "]({archivos[i]}", "]({paginas[i]}")
+    r = reemplazar(r, "](img/", "]({CRUDO}/docs/img/")
+    r = reemplazar(r, "](../", "]({REPO}/blob/main/")
+    devolver r
+
+destino = "target/wiki"
+args = argumentos_del_programa()
+si largo(args) > 0:
+    destino = args[0]
+crear_carpeta(destino)
+
+archivos = dividir(ARCHIVOS, " ")
+paginas = dividir(PAGINAS, " ")
+titulos = dividir(TITULOS, "|")
+resumenes = dividir(RESUMENES, "|")
+
+inicio = "# Rau\n\nUn lenguaje de programación en español, con sintaxis tipo Python y tipos estáticos, escrito en Rau y compilado por sí mismo.\n\n```\nfunc saludar(nombre: texto):\n    imprimir(\"hola, {{nombre}}\")\n\nsaludar(\"mundo\")\n```\n\n## Documentación\n\n"
+lateral = "**[Inicio](Home)**\n\n"
+para i en rango(largo(archivos)):
+    escribir_archivo("{destino}/{paginas[i]}.md", con_enlaces_de_wiki(leer_archivo("docs/{archivos[i]}")))
+    inicio += "- **[{titulos[i]}]({paginas[i]})**: {resumenes[i]}\n"
+    lateral += "- [{titulos[i]}]({paginas[i]})\n"
+inicio += "\n## Empezar\n\n```bash\ncurl -fsSL {CRUDO}/instalar.sh | sh\nrau ayuda\n```\n\nEl código, los ejemplos y las pruebas están en [el repositorio]({REPO}); el plan, en el [ROADMAP]({REPO}/blob/main/ROADMAP.md).\n"
+escribir_archivo("{destino}/Home.md", inicio)
+escribir_archivo("{destino}/_Sidebar.md", lateral)
+imprimir("✔ {largo(archivos) + 2} páginas en {destino}")

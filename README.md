@@ -174,7 +174,7 @@ Lo único del repositorio que no es Rau, y por qué:
 
 ### Binarios y editor
 
-Cada etiqueta `vX.Y.Z` del repositorio publica `rau` para Linux y Windows x86-64 (`.github/workflows/release.yml`): los ejecutables sueltos (`rau-linux-x86_64`, que es lo que descarga [`instalar.sh`](instalar.sh), y `rau-windows-x86_64.exe`), los paquetes `.tar.gz` y `.zip`, el compilador para JavaScript (`rau_compilador.wasm`) y las sumas de comprobación (`SHA256SUMS.txt`). Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md).
+Cada etiqueta `vX.Y.Z` del repositorio publica `rau` para Linux y Windows x86-64 (`.github/workflows/release.yml`): los ejecutables sueltos (`rau-linux-x86_64`, que es lo que descarga [`instalar.sh`](instalar.sh), y `rau-windows-x86_64.exe`), los paquetes `.tar.gz` y `.zip`, el compilador para JavaScript (`rau_compilador.wasm`) y las sumas de comprobación (`SHA256SUMS.txt`). Para Visual Studio Code hay una extensión con resaltado, errores en vivo, autocompletado y formato en [`editores/vscode`](editores/README.md). Su gramática TextMate sirve también para otros editores, y hay una gramática [tree-sitter](editores/tree-sitter-rau/README.md) para Neovim, Helix o Zed. La web está en [`web/`](web/README.md). Las páginas de la wiki salen de `docs/` con `rau herramientas/wiki.rau` (quedan en `target/wiki`).
 
 ## Uso
 
@@ -187,6 +187,7 @@ rau wasm ejemplos/hola.rau         # compila a WebAssembly (node hola/rau.mjs ho
 rau formato programa.rau           # da formato al código (--comprobar solo avisa, --stdout lo muestra)
 rau instalar                       # descarga las dependencias por git de rau.toml
 rau lsp                            # servidor de lenguaje para editores
+rau ayuda compilar                 # explica una orden: su uso, qué hace y un ejemplo
 ```
 
 Los ejecutables salen del backend propio; con `-o programa.exe` sale un ejecutable de Windows desde cualquier sistema:
