@@ -120,7 +120,7 @@ Todas las salidas coinciden con las de Python hasta el último decimal.
 
 ### Frente a Rust
 
-[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (7 dic 2026, el mejor de 15, 17 programas), de media geométrica Rau tarda **0,95× lo que Rust**: un 5 % más rápido, comprobando además cada suma, cada producto y cada índice. Frente a Rust con comprobación de desbordamiento (`-C overflow-checks=on`), que es lo que Rau hace siempre, tarda 0,84× (un 16 % más rápido); en instrucciones ejecuta 1,21× las de Rust. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust; donde más se aleja es donde Rust guarda estructuras por valor o desenrolla y vectoriza bucles. Detalle por programa en [`bench/README.md`](bench/README.md).
+[`bench/contra-rust.sh`](bench/README.md#contra-rust) compara los ejecutables del backend propio con los mismos programas escritos en Rust idiomático (`rustc -C opt-level=3`). En Linux x86-64 (8 dic 2026, el mejor de 15, 17 programas), de media geométrica Rau tarda **0,85× lo que Rust**: un 15 % más rápido, comprobando además cada suma, cada producto y cada índice. Frente a Rust con comprobación de desbordamiento (`-C overflow-checks=on`), que es lo que Rau hace siempre, tarda 0,78× (un 22 % más rápido); en instrucciones ejecuta 1,15× las de Rust. Con textos, diccionarios y objetos que se crean y se sueltan va igual o mejor que Rust; donde más se aleja es donde Rust guarda estructuras por valor o desenrolla y vectoriza bucles. Detalle por programa en [`bench/README.md`](bench/README.md).
 
 Cómo se eligió el motor: [`docs/INVESTIGACION.md`](docs/INVESTIGACION.md).
 
