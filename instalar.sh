@@ -4,7 +4,7 @@
 #
 #     curl -fsSL https://raw.githubusercontent.com/MixdenYT/rau/main/instalar.sh | sh
 #
-# Variables: RAU_DESTINO (la carpeta donde dejarlo), RAU_VERSION (una etiqueta, como v1.0.0; por defecto la última)
+# Variables: RAU_DESTINO (la carpeta donde dejarlo), RAU_VERSION (una etiqueta, como 0.1.0; por defecto la última)
 # y RAU_ORIGEN (otra dirección de la que descargar, para probar el instalador).
 set -eu
 repositorio="MixdenYT/rau"
