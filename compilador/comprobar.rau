@@ -2058,7 +2058,8 @@ func c_asignar_indice(c: Comprobador, s: entero, amb: Ambito) -> entero:
         agregar(previas, hn(c.h, H.h_asignar, r_indice, hi, 0, 0))
         hl = hn(c.h, H.h_local, r_lista, 0, 0, 0)
         hi = hn(c.h, H.h_local, r_indice, 0, 0, 0)
-    actual = hp(c.h, H.h_indice, hl, hi, elem, 0, ini, fin)
+    # (Con un diccionario, un 1: si la clave no está, el error dice cómo empezar a contar.)
+    actual = hp(c.h, H.h_indice, hl, hi, elem, entero(c.tipos.clave[t_lista] >= 0), ini, fin)
     nuevo = c_binaria(c, ar.b[s], actual, elem, hv, tv, ini, ar.fin[valor])
     tn = c.t
     si tn == T_ERROR:

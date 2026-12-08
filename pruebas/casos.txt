@@ -6368,3 +6368,8 @@ no se puede convertir el texto "12abc" a entero: un entero solo lleva cifras, co
 imprimir(decimal("1.2.3"))
 === error
 no se puede convertir el texto "1.2.3" a decimal: no tiene la forma de un número, como 3.14, -2 o 1.5e3
+=== caso 498
+veces: diccionario[texto, entero] = {}
+veces["a"] += 1
+=== error
+`+=` cambia un valor que ya está (para contar desde cero: `d[clave] = obtener(d, clave, 0) + 1`)

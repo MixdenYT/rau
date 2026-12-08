@@ -1171,7 +1171,11 @@ func g_expr(t: Traductor, e: entero) -> entero:
             indice = g_expr(t, h.b[e])
             crudo = 0
             si tp.clave[t_lista] >= 0:
-                crudo = g_rt(t, "rau_dic_obtener", [0, g_var(lista), indice])
+                si h.d[e] == 1:
+                    # (El de `d[k] += v`: ver `c_asignar_indice`.)
+                    crudo = g_rt(t, "rau_dic_obtener_para_cambiar", [0, g_var(lista), indice])
+                sino:
+                    crudo = g_rt(t, "rau_dic_obtener", [0, g_var(lista), indice])
                 g_propagar_error(t, h.ini[e], h.fin[e])
             sino:
                 crudo = g_cargar_elemento(t, g_direccion(t, g_var(lista), indice, h.c[e], h.ini[e], h.fin[e]), h.c[e])

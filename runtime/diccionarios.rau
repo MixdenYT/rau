@@ -190,6 +190,23 @@ func rau_dic_obtener(ctx: entero, d: entero, k: entero) -> entero:
     soltar_clave(d, k)
     devolver r
 
+# El `d[k]` de `d[k] += v`: como `rau_dic_obtener`, pero si la clave no existe el error dice cómo empezar a contar.
+func rau_dic_obtener_para_cambiar(ctx: entero, d: entero, k: entero) -> entero:
+    si d == 0:
+        error_fijo(ctx, dic_sin_valor())
+        devolver 0
+    casilla = dic_buscar(d, k, hash_de_clave(d, k))
+    r = 0
+    si casilla >= 0:
+        r = leer64(entrada_de(d, casilla) + 8)
+    sino:
+        m = fallo(ctx)
+        tira_dato(m, dato("la clave "))
+        escribir_valor(m, clase_de_clave(d), k)
+        tira_dato(m, dato(" no existe en el diccionario: `+=` cambia un valor que ya está (para contar desde cero: `d[clave] = obtener(d, clave, 0) + 1`)"))
+    soltar_clave(d, k)
+    devolver r
+
 func rau_dic_largo(d: entero) -> entero:
     si d == 0:
         devolver 0
