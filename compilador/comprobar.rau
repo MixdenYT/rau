@@ -2630,6 +2630,36 @@ func c_constante(c: Comprobador, k: entero):
         c.const_tipo[nombre] = t
 
 # Comprueba la función número `i` del programa (el nodo `f` del árbol) y la añade a la HIR.
+# Las variables de una función a las que se da un valor que luego nadie lee: casi siempre un resto de otra versión o
+# un nombre mal escrito más abajo. `amb` es el ámbito de la función ya comprobada (`n` parámetros) y `f`, su nodo.
+# Los nodos de la función van seguidos y acaban en `f`: se miran desde la función anterior (lo de en medio, si lo
+# hay, solo puede añadir lecturas).
+func avisar_de_variables_sin_usar(c: Comprobador, f: entero, amb: Ambito, n: entero):
+    ar = c.ar
+    desde = f - 1
+    mientras desde > 0 y ar.tipo[desde] != Nodo.n_func:
+        desde -= 1
+    # Con parámetros, la función empieza en el primero.
+    si n > 0:
+        desde = maximo(desde, ar.listas[ar.b[f] + 1] - 1)
+    leidas: diccionario[texto, booleano] = {}
+    # De cada nombre, la primera vez que se le da un valor (el nodo de su nombre).
+    primera: diccionario[texto, entero] = {}
+    para k en rango(desde + 1, f):
+        si ar.tipo[k] == Nodo.n_var:
+            leidas[texto_de_nodo(ar, k)] = verdadero
+        sino si ar.tipo[k] == Nodo.n_asignar:
+            nombre = texto_de_nodo(ar, ar.a[k])
+            si ar.d[k] >= 0:
+                leidas[nombre] = verdadero
+            sino si no tiene(primera, nombre):
+                primera[nombre] = ar.a[k]
+    para nombre en claves(amb.locales):
+        si amb.locales[nombre] < n o tiene(leidas, nombre) o no tiene(primera, nombre) o empieza_con(nombre, "_"):
+            continuar
+        donde = primera[nombre]
+        agregar(c.avisos, Diagnostico(verdadero, "la variable `{nombre}` no se usa", ar.ini[donde], ar.fin[donde], "recibe un valor que nadie lee", "si no hace falta, borra la línea; si debía usarse más abajo, revisa que el nombre esté bien escrito"))
+
 func c_funcion(c: Comprobador, i: entero, f: entero):
     ar = c.ar
     nombre = texto_de_nodo(ar, ar.a[f])
@@ -2654,7 +2684,10 @@ func c_funcion(c: Comprobador, i: entero, f: entero):
         si tiene(amb.locales, nombre_p):
             informar_en(c, "el parámetro `{nombre_p}` está repetido", p, "nombre repetido", "cada parámetro necesita un nombre distinto")
         declarar(amb, nombre_p, tipos_params[k])
+    errores_antes = largo(c.errores)
     cuerpo = c_bloque(c, ar.d[f], amb)
+    si largo(c.errores) == errores_antes y c.juego.actual == "":
+        avisar_de_variables_sin_usar(c, f, amb, n)
     si retorno != T_NADA y retorno != T_ERROR y no siempre_devuelve(c, ar.d[f]):
         informar_en(c, "la función `{nombre}` puede terminar sin devolver un valor", ar.a[f], "debe devolver {nombre_tipo(c, retorno)} en todos los caminos", "añade un `devolver ...` al final de la función")
     agregar(c.h.funciones, FuncionH(nombre, ar.ini[ar.a[f]], ar.fin[ar.a[f]], n, amb.tipos, retorno, cuerpo))

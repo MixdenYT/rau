@@ -7342,9 +7342,7 @@ func pelar(ins: lista[lista[entero]], k: entero, np: entero, base: entero, tipo_
     # Lo que se quita del bucle: pares (primera, última) de índices.
     quitar = sin_bytes()
     prof = 0
-    # Dónde se abrió el bloque de primer nivel en el que se está (o -1), si es un `block`, y si algo puede saltarse
-    # lo que queda de él.
-    nivel1 = -1
+    # Si el bloque de primer nivel en el que se está es un `block`, y si algo puede saltarse lo que queda de él.
     es_block = falso
     saltado = falso
     a_la_cabecera = falso
@@ -7365,7 +7363,6 @@ func pelar(ins: lista[lista[entero]], k: entero, np: entero, base: entero, tipo_
         si op == 2 o op == 3 o op == 4:
             prof += 1
             si prof == 1:
-                nivel1 = j
                 es_block = op == 2
                 saltado = falso
         sino si op == 11:

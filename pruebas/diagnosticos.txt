@@ -11240,3 +11240,38 @@ aviso: esta lista crece mientras se recorre
 3 |     agregar(xs, x)
   |     ^^^^^^^^^^^^^^ añade a `xs` en cada vuelta
   = ayuda: el bucle recorre también lo que se va añadiendo, así que no acaba nunca: guarda los nuevos en otra lista, o recorre solo los que había con `para i en rango(largo(xs)):`
+=== caso 684
+func doble(a: entero) -> entero:
+    b = a * 2
+    devolver a + a
+
+imprimir(doble(3))
+=== diagnostico
+aviso: la variable `b` no se usa
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     b = a * 2
+  |     ^ recibe un valor que nadie lee
+  = ayuda: si no hace falta, borra la línea; si debía usarse más abajo, revisa que el nombre esté bien escrito
+=== caso 685
+func suma(lista_de: lista[entero]) -> entero:
+    total = 0
+    totl = 0
+    para x en lista_de:
+        total += x
+    devolver total
+
+imprimir(suma([1, 2]))
+=== diagnostico
+aviso: `suma` también es una función integrada
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | func suma(lista_de: lista[entero]) -> entero:
+  |      ^^^^ aquí se usa la del programa
+  = ayuda: las llamadas a `suma` de este programa usan esta función, no la integrada
+aviso: la variable `totl` no se usa
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 |     totl = 0
+  |     ^^^^ recibe un valor que nadie lee
+  = ayuda: si no hace falta, borra la línea; si debía usarse más abajo, revisa que el nombre esté bien escrito
