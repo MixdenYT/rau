@@ -6393,3 +6393,213 @@ sino:
 === salida
 55
 dentro
+=== caso 500
+# Bucles a saltos sobre una lista (`mientras j <= tope: lista[j] … j += paso`): el compilador nativo los escribe
+# dos veces, una sin comprobar cada índice; aquí, los casos en que vale y en los que no.
+func marcar(l: lista[entero], desde: entero, hasta: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j <= hasta:
+        l[j] = l[j] + 1
+        n += 1
+        si n > 50:
+            romper
+        j += paso
+    devolver n
+
+func marcar2(l: lista[booleano], desde: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j < largo(l):
+        l[j] = verdadero
+        n += 1
+        j += paso
+    devolver n
+
+func marcar3(l: lista[entero], desde: entero) -> entero:
+    j = desde
+    s = 0
+    mientras j <= 9:
+        s += l[j]
+        j += 3
+    devolver s
+
+l: lista[entero] = []
+para i en rango(20):
+    agregar(l, i)
+b: lista[booleano] = []
+para i en rango(20):
+    agregar(b, falso)
+imprimir(marcar(l, 0, 19, 3), l)
+imprimir(marcar(l, -5, 19, 2), l)
+imprimir(marcar(l, 2, 19, 0), l)
+imprimir(marcar(l, 3, 19, 9223372036854775800), l)
+imprimir(marcar(l, 30, 19, 1), l)
+imprimir(marcar2(b, 1, 4), b)
+imprimir(marcar2(b, -20, 7), b)
+imprimir(marcar3(l, 0), marcar3(l, -2), marcar3(l, 9))
+imprimir(marcar(l, 5, 4611686018427387904, 4611686018427387904), l)
+imprimir(marcar(l, 19, 19, 4611686018427387903), l)
+=== salida
+7 [1, 1, 2, 4, 4, 5, 7, 7, 8, 10, 10, 11, 13, 13, 14, 16, 16, 17, 19, 19]
+13 [1, 2, 2, 5, 4, 6, 7, 8, 8, 11, 10, 12, 13, 14, 14, 18, 16, 19, 19, 21]
+51 [1, 2, 53, 5, 4, 6, 7, 8, 8, 11, 10, 12, 13, 14, 14, 18, 16, 19, 19, 21]
+1 [1, 2, 53, 6, 4, 6, 7, 8, 8, 11, 10, 12, 13, 14, 14, 18, 16, 19, 19, 21]
+0 [1, 2, 53, 6, 4, 6, 7, 8, 8, 11, 10, 12, 13, 14, 14, 18, 16, 19, 19, 21]
+5 [falso, verdadero, falso, falso, falso, verdadero, falso, falso, falso, verdadero, falso, falso, falso, verdadero, falso, falso, falso, verdadero, falso, falso]
+6 [verdadero, verdadero, falso, falso, falso, verdadero, falso, verdadero, verdadero, verdadero, falso, falso, falso, verdadero, verdadero, verdadero, falso, verdadero, falso, falso]
+25 33 11
+1 [1, 2, 53, 6, 4, 7, 7, 8, 8, 11, 10, 12, 13, 14, 14, 18, 16, 19, 19, 21]
+1 [1, 2, 53, 6, 4, 7, 7, 8, 8, 11, 10, 12, 13, 14, 14, 18, 16, 19, 19, 22]
+=== caso 501
+func marcar(l: lista[entero], desde: entero, hasta: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j <= hasta:
+        l[j] = l[j] + 1
+        n += 1
+        si n > 50:
+            romper
+        j += paso
+    devolver n
+
+func marcar2(l: lista[booleano], desde: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j < largo(l):
+        l[j] = verdadero
+        n += 1
+        j += paso
+    devolver n
+
+func marcar3(l: lista[entero], desde: entero) -> entero:
+    j = desde
+    s = 0
+    mientras j <= 9:
+        s += l[j]
+        j += 3
+    devolver s
+
+l: lista[entero] = []
+para i en rango(20):
+    agregar(l, i)
+b: lista[booleano] = []
+para i en rango(20):
+    agregar(b, falso)
+imprimir(marcar(l, 2, 20, 3), l)
+=== error
+índice 20 fuera de rango: la lista tiene 20 elementos
+=== caso 502
+func marcar(l: lista[entero], desde: entero, hasta: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j <= hasta:
+        l[j] = l[j] + 1
+        n += 1
+        si n > 50:
+            romper
+        j += paso
+    devolver n
+
+func marcar2(l: lista[booleano], desde: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j < largo(l):
+        l[j] = verdadero
+        n += 1
+        j += paso
+    devolver n
+
+func marcar3(l: lista[entero], desde: entero) -> entero:
+    j = desde
+    s = 0
+    mientras j <= 9:
+        s += l[j]
+        j += 3
+    devolver s
+
+l: lista[entero] = []
+para i en rango(20):
+    agregar(l, i)
+b: lista[booleano] = []
+para i en rango(20):
+    agregar(b, falso)
+imprimir(marcar(l, 10, 19, -4), l)
+=== error
+índice -22 fuera de rango: la lista tiene 20 elementos
+=== caso 503
+func marcar(l: lista[entero], desde: entero, hasta: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j <= hasta:
+        l[j] = l[j] + 1
+        n += 1
+        si n > 50:
+            romper
+        j += paso
+    devolver n
+
+func marcar2(l: lista[booleano], desde: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j < largo(l):
+        l[j] = verdadero
+        n += 1
+        j += paso
+    devolver n
+
+func marcar3(l: lista[entero], desde: entero) -> entero:
+    j = desde
+    s = 0
+    mientras j <= 9:
+        s += l[j]
+        j += 3
+    devolver s
+
+l: lista[entero] = []
+para i en rango(20):
+    agregar(l, i)
+b: lista[booleano] = []
+para i en rango(20):
+    agregar(b, falso)
+imprimir(marcar(l, 10, 9223372036854775807, 9223372036854775800), l)
+=== error
+desbordamiento: el resultado no cabe en un entero de 64 bits
+=== caso 504
+func marcar(l: lista[entero], desde: entero, hasta: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j <= hasta:
+        l[j] = l[j] + 1
+        n += 1
+        si n > 50:
+            romper
+        j += paso
+    devolver n
+
+func marcar2(l: lista[booleano], desde: entero, paso: entero) -> entero:
+    j = desde
+    n = 0
+    mientras j < largo(l):
+        l[j] = verdadero
+        n += 1
+        j += paso
+    devolver n
+
+func marcar3(l: lista[entero], desde: entero) -> entero:
+    j = desde
+    s = 0
+    mientras j <= 9:
+        s += l[j]
+        j += 3
+    devolver s
+
+l: lista[entero] = []
+para i en rango(20):
+    agregar(l, i)
+b: lista[booleano] = []
+para i en rango(20):
+    agregar(b, falso)
+imprimir(marcar2(b, -21, 7), b)
+=== error
+índice -21 fuera de rango: la lista tiene 20 elementos

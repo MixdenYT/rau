@@ -235,8 +235,9 @@ const UNO_POR_BYTE = 72340172838076673
 
 # Cuántos caracteres tiene: los bytes que no son la continuación de otro (10xxxxxx). Lo normal es que todo sea ASCII
 # (ningún byte con el bit de arriba): se mira de 8 en 8 bytes, el final con los últimos 8 aunque repita alguno, y
-# entonces el largo es el de los bytes. Consume el texto.
-func rau_lib_largo_texto(ctx: entero, t: entero) -> entero:
+# entonces el largo es el de los bytes. No consume el texto: es a la que llama el compilador nativo para `largo(s)`
+# con `s` prestado (una variable), sin contar una referencia para soltarla aquí.
+func rau_largo_prestado(ctx: entero, t: entero) -> entero:
     si t == 0:
         devolver 0
     n = leer32(t + TX_LARGO)
@@ -249,9 +250,14 @@ func rau_lib_largo_texto(ctx: entero, t: entero) -> entero:
             p += 8
         si bits_y(leer64(ultimo), BITS_ALTOS) != 0:
             devolver largo_sin_ascii(t, n)
-        rau_soltar(t)
         devolver n
     devolver largo_sin_ascii(t, n)
+
+# Lo mismo, consumiendo el texto.
+func rau_lib_largo_texto(ctx: entero, t: entero) -> entero:
+    n = rau_largo_prestado(ctx, t)
+    rau_soltar(t)
+    devolver n
 
 # Lo mismo, contando: de 8 en 8 bytes, los de continuación tienen el bit 7 y no el 6, y se cuentan sumando esos bits.
 func largo_sin_ascii(t: entero, n: entero) -> entero:
@@ -268,7 +274,6 @@ func largo_sin_ascii(t: entero, n: entero) -> entero:
         si bits_y(leer8(p + i), 192) == 128:
             continuan += 1
         i += 1
-    rau_soltar(t)
     devolver n - continuan
 
 # El carácter que empieza en `dir`: su código por 8, más los bytes que ocupa.

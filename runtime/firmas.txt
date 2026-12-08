@@ -68,6 +68,7 @@ rau_lib_imprimir_error(i32, i32) -> i64
 rau_lib_insertar(i32, i32, i64, i64) -> i64
 rau_lib_invertir(i32, i32) -> i64
 rau_lib_largo_texto(i32, i32) -> i64
+rau_largo_prestado(i32, i32) -> i64
 rau_lib_leer_archivo(i32, i32) -> i32
 rau_lib_leer_bytes(i32, i32) -> i32
 rau_lib_leer_entrada(i32, i64) -> i32

@@ -2709,7 +2709,7 @@ func llamada_push(t: Traduccion, a: entero):
 #     devolver_y_llamar: mov dword [t], 1; llamar: (ctx, t); call; mov r, rax; fin:
 # Antes, todo como para una llamada (lo que cambia en ella tiene que estar igual por los dos caminos).
 # Con `prestado`, el texto no se suelta (ni lo contó nadie antes: ver `largo_de_prestado`): por el camino corto no se
-# toca su cuenta; por el de la llamada, que sí lo suelta, se cuenta justo antes.
+# toca su cuenta; por el de la llamada se llama a `rau_largo_prestado`, que tampoco.
 func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
     c = t.c
     base = largo(t.v_que) - 2
@@ -2778,7 +2778,10 @@ func llamada_largo_texto(t: Traduccion, a: entero, prestado: booleano):
     # llamar:
     parchear(c, a_llamar, largo(c))
     parchear(c, a_llamar_2, largo(c))
-    si prestado:
+    si prestado y tiene(t.nat.runtime.exportadas, "rau_largo_prestado"):
+        # (La que no lo suelta: no hay que contarlo.)
+        a = resolver(t.nat, t.nat.runtime, t.nat.runtime.exportadas["rau_largo_prestado"])
+    sino si prestado:
         # add dword [t], 1
         x_memoria(c, 0, 131, 0, rt, 0)
         agregar(c, 1)
@@ -6677,6 +6680,155 @@ func desdoblar_paridad(ins: lista[lista[entero]]) -> lista[lista[entero]]:
         devolver sale + sacar_rango(ins, e - 1, largo(ins))
     devolver nada
 
+# `ins` (un trozo que abre y cierra sus propios bloques) puesto un bloque más adentro: los saltos que salen de él
+# pasan a saltar uno más.
+func un_bloque_mas_adentro(ins: lista[lista[entero]]) -> lista[lista[entero]]:
+    sale: lista[lista[entero]] = []
+    hondo = 0
+    para x en ins:
+        op = x[0]
+        si (op == 12 o op == 13) y argumento_de(x) >= hondo:
+            c = [op]
+            w_leb(c, argumento_de(x) + 1)
+            agregar(sale, c)
+        sino:
+            agregar(sale, x)
+        si op == 2 o op == 3 o op == 4:
+            hondo += 1
+        sino si op == 11:
+            hondo -= 1
+    devolver sale
+
+# Un bucle que recorre una lista a saltos (`mientras j <= K: … lista[j] … j += paso`, el de la criba) mira en cada
+# vuelta que `j` esté en la lista y que `j + paso` quepa. Si antes de entrar se ve que j y el paso no son negativos,
+# que K queda dentro de la lista (su largo, ya sacado del bucle, no cambia) y que ni K ni el paso son enormes, nada
+# de eso puede fallar en ninguna vuelta: se escribe el bucle dos veces, una sin esas comprobaciones (para ese caso) y
+# la de siempre (para los demás):
+#     ¿j >= 0 y paso >= 0 y K < largo y paso < 2^62 y K < 2^62?; if; bucle sin comprobar; else; bucle; end
+# Las variables que solo se usan dentro del bucle (las temporales de cada cuenta) pasan a ser otras, nuevas, en la
+# copia sin comprobar: así cada una sigue escribiéndose en un solo sitio, que es lo que espera el resto. `tipo_de` es
+# el tipo de cada variable (las nuevas se le añaden) y `np` cuántas son parámetros.
+# Busca desde `desde[0]` (y deja ahí dónde seguir). Devuelve las instrucciones cambiadas, o nada si no hay ninguno.
+func desdoblar_cota(ins: lista[lista[entero]], desde: lista[entero], tipo_de: lista[entero], np: entero) -> lista[lista[entero]]:
+    nada: lista[lista[entero]] = []
+    k = desde[0]
+    mientras k + 30 < largo(ins):
+        k += 1
+        si ins[k - 1] != [2, 64] o ins[k] != [3, 64]:
+            continuar
+        tope = ins[k + 2]
+        si ins[k + 1][0] != 32 o (tope[0] != 32 y tope[0] != 66) o (ins[k + 3] != [87] y ins[k + 3] != [83]) o ins[k + 4] != [69] o ins[k + 5] != [13, 1]:
+            continuar
+        e = fin_de_bloque(ins, k)
+        si e + 1 >= largo(ins) o ins[e + 1] != [11] o e - k > 150 o e - k < 30:
+            continuar
+        gj = ins[k + 1]
+        j = argumento_de(gj)
+        # (El cuerpo puede venir dentro de un bloque propio.)
+        u = e - 2
+        c0 = k + 6
+        si ins[u] == [11] y ins[c0] == [2, 64] y fin_de_bloque(ins, c0) == u:
+            u -= 1
+            c0 += 1
+        si ins[e - 1] != [12, 0] o ins[u] != set_de(j) o ins[u - 1][0] != 32 o ins[u - 2] != [11]:
+            continuar
+        gt = ins[u - 1]
+        # El `si` del desbordamiento de `j + paso`: el que cierra ese `end`.
+        q = u - 3
+        hondo = 1
+        mientras q > k:
+            o2 = ins[q][0]
+            si o2 == 11:
+                hondo += 1
+            sino si o2 == 2 o o2 == 3 o o2 == 4:
+                hondo -= 1
+                si hondo == 0:
+                    romper
+            q -= 1
+        si q - 13 <= c0 o ins[q] != [4, 64]:
+            continuar
+        paso = ins[q - 12]
+        si ins[q - 13] != gj o (paso[0] != 32 y paso[0] != 66) o ins[q - 11] != [124] o ins[q - 10] != set_de(argumento_de(gt)) o ins[q - 9] != gj o ins[q - 8] != gt o ins[q - 7] != [133] o ins[q - 6] != paso o ins[q - 5] != gt o ins[q - 4] != [133] o ins[q - 3] != [131] o ins[q - 2] != [66, 0] o ins[q - 1] != [83]:
+            continuar
+        si (paso[0] == 66 y (largo(paso) > 9 o l_s(Lector(paso, 1)) < 0)) o (tope[0] == 66 y (largo(tope) > 9 o l_s(Lector(tope, 1)) < 0)):
+            continuar
+        # El cuerpo: sus comprobaciones de `lista[j]` (todas con el mismo largo) y nada que cambie lo que se mira.
+        fijas = [j]
+        si paso[0] == 32:
+            agregar(fijas, argumento_de(paso))
+        si tope[0] == 32:
+            agregar(fijas, argumento_de(tope))
+        vale = verdadero
+        gl = sin_bytes()
+        rapido: lista[lista[entero]] = []
+        p = c0
+        mientras p < q - 13:
+            x = ins[p]
+            op = x[0]
+            si op == 3 o op == 14:
+                vale = falso
+            si (op == 33 o op == 34) y contiene(fijas, argumento_de(x)):
+                vale = falso
+            si x == gj y p + 12 < q - 13 y ins[p + 1][0] == 32 y ins[p + 2] == [124] y ins[p + 3] == gj y ins[p + 4] == gj y ins[p + 5] == [66, 0] y ins[p + 6] == [83] y ins[p + 7] == [27] y ins[p + 8][0] == 33 y ins[p + 9] == get_de(argumento_de(ins[p + 8])) y ins[p + 10] == ins[p + 1] y ins[p + 11] == [90] y ins[p + 12] == [4, 64] y (largo(gl) == 0 o gl == ins[p + 1]):
+                gl = ins[p + 1]
+                rapido += [gj, ins[p + 8]]
+                p = fin_de_bloque(ins, p + 12) + 1
+                continuar
+            agregar(rapido, x)
+            p += 1
+        si no vale o largo(gl) == 0 o p != q - 13:
+            continuar
+        # (El largo tampoco se escribe en el bucle.)
+        para p2 en rango(c0, q - 13):
+            si (ins[p2][0] == 33 o ins[p2][0] == 34) y argumento_de(ins[p2]) == argumento_de(gl):
+                vale = falso
+        si no vale:
+            continuar
+        grande = sin_bytes()
+        w_i64(grande, 4611686018427387904)
+        guarda: lista[lista[entero]] = [gj, [66, 0], [89], tope, gl, [83], [113], tope, grande, [83], [113]]
+        si ins[k + 3] == [83]:
+            guarda[5] = [87]
+        si paso[0] == 32:
+            guarda += [paso, [66, 0], [89], [113], paso, grande, [83], [113]]
+        # Las variables que solo viven en el bucle: otras nuevas en la copia.
+        dentro: diccionario[entero, entero] = {}
+        para p2 en rango(k, e):
+            si ins[p2][0] >= 32 y ins[p2][0] <= 34:
+                v = argumento_de(ins[p2])
+                dentro[v] = obtener(dentro, v, 0) + 1
+        para p2 en rango(largo(ins)):
+            si (p2 < k o p2 >= e) y ins[p2][0] >= 32 y ins[p2][0] <= 34 y tiene(dentro, argumento_de(ins[p2])):
+                dentro[argumento_de(ins[p2])] = -1
+        otra: diccionario[entero, entero] = {}
+        para p2 en rango(largo(rapido)):
+            x = rapido[p2]
+            si x[0] < 32 o x[0] > 34:
+                continuar
+            v = argumento_de(x)
+            si v < np o v == j o v >= largo(tipo_de) o dentro[v] < 0:
+                continuar
+            si no tiene(otra, v):
+                otra[v] = largo(tipo_de)
+                agregar(tipo_de, tipo_de[v])
+            c = [x[0]]
+            w_leb(c, otra[v])
+            rapido[p2] = c
+        cabeza = sacar_rango(ins, k - 1, c0)
+        cola: lista[lista[entero]] = [gj, paso, [124]] + sacar_rango(ins, u, e + 2)
+        nuevo = guarda + [[4, 64]] + un_bloque_mas_adentro(cabeza + rapido + cola) + [[5]] + un_bloque_mas_adentro(sacar_rango(ins, k - 1, e + 2)) + [[11]]
+        desde[0] = k - 1 + largo(nuevo)
+        devolver sacar_rango(ins, 0, k - 1) + nuevo + sacar_rango(ins, e + 2, largo(ins))
+    desde[0] = largo(ins)
+    devolver nada
+
+# ¿Está en el código (de `ini` a `fin`) `i64.ge_u; if` (la comprobación de un índice: ver `desdoblar_cota`)?
+func hay_indice(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    para p en rango(ini, fin - 2):
+        si b[p] == 90 y b[p + 1] == 4 y b[p + 2] == 64:
+            devolver verdadero
+    devolver falso
+
 # ¿Está en el código (de `ini` a `fin`) `i64.const 2; local.set …; …; i64.div_s` (ver `prueba_de_paridad`)?
 func hay_paridad(b: lista[entero], ini: entero, fin: entero) -> booleano:
     para p en rango(ini, fin - 8):
@@ -6702,7 +6854,8 @@ func rangos_unidos(m: ModuloW, i: entero) -> ModuloW:
     con_rango = hay_rango(m.b, ini, fin)
     con_resta = hay_resta(m.b, ini, fin)
     con_paridad = hay_paridad(m.b, ini, fin)
-    si fin - ini > 20000 o (no con_rango y no con_resta y no con_paridad):
+    con_indice = hay_indice(m.b, ini, fin)
+    si fin - ini > 20000 o (no con_rango y no con_resta y no con_paridad y no con_indice):
         devolver m
     ins: lista[lista[entero]] = []
     mientras l.pos < fin:
@@ -6737,17 +6890,38 @@ func rangos_unidos(m: ModuloW, i: entero) -> ModuloW:
             romper
         unidos = otra
         desdoblados += 1
+    seguir = [0]
+    tipo_de = sin_bytes()
+    si con_indice:
+        para k en rango(m.tipo_params[m.func_tipo[i]]):
+            agregar(tipo_de, 126)
+        lt = Lector(m.b, decl)
+        para g en rango(grupos):
+            cuantas = l_u(lt)
+            para k en rango(cuantas):
+                agregar(tipo_de, m.b[lt.pos])
+            lt.pos += 1
+        para k en rango(nuevas):
+            agregar(tipo_de, 126)
+    antes_de_copias = largo(tipo_de)
+    mientras con_indice y seguir[0] < largo(unidos):
+        otra = desdoblar_cota(unidos, seguir, tipo_de, m.tipo_params[m.func_tipo[i]])
+        si largo(otra) == 0:
+            romper
+        unidos = otra
     si largo(unidos) == largo(ins) y nuevas == 0 y desdoblados == 0:
         devolver m
     cuerpo = sin_bytes()
+    mas_grupos = largo(tipo_de) - antes_de_copias
     si nuevas > 0:
-        w_leb(cuerpo, grupos + 1)
-    sino:
-        w_leb(cuerpo, grupos)
+        mas_grupos += 1
+    w_leb(cuerpo, grupos + mas_grupos)
     para k en rango(decl, ini):
         agregar(cuerpo, m.b[k])
     si nuevas > 0:
         cuerpo += [nuevas, 126]
+    para k en rango(antes_de_copias, largo(tipo_de)):
+        cuerpo += [1, tipo_de[k]]
     para x en unidos:
         cuerpo += x
     inis = m.cuerpo_ini + sin_bytes()
