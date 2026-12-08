@@ -73,6 +73,7 @@ rau_lib_liberar_ciclos(i32) -> i64
 rau_lib_listar_carpeta(i32, i32) -> i32
 rau_lib_maximo_lista(i32, i32) -> i64
 rau_lib_mayusculas(i32, i32) -> i32
+rau_lib_mezclar(i32, i32) -> i64
 rau_lib_minimo_lista(i32, i32) -> i64
 rau_lib_minusculas(i32, i32) -> i32
 rau_lib_modificado_archivo(i32, i32) -> i64

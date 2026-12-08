@@ -418,6 +418,24 @@ func rau_lib_invertir(ctx: entero, l: entero) -> entero:
         j -= 8
     devolver 0
 
+# `mezclar(l)`: desordena la lista al azar, en el sitio (cada orden posible sale con la misma probabilidad).
+func rau_lib_mezclar(ctx: entero, l: entero) -> entero:
+    datos = leer32(l + L_DATOS)
+    booleanos = leer32(l + L_ELEM) == ELEM_BOOLEANO
+    i = leer32(l + L_LARGO) - 1
+    mientras i > 0:
+        j = rau_lib_aleatorio_entre(ctx, 0, i)
+        si booleanos:
+            x = leer8(datos + i)
+            poner8(datos + i, leer8(datos + j))
+            poner8(datos + j, x)
+        sino:
+            x = leer64(datos + i * 8)
+            poner64(datos + i * 8, leer64(datos + j * 8))
+            poner64(datos + j * 8, x)
+        i -= 1
+    devolver 0
+
 # `contiene(l, x)`: si `x` es un texto, lo consume.
 func rau_lib_contiene_lista(ctx: entero, l: entero, x: entero) -> entero:
     elem = leer32(l + L_ELEM)
