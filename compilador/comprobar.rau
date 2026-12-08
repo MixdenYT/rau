@@ -303,6 +303,8 @@ func a_texto_si_enum(c: Comprobador, h: entero, t: entero) -> entero:
 func tipos_incompatibles(c: Comprobador, de: entero, a: entero, n: entero, contexto: texto):
     nota = contexto
     pista = pista_de_conversion(a, de)
+    si a == T_ENTERO y de == T_DECIMAL y c.ar.tipo[n] == Nodo.n_binaria y c.ar.a[n] == OP_DIV:
+        pista = "la división `/` da siempre un decimal: para la división entera usa `//`"
     si pista != "":
         si contexto == "":
             nota = pista
@@ -646,7 +648,10 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver hp(c.h, H.h_lib, LIB_INSERTAR, h_lista(c.h, [h, hi, valor]), T_NADA, 0, ar.ini[e], ar.fin[e])
     si nombre == "agregar":
         si n_args != 2:
-            informar_en(c, "`agregar` espera 2 argumentos (la lista y el valor), pero recibe {n_args}", e, "número de argumentos incorrecto", "")
+            nota_agregar = ""
+            si n_args == 3:
+                nota_agregar = "para guardar en un diccionario se usan corchetes: `diccionario[clave] = valor`; para meter un valor en medio de una lista, `insertar(lista, posición, valor)`"
+            informar_en(c, "`agregar` espera 2 argumentos (la lista y el valor), pero recibe {n_args}", e, "número de argumentos incorrecto", nota_agregar)
             devolver c_error(c)
         h = c_expr(c, ar.listas[args + 1], amb)
         t = c.t

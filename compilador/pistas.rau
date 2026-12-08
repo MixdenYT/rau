@@ -137,8 +137,6 @@ func empieza(t: texto, prefijo: texto) -> booleano:
 func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, mensaje: texto) -> texto:
     ini = minimo(maximo(ini_error, 0), largo(cs))
     fin = minimo(maximo(fin_error, ini), largo(cs))
-    si empieza(mensaje, "carácter inesperado `;`"):
-        devolver "en Rau las líneas no terminan en `;`: quítalo"
     si empieza(mensaje, "carácter inesperado `&`"):
         devolver "en Rau, `&&` se escribe `y`"
     si empieza(mensaje, "carácter inesperado `|`"):
@@ -158,6 +156,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     mientras linea < largo(cs) y (cs[linea] == 32 o cs[linea] == 9):
         linea += 1
     primera = texto_de_bytes(cs, linea, fin_de_palabra(cs, linea))
+    si empieza(mensaje, "carácter inesperado `;`"):
+        si primera == "para" o primera == "for":
+            devolver "el bucle con contador se escribe `para i en rango(10):` (o `rango(desde, hasta, paso)`), sin `;`"
+        devolver "en Rau las líneas no terminan en `;`: quítalo"
     t = traduccion_de_sentencia(primera)
     si t != "":
         devolver "en Rau, `{primera}` se escribe `{t}`"
@@ -179,6 +181,12 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "para saber si un valor está en una lista, un texto o un diccionario: `valor en coleccion`"
     si empieza(mensaje, "se esperaba `en`") y trozo == ",":
         devolver "un bucle `paralelo para` recorre con una sola variable: `paralelo para i en rango(n):`"
+    si contiene(mensaje, "el nombre de la variable del bucle") y trozo == "(":
+        devolver "el `para` va sin paréntesis: `para i en rango(10):`"
+    si contiene(mensaje, "un salto de línea después de `:`") y primera == "func":
+        devolver "el tipo que devuelve una función va con `->`: `func nombre() -> entero:`"
+    si contiene(mensaje, "antes del bloque") y (trozo == "entonces" o trozo == "then" o trozo == "hacer" o trozo == "do"):
+        devolver "sobra `{trozo}`: la condición termina directamente en `:`"
     si contiene(mensaje, "antes del bloque"):
         si trozo == "=":
             devolver "para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor"

@@ -473,7 +473,7 @@ error: tipos incompatibles
   |
 6 | x /= 4
   | ^^^^^^ se esperaba entero, pero esto es decimal
-  = ayuda: la variable `x` es de tipo entero y no puede cambiar de tipo; para quitarle los decimales usa `entero(...)`, o `redondear(...)` para redondearlo
+  = ayuda: la variable `x` es de tipo entero y no puede cambiar de tipo; la división `/` da siempre un decimal: para la división entera usa `//`
 error: la variable `l` no está definida
   --> target/pruebas_casos/caso.rau:7:1
   |
@@ -3845,7 +3845,7 @@ error: tipos incompatibles
   |
 2 | x /= 2
   | ^^^^^^ se esperaba entero, pero esto es decimal
-  = ayuda: la variable `x` es de tipo entero y no puede cambiar de tipo; para quitarle los decimales usa `entero(...)`, o `redondear(...)` para redondearlo
+  = ayuda: la variable `x` es de tipo entero y no puede cambiar de tipo; la división `/` da siempre un decimal: para la división entera usa `//`
 1 error encontrado
 === caso 327
 x: entero = "a"
@@ -9744,3 +9744,65 @@ error: tipo desconocido `diccionario`
   |                     ^^^^^^^^^^^ este tipo no existe
   = ayuda: a `diccionario` le faltan los tipos de sus claves y valores: `diccionario[texto, entero]`
 2 errores encontrados
+=== caso 586
+d = {"a": 1}
+agregar(d, "b", 2)
+=== diagnostico
+error: `agregar` espera 2 argumentos (la lista y el valor), pero recibe 3
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | agregar(d, "b", 2)
+  | ^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: para guardar en un diccionario se usan corchetes: `diccionario[clave] = valor`; para meter un valor en medio de una lista, `insertar(lista, posición, valor)`
+1 error encontrado
+=== caso 587
+para i = 0; i < 3; i++:
+    pasar
+=== diagnostico
+error: carácter inesperado `;`
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | para i = 0; i < 3; i++:
+  |           ^ Rau no reconoce este símbolo
+  = ayuda: el bucle con contador se escribe `para i en rango(10):` (o `rango(desde, hasta, paso)`), sin `;`
+=== caso 588
+para (i en rango(3)):
+    pasar
+=== diagnostico
+error: se esperaba el nombre de la variable del bucle, pero se encontró `(`
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | para (i en rango(3)):
+  |      ^ aquí se esperaba el nombre de la variable del bucle
+  = ayuda: el `para` va sin paréntesis: `para i en rango(10):`
+=== caso 589
+x = 5
+si x > 3 entonces:
+    pasar
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `entonces`
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | si x > 3 entonces:
+  |          ^^^^^^^^ aquí se esperaba `:` antes del bloque
+  = ayuda: sobra `entonces`: la condición termina directamente en `:`
+=== caso 590
+func f(): entero:
+    devolver 1
+=== diagnostico
+error: se esperaba un salto de línea después de `:`, pero se encontró `entero`
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | func f(): entero:
+  |           ^^^^^^ aquí se esperaba un salto de línea después de `:`
+  = ayuda: el tipo que devuelve una función va con `->`: `func nombre() -> entero:`
+=== caso 591
+mitad: entero = 5 / 2
+=== diagnostico
+error: tipos incompatibles
+  --> target/pruebas_casos/caso.rau:1:17
+  |
+1 | mitad: entero = 5 / 2
+  |                 ^^^^^ se esperaba entero, pero esto es decimal
+  = ayuda: `mitad` se declaró como entero; la división `/` da siempre un decimal: para la división entera usa `//`
+1 error encontrado
