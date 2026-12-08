@@ -6137,6 +6137,7 @@ error: `mover` espera 2 argumentos, pero recibe 1
    |
 15 | p.mover(1)
    | ^^^^^^^^^^ número de argumentos incorrecto
+   = ayuda: se llama así: `objeto.mover(dx: decimal, dy: decimal)`
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:16:9
    |
@@ -6154,6 +6155,7 @@ error: `mover` espera 2 argumentos, pero recibe 3
    |
 17 | p.mover(q, 1, 2)
    | ^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+   = ayuda: se llama así: `objeto.mover(dx: decimal, dy: decimal)`
 6 errores encontrados
 === caso 476
 estructura Punto:

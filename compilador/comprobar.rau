@@ -1431,7 +1431,14 @@ func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver c_error(c)
     firma = c.firmas[completo]
     si ar.listas[args] + 1 != largo(firma.params):
-        informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params) - 1, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "")
+        # Cómo se llama el método: sus parámetros, sin el objeto.
+        partes: lista[texto] = []
+        para k en rango(1, largo(firma.params)):
+            si k < largo(firma.nombres):
+                agregar(partes, "{firma.nombres[k]}: {nombre_tipo(c, firma.params[k])}")
+            sino:
+                agregar(partes, nombre_tipo(c, firma.params[k]))
+        informar_en(c, "`{nombre}` espera {cuantos_de(largo(firma.params) - 1, "argumento")}, pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "se llama así: `objeto.{nombre}({unir(partes, ", ")})`")
         devolver c_error(c)
     hs = [ho]
     c_argumentos(c, nombre, args, firma.params, 1, hs, amb)
