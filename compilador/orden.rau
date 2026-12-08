@@ -155,7 +155,24 @@ func no_existe(ruta: texto):
             devolver
         imprimir_error("error: no existe el archivo `{ruta}`\n  nota: los programas de Rau acaban en `.rau`; `rau ayuda` muestra las órdenes")
         devolver
-    imprimir_error("error: no existe el archivo `{ruta}`")
+    si no termina_con(ruta, ".rau"):
+        imprimir_error("error: no existe el archivo `{ruta}`\n  nota: los programas de Rau acaban en `.rau`")
+        devolver
+    imprimir_error("error: no existe el archivo `{ruta}`\n  nota: mira que el nombre y la carpeta estén bien escritos")
+
+# Por qué una orden está mal llamada, dicho de la forma más concreta posible.
+func motivo_de_mal_uso(orden: texto, args: lista[texto]) -> texto:
+    si args[largo(args) - 1] == "-o":
+        devolver "a `rau {orden}` le falta el nombre de la salida después de `-o`"
+    para i en rango(1, largo(args)):
+        a = args[i]
+        si empieza_con(a, "-") y a != "-o" y a != "--comprobar" y a != "--stdout":
+            devolver "`rau {orden}` no tiene la opción `{a}`"
+    si uso_de(orden) == "rau {orden}":
+        devolver "`rau {orden}` se escribe sola, sin nada detrás"
+    si largo(args) > 2 y orden != "probar" y no empieza_con(args[2], "-"):
+        devolver "`rau {orden}` solo admite un archivo: sobra `{args[2]}`"
+    devolver "`rau {orden}` no se usa así"
 
 # Cómo se usa una orden, para cuando se llama mal.
 func uso_de(orden: texto) -> texto:
@@ -516,7 +533,7 @@ sino:
         si largo(args) == 1 y uso_de(orden) != "rau {orden}":
             imprimir_error("error: a `rau {orden}` le falta el archivo")
         sino:
-            imprimir_error("error: `rau {orden}` no se usa así")
+            imprimir_error("error: {motivo_de_mal_uso(orden, args)}")
         imprimir_error("  uso: {uso_de(orden)}\n  nota: `rau ayuda` muestra todas las órdenes")
     sino:
         imprimir_error("error: `{orden}` no es una opción de rau\n  nota: `rau ayuda` muestra las órdenes y las opciones")
