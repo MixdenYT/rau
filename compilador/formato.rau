@@ -274,4 +274,16 @@ func formatear(fuente: texto, err: Diagnostico) -> texto:
         sacar(salida)
     si largo(salida) == 0:
         devolver ""
-    devolver unir(salida, "\n") + "\n"
+    resultado = unir(salida, "\n") + "\n"
+    # Red de seguridad: el formato solo mueve espacios, así que los tokens tienen que ser los mismos. Si no lo
+    # son, se devuelve el código como estaba antes que arriesgarse a cambiar lo que hace.
+    err2 = diagnostico_nuevo()
+    lx2 = lexico_nuevo(resultado, err2)
+    toks2 = tokens_nuevos()
+    tokenizar(lx2, 0, largo(lx2.cs), toks2)
+    si err2.hay o largo(toks2.tipo) != largo(toks.tipo):
+        devolver fuente
+    para k en rango(largo(toks.tipo)):
+        si toks2.tipo[k] != toks.tipo[k]:
+            devolver fuente
+    devolver resultado
