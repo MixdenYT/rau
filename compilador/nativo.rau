@@ -7596,6 +7596,46 @@ func salta_segun(ops: lista[entero], j: entero) -> booleano:
         op = ops[j + 1]
     devolver op == 13 o op == 4
 
+# `local.get A; local.set B` (en `j`), con B escrita solo ahí y leída solo detrás, dentro del mismo bloque (se llega
+# siempre pasando por la copia), y sin que A se escriba entre la copia y esas lecturas: B vale A. Sus lecturas pasan a
+# ser de A y la copia desaparece. Devuelve si lo hizo.
+func copia_de_paso(ops: lista[entero], var: lista[entero], que: lista[entero], leidas: lista[entero], escritas: lista[entero], np: entero, j: entero) -> booleano:
+    a = var[j]
+    b = var[j + 1]
+    si b < np o a == b o escritas[b] != 1 o leidas[b] == 0:
+        devolver falso
+    prof = 0
+    vistas = 0
+    q = j + 2
+    mientras q < largo(ops) y vistas < leidas[b]:
+        op = ops[q]
+        si op == 2 o op == 3 o op == 4:
+            prof += 1
+        sino si op == 11:
+            si prof == 0:
+                devolver falso
+            prof -= 1
+        sino si op == 5 y prof == 0:
+            devolver falso
+        sino si (op == 33 o op == 34) y var[q] == a:
+            devolver falso
+        sino si op == 32 y var[q] == b:
+            si que[q] != -1:
+                devolver falso
+            vistas += 1
+        q += 1
+    si vistas < leidas[b]:
+        devolver falso
+    para r en rango(j + 2, q):
+        si ops[r] == 32 y var[r] == b:
+            que[r] = -10 - a
+            var[r] = a
+    leidas[a] += leidas[b] - 1
+    leidas[b] = 0
+    que[j] = -2
+    que[j + 1] = -2
+    devolver verdadero
+
 # Las variables de paso que deja el generador y lo que dejan `copiar_en_linea` y `propagar_copias`:
 #   - `set T; get T` justo antes de un salto según T o de otro `local.set`, con T escrita y leída una sola vez: fuera
 #     las dos (el valor sigue en la pila: el salto se hace con la comparación, sin `setcc`, y la otra variable recibe el
@@ -7669,9 +7709,14 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
             que[j] = -2
             hay = verdadero
             continuar
+        si op == 32 y ops[j + 1] == 33 y que[j] == -1 y que[j + 1] == -1 y copia_de_paso(ops, var, que, leidas, escritas, np, j):
+            hay = verdadero
+            continuar
         si op != 33 y op != 34:
             continuar
         t = var[j]
+        si que[j] == -2:
+            continuar
         si leidas[t] == 0:
             que[j] = -2
             si op == 33:
@@ -10237,6 +10282,63 @@ func escribir_error(nat: Nativo, direccion: entero, n: entero):
 # WebAssembly. Lo que no se pueda traducir queda en `errores`.
 # Traduce la función propia `i` de `m`, con lo que se le puede hacer antes (copiar en el sitio las pequeñas a las
 # que llama, sacar de los bucles lo que no cambia…).
+# La función `i` de `m` sin los bloques a los que nadie salta (o `m` tal cual, si no hay ninguno). Una función
+# copiada en el sitio queda dentro de un bloque (su `devolver` es un salto al final); si solo devuelve al final, o
+# solo sale por un error, el bloque sobra, y sin él lo que calcula no tiene que pasar por un sitio fijo al acabar.
+func quitar_bloques_sin_saltos(m: ModuloW, i: entero) -> ModuloW:
+    l = Lector(m.b, m.cuerpo_ini[i])
+    para g en rango(l_u(l)):
+        l_u(l)
+        l.pos += 1
+    ini = l.pos
+    ins = instrucciones_de(m.b, ini, m.cuerpo_fin[i])
+    hay = falso
+    para k en rango(largo(ins)):
+        si ins[k][0] != 2 o ins[k][1] != 64:
+            continuar
+        fin = fin_de_bloque(ins, k)
+        prof = 0
+        usado = falso
+        para q en rango(k + 1, fin):
+            op = ins[q][0]
+            si op == 2 o op == 3 o op == 4:
+                prof += 1
+            sino si op == 11:
+                prof -= 1
+            sino si op == 14:
+                usado = verdadero
+            sino si (op == 12 o op == 13) y argumento_de(ins[q]) == prof:
+                usado = verdadero
+        si usado:
+            continuar
+        prof = 0
+        para q en rango(k + 1, fin):
+            op = ins[q][0]
+            si op == 2 o op == 3 o op == 4:
+                prof += 1
+            sino si op == 11:
+                prof -= 1
+            sino si (op == 12 o op == 13) y argumento_de(ins[q]) > prof:
+                salto = [op]
+                w_leb(salto, argumento_de(ins[q]) - 1)
+                ins[q] = salto
+        ins[k] = [1]
+        ins[fin] = [1]
+        hay = verdadero
+    si no hay:
+        devolver m
+    cuerpo = sin_bytes()
+    para k en rango(m.cuerpo_ini[i], ini):
+        agregar(cuerpo, m.b[k])
+    para x en ins:
+        si x[0] != 1:
+            cuerpo += x
+    inis = m.cuerpo_ini + sin_bytes()
+    fines = m.cuerpo_fin + sin_bytes()
+    inis[i] = 0
+    fines[i] = largo(cuerpo)
+    devolver ModuloW(cuerpo, m.numero, m.tipo_params, m.tipo_res, m.imp_modulo, m.imp_nombre, m.imp_tipo, m.func_tipo, m.globales, m.exportadas, m.inicio, inis, fines, m.dato_ini, m.dato_fin, m.dato_memoria, m.paginas, m.dir_globales, m.dir_datos, m.tipo_valores, m.sueltan, m.tipo_resultado)
+
 func traducir_propia(nat: Nativo, m: ModuloW, i: entero, cand: diccionario[entero, EnLinea]):
     copiada = copiar_en_linea(m, i, cand)
     # (Si se copió algo en el sitio, el cuerpo es nuevo y empieza en 0.)
@@ -10245,7 +10347,13 @@ func traducir_propia(nat: Nativo, m: ModuloW, i: entero, cand: diccionario[enter
     propia = m.numero * MODULO + largo(m.imp_tipo) + i
     si tiene(nat.parametro_constante, propia) y nat.parametro_constante[propia] >= 0:
         parametro = nat.parametro_constante[propia]
-    traducir_funcion(nat, rangos_unidos(quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i), i, en_linea)
+    lista_ = rangos_unidos(quitar_escrituras_muertas(sacar_de_bucles(copiada, i, parametro), i), i)
+    # (Al final: los saltos de un `si a > b: devolver a - b` copiado en el sitio se van en `rangos_unidos`. Sin el
+    # bloque, las copias que lo cruzaban se quitan en otra vuelta.)
+    sin_bloques = quitar_bloques_sin_saltos(lista_, i)
+    si largo(sin_bloques.b) != largo(lista_.b):
+        lista_ = quitar_escrituras_muertas(sin_bloques, i)
+    traducir_funcion(nat, lista_, i, en_linea)
 
 # Añade a `destinos` las funciones (por su número en `m`) a las que llama la función propia `i` de `m`.
 func llamadas_de(m: ModuloW, i: entero, destinos: lista[entero]):
