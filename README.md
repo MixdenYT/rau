@@ -5,7 +5,7 @@
 **Un lenguaje de programación en español, con la sencillez de Python y la velocidad de un lenguaje compilado.**
 
 [![CI](https://github.com/MixdenYT/rau/actions/workflows/ci.yml/badge.svg)](https://github.com/MixdenYT/rau/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versión-0.4.0-blue)
+![Versión](https://img.shields.io/badge/versión-0.1.0-blue)
 ![Licencia](https://img.shields.io/badge/licencia-MIT-green)
 ![Autoalojado](https://img.shields.io/badge/compilador-escrito%20en%20Ara-orange)
 
