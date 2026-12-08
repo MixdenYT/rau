@@ -2492,6 +2492,8 @@ func sin_limite_aqui(t: Traduccion, a: entero, fin: entero) -> booleano:
             k += 2
         sino si c[k] == 102 y c[k + 1] == 15 y c[k + 2] == 31 y c[k + 3] == 68:
             k += 6
+        sino si c[k] == 102 y c[k + 1] == 15 y c[k + 2] == 31 y c[k + 3] == 132:
+            k += 9
         sino si c[k] == 15 y c[k + 1] == 31 y c[k + 2] == 132:
             k += 8
         sino si c[k] == 15 y c[k + 1] == 31 y c[k + 2] == 128:
@@ -2826,6 +2828,8 @@ func alinear_par(c: lista[entero], ini: entero, n: entero):
     cola: lista[entero] = []
     mientras largo(c) > ini:
         agregar(cola, sacar(c))
+    # (Con `nop`, no con prefijos de más en la comparación: medido, una comparación con tres o cuatro prefijos `ds:`
+    # dentro de un bucle lo hace un 40 % más lento.)
     relleno(c, 32 - ini % 32)
     mientras largo(cola) > 0:
         agregar(c, sacar(cola))
@@ -2833,9 +2837,12 @@ func alinear_par(c: lista[entero], ini: entero, n: entero):
 # `n` bytes que no hacen nada, en las instrucciones `nop` más largas que haya.
 func relleno(c: lista[entero], n: entero):
     mientras n > 0:
-        si n >= 8:
+        si n >= 9:
+            c += [102, 15, 31, 132, 0, 0, 0, 0, 0]
+            n -= 9
+        sino si n == 8:
             c += [15, 31, 132, 0, 0, 0, 0, 0]
-            n -= 8
+            n = 0
         sino si n == 7:
             c += [15, 31, 128, 0, 0, 0, 0]
             n = 0
@@ -7642,7 +7649,9 @@ func copia_de_paso(ops: lista[entero], var: lista[entero], que: lista[entero], l
 #     valor directamente);
 #   - `CONST; set T` con T escrita y leída una vez, y esa lectura más abajo en el mismo bloque: la lectura pasa a ser
 #     la constante;
-#   - escrituras en variables que nada lee: `local.set X` pasa a `drop` y `local.tee X` desaparece.
+#   - escrituras en variables que nada lee: `local.set X` pasa a `drop` y `local.tee X` desaparece;
+#   - `local.get A; local.set B` con B escrita solo ahí: B es A (ver `copia_de_paso`);
+#   - `local.get X; drop`: fuera los dos (el contexto que se le pasaba a una función copiada en el sitio).
 # Sin esto cada una cuesta un `mov` a la pila (o un `setcc` que nadie mira). Si no hay nada que hacer, no se copia.
 func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
     b = m.b
@@ -7711,6 +7720,17 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
             continuar
         si op == 32 y ops[j + 1] == 33 y que[j] == -1 y que[j + 1] == -1 y copia_de_paso(ops, var, que, leidas, escritas, np, j):
             hay = verdadero
+            continuar
+        si op == 26 y que[j] == -1:
+            # `local.get X; drop` (lo que hubiera en medio ya se quitó): fuera los dos.
+            p = j - 1
+            mientras p >= 0 y que[p] == -2:
+                p -= 1
+            si p >= 0 y ops[p] == 32 y que[p] == -1:
+                que[p] = -2
+                que[j] = -2
+                leidas[var[p]] -= 1
+                hay = verdadero
             continuar
         si op != 33 y op != 34:
             continuar
