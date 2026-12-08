@@ -53,6 +53,8 @@ const A_LLAMADA = 2000008
 const A_ESPERAR = 2000009
 # Un error del programa: escribe su mensaje y acaba, desde donde esté (ver `salidas_fatales`).
 const A_FATAL = 2000010
+# `abortar()` del runtime (se quedó sin memoria; ya lo ha dicho): acaba el programa con el código 1.
+const A_ABORTAR = 2000011
 # Las funciones de bibliotecas (ver `de_biblioteca`): A_BIBLIOTECA + k.
 const A_BIBLIOTECA = 2000100
 # Las «bibliotecas» que no son DLL (ver `de_rau`): leer y escribir en la memoria de la máquina (ver
@@ -9671,7 +9673,8 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
         ultimo = largo(marco.que) - 1
         arriba = largo(t.v_que) - 1
         si op == 0:
-            # ud2
+            # Acaba el programa (con el código 1): no vuelve. Detrás, ud2, por si acaso.
+            llamar(nat, A_ABORTAR)
             c += [15, 11]
             vivo = falso
         sino si op == 2 o op == 3 o op == 4:
@@ -10380,6 +10383,11 @@ func funciones_propias(nat: Nativo):
     c += [242, 72, 15, 44, 68, 36, 8, 72, 185, 0, 0, 0, 0, 0, 0, 0, 128, 72, 57, 200, 117, 36]
     c += [242, 15, 16, 68, 36, 8, 102, 15, 46, 192, 122, 22, 102, 15, 87, 201, 102, 15, 46, 193, 118, 14]
     c += [72, 184, 255, 255, 255, 255, 255, 255, 255, 127, 235, 2, 49, 192, 194, 8, 0]
+    # `unreachable` (el `abortar()` del runtime): and rsp, -16; mov eax, 60; mov edi, 1; al sistema (exit(1)); ud2
+    nat.dir_funcion[A_ABORTAR] = largo(c)
+    c += [72, 131, 228, 240, 184, 60, 0, 0, 0, 191, 1, 0, 0, 0]
+    al_sistema(nat)
+    c += [15, 11]
 
 # Las funciones de `MEMORIA` y su firma de WebAssembly: los tipos de sus parámetros > el de su resultado.
 func firmas_memoria() -> diccionario[texto, texto]:
