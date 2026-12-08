@@ -30,7 +30,7 @@ func rau_wasm_ctx() -> entero:
 
 func iniciar():
     iniciar_memoria()
-    cifras = reservar(24)
+    cifras = reservar(48)
     tira_mensaje = tira_nueva()
     tira_temporal = tira_nueva()
     iniciar_ciclos()

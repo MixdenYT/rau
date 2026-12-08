@@ -1001,6 +1001,11 @@ func g_convertir(t: Traductor, e: entero) -> entero:
 
 # Un operando de una operación binaria: una variable local de un tipo simple se usa tal cual, sin copiarla (lo que
 # se evalúa después, el otro operando, no puede cambiarla).
+# Un literal de texto (no vacío) sin contar una referencia más: para pasárselo a quien no lo consume.
+func g_literal_prestado(t: Traductor, e: entero) -> entero:
+    w_op(t.c, I_GLOBAL_GET, e_literal(t.e, t.e.h.textos[t.e.h.a[e]]))
+    devolver g_guardar(t, V_I64)
+
 func g_operando(t: Traductor, e: entero) -> entero:
     h = t.e.h
     si h.tipo[e] == H.h_local:
@@ -1274,8 +1279,23 @@ func g_expr(t: Traductor, e: entero) -> entero:
             g_soltar_si(t, y2, tipo)
             devolver r
         caso H.h_binaria:
+            der = h.d[e]
+            si h.a[e] == G_CONCATENAR:
+                izq = h.c[e]
+                si h.tipo[der] == H.h_a_texto y g_tipo(t, h.a[der]) == T_ENTERO:
+                    # `texto + texto(entero)` (`"Puntos: {n}"`): las cifras van directas detrás del texto, sin hacer
+                    # antes el texto del número. Y si el texto es un literal, sin contarlo ni soltarlo.
+                    si h.tipo[izq] == H.h_texto y h.textos[h.a[izq]] != "":
+                        x = g_literal_prestado(t, izq)
+                        devolver g_rt(t, "rau_literal_y_entero", [x, g_operando(t, h.a[der])])
+                    x = g_operando(t, izq)
+                    devolver g_rt(t, "rau_concatenar_entero", [x, g_operando(t, h.a[der])])
+                si h.tipo[der] == H.h_texto y h.textos[h.a[der]] != "":
+                    # `texto + "literal"`: el literal no se cuenta ni se suelta.
+                    x = g_operando(t, izq)
+                    devolver g_rt(t, "rau_concatenar_literal", [x, g_literal_prestado(t, der)])
             x = g_operando(t, h.c[e])
-            y2 = g_operando(t, h.d[e])
+            y2 = g_operando(t, der)
             devolver g_binaria(t, e, x, y2)
         sino:
             devolver g_const(t, 0)

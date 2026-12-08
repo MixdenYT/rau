@@ -91,6 +91,60 @@ func rau_concatenar(a: entero, b: entero) -> entero:
     rau_soltar(b)
     devolver p
 
+# `a + b` con `b` un literal (no vacío), que no se consume: sin contarlo antes ni soltarlo después. Consume `a`.
+func rau_concatenar_literal(a: entero, b: entero) -> entero:
+    lb = leer32(b + TX_LARGO)
+    si a == 0:
+        poner32(b, leer32(b) + 1)
+        devolver b
+    la = leer32(a + TX_LARGO)
+    si leer32(a) == 1:
+        si la + lb > leer32(a + TX_CAPACIDAD):
+            a = texto_ampliado(a, la, maximo(la + lb, la * 2))
+        copiar(a + TX_BYTES + la, b + TX_BYTES, lb)
+        poner32(a + TX_LARGO, la + lb)
+        devolver a
+    p = texto_con_sitio(la + lb, la + lb + 24)
+    copiar(p + TX_BYTES, a + TX_BYTES, la)
+    copiar(p + TX_BYTES + la, b + TX_BYTES, lb)
+    rau_soltar(a)
+    devolver p
+
+# Escribe las cifras de `n` detrás de los `la` bytes del texto `a`, que tiene al menos 24 bytes libres. Las cifras
+# (como mucho 20) se copian en tres trozos de 8 bytes, sin mirar cuántas son: detrás de ellas hay sitio de sobra en
+# `cifras` (48 bytes) y en el texto, y lo que sobra queda fuera del largo.
+func cifras_detras(a: entero, la: entero, n: entero) -> entero:
+    fin = cifras + 24
+    ini = escribir_cifras(n, fin)
+    destino = a + TX_BYTES + la
+    poner64(destino, leer64(ini))
+    poner64(destino + 8, leer64(ini + 8))
+    poner64(destino + 16, leer64(ini + 16))
+    poner32(a + TX_LARGO, la + fin - ini)
+    devolver a
+
+# `a + texto(n)` sin hacer el texto de `n`: sus cifras se escriben detrás de `a` (`"{x} y {n}"`). Consume `a`.
+func rau_concatenar_entero(a: entero, n: entero) -> entero:
+    si a == 0:
+        devolver rau_texto_de_entero(n)
+    la = leer32(a + TX_LARGO)
+    si leer32(a) != 1:
+        p = texto_con_sitio(la, la + 48)
+        copiar(p + TX_BYTES, a + TX_BYTES, la)
+        rau_soltar(a)
+        devolver cifras_detras(p, la, n)
+    si la + 24 > leer32(a + TX_CAPACIDAD):
+        a = texto_ampliado(a, la, la * 2 + 24)
+    devolver cifras_detras(a, la, n)
+
+# `"literal" + texto(n)` (`"Puntos: {n}"`): el literal (no vacío) no se consume. Con sitio de más: detrás suele venir
+# más texto (`"{x} y {y}"`), que así se añade en el sitio.
+func rau_literal_y_entero(a: entero, n: entero) -> entero:
+    la = leer32(a + TX_LARGO)
+    p = texto_con_sitio(la, la + 48)
+    copiar(p + TX_BYTES, a + TX_BYTES, la)
+    devolver cifras_detras(p, la, n)
+
 # Negativo, cero o positivo según `a` vaya antes que `b`, sean iguales o vaya después (byte a byte). No los consume.
 func comparar_textos(a: entero, b: entero) -> entero:
     la = largo_de_texto(a)
@@ -182,20 +236,32 @@ const UNO_POR_BYTE = 72340172838076673
 # Cuántos caracteres tiene: los bytes que no son la continuación de otro (10xxxxxx). De 8 en 8 bytes: los de
 # continuación tienen el bit 7 y no el 6, y se cuentan sumando esos bits (si no hay ninguno, lo normal, nada).
 func rau_lib_largo_texto(ctx: entero, t: entero) -> entero:
-    n = largo_de_texto(t)
+    si t == 0:
+        devolver 0
+    n = leer32(t + TX_LARGO)
     p = t + TX_BYTES
     continuan = 0
     i = 0
-    mientras i + 8 <= n:
+    ultimo = n - 8
+    mientras i <= ultimo:
         w = leer64(p + i)
-        x = bits_y(bits_y(w, bits_xor(bits_izq(w, 1), -1)), BITS_ALTOS)
-        si x != 0:
+        # Sin ningún bit de arriba (lo normal: todo ASCII) no hay nada que contar.
+        si bits_y(w, BITS_ALTOS) != 0:
+            x = bits_y(bits_y(w, bits_xor(bits_izq(w, 1), -1)), BITS_ALTOS)
             continuan += bits_der(bits_der(x, 7) * UNO_POR_BYTE, 56)
         i += 8
-    mientras i < n:
-        si bits_y(leer8(p + i), 192) == 128:
-            continuan += 1
-        i += 1
+    si i < n:
+        si ultimo >= 0:
+            # Lo que queda (menos de 8 bytes), de una vez: los últimos 8 bytes del texto sin los ya contados.
+            w = bits_der(leer64(p + ultimo), (8 - (n - i)) * 8)
+            si bits_y(w, BITS_ALTOS) != 0:
+                x = bits_y(bits_y(w, bits_xor(bits_izq(w, 1), -1)), BITS_ALTOS)
+                continuan += bits_der(bits_der(x, 7) * UNO_POR_BYTE, 56)
+        sino:
+            mientras i < n:
+                si bits_y(leer8(p + i), 192) == 128:
+                    continuan += 1
+                i += 1
     rau_soltar(t)
     devolver n - continuan
 
