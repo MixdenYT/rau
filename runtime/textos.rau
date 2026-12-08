@@ -233,35 +233,41 @@ func rau_texto_de_booleano(b: entero) -> entero:
 const BITS_ALTOS = -9187201950435737472
 const UNO_POR_BYTE = 72340172838076673
 
-# Cuántos caracteres tiene: los bytes que no son la continuación de otro (10xxxxxx). De 8 en 8 bytes: los de
-# continuación tienen el bit 7 y no el 6, y se cuentan sumando esos bits (si no hay ninguno, lo normal, nada).
+# Cuántos caracteres tiene: los bytes que no son la continuación de otro (10xxxxxx). Lo normal es que todo sea ASCII
+# (ningún byte con el bit de arriba): se mira de 8 en 8 bytes, el final con los últimos 8 aunque repita alguno, y
+# entonces el largo es el de los bytes. Consume el texto.
 func rau_lib_largo_texto(ctx: entero, t: entero) -> entero:
     si t == 0:
         devolver 0
     n = leer32(t + TX_LARGO)
+    si n >= 8:
+        p = t + TX_BYTES
+        ultimo = p + n - 8
+        mientras p < ultimo:
+            si bits_y(leer64(p), BITS_ALTOS) != 0:
+                devolver largo_sin_ascii(t, n)
+            p += 8
+        si bits_y(leer64(ultimo), BITS_ALTOS) != 0:
+            devolver largo_sin_ascii(t, n)
+        rau_soltar(t)
+        devolver n
+    devolver largo_sin_ascii(t, n)
+
+# Lo mismo, contando: de 8 en 8 bytes, los de continuación tienen el bit 7 y no el 6, y se cuentan sumando esos bits.
+func largo_sin_ascii(t: entero, n: entero) -> entero:
     p = t + TX_BYTES
     continuan = 0
     i = 0
-    ultimo = n - 8
-    mientras i <= ultimo:
+    mientras i + 8 <= n:
         w = leer64(p + i)
-        # Sin ningún bit de arriba (lo normal: todo ASCII) no hay nada que contar.
-        si bits_y(w, BITS_ALTOS) != 0:
-            x = bits_y(bits_y(w, bits_xor(bits_izq(w, 1), -1)), BITS_ALTOS)
+        x = bits_y(bits_y(w, bits_xor(bits_izq(w, 1), -1)), BITS_ALTOS)
+        si x != 0:
             continuan += bits_der(bits_der(x, 7) * UNO_POR_BYTE, 56)
         i += 8
-    si i < n:
-        si ultimo >= 0:
-            # Lo que queda (menos de 8 bytes), de una vez: los últimos 8 bytes del texto sin los ya contados.
-            w = bits_der(leer64(p + ultimo), (8 - (n - i)) * 8)
-            si bits_y(w, BITS_ALTOS) != 0:
-                x = bits_y(bits_y(w, bits_xor(bits_izq(w, 1), -1)), BITS_ALTOS)
-                continuan += bits_der(bits_der(x, 7) * UNO_POR_BYTE, 56)
-        sino:
-            mientras i < n:
-                si bits_y(leer8(p + i), 192) == 128:
-                    continuan += 1
-                i += 1
+    mientras i < n:
+        si bits_y(leer8(p + i), 192) == 128:
+            continuan += 1
+        i += 1
     rau_soltar(t)
     devolver n - continuan
 
