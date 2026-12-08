@@ -11228,3 +11228,15 @@ error: solo las estructuras tienen campos, y esto es entero
   |          ^ no tiene campos
   = ayuda: un valor de tipo entero no tiene partes con nombre como `w`: para juntar varios datos con nombre se define una `estructura`
 1 error encontrado
+=== caso 683
+xs = [1, 2, 3]
+para x en xs:
+    agregar(xs, x)
+imprimir(largo(xs))
+=== diagnostico
+aviso: esta lista crece mientras se recorre
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 |     agregar(xs, x)
+  |     ^^^^^^^^^^^^^^ añade a `xs` en cada vuelta
+  = ayuda: el bucle recorre también lo que se va añadiendo, así que no acaba nunca: guarda los nuevos en otra lista, o recorre solo los que había con `para i en rango(largo(xs)):`

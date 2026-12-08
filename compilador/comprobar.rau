@@ -1932,10 +1932,42 @@ func c_paralelo(c: Comprobador, s: entero, amb: Ambito) -> entero:
     bucle = hn(c.h, H.h_para_rango, r_var, desde, hasta, h_lista(c.h, cuerpo))
     devolver hn(c.h, H.h_paralelo, h_lista(c.h, [bucle]), h_lista(c.h, escritas), h_lista(c.h, leidas), 0)
 
+# `para x en lista:` con un `agregar(lista, ...)` suelto en el cuerpo: cada vuelta añade un elemento por recorrer y el
+# bucle no acaba (hasta llenar la memoria). Solo cuando es seguro: sin `si`, `romper` ni `devolver` en el cuerpo que
+# puedan cortarlo, ni nada que quite elementos.
+func avisar_de_lista_que_crece(c: Comprobador, s: entero):
+    ar = c.ar
+    recorrido = ar.b[s]
+    si ar.tipo[recorrido] != Nodo.n_var:
+        devolver
+    nombre = texto_de_nodo(ar, recorrido)
+    crece = -1
+    l = ar.c[s]
+    para j en rango(l + 1, l + 1 + ar.listas[l]):
+        n = ar.listas[j]
+        si ar.tipo[n] != Nodo.n_expr y ar.tipo[n] != Nodo.n_asignar y ar.tipo[n] != Nodo.n_pasar:
+            devolver
+        si ar.tipo[n] != Nodo.n_expr o ar.tipo[ar.a[n]] != Nodo.n_llamada:
+            continuar
+        ex = ar.a[n]
+        f = texto_de_nodo(ar, ar.a[ex])
+        args = ar.b[ex]
+        si ar.listas[args] < 1 o ar.tipo[ar.listas[args + 1]] != Nodo.n_var:
+            continuar
+        si texto_de_nodo(ar, ar.listas[args + 1]) != nombre:
+            continuar
+        si f == "agregar" o f == "insertar":
+            crece = ex
+        sino:
+            devolver
+    si crece >= 0:
+        agregar(c.avisos, Diagnostico(verdadero, "esta lista crece mientras se recorre", ar.ini[crece], ar.fin[crece], "añade a `{nombre}` en cada vuelta", "el bucle recorre también lo que se va añadiendo, así que no acaba nunca: guarda los nuevos en otra lista, o recorre solo los que había con `para i en rango(largo({nombre})):`"))
+
 func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
     ar = c.ar
     si ar.d[s] == 1:
         devolver c_paralelo(c, s, amb)
+    avisar_de_lista_que_crece(c, s)
     recorrido = ar.b[s]
     desde = -1
     hasta = -1
