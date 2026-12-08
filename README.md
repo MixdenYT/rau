@@ -82,6 +82,19 @@ error: se esperaba el final de la línea, pero se encontró `x`
   = ayuda: en Rau, `while` se escribe `mientras`
 ```
 
+También avisa, sin dejar de compilar, de las líneas que casi seguro no hacen lo que querías ([todos los avisos](docs/GUIA.md#avisos)):
+
+```
+aviso: este valor se calcula y no se usa
+  |
+2 | x == 4
+  | ^^^^^^ no se guarda ni se imprime
+  = ayuda: `==` compara; para guardar un valor se usa un solo `=`: `x = ...`
+
+aviso: este `rango` está vacío
+  = ayuda: el bucle no da ninguna vuelta; para contar hacia atrás se pone el paso: `rango(5, 1, -1)`
+```
+
 **🔒 Seguro por defecto.** Ni conversiones mágicas a verdadero/falso (`si x:` exige un booleano), ni variables que cambian de tipo, ni desbordamientos silenciosos. La aritmética decimal y la trigonometría dan el mismo resultado, bit a bit, en WebAssembly y en código máquina.
 
 **🌎 Pensado en español de verdad.** Los identificadores aceptan tildes y `ñ` (`año`, `número`), y la semántica de la aritmética coincide con la de Python (`-7 // 2 == -4`).
