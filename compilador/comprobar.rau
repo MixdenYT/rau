@@ -1147,6 +1147,19 @@ func c_dic_literal(c: Comprobador, e: entero, amb: Ambito, esperado: entero) -> 
     n = ar.listas[l] // 2
     si esperado >= 0 y c.tipos.clave[esperado] < 0:
         esperado = -1
+    # Una clave escrita dos veces: la segunda pisa a la primera sin decir nada.
+    vistas: lista[texto] = []
+    para k en rango(n):
+        clave = ar.listas[l + 1 + 2 * k]
+        marca = ""
+        si ar.tipo[clave] == Nodo.n_texto:
+            marca = "t" + texto_de_nodo(ar, clave)
+        sino si ar.tipo[clave] == Nodo.n_entero:
+            marca = "e{ar.a[clave]}"
+        si marca != "":
+            si contiene(vistas, marca):
+                agregar(c.avisos, Diagnostico(verdadero, "esta clave está repetida en el diccionario", ar.ini[clave], ar.fin[clave], "ya aparece antes", "solo se queda el último valor de cada clave: borra una de las dos o cambia su nombre"))
+            agregar(vistas, marca)
     si n == 0:
         si esperado < 0:
             informar_en(c, "no se puede saber el tipo de un diccionario vacío", e, "falta el tipo de sus claves y valores", "indícalo al guardarlo, por ejemplo: `edades: diccionario[texto, entero] = {{}}`")

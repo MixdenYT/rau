@@ -10187,3 +10187,20 @@ aviso: este valor se calcula y no se usa
 5 | no verdadero
   | ^^^^^^^^^^^^ no se guarda ni se imprime
   = ayuda: guárdalo en una variable (`resultado = ...`), imprímelo o borra la línea
+=== caso 617
+d = {"a": 1, "b": 2, "a": 3}
+e = {1: "x", 2: "y", 1: "z"}
+imprimir(d, e)
+=== diagnostico
+aviso: esta clave está repetida en el diccionario
+  --> target/pruebas_casos/caso.rau:1:22
+  |
+1 | d = {"a": 1, "b": 2, "a": 3}
+  |                      ^^^ ya aparece antes
+  = ayuda: solo se queda el último valor de cada clave: borra una de las dos o cambia su nombre
+aviso: esta clave está repetida en el diccionario
+  --> target/pruebas_casos/caso.rau:2:22
+  |
+2 | e = {1: "x", 2: "y", 1: "z"}
+  |                      ^ ya aparece antes
+  = ayuda: solo se queda el último valor de cada clave: borra una de las dos o cambia su nombre
