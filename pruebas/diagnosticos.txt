@@ -3635,6 +3635,7 @@ error: `abs` solo funciona con números
   |
 1 | x = abs("a")
   |         ^^^ esto es texto
+  = ayuda: si es un texto que guarda un número, conviértelo antes con `entero(...)` o `decimal(...)`
 1 error encontrado
 === caso 297
 x = potencia(1)
@@ -3654,6 +3655,7 @@ error: `minimo` solo funciona con números
   |
 1 | x = minimo(1, "a")
   |               ^^^ esto es texto
+  = ayuda: si es un texto que guarda un número, conviértelo antes con `entero(...)` o `decimal(...)`
 1 error encontrado
 === caso 299
 x = maximo(verdadero, q)
@@ -3668,6 +3670,7 @@ error: `maximo` solo funciona con números
   |
 1 | x = maximo(verdadero, q)
   |            ^^^^^^^^^ esto es booleano
+  = ayuda: si es un texto que guarda un número, conviértelo antes con `entero(...)` o `decimal(...)`
 2 errores encontrados
 === caso 300
 x = raiz(verdadero)
@@ -3677,6 +3680,7 @@ error: `raiz` solo funciona con números
   |
 1 | x = raiz(verdadero)
   |          ^^^^^^^^^ esto es booleano
+  = ayuda: si es un texto que guarda un número, conviértelo antes con `entero(...)` o `decimal(...)`
 1 error encontrado
 === caso 301
 x = atan2(1)
@@ -3696,6 +3700,7 @@ error: `sen` solo funciona con números
   |
 1 | x = sen("a")
   |         ^^^ esto es texto
+  = ayuda: si es un texto que guarda un número, conviértelo antes con `entero(...)` o `decimal(...)`
 1 error encontrado
 === caso 303
 x = piso(1, 2)
@@ -4009,6 +4014,7 @@ error: los límites de `rango` deben ser enteros
   |
 1 | para i en rango(1.5):
   |                 ^^^ esto es decimal
+  = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`
 1 error encontrado
 === caso 332
 para i en rango(1, "a"):
@@ -4019,6 +4025,7 @@ error: los límites de `rango` deben ser enteros
   |
 1 | para i en rango(1, "a"):
   |                    ^^^ esto es texto
+  = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`
 1 error encontrado
 === caso 333
 para i en rango():
@@ -4082,6 +4089,7 @@ error: `romper` fuera de un bucle
   |
 1 | romper
   | ^^^^^^ solo vale dentro de `mientras` o `para`
+  = ayuda: `romper` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función
 1 error encontrado
 === caso 339
 continuar
@@ -4091,6 +4099,7 @@ error: `continuar` fuera de un bucle
   |
 1 | continuar
   | ^^^^^^^^^ solo vale dentro de `mientras` o `para`
+  = ayuda: `continuar` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función
 1 error encontrado
 === caso 340
 func f():
@@ -4111,11 +4120,13 @@ error: `romper` fuera de un bucle
   |
 3 |         romper
   |         ^^^^^^ solo vale dentro de `mientras` o `para`
+  = ayuda: `romper` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función
 error: `continuar` fuera de un bucle
   --> target/pruebas_casos/caso.rau:6:5
   |
 6 |     continuar
   |     ^^^^^^^^^ solo vale dentro de `mientras` o `para`
+  = ayuda: `continuar` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función
 2 errores encontrados
 === caso 341
 devolver 1
@@ -4125,6 +4136,7 @@ error: `devolver` solo se puede usar dentro de una función
   |
 1 | devolver 1
   | ^^^^^^^^^^ fuera de cualquier función
+  = ayuda: `devolver` da el resultado de una función; para terminar el programa aquí usa `salir(0)`
 1 error encontrado
 === caso 342
 devolver
@@ -4134,6 +4146,7 @@ error: `devolver` solo se puede usar dentro de una función
   |
 1 | devolver
   | ^^^^^^^^ fuera de cualquier función
+  = ayuda: `devolver` da el resultado de una función; para terminar el programa aquí usa `salir(0)`
 1 error encontrado
 === caso 343
 func f() -> entero:
@@ -4144,6 +4157,7 @@ error: se esperaba devolver un valor de tipo entero
   |
 2 |     devolver
   |     ^^^^^^^^ falta el valor
+  = ayuda: escribe el valor después de la palabra: `devolver resultado`
 1 error encontrado
 === caso 344
 func f():
@@ -4187,6 +4201,7 @@ error: el parámetro `a` está repetido
   |
 1 | func f(a: entero, a: texto):
   |                   ^ nombre repetido
+  = ayuda: cada parámetro necesita un nombre distinto
 1 error encontrado
 === caso 348
 func f() -> entero:
@@ -4322,6 +4337,7 @@ error: la función `f` ya está definida
   |
 4 | func f(a: entero) -> entero:
   |      ^ nombre repetido
+  = ayuda: dos funciones no pueden llamarse igual: cambia el nombre de una o borra la que sobra
 1 error encontrado
 === caso 357
 const imprimir = 1
@@ -4606,6 +4622,7 @@ error: no se puede indexar un valor de tipo entero
   |
 2 | imprimir(x[0])
   |          ^ esto no es una lista
+  = ayuda: los corchetes sirven con listas, textos y diccionarios
 1 error encontrado
 === caso 382
 s = "abc"
@@ -4692,6 +4709,7 @@ error: no se puede indexar un valor de tipo entero
   |
 2 | x[0] = 2
   | ^ esto no es una lista
+  = ayuda: los corchetes sirven con listas, textos y diccionarios
 1 error encontrado
 === caso 390
 xs = [1]
@@ -5493,6 +5511,7 @@ error: `romper` fuera de un bucle
   |
 5 |         romper
   |         ^^^^^^ solo vale dentro de `mientras` o `para`
+  = ayuda: `romper` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función
 3 errores encontrados
 === caso 451
 func f(x: entero) -> entero:
@@ -6397,6 +6416,7 @@ error: la función `A.m` ya está definida
   |
 7 |     func m(este):
   |          ^ nombre repetido
+  = ayuda: dos funciones no pueden llamarse igual: cambia el nombre de una o borra la que sobra
 2 errores encontrados
 === caso 482
 d = {}
@@ -8217,11 +8237,13 @@ error: los límites de `rango` deben ser enteros
    |
 37 | paralelo para i en rango(1.5, "a"):
    |                          ^^^ esto es decimal
+   = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`
 error: los límites de `rango` deben ser enteros
   --> target/pruebas_casos/caso.rau:37:31
    |
 37 | paralelo para i en rango(1.5, "a"):
    |                               ^^^ esto es texto
+   = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`
 error: `paralelo para` solo recorre `rango(...)`
   --> target/pruebas_casos/caso.rau:39:20
    |
@@ -9370,6 +9392,7 @@ error: `romper` fuera de un bucle
   |
 7 |     romper
   |     ^^^^^^ solo vale dentro de `mientras` o `para`
+  = ayuda: `romper` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función
 error: la función `g` puede terminar sin devolver un valor
   --> target/pruebas_casos/caso.rau:6:6
   |
@@ -9393,6 +9416,7 @@ error: `devolver` solo se puede usar dentro de una función
    |
 12 |     devolver
    |     ^^^^^^^^ fuera de cualquier función
+   = ayuda: `devolver` da el resultado de una función; para terminar el programa aquí usa `salir(0)`
 8 errores encontrados
 === caso 551
 externa tipo Nodo

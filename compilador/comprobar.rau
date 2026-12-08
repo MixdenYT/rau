@@ -427,7 +427,7 @@ func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
         hd = c_expr(c, ar.listas[args + 2], amb)
         td = c.t
         si no es_numero(tx) y tx != T_ERROR:
-            informar_en(c, "`redondear` solo funciona con números", ar.listas[args + 1], "esto es {nombre_tipo(c, tx)}", "")
+            informar_en(c, "`redondear` solo funciona con números", ar.listas[args + 1], "esto es {nombre_tipo(c, tx)}", "si es un texto que guarda un número, conviértelo antes con `decimal(...)`")
             devolver c_error(c)
         si td != T_ENTERO y td != T_ERROR:
             informar_en(c, "el número de decimales de `redondear` debe ser entero", ar.listas[args + 2], "esto es {nombre_tipo(c, td)}", "por ejemplo: `redondear(3.14159, 2)` es 3.14")
@@ -450,7 +450,7 @@ func c_matematica(c: Comprobador, nombre: texto, e: entero, amb: Ambito) -> ente
     enteros = verdadero
     para k en rango(n):
         si no es_numero(ts[k]) y ts[k] != T_ERROR:
-            informar_en(c, "`{nombre}` solo funciona con números", ar.listas[args + 1 + k], "esto es {nombre_tipo(c, ts[k])}", "")
+            informar_en(c, "`{nombre}` solo funciona con números", ar.listas[args + 1 + k], "esto es {nombre_tipo(c, ts[k])}", "si es un texto que guarda un número, conviértelo antes con `entero(...)` o `decimal(...)`")
             bien = falso
         si ts[k] == T_ERROR:
             bien = falso
@@ -918,7 +918,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         para k en rango(args + 1, args + 1 + n_args):
             h = c_expr(c, ar.listas[k], amb)
             si c.t != T_ENTERO y c.t != T_ERROR:
-                informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "")
+                informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`")
             si hasta >= 0:
                 desde = hasta
             hasta = h
@@ -1465,14 +1465,14 @@ func c_indice(c: Comprobador, l: entero, i: entero, amb: Ambito) -> entero:
     si tl == T_TEXTO:
         # `texto[i]`: la letra de esa posición (solo para leerla; quien llama lo distingue por `c.contenedor`).
         si ti != T_ENTERO:
-            informar_en(c, "la posición de una letra debe ser entero", i, "esto es {nombre_tipo(c, ti)}", "")
+            informar_en(c, "la posición de una letra debe ser entero", i, "esto es {nombre_tipo(c, ti)}", "la posición es un número entero, empezando en 0: `texto[0]` es la primera letra")
             devolver -1
         c.aux = hi
         c.contenedor = T_TEXTO
         c.t = T_TEXTO
         devolver hl
     si no es_lista(c.tipos, tl):
-        informar_en(c, "no se puede indexar un valor de tipo {nombre_tipo(c, tl)}", l, "esto no es una lista", "")
+        informar_en(c, "no se puede indexar un valor de tipo {nombre_tipo(c, tl)}", l, "esto no es una lista", "los corchetes sirven con listas, textos y diccionarios")
         devolver -1
     si ti != T_ENTERO:
         nota_indice = ""
@@ -1708,7 +1708,7 @@ func c_rango_con_paso(c: Comprobador, e: entero, amb: Ambito) -> entero:
     para k en rango(args + 1, args + 4):
         h = c_expr(c, ar.listas[k], amb)
         si c.t != T_ENTERO y c.t != T_ERROR:
-            informar_en(c, "los límites y el paso de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "")
+            informar_en(c, "los límites y el paso de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(0, 10, 2)`; un decimal se convierte con `entero(...)`")
         agregar(hs, h)
     c.t = T_LISTA_ENTERO
     devolver hp(c.h, H.h_lib, LIB_RANGO_PASO, h_lista(c.h, hs), T_LISTA_ENTERO, 0, ar.ini[e], ar.fin[e])
@@ -1728,7 +1728,7 @@ func c_paralelo(c: Comprobador, s: entero, amb: Ambito) -> entero:
     para k en rango(args + 1, args + 1 + limites):
         h = c_expr(c, ar.listas[k], amb)
         si c.t != T_ENTERO y c.t != T_ERROR:
-            informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "")
+            informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`")
         si hasta >= 0:
             desde = hasta
         hasta = h
@@ -1811,7 +1811,7 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
             para k en rango(args + 1, args + 1 + n):
                 h = c_expr(c, ar.listas[k], amb)
                 si c.t != T_ENTERO y c.t != T_ERROR:
-                    informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "")
+                    informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`")
                 desde = hasta
                 hasta = h
             si n == 1:
@@ -1836,7 +1836,7 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
         t_dic = c.t
         segunda = texto_de_nodo(ar, segunda_n)
         si c.tipos.clave[t_dic] >= 0 y segunda == texto_de_nodo(ar, ar.a[s]):
-            informar_en(c, "las dos variables de `para` deben tener nombres distintos", segunda_n, "`{segunda}` otra vez", "")
+            informar_en(c, "las dos variables de `para` deben tener nombres distintos", segunda_n, "`{segunda}` otra vez", "por ejemplo: `para clave, valor en diccionario:`")
         sino si c.tipos.clave[t_dic] >= 0:
             dic_oculto = declarar(amb, "%dic{largo(amb.tipos)}", t_dic)
             t_valor = c.tipos.valor[t_dic]
@@ -2291,12 +2291,12 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
             devolver c_para(c, s, amb)
         caso Nodo.n_devolver:
             si amb.es_principal:
-                informar_en(c, "`devolver` solo se puede usar dentro de una función", s, "fuera de cualquier función", "")
+                informar_en(c, "`devolver` solo se puede usar dentro de una función", s, "fuera de cualquier función", "`devolver` da el resultado de una función; para terminar el programa aquí usa `salir(0)`")
                 devolver -1
             r = amb.retorno
             si ar.a[s] < 0:
                 si r != T_NADA y r != T_ERROR:
-                    informar_en(c, "se esperaba devolver un valor de tipo {nombre_tipo(c, r)}", s, "falta el valor", "")
+                    informar_en(c, "se esperaba devolver un valor de tipo {nombre_tipo(c, r)}", s, "falta el valor", "escribe el valor después de la palabra: `devolver resultado`")
                 devolver hn(c.h, H.h_devolver, -1, 0, 0, 0)
             h = c_expr_esperado(c, ar.a[s], amb, r)
             t = c.t
@@ -2310,7 +2310,7 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 palabra = "continuar"
                 si ar.tipo[s] == Nodo.n_romper:
                     palabra = "romper"
-                informar_en(c, "`{palabra}` fuera de un bucle", s, "solo vale dentro de `mientras` o `para`", "")
+                informar_en(c, "`{palabra}` fuera de un bucle", s, "solo vale dentro de `mientras` o `para`", "`{palabra}` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función")
             si ar.tipo[s] == Nodo.n_romper:
                 devolver hn(c.h, H.h_romper, 0, 0, 0, 0)
             devolver hn(c.h, H.h_continuar, 0, 0, 0, 0)
@@ -2439,7 +2439,7 @@ func c_funcion(c: Comprobador, i: entero, f: entero):
         p = ar.listas[params + 1 + k]
         nombre_p = ar.textos[ar.a[p]]
         si tiene(amb.locales, nombre_p):
-            informar_en(c, "el parámetro `{nombre_p}` está repetido", p, "nombre repetido", "")
+            informar_en(c, "el parámetro `{nombre_p}` está repetido", p, "nombre repetido", "cada parámetro necesita un nombre distinto")
         declarar(amb, nombre_p, tipos_params[k])
     cuerpo = c_bloque(c, ar.d[f], amb)
     si retorno != T_NADA y retorno != T_ERROR y no siempre_devuelve(c, ar.d[f]):
@@ -2683,7 +2683,7 @@ func comprobar(c: Comprobador, prog: Programa):
             informar_en(c, "`{nombre}` ya es el nombre de una estructura, enumeración o constante", ar.a[f], "elige otro nombre", "")
             continuar
         si tiene(c.firmas, nombre):
-            informar_en(c, "la función `{nombre}` ya está definida", ar.a[f], "nombre repetido", "")
+            informar_en(c, "la función `{nombre}` ya está definida", ar.a[f], "nombre repetido", "dos funciones no pueden llamarse igual: cambia el nombre de una o borra la que sobra")
             continuar
         params = ar.b[f]
         tipos_params = sin_nodos()
