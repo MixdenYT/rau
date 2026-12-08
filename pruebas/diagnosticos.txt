@@ -10570,3 +10570,27 @@ error: el índice de una lista debe ser entero
   |            ^^^ esto es texto
   = ayuda: en una lista se lee por posición, empezando en 0: `lista[0]`; para buscar por nombre se usa un diccionario
 1 error encontrado
+=== caso 626
+x = 5
+si x > 3:
+    imprimir("a")
+sino si x > 3:
+    imprimir("b")
+=== diagnostico
+aviso: esta condición ya se comprobó más arriba
+  --> target/pruebas_casos/caso.rau:4:9
+  |
+4 | sino si x > 3:
+  |         ^^^^^ repetida
+  = ayuda: si se cumpliera, se habría entrado en aquella rama: este bloque no se ejecuta nunca
+=== caso 627
+x = 3
+si x > 1 y x > 1:
+    imprimir(x)
+=== diagnostico
+aviso: a los dos lados de `y` está la misma condición
+  --> target/pruebas_casos/caso.rau:2:12
+  |
+2 | si x > 1 y x > 1:
+  |            ^^^^^ repite la de la izquierda
+  = ayuda: repetirla no cambia el resultado: bórrala o pon la condición que querías comprobar

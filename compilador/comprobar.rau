@@ -1104,6 +1104,24 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
     informar(c, "no se puede usar `{simbolo_op(op)}` entre {nombre_tipo(c, ta)} y {nombre_tipo(c, tb)}", ini, fin, "tipos incompatibles", nota)
     devolver c_error(c)
 
+# ¿Son `p` y `q` la misma expresión, escrita igual? Solo se mira lo que no hace nada al evaluarse (variables,
+# campos, literales y operaciones entre ellos): con una llamada de por medio nunca se dice que sí.
+func misma_expresion(ar: Arbol, p: entero, q: entero) -> booleano:
+    si ar.tipo[p] != ar.tipo[q]:
+        devolver falso
+    t = ar.tipo[p]
+    si t == Nodo.n_var o t == Nodo.n_texto:
+        devolver texto_de_nodo(ar, p) == texto_de_nodo(ar, q)
+    si t == Nodo.n_entero o t == Nodo.n_bool:
+        devolver ar.a[p] == ar.a[q]
+    si t == Nodo.n_binaria:
+        devolver ar.a[p] == ar.a[q] y misma_expresion(ar, ar.b[p], ar.b[q]) y misma_expresion(ar, ar.c[p], ar.c[q])
+    si t == Nodo.n_unaria:
+        devolver ar.a[p] == ar.a[q] y misma_expresion(ar, ar.b[p], ar.b[q])
+    si t == Nodo.n_campo:
+        devolver misma_expresion(ar, ar.a[p], ar.a[q]) y texto_de_nodo(ar, ar.b[p]) == texto_de_nodo(ar, ar.b[q])
+    devolver falso
+
 func lista_vacia(ar: Arbol, e: entero) -> booleano:
     devolver ar.tipo[e] == Nodo.n_lista y ar.listas[ar.a[e]] == 0
 
@@ -1542,6 +1560,10 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
                     informar_en(c, "a este lado de `{simbolo_op(op)}` falta la comparación", de_, "esto es un valor suelto, no una condición", "la comparación se escribe entera a cada lado: `{var_iz} {simbolo_op(ar.a[iz])} ... {simbolo_op(op)} {var_iz} {simbolo_op(ar.a[iz])} ...`")
                     devolver c_error(c)
                 hb = c_condicion(c, ar.c[e], amb)
+                # `a > 1 y a > 1`: repetir la misma condición no cambia nada; casi siempre es una errata. (Las
+                # comparaciones que fabrica `segun` no empiezan donde su lado izquierdo, y tienen su propio error.)
+                si ar.tipo[iz] != Nodo.n_bool y (ar.tipo[de_] != Nodo.n_binaria o ar.ini[ar.b[de_]] == ar.ini[de_]) y misma_expresion(ar, iz, de_):
+                    agregar(c.avisos, Diagnostico(verdadero, "a los dos lados de `{simbolo_op(op)}` está la misma condición", ar.ini[de_], ar.fin[de_], "repite la de la izquierda", "repetirla no cambia el resultado: bórrala o pon la condición que querías comprobar"))
                 c.t = T_BOOLEANO
                 si op == OP_Y:
                     devolver hn(c.h, H.h_y, ha, hb, 0, 0)
@@ -2272,6 +2294,11 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                         agregar(c.avisos, Diagnostico(verdadero, "esta condición se cumple siempre", ar.ini[cond_n], ar.fin[cond_n], "siempre es verdadero", nota_siempre))
                     sino:
                         agregar(c.avisos, Diagnostico(verdadero, "esta condición no se cumple nunca", ar.ini[cond_n], ar.fin[cond_n], "siempre es falso", "el bloque no se ejecuta nunca: bórralo o pon la condición que querías comprobar"))
+                # Un `sino si` con la misma condición que una rama de más arriba no se alcanza nunca.
+                para j en rango(k):
+                    si ar.tipo[cond_n] != Nodo.n_bool y misma_expresion(ar, ar.listas[ramas + 1 + 2 * j], cond_n):
+                        agregar(c.avisos, Diagnostico(verdadero, "esta condición ya se comprobó más arriba", ar.ini[cond_n], ar.fin[cond_n], "repetida", "si se cumpliera, se habría entrado en aquella rama: este bloque no se ejecuta nunca"))
+                        romper
                 agregar(condiciones, c_condicion(c, cond_n, amb))
                 agregar(cuerpos, c_bloque(c, ar.listas[ramas + 2 + 2 * k], amb))
             # `si / sino si / sino` se convierte en `si`s anidados, del último al primero.
