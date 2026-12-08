@@ -11275,3 +11275,15 @@ aviso: la variable `totl` no se usa
 3 |     totl = 0
   |     ^^^^ recibe un valor que nadie lee
   = ayuda: si no hace falta, borra la línea; si debía usarse más abajo, revisa que el nombre esté bien escrito
+=== caso 686
+xs = [1, 2]
+para x en xs:
+    x = x * 2
+imprimir(xs)
+=== diagnostico
+aviso: cambiar `x` no cambia `xs`
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 |     x = x * 2
+  |     ^ este valor se pierde en la vuelta siguiente
+  = ayuda: `x` es una copia de cada elemento; para cambiar el de la lista se usa su posición: `para i en rango(largo(xs)):` y dentro `xs[i] = ...`

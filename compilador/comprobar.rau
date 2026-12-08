@@ -1963,11 +1963,28 @@ func avisar_de_lista_que_crece(c: Comprobador, s: entero):
     si crece >= 0:
         agregar(c.avisos, Diagnostico(verdadero, "esta lista crece mientras se recorre", ar.ini[crece], ar.fin[crece], "añade a `{nombre}` en cada vuelta", "el bucle recorre también lo que se va añadiendo, así que no acaba nunca: guarda los nuevos en otra lista, o recorre solo los que había con `para i en rango(largo({nombre})):`"))
 
+# `para x en lista:` cuyo cuerpo acaba dando otro valor a `x`: ese valor se pierde en la vuelta siguiente, y la
+# lista no cambia (es lo que suele creer quien lo escribe).
+func avisar_de_variable_de_bucle(c: Comprobador, s: entero):
+    ar = c.ar
+    l = ar.c[s]
+    si ar.tipo[ar.b[s]] != Nodo.n_var o ar.listas[l] < 1:
+        devolver
+    ultima = ar.listas[l + ar.listas[l]]
+    si ar.tipo[ultima] != Nodo.n_asignar o ar.d[ultima] >= 0:
+        devolver
+    nombre = texto_de_nodo(ar, ar.a[s])
+    si texto_de_nodo(ar, ar.a[ultima]) != nombre:
+        devolver
+    lista = texto_de_nodo(ar, ar.b[s])
+    agregar(c.avisos, Diagnostico(verdadero, "cambiar `{nombre}` no cambia `{lista}`", ar.ini[ar.a[ultima]], ar.fin[ar.a[ultima]], "este valor se pierde en la vuelta siguiente", "`{nombre}` es una copia de cada elemento; para cambiar el de la lista se usa su posición: `para i en rango(largo({lista})):` y dentro `{lista}[i] = ...`"))
+
 func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
     ar = c.ar
     si ar.d[s] == 1:
         devolver c_paralelo(c, s, amb)
     avisar_de_lista_que_crece(c, s)
+    avisar_de_variable_de_bucle(c, s)
     recorrido = ar.b[s]
     desde = -1
     hasta = -1
