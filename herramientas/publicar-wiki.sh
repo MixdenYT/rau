@@ -3,7 +3,8 @@
 # las genera herramientas/wiki.rau; esto solo clona la wiki, las pone y las sube.
 # Uso, desde la raíz del repositorio y con permiso para escribir en él:
 #     sh herramientas/publicar-wiki.sh            (genera las páginas y las sube)
-#     sh herramientas/publicar-wiki.sh --probar   (solo las genera, en target/wiki)
+#     sh herramientas/publicar-wiki.sh --probar   (solo las genera, en target/wiki y en wiki/)
+# En Windows, sin `rau`: herramientas/publicar-wiki.ps1 sube la copia ya generada de wiki/.
 set -e
 REPO=${RAU_REPO:-MixdenYT/rau}
 RAU=${RAU:-target/rau-propio/rau}
@@ -16,6 +17,9 @@ if [ "$1" != "--probar" ]; then
     rm -f target/wiki/*.md
 fi
 "$RAU" herramientas/wiki.rau target/wiki
+# La copia del repositorio (la que usa publicar-wiki.ps1 en Windows) se deja igual.
+rm -f wiki/*.md
+cp target/wiki/*.md wiki/
 if [ "$1" = "--probar" ]; then
     exit 0
 fi

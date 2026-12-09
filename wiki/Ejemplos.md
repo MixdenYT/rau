@@ -1,0 +1,32 @@
+# Ejemplos
+
+Un archivo corto por tema, en la carpeta [`ejemplos/`](https://github.com/MixdenYT/rau/tree/main/ejemplos) del repositorio. Cada uno se ejecuta tal cual: `rau ejemplos/hola.rau`.
+
+| Ejemplo | De qué trata |
+|---|---|
+| [`biblioteca.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/biblioteca.rau) | Biblioteca estándar: matemáticas y entrada de consola. |
+| [`carpetas.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/carpetas.rau) | Recorrer carpetas: `listar_carpeta(ruta)` da los nombres de lo que hay dentro (ordenados) y `es_carpeta(ruta)` dice si un nombre es otra carpeta, para entrar en ella.  rau ejemplos/carpetas.rau        (desde la raíz del repositorio) |
+| [`ciclos.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/ciclos.rau) | Datos que se apuntan en círculo: el conteo de referencias no los libera nunca, así que de ellos se ocupa el recolector de ciclos. Pasa solo cada cierto tiempo y al terminar; `liberar_ciclos()` lo llama en el momento. |
+| [`constantes.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/constantes.rau) | Una constante es un valor fijo, visible en todo el programa (también dentro de las funciones). Su valor usa literales y otras constantes definidas antes. |
+| [`conversiones.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/conversiones.rau) | Convertir entre tipos: `texto`, `entero` y `decimal`. No hay conversiones a escondidas (salvo de entero a decimal): se piden por su nombre. |
+| [`diccionarios.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/diccionarios.rau) | Un diccionario guarda valores bajo una clave (entero o texto) y recuerda el orden en que se añadieron. |
+| [`enumeraciones.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/enumeraciones.rau) | Una enumeración es un conjunto fijo de opciones. Se usan como `Color.rojo`. |
+| [`errores.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/errores.rau) | Este archivo tiene errores a propósito: mira cómo te los explica Rau. |
+| [`estructuras.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/estructuras.rau) | Una estructura agrupa campos con tipo y métodos. El primer parámetro de un método es `este`. |
+| [`fibonacci.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/fibonacci.rau) | Fibonacci recursivo: el clásico benchmark de llamadas a funciones. |
+| [`fizzbuzz.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/fizzbuzz.rau) | FizzBuzz: del 1 al 15, «Fizz» en los múltiplos de 3, «Buzz» en los de 5 y «FizzBuzz» en los de ambos. |
+| [`globales.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/globales.rau) | `global` crea una variable que cambia de valor y que ven todas las funciones. Se declara en el nivel superior (también en módulos) y se inicializa antes de que corra nada. |
+| [`hola.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/hola.rau) | Tu primer programa en Rau |
+| [`importar.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/importar.rau) | `importar carpeta.archivo` carga `carpeta/archivo.rau` (relativo a este programa) y deja sus funciones, estructuras y enumeraciones disponibles. |
+| [`interpolacion.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/interpolacion.rau) | Dentro de un texto, lo que va entre llaves se calcula y se inserta. |
+| [`listas.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/listas.rau) | Las listas llevan el tipo de sus elementos: lista[entero], lista[decimal], lista[texto], lista[booleano] |
+| [`listas_de_listas.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/listas_de_listas.rau) | Una lista puede contener otras listas: aquí, una tabla de multiplicar. |
+| [`paralelo.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/paralelo.rau) | Un bucle paralelo: cada vuelta calcula por su cuenta y deja el resultado en su posición de la lista. Las vueltas se reparten entre los núcleos y el resultado es siempre el mismo que con un `para` normal. |
+| [`primos.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/primos.rau) | Cuenta los números primos menores que un límite. |
+| [`pruebas.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/pruebas.rau) | Pruebas de un programa: cada función sin parámetros cuyo nombre empieza por `prueba_` es una prueba. `rau probar ejemplos/pruebas.rau` las ejecuta una a una y dice cuáles pasan. `afirmar(condición, mensaje)` para la prueba con ese mensaje si la condición es falsa. |
+| [`textos.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/textos.rau) | Trabajar con textos y listas: letras, trozos, buscar, insertar y quitar. |
+| [`tipos.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/tipos.rau) | Los tipos se infieren solos; solo los parámetros llevan anotación. |
+| [`ventana_cubo.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/ventana_cubo.rau) | Un cubo que gira, con OpenGL moderno (shaders y búferes de vértices), en una ventana de Windows. Todo en Rau, con las DLL del sistema. Solo como ejecutable de Windows x64 (ver `docs/NATIVO.md`):  printf "runtime $R\nwasm ejemplos/ventana_cubo.rau c.wasm\nnativo c.wasm $R c.exe\n" \| rau compilador/rau.rau  - La función de ventana es de Rau (`ventana_proc`, que se da a Windows con `retrollamada`): atiende WM_PAINT, WM_CLOSE y WM_DESTROY. - Las funciones de OpenGL 2.0 en adelante no se importan por su nombre: su dirección la da `wglGetProcAddress` y se llaman con `rau:indirecta`. - La matriz del cubo la calcula el programa (con `sen` y `cos`) y va a OpenGL en `float` (`f32`), como los vértices. - A los 5 segundos la ventana se cierra sola (o antes, si se cierra a mano). |
+| [`ventana_triangulo.rau`](https://github.com/MixdenYT/rau/blob/main/ejemplos/ventana_triangulo.rau) | Una ventana de Windows con un triángulo de OpenGL 1.1, en Rau, sin nada más que las DLL del sistema. Solo como ejecutable de Windows x64 (ver `docs/NATIVO.md`):  printf "runtime $R\nwasm ejemplos/ventana_triangulo.rau v.wasm\nnativo v.wasm $R v.exe\n" \| rau compilador/rau.rau  La ventana usa `DefWindowProcW` (de user32.dll) como función de ventana; `ventana_cubo.rau` usa una escrita en Rau. El programa acaba cuando se cierra la ventana. |
+
+Además hay tres carpetas: [`modulos/`](https://github.com/MixdenYT/rau/tree/main/ejemplos/modulos) (los archivos que carga `importar.rau`), [`nativo/`](https://github.com/MixdenYT/rau/tree/main/ejemplos/nativo) (búferes para llamar a DLL de Windows) y [`servidor/`](https://github.com/MixdenYT/rau/tree/main/ejemplos/servidor) (un servidor web escrito en Rau).

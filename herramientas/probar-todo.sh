@@ -35,6 +35,8 @@ paso "las DLL de Windows" sh herramientas/probar-windows.sh
 paso "la orden rau, desde fuera" target/rau-propio/rau pruebas/orden.rau
 paso "el servidor de lenguaje" target/rau-propio/rau pruebas/lsp.rau
 paso "la web (y sus enlaces)" target/rau-propio/rau web/construir.rau target/pruebas_web
+# `wiki/` es la copia ya generada de la wiki (para publicarla sin tener `rau`): tiene que ir al día con `docs/`.
+paso "la copia de la wiki está al día" sh -c 'rm -rf target/wiki-al-dia && target/rau-propio/rau herramientas/wiki.rau target/wiki-al-dia > /dev/null && diff -r wiki target/wiki-al-dia'
 paso "programas en el navegador" node herramientas/probar-navegador.mjs
 paso "compilador para JavaScript" node herramientas/probar-compilador-web.mjs
 paso "las clases de juego, con un motor de juguete" node herramientas/probar-juegos.mjs
