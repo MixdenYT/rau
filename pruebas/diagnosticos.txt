@@ -12172,3 +12172,37 @@ error: `subtexto` espera 3 argumentos, pero recibe 2
   |          ^^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
   = ayuda: se llama así: `subtexto(texto, desde, hasta)`
 1 error encontrado
+=== caso 749
+xs = [1, 2]
+quitar(xs)
+=== diagnostico
+error: `quitar` espera 2 argumentos (el diccionario y la clave), pero recibe 1
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | quitar(xs)
+  | ^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: `quitar` es para diccionarios; para quitar el último elemento de una lista: `sacar(lista)`
+1 error encontrado
+=== caso 750
+xs = [1, 2]
+si tiene(xs, 2):
+    imprimir("si")
+=== diagnostico
+error: `tiene` necesita un diccionario como primer argumento
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | si tiene(xs, 2):
+  |          ^^ esto es lista[entero]
+  = ayuda: `tiene` mira las claves de un diccionario; para buscar en una lista o en un texto: `contiene(valor, buscado)`
+1 error encontrado
+=== caso 751
+si tiene("hola", "h"):
+    imprimir("si")
+=== diagnostico
+error: `tiene` necesita un diccionario como primer argumento
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | si tiene("hola", "h"):
+  |          ^^^^^^ esto es texto
+  = ayuda: `tiene` mira las claves de un diccionario; para buscar en una lista o en un texto: `contiene(valor, buscado)`
+1 error encontrado

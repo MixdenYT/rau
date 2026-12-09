@@ -989,7 +989,16 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver hp(c.h, H.h_lib, LIB_OBTENER, h_lista(c.h, [h, clave, defecto]), t_valor, 0, ar.ini[e], ar.fin[e])
     si nombre == "tiene" o nombre == "quitar":
         si n_args != 2:
-            informar_en(c, "`{nombre}` espera 2 argumentos (el diccionario y la clave), pero recibe {n_args}", e, "número de argumentos incorrecto", uso_de_integrada(nombre))
+            nota_de_uso = uso_de_integrada(nombre)
+            # `quitar(lista)`: se quería sacar el último elemento de una lista.
+            si nombre == "quitar" y n_args == 1:
+                antes_de_mirar = largo(c.errores)
+                c_expr(c, ar.listas[args + 1], amb)
+                si largo(c.errores) > antes_de_mirar:
+                    devolver c_error(c)
+                si es_lista(c.tipos, c.t):
+                    nota_de_uso = "`quitar` es para diccionarios; para quitar el último elemento de una lista: `sacar(lista)`"
+            informar_en(c, "`{nombre}` espera 2 argumentos (el diccionario y la clave), pero recibe {n_args}", e, "número de argumentos incorrecto", nota_de_uso)
             devolver c_error(c)
         h = c_expr(c, ar.listas[args + 1], amb)
         t = c.t
@@ -999,6 +1008,8 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 nota_de_quitar = ""
                 si nombre == "quitar" y es_lista(c.tipos, t):
                     nota_de_quitar = "para quitar un elemento de una lista: `sacar(lista, indice)`"
+                sino si nombre == "tiene" y (es_lista(c.tipos, t) o t == T_TEXTO):
+                    nota_de_quitar = "`tiene` mira las claves de un diccionario; para buscar en una lista o en un texto: `contiene(valor, buscado)`"
                 informar_en(c, "`{nombre}` necesita un diccionario como primer argumento", ar.listas[args + 1], "esto es {nombre_tipo(c, t)}", nota_de_quitar)
             devolver c_error(c)
         valor = c_expr_esperado(c, ar.listas[args + 2], amb, esperado)
