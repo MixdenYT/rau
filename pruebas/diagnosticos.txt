@@ -4918,6 +4918,7 @@ error: `agregar` espera 2 argumentos (la lista y el valor), pero recibe 1
   |
 1 | agregar([1])
   | ^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `agregar(lista, valor)`: añade el valor al final de la lista
 1 error encontrado
 === caso 397
 xs = [1]
@@ -12205,4 +12206,26 @@ error: `tiene` necesita un diccionario como primer argumento
 1 | si tiene("hola", "h"):
   |          ^^^^^^ esto es texto
   = ayuda: `tiene` mira las claves de un diccionario; para buscar en una lista o en un texto: `contiene(valor, buscado)`
+1 error encontrado
+=== caso 752
+xs = [1, 2]
+agregar(xs)
+=== diagnostico
+error: `agregar` espera 2 argumentos (la lista y el valor), pero recibe 1
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | agregar(xs)
+  | ^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `agregar(lista, valor)`: añade el valor al final de la lista
+1 error encontrado
+=== caso 753
+xs = [1, 2]
+agregar(xs, 3, 4, 5)
+=== diagnostico
+error: `agregar` espera 2 argumentos (la lista y el valor), pero recibe 4
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | agregar(xs, 3, 4, 5)
+  | ^^^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: `agregar` añade un solo valor cada vez: llámala una vez por valor, o une dos listas con `lista + [a, b]`
 1 error encontrado

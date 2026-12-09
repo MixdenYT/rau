@@ -800,7 +800,9 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         devolver hp(c.h, H.h_lib, LIB_INSERTAR, h_lista(c.h, [h, hi, valor]), T_NADA, 0, ar.ini[e], ar.fin[e])
     si nombre == "agregar":
         si n_args != 2:
-            nota_agregar = ""
+            nota_agregar = "se llama así: `agregar(lista, valor)`: añade el valor al final de la lista"
+            si n_args > 3:
+                nota_agregar = "`agregar` añade un solo valor cada vez: llámala una vez por valor, o une dos listas con `lista + [a, b]`"
             si n_args == 3:
                 nota_agregar = "para guardar en un diccionario se usan corchetes: `diccionario[clave] = valor`; para meter un valor en medio de una lista, `insertar(lista, posición, valor)`"
             informar_en(c, "`agregar` espera 2 argumentos (la lista y el valor), pero recibe {n_args}", e, "número de argumentos incorrecto", nota_agregar)
