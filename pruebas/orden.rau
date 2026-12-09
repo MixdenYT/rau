@@ -134,6 +134,9 @@ escribir_archivo("{C}/propia.rau", "func largo(x: lista[entero]) -> entero:\n   
 codigo("un aviso no es un error", correr(".", "\"$RAU\" comprobar propia.rau"), 0)
 dentro("el aviso", errores(), "aviso: `largo` también es una función integrada\n")
 dentro("el aviso", errores(), "^^^^^ aquí se usa la del programa")
+escribir_archivo("{C}/importa_mal.rau", "importar propai\n")
+codigo("un módulo con una errata en el nombre", correr(".", "\"$RAU\" comprobar importa_mal.rau"), 1)
+dentro("un módulo con una errata en el nombre", errores(), "¿quisiste decir `importar propia`?")
 codigo("con aviso, se ejecuta", correr(".", "\"$RAU\" propia.rau"), 0)
 igual("se usa la función del programa", salida(), "42\n")
 

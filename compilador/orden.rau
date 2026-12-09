@@ -165,6 +165,21 @@ func se_puede_escribir(ruta: texto, que: texto) -> booleano:
     imprimir_error("error: no se puede escribir en `{ruta}`\n  nota: mira que tengas permiso para escribir ahí, o elige otra salida con `-o`")
     devolver falso
 
+# El nombre de `candidatos` que más se parece a `nombre`, con dos erratas como mucho (dos letras cambiadas de sitio
+# cuentan como dos: con los nombres de archivo se admite hasta ahí); vacío si ninguno.
+func nombre_cercano(nombre: texto, candidatos: lista[texto]) -> texto:
+    base = bytes(minusculas(nombre))
+    menor = 3
+    cercano = ""
+    para candidato en candidatos:
+        d = distancia(base, bytes(minusculas(candidato)))
+        si minusculas(candidato) == minusculas(nombre):
+            d = 0
+        si d < menor y d < largo(base) y candidato != nombre:
+            menor = d
+            cercano = candidato
+    devolver cercano
+
 # Los nombres de lo que hay en una carpeta (fuera de Windows: lo lista `ls`, que es lo que entiende también la rau
 # de partida).
 func archivos_de(carpeta: texto) -> lista[texto]:
@@ -214,14 +229,7 @@ func no_existe(ruta: texto):
                 agregar(programas, subtexto(archivo, 0, largo(archivo) - 4))
         cercano = ""
         si termina_con(nombre, ".rau"):
-            # Dos letras cambiadas de sitio cuentan como dos erratas: con los archivos se admite hasta ahí.
-            base = bytes(subtexto(nombre, 0, largo(nombre) - 4))
-            menor = 3
-            para programa en programas:
-                d = distancia(base, bytes(programa))
-                si d < menor y d < largo(base):
-                    menor = d
-                    cercano = programa
+            cercano = nombre_cercano(subtexto(nombre, 0, largo(nombre) - 4), programas)
         si cercano != "":
             imprimir_error("error: no existe el archivo `{ruta}`\n  nota: ¿quisiste decir `{carpeta}{cercano}.rau`?")
             devolver
@@ -331,6 +339,23 @@ func comprobar_archivo(ruta: texto) -> Comprobado:
             si fs.rutas[i] == ruta:
                 fs.textos[i] = leer_archivo(ruta)
     si err.hay:
+        # Un módulo que no está, pero junto al programa hay un archivo que se llama casi igual.
+        si empieza_con(err.mensaje, "no se encontró el módulo `") y empieza_con(err.nota, "se busca el archivo"):
+            pedido = subtexto(err.mensaje, 26, largo(err.mensaje) - 1)
+            corte = largo(ruta)
+            mientras corte > 0 y subtexto(ruta, corte - 1, corte) != "/":
+                corte -= 1
+            carpeta_p = subtexto(ruta, 0, corte)
+            si carpeta_p == "":
+                carpeta_p = "."
+            si no ("." en pedido) y parece_carpeta(carpeta_p):
+                vecinos: lista[texto] = []
+                para archivo en archivos_de(carpeta_p):
+                    si termina_con(archivo, ".rau"):
+                        agregar(vecinos, subtexto(archivo, 0, largo(archivo) - 4))
+                cercano = nombre_cercano(pedido, vecinos)
+                si cercano != "":
+                    err.nota = "¿quisiste decir `importar {cercano}`? (junto al programa está `{cercano}.rau`)"
         mostrar_error(err, fs)
         devolver vacio
     c = comprobador_nuevo(ar)
