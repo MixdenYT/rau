@@ -10842,12 +10842,42 @@ func escribir_error(nat: Nativo, direccion: entero, n: entero):
 # La función `i` de `m` sin los bloques a los que nadie salta (o `m` tal cual, si no hay ninguno). Una función
 # copiada en el sitio queda dentro de un bloque (su `devolver` es un salto al final); si solo devuelve al final, o
 # solo sale por un error, el bloque sobra, y sin él lo que calcula no tiene que pasar por un sitio fijo al acabar.
+# ¿Hay entre `ini` y `fin` algún `block` sin resultado al que no salte nadie de dentro (ni haya dentro un
+# `br_table`)? Lo mismo que busca `quitar_bloques_sin_saltos`, en una pasada.
+func hay_bloque_sin_saltos(b: lista[entero], ini: entero, fin: entero) -> booleano:
+    # De cada bloque abierto: 1 si es un `block` sin resultado al que aún no salta nadie; 0 si no.
+    abiertos = sin_bytes()
+    l = Lector(b, ini)
+    mientras l.pos < fin:
+        op = b[l.pos]
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            agregar(abiertos, entero(op == 2 y b[l.pos] == 64))
+            l.pos += 1
+        sino si op == 11:
+            si largo(abiertos) > 0 y sacar(abiertos) == 1:
+                devolver verdadero
+        sino si op == 12 o op == 13:
+            a = largo(abiertos) - 1 - l_u(l)
+            si a >= 0:
+                abiertos[a] = 0
+        sino si op == 14:
+            para q en rango(largo(abiertos)):
+                abiertos[q] = 0
+            saltar_instruccion(l, op)
+        sino:
+            saltar_instruccion(l, op)
+    devolver falso
+
 func quitar_bloques_sin_saltos(m: ModuloW, i: entero) -> ModuloW:
     l = Lector(m.b, m.cuerpo_ini[i])
     para g en rango(l_u(l)):
         l_u(l)
         l.pos += 1
     ini = l.pos
+    # (Lo normal es que no haya ninguno: se mira antes sin copiar las instrucciones.)
+    si no hay_bloque_sin_saltos(m.b, ini, m.cuerpo_fin[i]):
+        devolver m
     ins = instrucciones_de(m.b, ini, m.cuerpo_fin[i])
     hay = falso
     para k en rango(largo(ins)):
