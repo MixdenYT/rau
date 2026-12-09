@@ -541,9 +541,16 @@ func saltar_numero(l: Lector):
     l.pos += 1
 
 # Se salta lo que acompaña a la instrucción `op` (en código al que no se llega).
+# (Por aquí pasan todas las pasadas con cada instrucción: lo más corriente va primero, las variables y las cuentas.)
 func saltar_instruccion(l: Lector, op: entero):
-    si op == 12 o op == 13 o op == 16 o (op >= 32 y op <= 36) o op == 65 o op == 66:
-        saltar_numero(l)
+    si (op >= 32 y op <= 36) o op == 65 o op == 66 o op == 12 o op == 13 o op == 16:
+        # (Casi siempre un número de un solo byte.)
+        si l.b[l.pos] < 128:
+            l.pos += 1
+        sino:
+            saltar_numero(l)
+    sino si op >= 69 y op != 252:
+        pasar
     sino si op >= 40 y op <= 62:
         saltar_numero(l)
         saltar_numero(l)
