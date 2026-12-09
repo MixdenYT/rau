@@ -81,6 +81,8 @@ estructura Ambito:
     es_principal: booleano
     # Dentro del cuerpo de un `paralelo para`.
     en_paralelo: booleano
+    # Cuántos `segun` hay abiertos alrededor.
+    segunes: entero
 
 estructura Comprobador:
     ar: Arbol
@@ -142,7 +144,7 @@ func comprobador_nuevo(ar: Arbol) -> Comprobador:
     devolver c
 
 func ambito_nuevo(retorno: entero, es_principal: booleano) -> Ambito:
-    devolver Ambito({}, [], retorno, 0, es_principal, falso)
+    devolver Ambito({}, [], retorno, 0, es_principal, falso, 0)
 
 # Crea una variable y devuelve su ranura.
 func declarar(amb: Ambito, nombre: texto, t: entero) -> entero:
@@ -2712,12 +2714,18 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 palabra = "continuar"
                 si ar.tipo[s] == Nodo.n_romper:
                     palabra = "romper"
-                informar_en(c, "`{palabra}` fuera de un bucle", s, "solo vale dentro de `mientras` o `para`", "`{palabra}` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función")
+                si palabra == "romper" y amb.segunes > 0:
+                    informar_en(c, "`romper` fuera de un bucle", s, "aquí sobra", "en un `segun` no hace falta `romper`: cada `caso` termina solo, sin pasar al siguiente")
+                sino:
+                    informar_en(c, "`{palabra}` fuera de un bucle", s, "solo vale dentro de `mientras` o `para`", "`{palabra}` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función")
             si ar.tipo[s] == Nodo.n_romper:
                 devolver hn(c.h, H.h_romper, 0, 0, 0, 0)
             devolver hn(c.h, H.h_continuar, 0, 0, 0, 0)
         caso Nodo.n_segun:
-            devolver c_segun(c, s, amb)
+            amb.segunes += 1
+            h_segun = c_segun(c, s, amb)
+            amb.segunes -= 1
+            devolver h_segun
         caso Nodo.n_asignar_campo:
             devolver c_asignar_campo(c, s, amb)
         caso Nodo.n_asignar_indice:

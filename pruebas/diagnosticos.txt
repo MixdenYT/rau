@@ -5676,8 +5676,8 @@ error: `romper` fuera de un bucle
   --> target/pruebas_casos/caso.rau:5:9
   |
 5 |         romper
-  |         ^^^^^^ solo vale dentro de `mientras` o `para`
-  = ayuda: `romper` solo tiene sentido dentro de un bucle: quítalo, o usa `devolver` si querías salir de una función
+  |         ^^^^^^ aquí sobra
+  = ayuda: en un `segun` no hace falta `romper`: cada `caso` termina solo, sin pasar al siguiente
 3 errores encontrados
 === caso 451
 func f(x: entero) -> entero:
@@ -12564,4 +12564,20 @@ error: solo las estructuras tienen métodos, y esto es lista[entero]
 2 | x.imprimir()
   | ^ no tiene métodos
   = ayuda: en Rau se escribe `imprimir(x)` en vez de `x.imprimir`
+1 error encontrado
+=== caso 785
+x = 2
+segun x:
+    caso 1:
+        imprimir(1)
+        romper
+    sino:
+        imprimir(2)
+=== diagnostico
+error: `romper` fuera de un bucle
+  --> target/pruebas_casos/caso.rau:5:9
+  |
+5 |         romper
+  |         ^^^^^^ aquí sobra
+  = ayuda: en un `segun` no hace falta `romper`: cada `caso` termina solo, sin pasar al siguiente
 1 error encontrado
