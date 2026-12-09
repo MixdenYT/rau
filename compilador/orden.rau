@@ -36,7 +36,7 @@ func mostrar_ayuda():
     imprimir("    rau <archivo.rau> [argumentos]           Ejecuta un programa (lo de detrás lo recibe con")
     imprimir("                                             `argumentos_del_programa()`)")
     imprimir("    rau ejecutar <archivo.rau> [argumentos]  Ejecuta un programa")
-    imprimir("    rau comprobar <archivo.rau> [más]        Solo comprueba sintaxis y tipos")
+    imprimir("    rau comprobar <archivo.rau o carpeta>    Solo comprueba sintaxis y tipos (admite varios)")
     imprimir("    rau probar <archivo.rau> [texto]         Ejecuta sus pruebas: las funciones `prueba_...()`, que")
     imprimir("                                             comprueban con `afirmar(condición, mensaje)`; con un texto,")
     imprimir("                                             solo las que lo llevan en el nombre")
@@ -287,7 +287,7 @@ func uso_de(orden: texto) -> texto:
     si orden == "ejecutar":
         devolver "rau ejecutar <archivo.rau> [argumentos]"
     si orden == "comprobar":
-        devolver "rau comprobar <archivo.rau> [más archivos]"
+        devolver "rau comprobar <archivo.rau o carpeta> [más]"
     si orden == "probar":
         devolver "rau probar <archivo.rau> [texto]"
     si orden == "compilar":
@@ -295,7 +295,7 @@ func uso_de(orden: texto) -> texto:
     si orden == "wasm":
         devolver "rau wasm <archivo.rau> [-o carpeta]"
     si orden == "formato":
-        devolver "rau formato <archivo.rau> [más archivos] [--comprobar | --stdout]"
+        devolver "rau formato <archivo.rau o carpeta> [más] [--comprobar | --stdout]"
     si orden == "ayuda":
         devolver "rau ayuda [orden]"
     devolver "rau {orden}"
@@ -305,7 +305,7 @@ func que_hace(orden: texto) -> texto:
     si orden == "ejecutar":
         devolver "Ejecuta un programa. Lo que va detrás del archivo lo recibe el programa con `argumentos_del_programa()`.\n  ejemplo: rau ejecutar hola.rau"
     si orden == "comprobar":
-        devolver "Busca errores de sintaxis y de tipos sin ejecutar el programa. Admite varios archivos.\n  ejemplo: rau comprobar hola.rau"
+        devolver "Busca errores de sintaxis y de tipos sin ejecutar el programa. Admite varios archivos, y carpetas (todos sus `.rau`).\n  ejemplo: rau comprobar hola.rau"
     si orden == "probar":
         devolver "Ejecuta las funciones `prueba_...()` del archivo y dice cuáles pasan. Con un texto, solo las que lo llevan en el nombre.\n  ejemplo: rau probar mates.rau suma"
     si orden == "compilar":
@@ -313,7 +313,7 @@ func que_hace(orden: texto) -> texto:
     si orden == "wasm":
         devolver "Compila a WebAssembly, para el navegador, Node o Falcon Engine.\n  ejemplo: rau wasm juego.rau -o web"
     si orden == "formato":
-        devolver "Da formato al código. Con `--comprobar` solo avisa si hace falta; con `--stdout` lo muestra sin tocar el archivo. Admite varios archivos.\n  ejemplo: rau formato hola.rau"
+        devolver "Da formato al código. Con `--comprobar` solo avisa si hace falta; con `--stdout` lo muestra sin tocar el archivo. Admite varios archivos, y carpetas (todos sus `.rau`).\n  ejemplo: rau formato hola.rau"
     si orden == "instalar":
         devolver "Descarga las dependencias por git que pide el `rau.toml` de esta carpeta (o de una superior)."
     si orden == "lsp":
@@ -695,6 +695,25 @@ mientras largo(args) > 0 y args[0] == "--tiempo":
 orden = ""
 si largo(args) > 0:
     orden = args[0]
+# `rau comprobar carpeta` y `rau formato carpeta`: una carpeta vale por los `.rau` que tiene dentro.
+si orden == "comprobar" o orden == "formato":
+    abiertos: lista[texto] = []
+    para a en args:
+        si a != orden y no empieza_con(a, "-") y parece_carpeta(a):
+            sin_barra = a
+            mientras largo(sin_barra) > 1 y termina_con(sin_barra, "/"):
+                sin_barra = subtexto(sin_barra, 0, largo(sin_barra) - 1)
+            dentro = 0
+            para archivo en archivos_de(a):
+                si termina_con(archivo, ".rau"):
+                    agregar(abiertos, "{sin_barra}/{archivo}")
+                    dentro += 1
+            si dentro == 0:
+                imprimir_error("error: en la carpeta `{a}` no hay ningún archivo `.rau`")
+                salir(1)
+        sino:
+            agregar(abiertos, a)
+    args = abiertos
 si orden == "" o (largo(args) == 1 y (orden == "ayuda" o orden == "--help" o orden == "-h")):
     si con_tiempo:
         imprimir_error("error: a `rau --tiempo` le falta el programa\n  uso: rau --tiempo <archivo.rau> [argumentos]")
