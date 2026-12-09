@@ -1275,6 +1275,10 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
         nota = "dos textos solo se unen (`+`) o se comparan; si guardan números, conviértelos antes: `entero(...)` o `decimal(...)`"
     sino si op < OP_IGUAL y (ta == T_BOOLEANO o tb == T_BOOLEANO):
         nota = "un booleano no es un número; para contar cuántas veces se cumple algo: `si condición:` y dentro `cuenta += 1`"
+    sino si (op == OP_IGUAL o op == OP_DISTINTO) y es_lista(c.tipos, ta) != es_lista(c.tipos, tb):
+        nota = "una lista no se compara con un solo valor: para saber si lo contiene, `contiene(lista, valor)`; para mirar un elemento, `lista[i]`"
+    sino si op >= OP_IGUAL y es_lista(c.tipos, ta) != es_lista(c.tipos, tb):
+        nota = "una lista no se compara con un solo valor: compara uno de sus elementos, `lista[i]`, o cuántos tiene, `largo(lista)`"
     informar(c, "no se puede usar `{simbolo_op(op)}` entre {nombre_tipo(c, ta)} y {nombre_tipo(c, tb)}", ini, fin, "tipos incompatibles", nota)
     devolver c_error(c)
 

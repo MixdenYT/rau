@@ -12229,3 +12229,27 @@ error: `agregar` espera 2 argumentos (la lista y el valor), pero recibe 4
   | ^^^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
   = ayuda: `agregar` añade un solo valor cada vez: llámala una vez por valor, o une dos listas con `lista + [a, b]`
 1 error encontrado
+=== caso 754
+xs = [1, 2]
+si xs == 1:
+    pasar
+=== diagnostico
+error: no se puede usar `==` entre lista[entero] y entero
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si xs == 1:
+  |    ^^^^^^^ tipos incompatibles
+  = ayuda: una lista no se compara con un solo valor: para saber si lo contiene, `contiene(lista, valor)`; para mirar un elemento, `lista[i]`
+1 error encontrado
+=== caso 755
+xs = [1, 2]
+si xs > 1:
+    pasar
+=== diagnostico
+error: no se puede usar `>` entre lista[entero] y entero
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si xs > 1:
+  |    ^^^^^^ tipos incompatibles
+  = ayuda: una lista no se compara con un solo valor: compara uno de sus elementos, `lista[i]`, o cuántos tiene, `largo(lista)`
+1 error encontrado
