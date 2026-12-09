@@ -261,9 +261,22 @@ func p_tipo_de(p: Analizador, que: texto) -> entero:
     si nombre == "lista" y es(p, Tok.t_corchete_izq):
         avanzar(p)
         elemento = p_tipo_de(p, "el tipo de los elementos de la lista")
+        si es(p, Tok.t_coma):
+            error_aqui(p, "una lista guarda valores de un solo tipo", "sobra este segundo tipo", "deja uno solo, `lista[{texto_de_nodo(p.ar, elemento)}]`; para guardar claves con su valor se usa `diccionario[clave, valor]`")
         cierre = exigir(p, Tok.t_corchete_der, "`]`")
         nombre = "lista[{texto_de_nodo(p.ar, elemento)}]"
         fin = fin_de(p, cierre)
+    # `list[entero]`, `entero[]`...: solo `lista` y `diccionario` llevan corchetes.
+    si es(p, Tok.t_corchete_izq) y nombre != "lista" y nombre != "diccionario":
+        mensaje = "el tipo `{nombre}` no lleva corchetes"
+        nota = "solo `lista[tipo]` y `diccionario[clave, valor]` llevan corchetes; una lista de {nombre} se escribe `lista[{nombre}]`"
+        si contiene(["list", "List", "array", "Array", "vector", "Vec", "arreglo", "listas"], nombre):
+            mensaje = "tipo desconocido `{nombre}`"
+            nota = "en Rau, una lista se escribe `lista[tipo]`, por ejemplo `lista[entero]`"
+        sino si contiene(["dict", "Dict", "map", "Map", "mapa", "HashMap", "dic"], nombre):
+            mensaje = "tipo desconocido `{nombre}`"
+            nota = "en Rau, un diccionario se escribe `diccionario[clave, valor]`, por ejemplo `diccionario[texto, entero]`"
+        error(p, mensaje, ini, p.toks.fin[p.pos], "así no se escribe un tipo", nota)
     devolver nodo_tipo(p, nombre, ini, fin)
 
 # ---------- Nivel superior ----------

@@ -11595,3 +11595,40 @@ error: tipo desconocido `diccionario[booleano, entero]`
   |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ este tipo no existe
   = ayuda: las claves de un diccionario solo pueden ser de tipo entero o texto
 2 errores encontrados
+=== caso 705
+xs: list[entero] = []
+=== diagnostico
+error: tipo desconocido `list`
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | xs: list[entero] = []
+  |     ^^^^^ así no se escribe un tipo
+  = ayuda: en Rau, una lista se escribe `lista[tipo]`, por ejemplo `lista[entero]`
+=== caso 706
+z: lista[entero, texto] = []
+=== diagnostico
+error: una lista guarda valores de un solo tipo
+  --> target/pruebas_casos/caso.rau:1:16
+  |
+1 | z: lista[entero, texto] = []
+  |                ^ sobra este segundo tipo
+  = ayuda: deja uno solo, `lista[entero]`; para guardar claves con su valor se usa `diccionario[clave, valor]`
+=== caso 707
+func f(a: entero[]):
+    pasar
+=== diagnostico
+error: el tipo `entero` no lleva corchetes
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | func f(a: entero[]):
+  |           ^^^^^^^ así no se escribe un tipo
+  = ayuda: solo `lista[tipo]` y `diccionario[clave, valor]` llevan corchetes; una lista de entero se escribe `lista[entero]`
+=== caso 708
+d: dict[texto, entero] = {}
+=== diagnostico
+error: tipo desconocido `dict`
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | d: dict[texto, entero] = {}
+  |    ^^^^^ así no se escribe un tipo
+  = ayuda: en Rau, un diccionario se escribe `diccionario[clave, valor]`, por ejemplo `diccionario[texto, entero]`
