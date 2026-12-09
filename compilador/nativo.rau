@@ -4659,13 +4659,9 @@ func cotas(m: ModuloW, ini: entero, fin: entero, np: entero, n: entero, a_cero: 
 # cuadrado ya no puede desbordar).
 func restos_positivos(m: ModuloW, ini: entero, fin: entero, np: entero, es_constante: lista[booleano], constante: lista[entero]) -> diccionario[entero, entero]:
     res: diccionario[entero, entero] = {}
-    # (Sin ninguna división, ni se miran las instrucciones.)
-    hay = falso
-    para p en rango(ini, fin):
-        si m.b[p] == 127:
-            hay = verdadero
-            romper
-    si no hay:
+    # (Sin ninguna división, ni se copian las instrucciones. Se mira instrucción a instrucción: el byte 127 sale
+    # también en los tipos y en los números.)
+    si no hay_instruccion(m.b, ini, fin, 127):
         devolver res
     ins = instrucciones_de(m.b, ini, fin)
     escrituras: diccionario[entero, entero] = {}
@@ -10842,6 +10838,20 @@ func escribir_error(nat: Nativo, direccion: entero, n: entero):
 # La función `i` de `m` sin los bloques a los que nadie salta (o `m` tal cual, si no hay ninguno). Una función
 # copiada en el sitio queda dentro de un bloque (su `devolver` es un salto al final); si solo devuelve al final, o
 # solo sale por un error, el bloque sobra, y sin él lo que calcula no tiene que pasar por un sitio fijo al acabar.
+# ¿Hay entre `ini` y `fin` alguna instrucción de código `cual`?
+func hay_instruccion(b: lista[entero], ini: entero, fin: entero, cual: entero) -> booleano:
+    l = Lector(b, ini)
+    mientras l.pos < fin:
+        op = b[l.pos]
+        si op == cual:
+            devolver verdadero
+        l.pos += 1
+        si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino:
+            saltar_instruccion(l, op)
+    devolver falso
+
 # ¿Hay entre `ini` y `fin` algún `block` sin resultado al que no salte nadie de dentro (ni haya dentro un
 # `br_table`)? Lo mismo que busca `quitar_bloques_sin_saltos`, en una pasada.
 func hay_bloque_sin_saltos(b: lista[entero], ini: entero, fin: entero) -> booleano:
