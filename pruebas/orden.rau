@@ -252,6 +252,12 @@ dentro("comprobar una carpeta", salida(), "✔ `carpeta/propia.rau` no tiene err
 codigo("comprobar una carpeta sin programas", correr(".", "mkdir -p vacia && \"$RAU\" comprobar vacia"), 1)
 dentro("comprobar una carpeta sin programas", errores(), "no hay ningún archivo `.rau`")
 
+codigo("probar una carpeta", correr(".", "mkdir -p con_pruebas && printf 'func prueba_a():\\n    afirmar(1 == 1, \"a\")\\n' > con_pruebas/uno.rau && printf 'func prueba_b():\\n    afirmar(1 == 2, \"b\")\\n' > con_pruebas/dos.rau && \"$RAU\" probar con_pruebas"), 1)
+dentro("probar una carpeta", salida(), "== con_pruebas/uno.rau\n✔ prueba_a")
+dentro("probar una carpeta", salida(), "2 archivos con pruebas: hay fallos en con_pruebas/dos.rau")
+codigo("probar una carpeta sin pruebas", correr(".", "\"$RAU\" probar vacia"), 1)
+dentro("probar una carpeta sin pruebas", errores(), "no hay ningún archivo `.rau` con pruebas")
+
 imprimir("{bien} comprobaciones de la orden bien, {mal} mal")
 si mal > 0:
     salir(1)

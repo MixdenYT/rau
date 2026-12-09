@@ -289,7 +289,7 @@ func uso_de(orden: texto) -> texto:
     si orden == "comprobar":
         devolver "rau comprobar <archivo.rau o carpeta> [más]"
     si orden == "probar":
-        devolver "rau probar <archivo.rau> [texto]"
+        devolver "rau probar <archivo.rau o carpeta> [texto]"
     si orden == "compilar":
         devolver "rau compilar <archivo.rau> [-o salida]"
     si orden == "wasm":
@@ -307,7 +307,7 @@ func que_hace(orden: texto) -> texto:
     si orden == "comprobar":
         devolver "Busca errores de sintaxis y de tipos sin ejecutar el programa. Admite varios archivos, y carpetas (todos sus `.rau`).\n  ejemplo: rau comprobar hola.rau"
     si orden == "probar":
-        devolver "Ejecuta las funciones `prueba_...()` del archivo y dice cuáles pasan. Con un texto, solo las que lo llevan en el nombre.\n  ejemplo: rau probar mates.rau suma"
+        devolver "Ejecuta las funciones `prueba_...()` del archivo y dice cuáles pasan. Con un texto, solo las que lo llevan en el nombre. Con una carpeta, las de todos sus `.rau`.\n  ejemplo: rau probar mates.rau suma"
     si orden == "compilar":
         devolver "Genera un ejecutable de código máquina. Es de Windows si la salida acaba en `.exe`; si no, del sistema en el que estás.\n  ejemplo: rau compilar hola.rau -o hola"
     si orden == "wasm":
@@ -615,6 +615,46 @@ func probar_archivo(ruta: texto, filtro: texto) -> entero:
         imprimir("  = ayuda: si el fallo está ahí, deja en este archivo las funciones y sus pruebas, y lleva el código suelto a otro que lo importe")
     devolver 1
 
+# `rau probar carpeta`: las pruebas de cada `.rau` de la carpeta que tenga alguna (con `filtro`, alguna que lo lleve
+# en el nombre). Devuelve con qué código hay que salir.
+func probar_carpeta(carpeta: texto, filtro: texto) -> entero:
+    sin_barra = carpeta
+    mientras largo(sin_barra) > 1 y termina_con(sin_barra, "/"):
+        sin_barra = subtexto(sin_barra, 0, largo(sin_barra) - 1)
+    probados = 0
+    con_fallos: lista[texto] = []
+    para archivo en archivos_de(carpeta):
+        ruta = "{sin_barra}/{archivo}"
+        si no termina_con(archivo, ".rau") o no es_texto(ruta):
+            continuar
+        hay = falso
+        para nombre en pruebas_de(leer_archivo(ruta)):
+            si filtro == "" o contiene(nombre, filtro):
+                hay = verdadero
+        si no hay:
+            continuar
+        si probados > 0:
+            imprimir("")
+        imprimir("== {ruta}")
+        probados += 1
+        si probar_archivo(ruta, filtro) != 0:
+            agregar(con_fallos, ruta)
+    si probados == 0:
+        si filtro != "":
+            imprimir_error("error: ninguna prueba de la carpeta `{carpeta}` lleva `{filtro}` en el nombre")
+        sino:
+            imprimir_error("error: en la carpeta `{carpeta}` no hay ningún archivo `.rau` con pruebas")
+            imprimir_error("  nota: una prueba es una función sin parámetros cuyo nombre empieza por `prueba_`")
+        devolver 1
+    si probados > 1:
+        si largo(con_fallos) == 0:
+            imprimir("\n{probados} archivos con pruebas, y pasan todas")
+        sino:
+            imprimir("\n{probados} archivos con pruebas: hay fallos en {unir(con_fallos, ", ")}")
+    si largo(con_fallos) > 0:
+        devolver 1
+    devolver 0
+
 # Compila a WebAssembly: deja en `carpeta` el módulo del programa, el runtime y el cargador de JavaScript. Se
 # ejecuta con `node rau.mjs programa.wasm`. Devuelve si salió bien.
 func wasm_archivo(ruta: texto, carpeta: texto) -> booleano:
@@ -734,6 +774,10 @@ sino si orden == "ejecutar" y largo(args) >= 2:
     salir(ejecutar_archivo(args[1], resto(args, 2), con_tiempo))
 sino si es_programa(orden):
     salir(ejecutar_archivo(orden, resto(args, 1), con_tiempo))
+sino si orden == "probar" y largo(args) == 2 y parece_carpeta(args[1]):
+    salir(probar_carpeta(args[1], ""))
+sino si orden == "probar" y largo(args) == 3 y parece_carpeta(args[1]):
+    salir(probar_carpeta(args[1], args[2]))
 sino si orden == "probar" y largo(args) == 2:
     salir(probar_archivo(args[1], ""))
 sino si orden == "probar" y largo(args) == 3:

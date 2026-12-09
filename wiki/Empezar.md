@@ -126,7 +126,7 @@ Para Visual Studio Code hay una extensión con resaltado, errores mientras escri
 |---|---|
 | `rau archivo.rau [argumentos]` | Ejecuta el programa |
 | `rau comprobar archivo.rau` | Comprueba sintaxis y tipos, sin ejecutar (admite varios archivos o una carpeta: `rau comprobar .`) |
-| `rau probar archivo.rau [texto]` | Ejecuta las pruebas (`prueba_...`); con un texto, solo las que lo llevan en el nombre |
+| `rau probar archivo.rau [texto]` | Ejecuta las pruebas (`prueba_...`); con un texto, solo las que lo llevan en el nombre. Con una carpeta (`rau probar .`), las de todos sus archivos |
 | `rau compilar archivo.rau [-o salida]` | Genera un ejecutable (de Windows si acaba en `.exe`) |
 | `rau wasm archivo.rau [-o carpeta]` | Compila a WebAssembly, para el navegador o Node |
 | `rau formato archivo.rau` | Da formato al código (`--comprobar` solo avisa; admite varios archivos o una carpeta) |
