@@ -187,6 +187,8 @@ func sin_equivalente(palabra: texto) -> texto:
         devolver "para detener el programa con un error se usa `fallar(mensaje)`"
     si palabra == "with" o palabra == "using":
         devolver "Rau no tiene `{palabra}`: los archivos se leen y escriben de una vez, con `leer_archivo` y `escribir_archivo`"
+    si palabra == "del" o palabra == "delete" o palabra == "borrar" o palabra == "eliminar":
+        devolver "para quitar una clave de un diccionario se usa `quitar(diccionario, clave)`; para quitar un elemento de una lista, `sacar`"
     si palabra == "hacer" o palabra == "do" o palabra == "loop" o palabra == "bucle":
         devolver "Rau no tiene `{palabra}`: un bucle sin condición es `mientras verdadero:`, y se sale de él con `romper`"
     devolver ""
@@ -445,7 +447,7 @@ func nota_de_miembro_de(valor: texto, nombre: texto) -> texto:
     si f == "":
         devolver "en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`"
     resto = ""
-    si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar":
+    si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar" o f == "tiene" o f == "obtener":
         resto = ", ..."
     devolver "en Rau se escribe `{f}({valor}{resto})` en vez de `{valor}.{nombre}`"
 

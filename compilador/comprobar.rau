@@ -1159,6 +1159,10 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
             nota = "`{nombre}` es una variable de tipo {nombre_tipo(c, amb.tipos[amb.locales[nombre]])}, no una función: no se puede llamar con `(...)`"
         sino si tiene(c.globales, nombre):
             nota = "`{nombre}` es una variable de tipo {nombre_tipo(c, c.tipos_globales[c.globales[nombre]])}, no una función: no se puede llamar con `(...)`"
+        si nombre == "lista":
+            nota = "una lista vacía se crea con `[]`, diciendo su tipo: `numeros: lista[entero] = []`"
+        si nombre == "diccionario":
+            nota = "un diccionario vacío se crea con `{{}}`, diciendo su tipo: `edades: diccionario[texto, entero] = {{}}`"
         si nota == "":
             nota = "ni Rau ni este programa tienen una función con ese nombre: revisa cómo está escrito, o créala con `func {nombre}(...):`"
         informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", nota)

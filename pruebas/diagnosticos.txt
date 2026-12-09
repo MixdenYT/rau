@@ -12677,3 +12677,67 @@ error: texto sin cerrar
 1 | x = """hola
   |     ^^^^^^^ las tres comillas no abren un texto largo
   = ayuda: Rau no tiene textos de varias líneas: escribe el texto en una línea, con una sola comilla, y usa `\n` donde quieras un salto
+=== caso 795
+d = {"a": 1}
+del d["a"]
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `d`
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 | del d["a"]
+  |     ^ aquí se esperaba el final de la línea
+  = ayuda: para quitar una clave de un diccionario se usa `quitar(diccionario, clave)`; para quitar un elemento de una lista, `sacar`
+=== caso 796
+d = {"a": 1}
+borrar d["a"]
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `d`
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 | borrar d["a"]
+  |        ^ aquí se esperaba el final de la línea
+  = ayuda: para quitar una clave de un diccionario se usa `quitar(diccionario, clave)`; para quitar un elemento de una lista, `sacar`
+=== caso 797
+x = lista()
+=== diagnostico
+error: la función `lista` no existe
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = lista()
+  |     ^^^^^ nombre desconocido
+  = ayuda: una lista vacía se crea con `[]`, diciendo su tipo: `numeros: lista[entero] = []`
+1 error encontrado
+=== caso 798
+d = diccionario()
+=== diagnostico
+error: la función `diccionario` no existe
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | d = diccionario()
+  |     ^^^^^^^^^^^ nombre desconocido
+  = ayuda: un diccionario vacío se crea con `{}`, diciendo su tipo: `edades: diccionario[texto, entero] = {}`
+1 error encontrado
+=== caso 799
+d = {"a": 1}
+si d.tiene("a"):
+    imprimir(1)
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es diccionario[texto, entero]
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si d.tiene("a"):
+  |    ^ no tiene métodos
+  = ayuda: en Rau se escribe `tiene(d, ...)` en vez de `d.tiene`
+1 error encontrado
+=== caso 800
+borrar = 3
+imprimir(borrar)
+eliminar(3)
+=== diagnostico
+error: la función `eliminar` no existe
+  --> target/pruebas_casos/caso.rau:3:1
+  |
+3 | eliminar(3)
+  | ^^^^^^^^ nombre desconocido
+  = ayuda: en Rau, `eliminar` se escribe `sacar`
+1 error encontrado
