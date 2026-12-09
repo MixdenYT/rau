@@ -1,0 +1,36 @@
+# El código de la documentación no se queda atrás: los bloques ```python de las páginas para principiantes se juntan,
+# página a página, en un programa, y ese programa tiene que pasar `rau comprobar` sin errores.
+#
+#     rau pruebas/docs_codigo.rau [ruta de rau]        (desde la raíz del repositorio)
+
+const C = "target/pruebas_docs"
+const PAGINAS = "EMPEZAR ERRORES CHULETA RECETAS"
+
+# Los bloques de código Rau de un documento, uno detrás de otro.
+func codigo_de(documento: texto) -> texto:
+    r = ""
+    dentro = falso
+    para linea en dividir(documento, "\n"):
+        si empieza_con(linea, "```"):
+            dentro = linea == "```python"
+        sino si dentro:
+            r += linea + "\n"
+    devolver r
+
+args = argumentos_del_programa()
+rau = "target/rau-propio/rau"
+si largo(args) > 0:
+    rau = args[0]
+ejecutar_programa("sh", ["-c", "rm -rf {C} && mkdir -p {C}"])
+# El módulo que importa la chuleta.
+escribir_archivo("{C}/otro.rau", "func f() -> entero:\n    devolver 7\n")
+mal = 0
+para pagina en dividir(PAGINAS, " "):
+    escribir_archivo("{C}/{pagina}.rau", codigo_de(leer_archivo("docs/{pagina}.md")))
+    si ejecutar_programa("sh", ["-c", "{rau} comprobar {C}/{pagina}.rau > {C}/{pagina}.txt 2>&1"]) != 0:
+        mal += 1
+        imprimir("FALLA el código de docs/{pagina}.md:")
+        imprimir(leer_archivo("{C}/{pagina}.txt"))
+si mal > 0:
+    fallar("hay código en la documentación que no compila")
+imprimir("✔ el código de {largo(dividir(PAGINAS, " "))} páginas de la documentación compila")
