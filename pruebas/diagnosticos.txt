@@ -13778,3 +13778,32 @@ aviso: este valor de `nombre` no se usa nunca
 1 | nombre = "ana"
   | ^^^^^^^^^^^^^^ la línea siguiente lo cambia sin leerlo
   = ayuda: borra esta línea, o usa `nombre` antes de darle otro valor
+=== caso 897
+func f(x: entero) -> entero:
+    si x > 0:
+        devolver 1
+    sino:
+        devolver 1
+imprimir(f(2))
+=== diagnostico
+aviso: las dos ramas hacen lo mismo
+  --> target/pruebas_casos/caso.rau:5:9
+  |
+5 |         devolver 1
+  |         ^^^^^^^^^^ igual que la rama del `si`
+  = ayuda: la condición no cambia nada: quita el `si`, o cambia una de las dos ramas
+=== caso 898
+x = 3
+r = 0
+si x > 1:
+    r = 2
+sino:
+    r = 2
+imprimir(r)
+=== diagnostico
+aviso: las dos ramas hacen lo mismo
+  --> target/pruebas_casos/caso.rau:6:5
+  |
+6 |     r = 2
+  |     ^^^^^ igual que la rama del `si`
+  = ayuda: la condición no cambia nada: quita el `si`, o cambia una de las dos ramas

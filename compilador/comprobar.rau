@@ -1351,6 +1351,16 @@ func misma_expresion(ar: Arbol, p: entero, q: entero) -> booleano:
         devolver misma_expresion(ar, ar.a[p], ar.a[q]) y texto_de_nodo(ar, ar.b[p]) == texto_de_nodo(ar, ar.b[q])
     devolver falso
 
+# ¿Son `p` y `q` la misma sentencia? Solo mira las sencillas: `devolver valor` y `x = valor`.
+func misma_sentencia(ar: Arbol, p: entero, q: entero) -> booleano:
+    si ar.tipo[p] != ar.tipo[q]:
+        devolver falso
+    si ar.tipo[p] == Nodo.n_devolver:
+        devolver ar.a[p] >= 0 y ar.a[q] >= 0 y misma_expresion(ar, ar.a[p], ar.a[q])
+    si ar.tipo[p] == Nodo.n_asignar:
+        devolver ar.d[p] < 0 y ar.d[q] < 0 y texto_de_nodo(ar, ar.a[p]) == texto_de_nodo(ar, ar.a[q]) y misma_expresion(ar, ar.c[p], ar.c[q])
+    devolver falso
+
 # Cómo se escribió un entero literal o una variable: `5` o `n`.
 func texto_del_numero(ar: Arbol, e: entero) -> texto:
     si ar.tipo[e] == Nodo.n_entero:
@@ -2720,6 +2730,12 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                         romper
                 agregar(condiciones, c_condicion(c, cond_n, amb))
                 agregar(cuerpos, c_bloque(c, ar.listas[ramas + 2 + 2 * k], amb))
+            # `si ...: devolver 1` / `sino: devolver 1`: las dos ramas hacen lo mismo, así que la condición sobra.
+            si ar.b[s] >= 0 y ar.listas[ramas] == 2 y ar.listas[ar.b[s]] == 1 y ar.listas[ar.listas[ramas + 2]] == 1:
+                una = ar.listas[ar.listas[ramas + 2] + 1]
+                otra = ar.listas[ar.b[s] + 1]
+                si misma_sentencia(ar, una, otra):
+                    agregar(c.avisos, Diagnostico(verdadero, "las dos ramas hacen lo mismo", ar.ini[otra], ar.fin[otra], "igual que la rama del `si`", "la condición no cambia nada: quita el `si`, o cambia una de las dos ramas"))
             # `si / sino si / sino` se convierte en `si`s anidados, del último al primero.
             anidado = 0
             k = largo(condiciones) - 1
