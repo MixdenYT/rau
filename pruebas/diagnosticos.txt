@@ -11815,7 +11815,7 @@ error: `bucle` no empieza ningún bloque
   |
 1 | bucle:
   | ^^^^^ Rau no conoce esta palabra
-  = ayuda: un bloque empieza con `si`, `sino`, `mientras`, `para`, `func`, `segun`, `estructura` o `enumeracion`; para guardar un valor con su tipo se escribe `nombre: entero = 0`
+  = ayuda: Rau no tiene `bucle`: un bucle sin condición es `mientras verdadero:`, y se sale de él con `romper`
 === caso 714
 try:
     x = 1
@@ -12472,3 +12472,54 @@ error: se esperaba el final de la línea, pero se encontró `nombre`
 1 | texto nombre = "Ana"
   |       ^^^^^^ aquí se esperaba el final de la línea
   = ayuda: en Rau el nombre va primero y el tipo detrás: `nombre: texto = ...` (o simplemente `nombre = ...`)
+=== caso 776
+para i de 1 a 3:
+    imprimir(i)
+=== diagnostico
+error: se esperaba `en`, pero se encontró `de`
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | para i de 1 a 3:
+  |        ^^ aquí se esperaba `en`
+  = ayuda: para contar se usa `rango`: `para i en rango(1, 11):` va del 1 al 10
+=== caso 777
+para cada x en [1,2]:
+    imprimir(x)
+=== diagnostico
+error: se esperaba `en`, pero se encontró `x`
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | para cada x en [1,2]:
+  |           ^ aquí se esperaba `en`
+  = ayuda: sobra `cada`: se escribe `para x en lista:`
+=== caso 778
+repetir 3:
+    imprimir(1)
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `3`
+  --> target/pruebas_casos/caso.rau:1:9
+  |
+1 | repetir 3:
+  |         ^ aquí se esperaba el final de la línea
+  = ayuda: para repetir algo varias veces se usa `para i en rango(3):`
+=== caso 779
+hacer:
+    x = 1
+=== diagnostico
+error: `hacer` no empieza ningún bloque
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | hacer:
+  | ^^^^^ Rau no conoce esta palabra
+  = ayuda: Rau no tiene `hacer`: un bucle sin condición es `mientras verdadero:`, y se sale de él con `romper`
+=== caso 780
+mientras verdadero:
+    salir
+=== diagnostico
+error: la variable `salir` no está definida
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     salir
+  |     ^^^^^ nombre desconocido
+  = ayuda: para salir de un bucle se usa `romper`; `salir(código)` termina el programa entero
+1 error encontrado

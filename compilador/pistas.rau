@@ -187,6 +187,8 @@ func sin_equivalente(palabra: texto) -> texto:
         devolver "para detener el programa con un error se usa `fallar(mensaje)`"
     si palabra == "with" o palabra == "using":
         devolver "Rau no tiene `{palabra}`: los archivos se leen y escriben de una vez, con `leer_archivo` y `escribir_archivo`"
+    si palabra == "hacer" o palabra == "do" o palabra == "loop" o palabra == "bucle":
+        devolver "Rau no tiene `{palabra}`: un bucle sin condición es `mientras verdadero:`, y se sale de él con `romper`"
     devolver ""
 
 # La pista para un error de sintaxis en `ini..fin` de `cs`, cuando el error no trae ya una nota; vacío si no hay.
@@ -275,6 +277,11 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "Rau no tiene funciones anónimas: define una función con nombre, con `func`"
         si anterior == "0" y ini < largo(cs) y (cs[ini] == 120 o cs[ini] == 98):
             devolver "los números se escriben en decimal: Rau no tiene `0x...` ni `0b...`"
+    si empieza(mensaje, "se esperaba `en`") y primera == "para":
+        si anterior == "cada" o anterior == "each":
+            devolver "sobra `{anterior}`: se escribe `para {trozo} en lista:`"
+        si trozo == "de" o trozo == "desde" o trozo == "=" o trozo == "from":
+            devolver "para contar se usa `rango`: `para {anterior} en rango(1, 11):` va del 1 al 10"
     si empieza(mensaje, "se esperaba `]`") y (trozo == "for" o trozo == "para"):
         devolver "Rau no tiene listas por comprensión: crea la lista vacía y llénala en un bucle `para`, con `agregar(lista, valor)`"
     si trozo == "if" y ini > linea y (empieza(mensaje, "se esperaba `") o empieza(mensaje, "se esperaba el final de la línea")):
@@ -305,6 +312,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "en Rau el nombre va primero y el tipo detrás: `{trozo}: {primera} = ...` (o simplemente `{trozo} = ...`)"
         si j == ini y crea y contiene(tipos_simples, trozo):
             devolver "entre el nombre y el tipo va `:`: `{primera}: {trozo} = ...`"
+        si j == ini y (primera == "repetir" o primera == "repite" o primera == "repeat"):
+            devolver "para repetir algo varias veces se usa `para i en rango({trozo}):`"
         si j == ini:
             para f en funciones_comunes():
                 si f == primera:
