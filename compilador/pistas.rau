@@ -474,7 +474,8 @@ func funcion_de_miembro(nombre: texto) -> texto:
         "posicion": "posicion", "insert": "insertar", "insertar": "insertar", "startswith": "empieza_con",
         "startsWith": "empieza_con", "endswith": "termina_con", "endsWith": "termina_con",
         "has": "tiene", "has_key": "tiene", "containsKey": "tiene", "hasOwnProperty": "tiene", "tiene": "tiene",
-        "get": "obtener", "getOrDefault": "obtener", "obtener": "obtener"
+        "get": "obtener", "getOrDefault": "obtener", "obtener": "obtener", "repeat": "repetir", "repetir": "repetir",
+        "isdigit": "es_entero", "isnumeric": "es_entero", "isdecimal": "es_entero"
     }
     si tiene(miembros, nombre):
         devolver miembros[nombre]
@@ -493,7 +494,7 @@ func nota_de_miembro_de(valor: texto, nombre: texto) -> texto:
     si f == "":
         devolver "en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`"
     resto = ""
-    si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar" o f == "tiene" o f == "obtener" o f == "posicion" o f == "insertar" o f == "empieza_con" o f == "termina_con":
+    si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar" o f == "tiene" o f == "obtener" o f == "posicion" o f == "insertar" o f == "empieza_con" o f == "termina_con" o f == "repetir":
         resto = ", ..."
     devolver "en Rau se escribe `{f}({valor}{resto})` en vez de `{valor}.{nombre}`"
 
@@ -505,6 +506,16 @@ func nota_de_miembro_de_tipo(valor: texto, nombre: texto, tipo: texto) -> texto:
         devolver "un diccionario se recorre con sus dos nombres: `para clave, valor en {valor}:`"
     si empieza_con(tipo, "diccionario[") y (nombre == "get" o nombre == "getOrDefault" o nombre == "obtener"):
         devolver "en Rau se escribe `obtener({valor}, clave, por_defecto)` en vez de `{valor}.{nombre}`; si la clave está seguro, `{valor}[clave]`"
+    si nombre == "substring" o nombre == "substr" o nombre == "slice" o nombre == "subcadena":
+        si empieza_con(tipo, "lista["):
+            devolver "un trozo de una lista: `sublista({valor}, desde, hasta)` (el elemento `hasta` no entra)"
+        devolver "un trozo de un texto: `subtexto({valor}, desde, hasta)` (la letra `hasta` no entra)"
+    si tipo == "texto" y (nombre == "charAt" o nombre == "at" o nombre == "letra"):
+        devolver "una letra de un texto se lee con corchetes: `{valor}[0]` es la primera"
+    si tipo == "texto" y (nombre == "format" o nombre == "formato"):
+        devolver "en Rau los valores van dentro del texto, entre llaves: `\"total: {{total}}\"`"
+    si tipo == "texto" y (nombre == "capitalize" o nombre == "title" o nombre == "capitalizar"):
+        devolver "no hay una función para eso, pero se hace con dos: `mayusculas({valor}[0]) + subtexto({valor}, 1, largo({valor}))`"
     devolver nota_de_miembro_de(valor, nombre)
 
 # Qué conversión hace falta cuando se esperaba un tipo básico y llega otro; vacío si no hay una directa.

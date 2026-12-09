@@ -13277,3 +13277,80 @@ error: solo las estructuras tienen métodos, y esto es diccionario[texto, entero
   |              ^ no tiene métodos
   = ayuda: un diccionario se recorre con sus dos nombres: `para clave, valor en d:`
 1 error encontrado
+=== caso 852
+t = "hola"
+imprimir(t.substring(0, 2))
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es texto
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(t.substring(0, 2))
+  |          ^ no tiene métodos
+  = ayuda: un trozo de un texto: `subtexto(t, desde, hasta)` (la letra `hasta` no entra)
+1 error encontrado
+=== caso 853
+t = "hola"
+imprimir(t.charAt(0))
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es texto
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(t.charAt(0))
+  |          ^ no tiene métodos
+  = ayuda: una letra de un texto se lee con corchetes: `t[0]` es la primera
+1 error encontrado
+=== caso 854
+t = "hola"
+imprimir(t.format(1))
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es texto
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(t.format(1))
+  |          ^ no tiene métodos
+  = ayuda: en Rau los valores van dentro del texto, entre llaves: `"total: {total}"`
+1 error encontrado
+=== caso 855
+t = "hola"
+imprimir(t.capitalize())
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es texto
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(t.capitalize())
+  |          ^ no tiene métodos
+  = ayuda: no hay una función para eso, pero se hace con dos: `mayusculas(t[0]) + subtexto(t, 1, largo(t))`
+1 error encontrado
+=== caso 856
+t = "hola"
+imprimir(t.isdigit())
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es texto
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(t.isdigit())
+  |          ^ no tiene métodos
+  = ayuda: en Rau se escribe `es_entero(t)` en vez de `t.isdigit`
+1 error encontrado
+=== caso 857
+l = [1, 2, 3]
+imprimir(l.slice(0, 2))
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es lista[entero]
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(l.slice(0, 2))
+  |          ^ no tiene métodos
+  = ayuda: un trozo de una lista: `sublista(l, desde, hasta)` (el elemento `hasta` no entra)
+1 error encontrado
+=== caso 858
+t = "ab"
+imprimir(t.repeat(3))
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es texto
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(t.repeat(3))
+  |          ^ no tiene métodos
+  = ayuda: en Rau se escribe `repetir(t, ...)` en vez de `t.repeat`
+1 error encontrado
