@@ -3007,6 +3007,21 @@ func avisar_de_variables_sin_usar(c: Comprobador, f: entero, amb: Ambito, n: ent
     # Con parámetros, la función empieza en el primero.
     si n > 0:
         desde = maximo(desde, ar.listas[ar.b[f] + 1] - 1)
+    # La última línea da un valor a un parámetro: nadie lo va a leer, y fuera de la función no cambia nada.
+    cuerpo_u = ar.d[f]
+    si ar.listas[cuerpo_u] > 0 y largo(c.errores) == 0 y no tiene(c.juego.cuerpos, f):
+        ultima = ar.listas[cuerpo_u + ar.listas[cuerpo_u]]
+        si ar.tipo[ultima] == Nodo.n_asignar:
+            cambiado = texto_de_nodo(ar, ar.a[ultima])
+            # (`lista += otra` sí cambia la lista de quien llama: se añade en el sitio. Y `x = x` ya tiene su aviso.)
+            suelto = verdadero
+            si tiene(amb.locales, cambiado):
+                t_cambiado = amb.tipos[amb.locales[cambiado]]
+                suelto = ar.d[ultima] < 0 o t_cambiado == T_ENTERO o t_cambiado == T_DECIMAL o t_cambiado == T_TEXTO
+            si ar.tipo[ar.c[ultima]] == Nodo.n_var y texto_de_nodo(ar, ar.c[ultima]) == cambiado:
+                suelto = falso
+            si suelto y tiene(amb.locales, cambiado) y amb.locales[cambiado] < n y cambiado != "este":
+                agregar(c.avisos, Diagnostico(verdadero, "este cambio de `{cambiado}` se pierde", ar.ini[ultima], ar.fin[ultima], "la función acaba aquí y nadie lo lee", "un parámetro es una copia: cambiarlo no cambia la variable de quien llama. Para dar el valor nuevo, devuélvelo (`devolver ...`) y guárdalo al llamar"))
     leidas: diccionario[texto, booleano] = {}
     # De cada nombre, la primera vez que se le da un valor (el nodo de su nombre).
     primera: diccionario[texto, entero] = {}

@@ -517,6 +517,7 @@ Además de los errores, `rau` y `rau comprobar` dan **avisos**: el programa comp
 | `x` se guarda en sí misma | La línea no cambia nada; en un método suele faltar `este.` | `x = x` |
 | este valor de `x` no se usa nunca | A una variable se le da un valor y la línea siguiente le da otro sin haberlo leído | `x = 0` y debajo `x = 5` |
 | esta posición está siempre fuera de `l` | `l[largo(l)]` es una posición más allá de la última (se cuenta desde 0) | `imprimir(l[largo(l)])`: el último es `l[-1]` |
+| este cambio de `n` se pierde | La función acaba dando un valor a un parámetro: es una copia, fuera no cambia nada | `func sube(n: entero):` con `n = n + 1` al final: hay que devolverlo |
 | las dos ramas hacen lo mismo | El `si` y su `sino` tienen la misma línea, así que la condición no cambia nada | `si x > 0: devolver 1` y `sino: devolver 1` |
 | esta condición no se cumple nunca / se cumple siempre | Lo mismo comparado con dos valores distintos: con `==` y `y` no puede ser, con `!=` y `o` es siempre cierto | `si x == 1 y x == 2:` · `mientras t != "si" o t != "no":` |
 | esta condición no se cumple nunca / se cumple siempre | Dos límites que no dejan ningún número en medio (con `y`) o que entre los dos los cubren todos (con `o`) | `si nota < 0 y nota > 10:` · `si x < 5 o x > 2:` |

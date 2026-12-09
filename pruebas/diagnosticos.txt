@@ -2941,6 +2941,12 @@ aviso: este código no se ejecuta nunca
 22 |     n += 8
    |     ^^^^^^ va después de `devolver`
    = ayuda: lo que sigue a `devolver` en el mismo bloque no se alcanza: bórralo o ponlo antes
+aviso: este cambio de `n` se pierde
+  --> target/pruebas_casos/caso.rau:22:5
+   |
+22 |     n += 8
+   |     ^^^^^^ la función acaba aquí y nadie lo lee
+   = ayuda: un parámetro es una copia: cambiarlo no cambia la variable de quien llama. Para dar el valor nuevo, devuélvelo (`devolver ...`) y guárdalo al llamar
 === caso 255
 func cuadrado(x: entero) -> entero:
     devolver x * x
@@ -13998,3 +14004,29 @@ error: la variable `total` no está definida
   |          ^^^^^ nombre desconocido
   = ayuda: `total` es una variable de la función `calcular`: solo existe dentro de ella. Para usar su valor fuera, haz que la función lo devuelva (`devolver total`) y guárdalo: `total = calcular(...)`
 1 error encontrado
+=== caso 915
+func sube(n: entero):
+    n = n + 1
+x = 1
+sube(x)
+imprimir(x)
+=== diagnostico
+aviso: este cambio de `n` se pierde
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     n = n + 1
+  |     ^^^^^^^^^ la función acaba aquí y nadie lo lee
+  = ayuda: un parámetro es una copia: cambiarlo no cambia la variable de quien llama. Para dar el valor nuevo, devuélvelo (`devolver ...`) y guárdalo al llamar
+=== caso 916
+func vaciar(l: lista[entero]):
+    l = []
+x = [1]
+vaciar(x)
+imprimir(x)
+=== diagnostico
+aviso: este cambio de `l` se pierde
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     l = []
+  |     ^^^^^^ la función acaba aquí y nadie lo lee
+  = ayuda: un parámetro es una copia: cambiarlo no cambia la variable de quien llama. Para dar el valor nuevo, devuélvelo (`devolver ...`) y guárdalo al llamar
