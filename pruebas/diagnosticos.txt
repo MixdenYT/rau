@@ -13354,3 +13354,29 @@ error: solo las estructuras tienen métodos, y esto es texto
   |          ^ no tiene métodos
   = ayuda: en Rau se escribe `repetir(t, ...)` en vez de `t.repeat`
 1 error encontrado
+=== caso 859
+func sumar(a: entero, b: entero) -> entero:
+    a + b
+imprimir(sumar(1, 2))
+=== diagnostico
+error: la función `sumar` puede terminar sin devolver un valor
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | func sumar(a: entero, b: entero) -> entero:
+  |      ^^^^^ debe devolver entero en todos los caminos
+  = ayuda: la última línea calcula un valor pero no lo devuelve: ponle `devolver` delante
+1 error encontrado
+=== caso 860
+func f(a: entero) -> texto:
+    si a > 0:
+        "pos"
+    "neg"
+imprimir(f(1))
+=== diagnostico
+error: la función `f` puede terminar sin devolver un valor
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | func f(a: entero) -> texto:
+  |      ^ debe devolver texto en todos los caminos
+  = ayuda: la última línea calcula un valor pero no lo devuelve: ponle `devolver` delante
+1 error encontrado

@@ -2932,7 +2932,21 @@ func c_funcion(c: Comprobador, i: entero, f: entero):
             si c.errores[k].mensaje == "esta función no declara un valor de retorno":
                 c.firmas[nombre] = Firma(i, tipos_params, T_ERROR, c.firmas[nombre].nombres)
     si retorno != T_NADA y retorno != T_ERROR y no siempre_devuelve(c, ar.d[f]):
-        informar_en(c, "la función `{nombre}` puede terminar sin devolver un valor", ar.a[f], "debe devolver {nombre_tipo(c, retorno)} en todos los caminos", "añade un `devolver ...` al final de la función")
+        nota_devolver = "añade un `devolver ...` al final de la función"
+        # La última línea es un valor suelto (`a + b`): quien lo escribe quería devolverlo. Sobra además el aviso de
+        # que ese valor no se usa, que diría otra cosa.
+        lista_cuerpo = ar.d[f]
+        si ar.listas[lista_cuerpo] > 0:
+            ultima = ar.listas[lista_cuerpo + ar.listas[lista_cuerpo]]
+            si ar.tipo[ultima] == Nodo.n_expr y ar.tipo[ar.a[ultima]] != Nodo.n_llamada:
+                valor_suelto = ar.a[ultima]
+                nota_devolver = "la última línea calcula un valor pero no lo devuelve: ponle `devolver` delante"
+                quedan: lista[Diagnostico] = []
+                para aviso en c.avisos:
+                    si no (aviso.ini == ar.ini[valor_suelto] y aviso.mensaje == "este valor se calcula y no se usa"):
+                        agregar(quedan, aviso)
+                c.avisos = quedan
+        informar_en(c, "la función `{nombre}` puede terminar sin devolver un valor", ar.a[f], "debe devolver {nombre_tipo(c, retorno)} en todos los caminos", nota_devolver)
     agregar(c.h.funciones, FuncionH(nombre, ar.ini[ar.a[f]], ar.fin[ar.a[f]], n, amb.tipos, retorno, cuerpo))
     c.juego.actual = ""
 
