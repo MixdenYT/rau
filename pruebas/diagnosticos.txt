@@ -12396,3 +12396,43 @@ error: `devolver` no sirve como nombre de variable
 1 | devolver = 1
   | ^^^^^^^^ es una palabra reservada
   = ayuda: `devolver` es una palabra de Rau; elige otro nombre (por ejemplo `devolver_1` o uno más descriptivo)
+=== caso 768
+func f(a: entero) entero:
+    devolver a
+=== diagnostico
+error: falta `->` antes del tipo que devuelve la función
+  --> target/pruebas_casos/caso.rau:1:19
+  |
+1 | func f(a: entero) entero:
+  |                   ^^^^^^ aquí va `->`
+  = ayuda: se escribe `func nombre(...) -> entero:`
+=== caso 769
+func f(a: entero) => entero:
+    devolver a
+=== diagnostico
+error: la flecha del tipo de retorno es `->`
+  --> target/pruebas_casos/caso.rau:1:19
+  |
+1 | func f(a: entero) => entero:
+  |                   ^ aquí va `->`, no `=>`
+  = ayuda: se escribe `func nombre(...) -> tipo:`
+=== caso 770
+func f(entero a):
+    pasar
+=== diagnostico
+error: al parámetro `entero` le falta el tipo
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | func f(entero a):
+  |        ^^^^^^ añade su tipo
+  = ayuda: en Rau el nombre va primero y el tipo detrás, con `:` en medio: `a: entero`
+=== caso 771
+func f(a entero):
+    pasar
+=== diagnostico
+error: al parámetro `a` le falta el tipo
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | func f(a entero):
+  |        ^ añade su tipo
+  = ayuda: entre el nombre y el tipo va `:`: `a: entero`

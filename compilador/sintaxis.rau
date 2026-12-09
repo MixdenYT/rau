@@ -679,7 +679,15 @@ func p_funcion(p: Analizador, dueno: texto, de_clase: booleano) -> entero:
             romper
         si no es(p, Tok.t_dos_puntos):
             n = nombre_de(p, k)
-            error(p, "al parámetro `{n}` le falta el tipo", ini_de(p, k), fin_de(p, k), "añade su tipo", "por ejemplo: `{n}: entero`. Los tipos de los parámetros hacen que Rau sea rápido")
+            nota_param = "por ejemplo: `{n}: entero`. Los tipos de los parámetros hacen que Rau sea rápido"
+            si es(p, Tok.t_ident):
+                otro = nombre_de(p, p.pos)
+                # `func f(entero a)`: el tipo delante, como en otros lenguajes.
+                si contiene(["entero", "decimal", "texto", "booleano"], n):
+                    nota_param = "en Rau el nombre va primero y el tipo detrás, con `:` en medio: `{otro}: {n}`"
+                sino:
+                    nota_param = "entre el nombre y el tipo va `:`: `{n}: {otro}`"
+            error(p, "al parámetro `{n}` le falta el tipo", ini_de(p, k), fin_de(p, k), "añade su tipo", nota_param)
             devolver 0
         avanzar(p)
         agregar(params, nodo_param(p, k, p_tipo(p)))
@@ -693,6 +701,13 @@ func p_funcion(p: Analizador, dueno: texto, de_clase: booleano) -> entero:
     si es(p, Tok.t_flecha):
         avanzar(p)
         retorno = p_tipo(p)
+    sino si es(p, Tok.t_ident) y ver_en(p, 1) == Tok.t_dos_puntos:
+        # `func f() entero:`: el tipo de retorno sin su flecha.
+        error_aqui(p, "falta `->` antes del tipo que devuelve la función", "aquí va `->`", "se escribe `func nombre(...) -> {nombre_de(p, p.pos)}:`")
+        devolver 0
+    sino si es(p, Tok.t_igual) y ver_en(p, 1) == Tok.t_mayor:
+        error_aqui(p, "la flecha del tipo de retorno es `->`", "aquí va `->`, no `=>`", "se escribe `func nombre(...) -> tipo:`")
+        devolver 0
     cuerpo = p_bloque(p)
     nombre = nombre_de(p, i)
     si dueno != "":
