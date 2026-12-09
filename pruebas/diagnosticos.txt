@@ -10105,7 +10105,7 @@ error: la condición debe ser booleano
   |
 2 | mientras nombres:
   |          ^^^^^^^ esto es lista[texto]
-  = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `largo(lista) > 0`
+  = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `largo(nombres) > 0`
 1 error encontrado
 === caso 579
 estructura P:
@@ -13908,4 +13908,28 @@ error: no se puede aplicar `no` a un valor entero
 2 | si no n:
   |    ^^^^ operación no válida
   = ayuda: `no` solo niega un booleano; para saber si el número es cero: `n == 0`
+1 error encontrado
+=== caso 908
+d = {"a": 1}
+si no d:
+    imprimir("vacio")
+=== diagnostico
+error: no se puede aplicar `no` a un valor diccionario[texto, entero]
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si no d:
+  |    ^^^^ operación no válida
+  = ayuda: `no` solo niega un booleano; para saber si el diccionario está vacío: `largo(d) == 0`
+1 error encontrado
+=== caso 909
+d = {"a": 1}
+si d:
+    imprimir("hay")
+=== diagnostico
+error: la condición debe ser booleano
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si d:
+  |    ^ esto es diccionario[texto, entero]
+  = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `largo(d) > 0`
 1 error encontrado

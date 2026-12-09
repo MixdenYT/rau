@@ -379,6 +379,15 @@ func c_condicion(c: Comprobador, e: entero, amb: Ambito) -> entero:
             ejemplo = "`nombre != \"\"`"
         sino si es_lista(c.tipos, c.t) o c.tipos.clave[c.t] >= 0:
             ejemplo = "`largo(lista) > 0`"
+        # Con una variable, el ejemplo se escribe ya con su nombre: se puede copiar tal cual.
+        si c.ar.tipo[e] == Nodo.n_var:
+            puesta = texto_de_nodo(c.ar, e)
+            si c.t == T_TEXTO:
+                ejemplo = "`{puesta} != \"\"`"
+            sino si es_lista(c.tipos, c.t) o c.tipos.clave[c.t] >= 0:
+                ejemplo = "`largo({puesta}) > 0`"
+            sino si c.t == T_ENTERO o c.t == T_DECIMAL:
+                ejemplo = "`{puesta} != 0`"
         informar_en(c, "la condición debe ser booleano", e, "esto es {nombre_tipo(c, c.t)}", "Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo {ejemplo}")
     devolver h
 
@@ -1835,6 +1844,8 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
                         nota_un = "`no` solo niega un booleano; para saber si el número es cero: `{negada} == 0`"
                     sino si es_lista(c.tipos, t):
                         nota_un = "`no` solo niega un booleano; para saber si la lista está vacía: `largo({negada}) == 0`"
+                    sino si c.tipos.clave[t] >= 0:
+                        nota_un = "`no` solo niega un booleano; para saber si el diccionario está vacío: `largo({negada}) == 0`"
             informar_en(c, "no se puede aplicar `{simbolo}` a un valor {nombre_tipo(c, t)}", e, "operación no válida", nota_un)
             devolver c_error(c)
         caso Nodo.n_binaria:
