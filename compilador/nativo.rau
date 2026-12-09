@@ -751,6 +751,8 @@ estructura Traduccion:
     corta: lista[booleano]
     # Las que guardan la dirección entera de los datos de una lista (ver `variables_absolutas`).
     absoluta: lista[booleano]
+    # ¿Puede haber alguna temporal en `alias_de`? (Casi nunca: así no se recorre entera en cada llamada.)
+    hay_alias: booleano
 
 # Dónde estaba cada cosa en un momento de la traducción.
 estructura Copia:
@@ -784,6 +786,7 @@ func volver_al_estado(t: Traduccion, k: Copia):
     t.local_xmm = k.local_xmm
     t.xmm_local = k.xmm_local
     t.alias_de = k.alias_de
+    t.hay_alias = verdadero
     t.cc_reg = -1
 
 func x_op(c: lista[entero], op: entero):
@@ -2122,6 +2125,7 @@ func leer_decimal_a(t: Traduccion, l: Lector, d: entero):
     l.pos += 2
     olvidar_local(t, temporal)
     t.alias_de[temporal] = x
+    t.hay_alias = verdadero
 
 # La x de `leer_decimal_a` si lo que hay en `pos` (detrás de leer un decimal) es de esa forma; si no, -1.
 func destino_de_lectura(t: Traduccion, pos: entero) -> entero:
@@ -2274,6 +2278,7 @@ func cargar_para_sumar(t: Traduccion, l: Lector, d: entero) -> booleano:
     l.pos += 2
     olvidar_local(t, temporal)
     t.alias_de[temporal] = x
+    t.hay_alias = verdadero
     devolver verdadero
 
 # La x de `cargar_para_sumar` si lo que hay desde `pos` (detrás de `local.set T`) es de esa forma; si no, -1. Entre
@@ -2564,10 +2569,17 @@ func sin_limite_aqui(t: Traduccion, a: entero, fin: entero) -> booleano:
 # serlo y pasan a su propio sitio. La llamada cambia esos registros, y la temporal puede leerse después aunque la
 # variable ya no.
 func soltar_alias_de_r10_r11(t: Traduccion):
+    si no t.hay_alias:
+        devolver
+    alguno = falso
     para i en rango(largo(t.alias_de)):
         f = t.alias_de[i]
+        si f >= 0:
+            alguno = verdadero
         si f >= 0 y es_fija(t, f) y (t.local_reg[f] == 10 o t.local_reg[f] == 11):
             romper_alias(t, f)
+    si no alguno:
+        t.hay_alias = falso
 
 # ¿Es la entrada `k` una lectura pendiente de una variable que vive en r10 o r11? Esos registros fijos no se guardan
 # (ver `repartir_fijos`) y la llamada los cambia: aunque la variable ya no se lea después, la lectura pendiente sí.
@@ -3822,6 +3834,7 @@ func asignar_local(t: Traduccion, indice: entero, quitar: booleano):
         # La temporal es, de momento, esa variable.
         olvidar_local(t, indice)
         t.alias_de[indice] = t.v_dato[arriba]
+        t.hay_alias = verdadero
         soltar(t)
     sino si t.fija_xmm[indice]:
         cargar_xmm(t, t.local_xmm[indice], arriba)
@@ -5685,6 +5698,8 @@ func sin_alias(t: Traduccion, i: entero) -> entero:
 # propia copia (en un registro, con el valor solo ahí).
 func romper_alias(t: Traduccion, fija: entero):
     olvidar_envuelta(t, fija)
+    si no t.hay_alias:
+        devolver
     para i en rango(largo(t.alias_de)):
         si t.alias_de[i] >= 0 y mismo_fijo(t, t.alias_de[i], fija):
             t.alias_de[i] = -1
@@ -9445,7 +9460,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     envueltas: lista[booleano] = []
     # Los registros para lo demás: los que no pueden ser fijos (una función no tiene por qué devolverlos como
     # estaban); rax, rcx y rdx, los últimos.
-    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1, m.numero * MODULO + largo(m.imp_tipo) + i, -1, -1, falso, variables_cortas(m, l.pos, fin, np + nl, np), absoluta)
+    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1, m.numero * MODULO + largo(m.imp_tipo) + i, -1, -1, falso, variables_cortas(m, l.pos, fin, np + nl, np), absoluta, falso)
     para k en rango(16):
         agregar(t.reg_de, LIBRE)
     para k en rango(np + nl):
