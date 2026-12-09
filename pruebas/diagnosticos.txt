@@ -11493,3 +11493,15 @@ aviso: cambiar `x` no cambia `xs`
 11 |     x = 2
    |     ^ este valor se pierde en la vuelta siguiente
    = ayuda: `x` es una copia de cada elemento; para cambiar el de la lista se usa su posición: `para i en rango(largo(xs)):` y dentro `xs[i] = ...`
+=== caso 699
+i = 0
+mientras i < 3:
+    imprimir(i)
+i += 1
+=== diagnostico
+aviso: este bucle no termina nunca
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | mientras i < 3:
+  |          ^^^^^ dentro del bucle esto no cambia
+  = ayuda: la línea que cambia `i` está justo debajo, pero fuera del bucle: dale la misma sangría que al resto del bloque para que se repita en cada vuelta

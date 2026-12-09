@@ -2575,7 +2575,15 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                         quieto = falso
                 si quieto:
                     primera = de_la_condicion[0]
-                    agregar(c.avisos, Diagnostico(verdadero, "este bucle no termina nunca", ar.ini[ar.a[s]], ar.fin[ar.a[s]], "dentro del bucle esto no cambia", "nada cambia `{primera}` dentro del bucle, así que la condición vale siempre lo mismo: si entra, no sale. Cambia `{primera}` dentro o sal con `romper`"))
+                    nota_quieto = "nada cambia `{primera}` dentro del bucle, así que la condición vale siempre lo mismo: si entra, no sale. Cambia `{primera}` dentro o sal con `romper`"
+                    # La línea que la cambia está justo debajo, pero con menos sangría: se quedó fuera del bucle.
+                    k = s + 1
+                    mientras k < largo(ar.tipo) y k <= s + 6 y (ar.tipo[k] == Nodo.n_nombre o ar.tipo[k] == Nodo.n_var o ar.tipo[k] == Nodo.n_entero o ar.tipo[k] == Nodo.n_binaria):
+                        k += 1
+                    si k < largo(ar.tipo) y k <= s + 6 y ar.tipo[k] == Nodo.n_asignar y contiene(de_la_condicion, texto_de_nodo(ar, ar.a[k])):
+                        fuera = texto_de_nodo(ar, ar.a[k])
+                        nota_quieto = "la línea que cambia `{fuera}` está justo debajo, pero fuera del bucle: dale la misma sangría que al resto del bloque para que se repita en cada vuelta"
+                    agregar(c.avisos, Diagnostico(verdadero, "este bucle no termina nunca", ar.ini[ar.a[s]], ar.fin[ar.a[s]], "dentro del bucle esto no cambia", nota_quieto))
             devolver hn(c.h, H.h_mientras, condicion, cuerpo, 0, 0)
         caso Nodo.n_para:
             devolver c_para(c, s, amb)
