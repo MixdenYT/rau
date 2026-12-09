@@ -363,6 +363,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         si contiene(mensaje, "un salto de línea"):
             devolver "falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`"
     si empieza(mensaje, "se esperaba el final de la línea"):
+        si trozo == ":" y ini + 1 < largo(cs) y cs[ini + 1] == 58:
+            devolver "en Rau se usa un punto, no `::`: `Color.Rojo`, `modulo.funcion()`"
         si trozo == "," y ini >= 1 y ini + 1 < largo(cs) y cs[ini - 1] >= 48 y cs[ini - 1] <= 57 y cs[ini + 1] >= 48 y cs[ini + 1] <= 57:
             devolver "los decimales se escriben con punto, no con coma: `1.5`"
         si trozo == ",":

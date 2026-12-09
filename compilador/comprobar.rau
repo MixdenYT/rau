@@ -1161,6 +1161,9 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
             nota = "`{nombre}` es una variable de tipo {nombre_tipo(c, amb.tipos[amb.locales[nombre]])}, no una función: no se puede llamar con `(...)`"
         sino si tiene(c.globales, nombre):
             nota = "`{nombre}` es una variable de tipo {nombre_tipo(c, c.tipos_globales[c.globales[nombre]])}, no una función: no se puede llamar con `(...)`"
+        i_enum = enum_de(c, nombre)
+        si i_enum >= 0 y largo(c.enums[i_enum].variantes) > 0:
+            nota = "`{nombre}` es una enumeración: no se llama con `(...)`; una variante se escribe `{nombre}.{c.enums[i_enum].variantes[0]}`"
         si nombre == "lista":
             nota = "una lista vacía se crea con `[]`, diciendo su tipo: `numeros: lista[entero] = []`"
         si nombre == "diccionario":

@@ -12806,3 +12806,27 @@ error: se esperaba el final de la línea, pero se encontró `,`
 1 | a = 1, b = 2
   |      ^ aquí se esperaba el final de la línea
   = ayuda: cada línea guarda o devuelve un solo valor: `a = 1` y, debajo, `b = 2` (para varios valores juntos, una lista o una estructura)
+=== caso 808
+enumeracion Color:
+    Rojo
+c = Color::Rojo
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `:`
+  --> target/pruebas_casos/caso.rau:3:10
+  |
+3 | c = Color::Rojo
+  |          ^ aquí se esperaba el final de la línea
+  = ayuda: en Rau se usa un punto, no `::`: `Color.Rojo`, `modulo.funcion()`
+=== caso 809
+enumeracion Color:
+    Rojo
+    Verde
+c = Color(0)
+=== diagnostico
+error: la función `Color` no existe
+  --> target/pruebas_casos/caso.rau:4:5
+  |
+4 | c = Color(0)
+  |     ^^^^^ nombre desconocido
+  = ayuda: `Color` es una enumeración: no se llama con `(...)`; una variante se escribe `Color.Rojo`
+1 error encontrado
