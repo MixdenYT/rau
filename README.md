@@ -247,7 +247,7 @@ imprimir(primero, cola, suma([1, 2, 3]), maximo([4, 9, 2]))
 
 También hay listas, diccionarios, estructuras con métodos, enumeraciones con datos y `segun`, módulos, constantes, globales, archivos, fechas, TCP y HTTP. Hasta una web: [`ejemplos/servidor/`](ejemplos/servidor/) es un servidor HTTP escrito en Rau.
 
-Si ya programas en otro lenguaje, [`docs/DESDE_OTROS.md`](docs/DESDE_OTROS.md) tiene las equivalencias en tablas. La referencia completa está en [`docs/GUIA.md`](docs/GUIA.md), la especificación (borrador) en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) y hay más programas en [`ejemplos/`](ejemplos/).
+Para ir paso a paso desde cero, [`docs/EMPEZAR.md`](docs/EMPEZAR.md); cómo leer los errores, en [`docs/ERRORES.md`](docs/ERRORES.md); las dudas habituales, en [`docs/FAQ.md`](docs/FAQ.md). Si ya programas en otro lenguaje, [`docs/DESDE_OTROS.md`](docs/DESDE_OTROS.md) tiene las equivalencias en tablas. La referencia completa está en [`docs/GUIA.md`](docs/GUIA.md), la especificación (borrador) en [`docs/ESPECIFICACION.md`](docs/ESPECIFICACION.md) y hay más programas en [`ejemplos/`](ejemplos/).
 
 ## Rau para juegos
 

@@ -5,11 +5,14 @@
 const REPO = "https://github.com/MixdenYT/rau"
 const CRUDO = "https://raw.githubusercontent.com/MixdenYT/rau/main"
 
-# Cada documento de `docs/`, el nombre de su página y cómo se presenta en el índice.
-const ARCHIVOS = "GUIA.md DESDE_OTROS.md ESPECIFICACION.md JUEGOS.md WASM.md NATIVO.md INVESTIGACION.md"
-const PAGINAS = "Guia Desde-otros-lenguajes Especificacion Juegos WebAssembly Nativo Investigacion"
-const TITULOS = "Guía del lenguaje|Si vienes de otro lenguaje|Especificación|Rau para juegos|Rau en WebAssembly|Bibliotecas del sistema|Investigación"
-const RESUMENES = "Una introducción paso a paso: variables, funciones, estructuras, la biblioteca, los avisos y las herramientas.|Tablas de equivalencias con Python, JavaScript, Java y C.|Lo que hace el lenguaje, con precisión: sintaxis, tipos, integradas y qué partes son estables.|Clases de script, señales y la conexión con Falcon Engine.|Cómo compilar a WebAssembly y ejecutar en el navegador o en Node.|Llamar a las DLL de Windows desde un ejecutable de Rau.|La investigación que guió el diseño (nota histórica)."
+# Cada documento de `docs/`, el nombre de su página, el grupo del índice en el que sale y cómo se presenta.
+const ARCHIVOS = "EMPEZAR.md ERRORES.md DESDE_OTROS.md FAQ.md GUIA.md ESPECIFICACION.md WASM.md NATIVO.md JUEGOS.md INVESTIGACION.md"
+const PAGINAS = "Empezar Errores Desde-otros-lenguajes Preguntas-frecuentes Guia Especificacion WebAssembly Nativo Juegos Investigacion"
+const GRUPOS = "Para empezar|Para empezar|Para empezar|Para empezar|Referencia|Referencia|Dónde se ejecuta|Dónde se ejecuta|Dónde se ejecuta|El proyecto"
+const TITULOS = "Empezar con Rau|Entender los errores|Si vienes de otro lenguaje|Preguntas frecuentes|Guía del lenguaje|Especificación|Rau en WebAssembly|Bibliotecas del sistema|Rau para juegos|Investigación"
+const RESUMENES = "Instalar, el primer programa, probarlo y compilarlo.|Cómo se lee un error de Rau y los más frecuentes al empezar.|Tablas de equivalencias con Python, JavaScript, Java y C.|Qué es Rau, dónde funciona, qué tiene y qué no.|Todo el lenguaje, por orden: variables, funciones, estructuras, la biblioteca, los avisos y las herramientas.|Lo que hace el lenguaje, con precisión: sintaxis, tipos, integradas y qué partes son estables.|Cómo compilar a WebAssembly y ejecutar en el navegador o en Node.|Llamar a las DLL de Windows desde un ejecutable de Rau.|Clases de script, señales y la conexión con Falcon Engine.|La investigación que guió el diseño (nota histórica)."
+# La página de ejemplos no sale de `docs/`: se hace con el primer comentario de cada archivo de `ejemplos/`.
+const PAGINA_EJEMPLOS = "Ejemplos"
 
 func con_enlaces_de_wiki(texto_md: texto) -> texto:
     r = texto_md
@@ -17,6 +20,7 @@ func con_enlaces_de_wiki(texto_md: texto) -> texto:
     paginas = dividir(PAGINAS, " ")
     para i en rango(largo(archivos)):
         r = reemplazar(r, "]({archivos[i]}", "]({paginas[i]}")
+    r = reemplazar(r, "](../ejemplos/)", "]({PAGINA_EJEMPLOS})")
     r = reemplazar(r, "](img/", "]({CRUDO}/docs/img/")
     r = reemplazar(r, "](../", "]({REPO}/blob/main/")
     devolver r
@@ -27,18 +31,51 @@ si largo(args) > 0:
     destino = args[0]
 crear_carpeta(destino)
 
+# La descripción de un ejemplo: las líneas de comentario con las que empieza, juntas.
+func descripcion_de(ruta: texto) -> texto:
+    partes: lista[texto] = []
+    para linea en dividir(leer_archivo(ruta), "\n"):
+        si no empieza_con(linea, "#"):
+            romper
+        agregar(partes, recortar(subtexto(linea, 1, largo(linea))))
+    devolver unir(partes, " ")
+
+# La página con todos los ejemplos del repositorio.
+func pagina_de_ejemplos() -> texto:
+    r = "# Ejemplos\n\nUn archivo corto por tema, en la carpeta [`ejemplos/`]({REPO}/tree/main/ejemplos) del repositorio. Cada uno se ejecuta tal cual: `rau ejemplos/hola.rau`.\n\n| Ejemplo | De qué trata |\n|---|---|\n"
+    para nombre en listar_carpeta("ejemplos"):
+        si termina_con(nombre, ".rau"):
+            descripcion = descripcion_de("ejemplos/{nombre}")
+            si descripcion == "":
+                descripcion = "(sin descripción)"
+            r += "| [`{nombre}`]({REPO}/blob/main/ejemplos/{nombre}) | {reemplazar(descripcion, "|", "\\|")} |\n"
+    r += "\nAdemás hay tres carpetas: [`modulos/`]({REPO}/tree/main/ejemplos/modulos) (los archivos que carga `importar.rau`), [`nativo/`]({REPO}/tree/main/ejemplos/nativo) (búferes para llamar a DLL de Windows) y [`servidor/`]({REPO}/tree/main/ejemplos/servidor) (un servidor web escrito en Rau).\n"
+    devolver r
+
 archivos = dividir(ARCHIVOS, " ")
 paginas = dividir(PAGINAS, " ")
+grupos = dividir(GRUPOS, "|")
 titulos = dividir(TITULOS, "|")
 resumenes = dividir(RESUMENES, "|")
 
-inicio = "# Rau\n\nUn lenguaje de programación en español, con sintaxis tipo Python y tipos estáticos, escrito en Rau y compilado por sí mismo.\n\n```\nfunc saludar(nombre: texto):\n    imprimir(\"hola, {{nombre}}\")\n\nsaludar(\"mundo\")\n```\n\n## Documentación\n\n"
-lateral = "**[Inicio](Home)**\n\n"
+inicio = "# Rau\n\nUn lenguaje de programación en español, con sintaxis tipo Python y tipos estáticos, escrito en Rau y compilado por sí mismo.\n\n```python\nfunc saludar(nombre: texto):\n    imprimir(\"hola, {{nombre}}\")\n\nsaludar(\"mundo\")\n```\n\n```bash\ncurl -fsSL {CRUDO}/instalar.sh | sh\nrau hola.rau\n```\n\nSi es tu primera vez, empieza por **[Empezar con Rau](Empezar)**.\n"
+lateral = "**[Inicio](Home)**\n"
+grupo = ""
 para i en rango(largo(archivos)):
     escribir_archivo("{destino}/{paginas[i]}.md", con_enlaces_de_wiki(leer_archivo("docs/{archivos[i]}")))
+    si grupos[i] != grupo:
+        # Los ejemplos cierran el grupo de la referencia.
+        si grupo == "Referencia":
+            inicio += "- **[Ejemplos]({PAGINA_EJEMPLOS})**: Un archivo corto por tema, listo para ejecutar.\n"
+            lateral += "- [Ejemplos]({PAGINA_EJEMPLOS})\n"
+        grupo = grupos[i]
+        inicio += "\n## {grupo}\n\n"
+        lateral += "\n**{grupo}**\n\n"
     inicio += "- **[{titulos[i]}]({paginas[i]})**: {resumenes[i]}\n"
     lateral += "- [{titulos[i]}]({paginas[i]})\n"
-inicio += "\n## Empezar\n\n```bash\ncurl -fsSL {CRUDO}/instalar.sh | sh\nrau ayuda\n```\n\nEl código, los ejemplos y las pruebas están en [el repositorio]({REPO}); el plan, en el [ROADMAP]({REPO}/blob/main/ROADMAP.md).\n"
+inicio += "\n## El repositorio\n\nEl código, los ejemplos y las pruebas están en [GitHub]({REPO}); las versiones, en [publicaciones]({REPO}/releases); el plan, en el [ROADMAP]({REPO}/blob/main/ROADMAP.md).\n"
+escribir_archivo("{destino}/{PAGINA_EJEMPLOS}.md", pagina_de_ejemplos())
 escribir_archivo("{destino}/Home.md", inicio)
 escribir_archivo("{destino}/_Sidebar.md", lateral)
-imprimir("✔ {largo(archivos) + 2} páginas en {destino}")
+escribir_archivo("{destino}/_Footer.md", "Estas páginas salen de la carpeta [`docs/`]({REPO}/tree/main/docs) del repositorio: los cambios se proponen allí. Rau es software libre (MIT).\n")
+imprimir("✔ {largo(archivos) + 4} páginas en {destino}")

@@ -1,3 +1,4 @@
+# FizzBuzz: del 1 al 15, «Fizz» en los múltiplos de 3, «Buzz» en los de 5 y «FizzBuzz» en los de ambos.
 para n en rango(1, 16):
     si n % 15 == 0:
         imprimir("FizzBuzz")
