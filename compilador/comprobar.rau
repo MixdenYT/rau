@@ -1826,6 +1826,15 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
             nota_un = "`-` solo cambia el signo de un número"
             si ar.a[e] == UN_NO:
                 nota_un = "`no` solo niega un booleano: `no listo` o `no (a > b)`"
+                # `si no texto:` / `si no lista:` / `si no n:` (de otros lenguajes): lo que se quería comprobar.
+                si ar.tipo[ar.b[e]] == Nodo.n_var:
+                    negada = texto_de_nodo(ar, ar.b[e])
+                    si t == T_TEXTO:
+                        nota_un = "`no` solo niega un booleano; para saber si el texto está vacío: `{negada} == \"\"`"
+                    sino si t == T_ENTERO o t == T_DECIMAL:
+                        nota_un = "`no` solo niega un booleano; para saber si el número es cero: `{negada} == 0`"
+                    sino si es_lista(c.tipos, t):
+                        nota_un = "`no` solo niega un booleano; para saber si la lista está vacía: `largo({negada}) == 0`"
             informar_en(c, "no se puede aplicar `{simbolo}` a un valor {nombre_tipo(c, t)}", e, "operación no válida", nota_un)
             devolver c_error(c)
         caso Nodo.n_binaria:

@@ -13873,3 +13873,39 @@ aviso: esta condición no se cumple nunca
 2 | si nota < 0 y nota > 10:
   |    ^^^^^^^^^^^^^^^^^^^^ ningún número cumple las dos
   = ayuda: no hay ningún número entre esos dos límites: revisa los números, o si querías `o` en lugar de `y`
+=== caso 905
+t = ""
+si no t:
+    imprimir("vacio")
+=== diagnostico
+error: no se puede aplicar `no` a un valor texto
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si no t:
+  |    ^^^^ operación no válida
+  = ayuda: `no` solo niega un booleano; para saber si el texto está vacío: `t == ""`
+1 error encontrado
+=== caso 906
+l = [1, 2]
+si no l:
+    imprimir("vacia")
+=== diagnostico
+error: no se puede aplicar `no` a un valor lista[entero]
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si no l:
+  |    ^^^^ operación no válida
+  = ayuda: `no` solo niega un booleano; para saber si la lista está vacía: `largo(l) == 0`
+1 error encontrado
+=== caso 907
+n = 0
+si no n:
+    imprimir("cero")
+=== diagnostico
+error: no se puede aplicar `no` a un valor entero
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si no n:
+  |    ^^^^ operación no válida
+  = ayuda: `no` solo niega un booleano; para saber si el número es cero: `n == 0`
+1 error encontrado
