@@ -631,10 +631,19 @@ func p_estructura(p: Analizador) -> entero:
             k = ident_miembro(p, "el nombre de un campo")
             si no es(p, Tok.t_dos_puntos):
                 n = nombre_de(p, k)
-                error(p, "al campo `{n}` le falta el tipo", ini_de(p, k), fin_de(p, k), "añade su tipo", "por ejemplo: `{n}: entero`")
+                nota_campo = "por ejemplo: `{n}: entero`"
+                si es(p, Tok.t_igual):
+                    nota_campo = "un campo se declara con su tipo, `{n}: entero`, sin valor: el valor se da al crear el objeto, `{nombre}(...)`"
+                sino si es(p, Tok.t_coma):
+                    nota_campo = "cada campo va en su línea y con su tipo: `{n}: entero`"
+                error(p, "al campo `{n}` le falta el tipo", ini_de(p, k), fin_de(p, k), "añade su tipo", nota_campo)
                 devolver 0
             avanzar(p)
             tipo = p_tipo(p)
+            si es(p, Tok.t_igual):
+                error_aqui(p, "los campos de una estructura no llevan valor inicial", "sobra desde aquí", "quita el `= ...`: el valor de cada campo se da al crear el objeto, `{nombre}(...)`")
+            sino si es(p, Tok.t_coma):
+                error_aqui(p, "los campos van uno por línea, sin comas", "sobra esta coma", "escribe cada campo en su línea, con la misma sangría")
             fin_linea(p)
             agregar(campos, nodo_param(p, k, tipo))
         sino:

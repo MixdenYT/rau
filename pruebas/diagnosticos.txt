@@ -12063,3 +12063,44 @@ error: una variante no lleva valor
 2 |     Rojo = 1
   |          ^ sobra desde aquí
   = ayuda: una variante es solo un nombre: escribe `Rojo` y nada más; Rau no les pone números
+=== caso 739
+estructura P:
+    x = 0
+=== diagnostico
+error: al campo `x` le falta el tipo
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     x = 0
+  |     ^ añade su tipo
+  = ayuda: un campo se declara con su tipo, `x: entero`, sin valor: el valor se da al crear el objeto, `P(...)`
+=== caso 740
+estructura P:
+    x: entero = 0
+=== diagnostico
+error: los campos de una estructura no llevan valor inicial
+  --> target/pruebas_casos/caso.rau:2:15
+  |
+2 |     x: entero = 0
+  |               ^ sobra desde aquí
+  = ayuda: quita el `= ...`: el valor de cada campo se da al crear el objeto, `P(...)`
+=== caso 741
+estructura P:
+    x: entero,
+    y: entero
+=== diagnostico
+error: los campos van uno por línea, sin comas
+  --> target/pruebas_casos/caso.rau:2:14
+  |
+2 |     x: entero,
+  |              ^ sobra esta coma
+  = ayuda: escribe cada campo en su línea, con la misma sangría
+=== caso 742
+estructura P:
+    x, y: entero
+=== diagnostico
+error: al campo `x` le falta el tipo
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     x, y: entero
+  |     ^ añade su tipo
+  = ayuda: cada campo va en su línea y con su tipo: `x: entero`
