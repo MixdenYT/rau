@@ -289,6 +289,10 @@ func p_programa(p: Analizador) -> Programa:
             romper
         si t == Tok.t_nueva_linea:
             avanzar(p)
+        sino si es_reservada(t) y t != Tok.t_const y t != Tok.t_global y ver_en(p, 1) == Tok.t_igual:
+            # `func = 3`: lo dice `p_sentencia`, igual que con cualquier otra palabra reservada.
+            p_sentencia(p)
+            romper
         sino si t == Tok.t_importar:
             agregar(prog.importaciones, p_importar(p))
         sino si t == Tok.t_const:
@@ -738,6 +742,11 @@ func p_sentencia(p: Analizador) -> entero:
     n = 0
     si t == Tok.t_sangria:
         error_aqui(p, "sangría inesperada", "esta línea tiene más sangría que la anterior", "solo se añade sangría después de una línea que termina en `:`")
+        devolver 0
+    sino si es_reservada(t) y ver_en(p, 1) == Tok.t_igual:
+        # `si = 3`, `para = 3`: una variable llamada como una palabra de Rau.
+        palabra = simbolo_de(t)
+        error_aqui(p, "`{palabra}` no sirve como nombre de variable", "es una palabra reservada", "`{palabra}` es una palabra de Rau; elige otro nombre (por ejemplo `{palabra}_1` o uno más descriptivo)")
         devolver 0
     sino si t == Tok.t_si:
         avanzar(p)

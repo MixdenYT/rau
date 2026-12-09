@@ -12342,3 +12342,57 @@ error: `en` no sirve como nombre de variable
 1 | en += 1
   | ^^ es una palabra reservada
   = ayuda: `en` es una palabra de Rau; elige otro nombre (por ejemplo `en_1` o uno más descriptivo)
+=== caso 762
+si = 3
+=== diagnostico
+error: `si` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | si = 3
+  | ^^ es una palabra reservada
+  = ayuda: `si` es una palabra de Rau; elige otro nombre (por ejemplo `si_1` o uno más descriptivo)
+=== caso 763
+para = 3
+=== diagnostico
+error: `para` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | para = 3
+  | ^^^^ es una palabra reservada
+  = ayuda: `para` es una palabra de Rau; elige otro nombre (por ejemplo `para_1` o uno más descriptivo)
+=== caso 764
+func = 3
+=== diagnostico
+error: `func` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | func = 3
+  | ^^^^ es una palabra reservada
+  = ayuda: `func` es una palabra de Rau; elige otro nombre (por ejemplo `func_1` o uno más descriptivo)
+=== caso 765
+no = 3
+=== diagnostico
+error: `no` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | no = 3
+  | ^^ es una palabra reservada
+  = ayuda: `no` es una palabra de Rau; elige otro nombre (por ejemplo `no_1` o uno más descriptivo)
+=== caso 766
+verdadero = 3
+=== diagnostico
+error: `verdadero` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | verdadero = 3
+  | ^^^^^^^^^ es una palabra reservada
+  = ayuda: `verdadero` es una palabra de Rau; elige otro nombre (por ejemplo `verdadero_1` o uno más descriptivo)
+=== caso 767
+devolver = 1
+=== diagnostico
+error: `devolver` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | devolver = 1
+  | ^^^^^^^^ es una palabra reservada
+  = ayuda: `devolver` es una palabra de Rau; elige otro nombre (por ejemplo `devolver_1` o uno más descriptivo)
