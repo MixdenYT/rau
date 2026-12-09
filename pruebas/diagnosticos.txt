@@ -11397,3 +11397,14 @@ aviso: el parámetro `alto` no se usa
 1 | func area(ancho: entero, alto: entero) -> entero:
   |                          ^^^^ la función lo recibe y no lo mira
   = ayuda: si no hace falta, quítalo (y de las llamadas); si debía usarse, revisa el cuerpo de la función
+=== caso 693
+xs = [1]
+imprimir(largo)
+=== diagnostico
+error: la variable `largo` no está definida
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(largo)
+  |          ^^^^^ nombre desconocido
+  = ayuda: `largo` es una función integrada; para llamarla escribe `largo(...)`
+1 error encontrado
