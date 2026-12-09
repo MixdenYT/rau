@@ -10513,12 +10513,22 @@ func funciones_propias(nat: Nativo):
         c += [72, 1, 200, 72, 61, 0, 0, 1, 0, 119, 13, 72, 137, 4, 37]
         n32(c, DIR_PAGINAS)
         c += [72, 137, 200, 235, 5, 184, 255, 255, 255, 255, 194, 8, 0]
-    # memory.copy(destino, origen, n): hacia atrás si el destino va después (por si se pisan), byte a byte; si no, de 8
-    # en 8 bytes y lo que sobre byte a byte: mov rdx, rcx; shr rcx, 3; rep movsq; mov ecx, edx; and ecx, 7; rep movsb
+    # memory.copy(destino, origen, n): de 8 en 8 bytes y lo que sobre byte a byte (mov rdx, rcx; shr rcx, 3;
+    # rep movsq; mov ecx, edx; and ecx, 7; rep movsb). Hacia atrás solo si el destino va después y de verdad se pisan
+    # (destino - origen < n): una lista que crece a un bloque nuevo más arriba no se pisa, y hacia atrás `rep movs` no
+    # tiene el camino rápido del procesador.
+    #   cmp rdi, rsi; jbe adelante; mov rax, rdi; sub rax, rsi; cmp rax, rcx; jae adelante
+    #   mov rdx, rcx; lea rsi, [rsi+rcx-8]; lea rdi, [rdi+rcx-8]; shr rcx, 3; std; rep movsq
+    #   add rsi, 7; add rdi, 7; mov ecx, edx; and ecx, 7; rep movsb; cld; ret 24
     nat.dir_funcion[A_COPIAR] = largo(c)
-    c += [72, 139, 124, 36, 24, 72, 139, 116, 36, 16, 72, 139, 76, 36, 8, 76, 1, 255, 76, 1, 254, 72, 57, 247, 118, 17]
-    c += [72, 141, 116, 14, 255, 72, 141, 124, 15, 255, 253, 243, 164, 252, 194, 24, 0]
+    c += [72, 139, 124, 36, 24, 72, 139, 116, 36, 16, 72, 139, 76, 36, 8, 76, 1, 255, 76, 1, 254, 72, 57, 247, 118, 51]
+    c += [72, 137, 248, 72, 41, 240, 72, 57, 200, 115, 40]
+    c += [72, 137, 202, 72, 141, 116, 14, 248, 72, 141, 124, 15, 248, 72, 193, 233, 3, 253, 243, 72, 165]
+    c += [72, 131, 198, 7, 72, 131, 199, 7, 137, 209, 131, 225, 7, 243, 164, 252, 194, 24, 0]
     c += [72, 137, 202, 72, 193, 233, 3, 243, 72, 165, 137, 209, 131, 225, 7, 243, 164, 194, 24, 0]
+    # (Relleno hasta un múltiplo de 32: lo que viene detrás queda donde estaba respecto a los trozos de 32 bytes, que
+    # es con lo que se colocan los saltos; ver `alinear_salto`.)
+    relleno(c, 30)
     # memory.fill(destino, byte, n)
     nat.dir_funcion[A_LLENAR] = largo(c)
     c += [72, 139, 124, 36, 24, 72, 139, 68, 36, 16, 72, 139, 76, 36, 8, 76, 1, 255, 243, 170, 194, 24, 0]
