@@ -12603,3 +12603,23 @@ error: se esperaba el final de la línea, pero se encontró `Punto`
 3 | p = nuevo Punto(1)
   |           ^^^^^ aquí se esperaba el final de la línea
   = ayuda: en Rau no hace falta `nuevo`: una estructura se crea con su nombre, `Punto(1, 2)`
+=== caso 788
+func f(*args):
+    imprimir(1)
+=== diagnostico
+error: se esperaba el nombre de un parámetro, pero se encontró `*`
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | func f(*args):
+  |        ^ aquí se esperaba el nombre de un parámetro
+  = ayuda: Rau no tiene parámetros variables: para pasar varios valores usa una lista, `func f(valores: lista[entero]):`
+=== caso 789
+func f(a: entero) -> entero, texto:
+    devolver a
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `,`
+  --> target/pruebas_casos/caso.rau:1:28
+  |
+1 | func f(a: entero) -> entero, texto:
+  |                            ^ aquí se esperaba `:` antes del bloque
+  = ayuda: una función devuelve un solo valor: para devolver varios, júntalos en una lista o en una estructura

@@ -279,6 +279,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "Rau no tiene funciones anónimas: define una función con nombre, con `func`"
         si anterior == "0" y ini < largo(cs) y (cs[ini] == 120 o cs[ini] == 98):
             devolver "los números se escriben en decimal: Rau no tiene `0x...` ni `0b...`"
+    si empieza(mensaje, "se esperaba el nombre de un parámetro") y trozo == "*":
+        devolver "Rau no tiene parámetros variables: para pasar varios valores usa una lista, `func f(valores: lista[entero]):`"
+    si contiene(mensaje, "antes del bloque") y trozo == "," y primera == "func":
+        devolver "una función devuelve un solo valor: para devolver varios, júntalos en una lista o en una estructura"
     si empieza(mensaje, "se esperaba `en`") y primera == "para":
         si anterior == "cada" o anterior == "each":
             devolver "sobra `{anterior}`: se escribe `para {trozo} en lista:`"
