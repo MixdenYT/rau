@@ -6,10 +6,10 @@ const REPO = "https://github.com/MixdenYT/rau"
 const CRUDO = "https://raw.githubusercontent.com/MixdenYT/rau/main"
 
 # Cada documento de `docs/`, el nombre de su página y cómo se presenta en el índice.
-const ARCHIVOS = "GUIA.md ESPECIFICACION.md JUEGOS.md WASM.md NATIVO.md INVESTIGACION.md"
-const PAGINAS = "Guia Especificacion Juegos WebAssembly Nativo Investigacion"
-const TITULOS = "Guía del lenguaje|Especificación|Rau para juegos|Rau en WebAssembly|Bibliotecas del sistema|Investigación"
-const RESUMENES = "Una introducción paso a paso: variables, funciones, estructuras, la biblioteca, los avisos y las herramientas.|Lo que hace el lenguaje, con precisión: sintaxis, tipos, integradas y qué partes son estables.|Clases de script, señales y la conexión con Falcon Engine.|Cómo compilar a WebAssembly y ejecutar en el navegador o en Node.|Llamar a las DLL de Windows desde un ejecutable de Rau.|La investigación que guió el diseño (nota histórica)."
+const ARCHIVOS = "GUIA.md DESDE_OTROS.md ESPECIFICACION.md JUEGOS.md WASM.md NATIVO.md INVESTIGACION.md"
+const PAGINAS = "Guia Desde-otros-lenguajes Especificacion Juegos WebAssembly Nativo Investigacion"
+const TITULOS = "Guía del lenguaje|Si vienes de otro lenguaje|Especificación|Rau para juegos|Rau en WebAssembly|Bibliotecas del sistema|Investigación"
+const RESUMENES = "Una introducción paso a paso: variables, funciones, estructuras, la biblioteca, los avisos y las herramientas.|Tablas de equivalencias con Python, JavaScript, Java y C.|Lo que hace el lenguaje, con precisión: sintaxis, tipos, integradas y qué partes son estables.|Clases de script, señales y la conexión con Falcon Engine.|Cómo compilar a WebAssembly y ejecutar en el navegador o en Node.|Llamar a las DLL de Windows desde un ejecutable de Rau.|La investigación que guió el diseño (nota histórica)."
 
 func con_enlaces_de_wiki(texto_md: texto) -> texto:
     r = texto_md
