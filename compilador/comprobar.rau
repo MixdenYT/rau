@@ -1856,6 +1856,23 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
                             agregar(c.avisos, Diagnostico(verdadero, "esta condición no se cumple nunca", ar.ini[e], ar.fin[e], "no puede ser las dos cosas a la vez", "un valor no es igual a dos distintos al mismo tiempo: seguramente querías `o` en lugar de `y`"))
                         si op == OP_O y ar.a[iz] == OP_DISTINTO:
                             agregar(c.avisos, Diagnostico(verdadero, "esta condición se cumple siempre", ar.ini[e], ar.fin[e], "siempre es distinto de uno de los dos", "cualquier valor es distinto de uno de los dos: seguramente querías `y` en lugar de `o`"))
+                # `x > 5 y x < 2` no deja ningún número, y `x < 5 o x > 2` los deja todos.
+                si ar.tipo[iz] == Nodo.n_binaria y ar.tipo[de_] == Nodo.n_binaria y ar.ini[ar.b[de_]] == ar.ini[de_] y ar.ini[ar.b[iz]] == ar.ini[iz] y ar.tipo[ar.c[iz]] == Nodo.n_entero y ar.tipo[ar.c[de_]] == Nodo.n_entero y misma_expresion(ar, ar.b[iz], ar.b[de_]):
+                    abajo = iz
+                    arriba = de_
+                    si ar.a[iz] == OP_MENOR o ar.a[iz] == OP_MENOR_IG:
+                        abajo = de_
+                        arriba = iz
+                    si (ar.a[abajo] == OP_MAYOR o ar.a[abajo] == OP_MAYOR_IG) y (ar.a[arriba] == OP_MENOR o ar.a[arriba] == OP_MENOR_IG):
+                        # Vale igual para enteros y decimales: se miran los límites tal cual, sin contar de uno en uno.
+                        minimo = ar.a[ar.c[abajo]]
+                        maximo = ar.a[ar.c[arriba]]
+                        los_dos_entran = ar.a[abajo] == OP_MAYOR_IG y ar.a[arriba] == OP_MENOR_IG
+                        ninguno_entra = ar.a[abajo] == OP_MAYOR y ar.a[arriba] == OP_MENOR
+                        si op == OP_Y y (minimo > maximo o (minimo == maximo y no los_dos_entran)):
+                            agregar(c.avisos, Diagnostico(verdadero, "esta condición no se cumple nunca", ar.ini[e], ar.fin[e], "ningún número cumple las dos", "no hay ningún número entre esos dos límites: revisa los números, o si querías `o` en lugar de `y`"))
+                        si op == OP_O y (minimo < maximo o (minimo == maximo y no ninguno_entra)):
+                            agregar(c.avisos, Diagnostico(verdadero, "esta condición se cumple siempre", ar.ini[e], ar.fin[e], "cualquier número cumple una de las dos", "entre las dos cubren todos los números: revisa los límites, o si querías `y` en lugar de `o`"))
                 c.t = T_BOOLEANO
                 si op == OP_Y:
                     devolver hn(c.h, H.h_y, ha, hb, 0, 0)
