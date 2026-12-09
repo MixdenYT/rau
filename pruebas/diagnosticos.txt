@@ -12043,3 +12043,23 @@ error: se esperaba el final de la línea, pero se encontró un texto
 1 | imprimir(1) "a"
   |             ^^^ aquí se esperaba el final de la línea
   = ayuda: sobra este valor, o falta delante un operador (`+`, `-`...) o una coma
+=== caso 737
+enumeracion C:
+    Rojo, Verde
+=== diagnostico
+error: las variantes van una por línea, sin comas
+  --> target/pruebas_casos/caso.rau:2:9
+  |
+2 |     Rojo, Verde
+  |         ^ sobra esta coma
+  = ayuda: escribe cada variante en su línea, con la misma sangría
+=== caso 738
+enumeracion C:
+    Rojo = 1
+=== diagnostico
+error: una variante no lleva valor
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 |     Rojo = 1
+  |          ^ sobra desde aquí
+  = ayuda: una variante es solo un nombre: escribe `Rojo` y nada más; Rau no les pone números

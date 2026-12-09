@@ -552,6 +552,10 @@ func p_enumeracion(p: Analizador) -> entero:
                 devolver 0
         agregar(variantes, nodo_nombre(p, v))
         agregar(variantes, lista_de(p.ar, datos))
+        si es(p, Tok.t_coma):
+            error_aqui(p, "las variantes van una por línea, sin comas", "sobra esta coma", "escribe cada variante en su línea, con la misma sangría")
+        sino si es(p, Tok.t_igual):
+            error_aqui(p, "una variante no lleva valor", "sobra desde aquí", "una variante es solo un nombre: escribe `{nv}` y nada más; Rau no les pone números")
         fin_linea(p)
     si es(p, Tok.t_desangria):
         avanzar(p)
