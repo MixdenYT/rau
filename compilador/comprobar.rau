@@ -504,8 +504,13 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 nota = "a `{n}` le falta su primer valor: dáselo antes de usarla (por ejemplo `{n} = 0`); `{n} {signo_de_operador(cambiada)}= ...` cambia una variable que ya existe"
     si n == "math" o n == "Math" o n == "Mathf" o n == "cmath":
         nota = "en Rau las funciones de matemáticas van sueltas, sin `{n}.` delante: `raiz(x)`, `piso(x)`, `techo(x)`, `potencia(a, b)`, `abs(x)`..."
+    si nota_de_modulo_ajeno(n) != "":
+        nota = nota_de_modulo_ajeno(n)
     si nota == "":
         nota = "dale un valor antes de usarla (por ejemplo `{n} = 0`) o revisa que el nombre esté bien escrito"
+        # Una palabra que no es de nadie puede ser un texto al que le faltan las comillas (`nombre = hola`).
+        si largo(n) >= 3:
+            nota += "; si es un texto, ponlo entre comillas: `\"{n}\"`"
     informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
     devolver c_error(c)
 

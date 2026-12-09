@@ -613,7 +613,7 @@ error: la variable `lista` no está definida
    |
 18 | para x en lista:
    |           ^^^^^ nombre desconocido
-   = ayuda: dale un valor antes de usarla (por ejemplo `lista = 0`) o revisa que el nombre esté bien escrito
+   = ayuda: dale un valor antes de usarla (por ejemplo `lista = 0`) o revisa que el nombre esté bien escrito; si es un texto, ponlo entre comillas: `"lista"`
 error: la variable `n` no está definida
   --> target/pruebas_casos/caso.rau:20:26
    |
@@ -5822,7 +5822,7 @@ error: la variable `Forma` no está definida
   |
 7 | g = Forma
   |     ^^^^^ nombre desconocido
-  = ayuda: dale un valor antes de usarla (por ejemplo `Forma = 0`) o revisa que el nombre esté bien escrito
+  = ayuda: dale un valor antes de usarla (por ejemplo `Forma = 0`) o revisa que el nombre esté bien escrito; si es un texto, ponlo entre comillas: `"Forma"`
 2 errores encontrados
 === caso 457
 enumeracion Forma:
@@ -11057,7 +11057,7 @@ error: la variable `size` no está definida
   |
 2 | imprimir(count + size)
   |                  ^^^^ nombre desconocido
-  = ayuda: dale un valor antes de usarla (por ejemplo `size = 0`) o revisa que el nombre esté bien escrito
+  = ayuda: dale un valor antes de usarla (por ejemplo `size = 0`) o revisa que el nombre esté bien escrito; si es un texto, ponlo entre comillas: `"size"`
 1 error encontrado
 === caso 659
 imprimir("a" if verdadero else "b")
@@ -11921,7 +11921,7 @@ error: la variable `y_no` no está definida
   |
 1 | x = y_no + 1
   |     ^^^^ nombre desconocido
-  = ayuda: dale un valor antes de usarla (por ejemplo `y_no = 0`) o revisa que el nombre esté bien escrito
+  = ayuda: dale un valor antes de usarla (por ejemplo `y_no = 0`) o revisa que el nombre esté bien escrito; si es un texto, ponlo entre comillas: `"y_no"`
 1 error encontrado
 === caso 723
 x = fff(2)
@@ -13517,4 +13517,93 @@ error: la función `existe` no existe
 1 | si existe("x.txt"):
   |    ^^^^^^ nombre desconocido
   = ayuda: en Rau, `existe` se escribe `existe_archivo`
+1 error encontrado
+=== caso 874
+console.log("a")
+=== diagnostico
+error: la variable `console` no está definida
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | console.log("a")
+  | ^^^^^^^ nombre desconocido
+  = ayuda: en Rau se escribe con `imprimir(...)`, sin nada delante: `imprimir("hola")`
+1 error encontrado
+=== caso 875
+System.out.println("a")
+=== diagnostico
+error: la variable `System` no está definida
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | System.out.println("a")
+  | ^^^^^^ nombre desconocido
+  = ayuda: en Rau se escribe con `imprimir(...)`, sin nada delante: `imprimir("hola")`
+1 error encontrado
+=== caso 876
+x = random.randint(1, 6)
+=== diagnostico
+error: la variable `random` no está definida
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = random.randint(1, 6)
+  |     ^^^^^^ nombre desconocido
+  = ayuda: en Rau el azar va en funciones sueltas, sin `random.` delante: `aleatorio_entre(1, 6)`, `aleatorio()`, `elegir(lista)`, `mezclar(lista)`
+1 error encontrado
+=== caso 877
+time.sleep(1)
+=== diagnostico
+error: la variable `time` no está definida
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | time.sleep(1)
+  | ^^^^ nombre desconocido
+  = ayuda: en Rau el tiempo va en funciones sueltas, sin `time.` delante: `ahora()` da el momento actual en segundos y `esperar(segundos)` hace una pausa
+1 error encontrado
+=== caso 878
+imprimir(sys.argv)
+=== diagnostico
+error: la variable `sys` no está definida
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | imprimir(sys.argv)
+  |          ^^^ nombre desconocido
+  = ayuda: en Rau las funciones del sistema van sueltas, sin `sys.` delante: `leer_archivo(ruta)`, `existe_archivo(ruta)`, `listar_carpeta(ruta)`, `argumentos_del_programa()`, `salir(codigo)`...
+1 error encontrado
+=== caso 879
+int x = 5
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `x`
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | int x = 5
+  |     ^ aquí se esperaba el final de la línea
+  = ayuda: en Rau no se pone el tipo delante: una variable se crea al darle valor, `x = ...`
+=== caso 880
+String nombre = "a"
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `nombre`
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | String nombre = "a"
+  |        ^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: en Rau no se pone el tipo delante: una variable se crea al darle valor, `nombre = ...`
+=== caso 881
+c = leer_archivo(datos.txt)
+=== diagnostico
+error: la variable `datos` no está definida
+  --> target/pruebas_casos/caso.rau:1:18
+  |
+1 | c = leer_archivo(datos.txt)
+  |                  ^^^^^ nombre desconocido
+  = ayuda: dale un valor antes de usarla (por ejemplo `datos = 0`) o revisa que el nombre esté bien escrito; si es un texto, ponlo entre comillas: `"datos"`
+1 error encontrado
+=== caso 882
+nombre = hola
+imprimir(nombre)
+=== diagnostico
+error: la variable `hola` no está definida
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | nombre = hola
+  |          ^^^^ nombre desconocido
+  = ayuda: dale un valor antes de usarla (por ejemplo `hola = 0`) o revisa que el nombre esté bien escrito; si es un texto, ponlo entre comillas: `"hola"`
 1 error encontrado

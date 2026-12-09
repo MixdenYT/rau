@@ -360,6 +360,9 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         mientras detras < largo(cs) y cs[detras] == 32:
             detras += 1
         crea = detras < largo(cs) y cs[detras] == 61 y (detras + 1 >= largo(cs) o cs[detras + 1] != 61)
+        tipos_ajenos = ["int", "float", "double", "string", "str", "String", "bool", "boolean", "char", "long", "auto"]
+        si j == ini y crea y contiene(tipos_ajenos, primera) y es_nombre_simple(bytes(trozo)):
+            devolver "en Rau no se pone el tipo delante: una variable se crea al darle valor, `{trozo} = ...`"
         si j == ini y crea y contiene(tipos_simples, primera) y es_nombre_simple(bytes(trozo)):
             devolver "en Rau el nombre va primero y el tipo detrás: `{trozo}: {primera} = ...` (o simplemente `{trozo} = ...`)"
         si j == ini y crea y contiene(tipos_simples, trozo):
@@ -474,6 +477,21 @@ func cuantos_de(n: entero, cosa: texto) -> texto:
     si largo(letras) > 0 y letras[largo(letras) - 1] == 114:
         devolver "{n} {cosa}es"
     devolver "{n} {cosa}s"
+
+# Un nombre que en otro lenguaje es un módulo o un objeto del sistema (`console.log`, `random.randint`): qué se usa
+# en Rau en su lugar. Vacío si no es ninguno.
+func nota_de_modulo_ajeno(nombre: texto) -> texto:
+    si nombre == "console" o nombre == "System" o nombre == "Console" o nombre == "fmt" o nombre == "cout" o nombre == "std":
+        devolver "en Rau se escribe con `imprimir(...)`, sin nada delante: `imprimir(\"hola\")`"
+    si nombre == "random" o nombre == "Random":
+        devolver "en Rau el azar va en funciones sueltas, sin `{nombre}.` delante: `aleatorio_entre(1, 6)`, `aleatorio()`, `elegir(lista)`, `mezclar(lista)`"
+    si nombre == "time" o nombre == "datetime" o nombre == "Date" o nombre == "Thread":
+        devolver "en Rau el tiempo va en funciones sueltas, sin `{nombre}.` delante: `ahora()` da el momento actual en segundos y `esperar(segundos)` hace una pausa"
+    si nombre == "os" o nombre == "sys" o nombre == "fs" o nombre == "path" o nombre == "process" o nombre == "File" o nombre == "Files":
+        devolver "en Rau las funciones del sistema van sueltas, sin `{nombre}.` delante: `leer_archivo(ruta)`, `existe_archivo(ruta)`, `listar_carpeta(ruta)`, `argumentos_del_programa()`, `salir(codigo)`..."
+    si nombre == "json" o nombre == "JSON":
+        devolver "Rau no tiene JSON incorporado: guarda los datos en líneas de texto con `unir` y léelos con `dividir`"
+    devolver ""
 
 # La función de Rau que hace lo que en otros lenguajes es un método o un campo (`lista.append`, `texto.length`).
 func funcion_de_miembro(nombre: texto) -> texto:
