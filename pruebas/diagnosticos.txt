@@ -4045,6 +4045,12 @@ error: `A` es una constante y no se puede cambiar
 x = 1
 x: entero = 2
 === diagnostico
+aviso: este valor de `x` no se usa nunca
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | x = 1
+  | ^^^^^ la línea siguiente lo cambia sin leerlo
+  = ayuda: borra esta línea, o usa `x` antes de darle otro valor
 error: la variable `x` ya existe
   --> target/pruebas_casos/caso.rau:2:4
   |
@@ -4056,6 +4062,12 @@ error: la variable `x` ya existe
 x = 1
 x = "a"
 === diagnostico
+aviso: este valor de `x` no se usa nunca
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | x = 1
+  | ^^^^^ la línea siguiente lo cambia sin leerlo
+  = ayuda: borra esta línea, o usa `x` antes de darle otro valor
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:2:5
   |
@@ -4067,6 +4079,12 @@ error: tipos incompatibles
 x = 1
 x = 2.5
 === diagnostico
+aviso: este valor de `x` no se usa nunca
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | x = 1
+  | ^^^^^ la línea siguiente lo cambia sin leerlo
+  = ayuda: borra esta línea, o usa `x` antes de darle otro valor
 error: tipos incompatibles
   --> target/pruebas_casos/caso.rau:2:5
   |
@@ -13725,3 +13743,38 @@ error: se esperaba el final de la línea, pero se encontró `como`
 1 | importar mates como m
   |                ^^^^ aquí se esperaba el final de la línea
   = ayuda: Rau no tiene alias para los módulos: el prefijo es el nombre del archivo, `mates.doble(...)`, y sus funciones también valen sin prefijo
+=== caso 894
+x = 5
+x = 6
+imprimir(x)
+=== diagnostico
+aviso: este valor de `x` no se usa nunca
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | x = 5
+  | ^^^^^ la línea siguiente lo cambia sin leerlo
+  = ayuda: borra esta línea, o usa `x` antes de darle otro valor
+=== caso 895
+func f() -> entero:
+    total = 0
+    total = 10
+    devolver total
+imprimir(f())
+=== diagnostico
+aviso: este valor de `total` no se usa nunca
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     total = 0
+  |     ^^^^^^^^^ la línea siguiente lo cambia sin leerlo
+  = ayuda: borra esta línea, o usa `total` antes de darle otro valor
+=== caso 896
+nombre = "ana"
+nombre = "luis"
+imprimir(nombre)
+=== diagnostico
+aviso: este valor de `nombre` no se usa nunca
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | nombre = "ana"
+  | ^^^^^^^^^^^^^^ la línea siguiente lo cambia sin leerlo
+  = ayuda: borra esta línea, o usa `nombre` antes de darle otro valor

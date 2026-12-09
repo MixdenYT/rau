@@ -1904,13 +1904,36 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
 
 # ---------- Sentencias ----------
 
+# `x = 0` y, justo debajo, `x = 5`: el primer valor (uno escrito tal cual) se pierde sin que nadie lo lea. `anterior`
+# es la sentencia de antes si era de esa forma (-1 si no) y `n` la de ahora; devuelve el `anterior` de la siguiente.
+func valor_pisado(c: Comprobador, anterior: entero, n: entero) -> entero:
+    si anterior >= 0 y c.ar.tipo[n] == Nodo.n_asignar y c.ar.d[n] < 0 y texto_de_nodo(c.ar, c.ar.a[n]) == texto_de_nodo(c.ar, c.ar.a[anterior]):
+        pisada = texto_de_nodo(c.ar, c.ar.a[n])
+        se_lee = falso
+        para m en rango(anterior + 1, n):
+            # Una llamada puede leerla por su cuenta (si es global), así que tampoco se avisa.
+            si c.ar.tipo[m] == Nodo.n_llamada o c.ar.tipo[m] == Nodo.n_metodo:
+                se_lee = verdadero
+            si c.ar.tipo[m] == Nodo.n_var y texto_de_nodo(c.ar, m) == pisada:
+                se_lee = verdadero
+        si no se_lee:
+            agregar(c.avisos, Diagnostico(verdadero, "este valor de `{pisada}` no se usa nunca", c.ar.ini[anterior], c.ar.fin[anterior], "la línea siguiente lo cambia sin leerlo", "borra esta línea, o usa `{pisada}` antes de darle otro valor"))
+    si c.ar.tipo[n] == Nodo.n_asignar y c.ar.d[n] < 0 y c.ar.b[n] < 0:
+        valor_n = c.ar.tipo[c.ar.c[n]]
+        si valor_n == Nodo.n_entero o valor_n == Nodo.n_decimal o valor_n == Nodo.n_texto o valor_n == Nodo.n_bool:
+            devolver n
+    devolver -1
+
 # Comprueba las sentencias de un bloque del árbol y devuelve las de la HIR.
 func c_sentencias(c: Comprobador, l: entero, amb: Ambito) -> lista[entero]:
     cuerpo = sin_nodos()
     # La sentencia que corta el bloque (`devolver`, `romper` o `continuar`): lo que la sigue no se ejecuta nunca.
     corte = ""
+    # La sentencia anterior, si guarda un valor escrito tal cual en una variable (`x = 0`); -1 si no.
+    anterior = -1
     para k en rango(l + 1, l + 1 + c.ar.listas[l]):
         n = c.ar.listas[k]
+        anterior = valor_pisado(c, anterior, n)
         si corte != "":
             agregar(c.avisos, Diagnostico(verdadero, "este código no se ejecuta nunca", c.ar.ini[n], c.ar.fin[n], "va después de `{corte}`", "lo que sigue a `{corte}` en el mismo bloque no se alcanza: bórralo o ponlo antes"))
             corte = ""
@@ -3280,7 +3303,9 @@ func comprobar(c: Comprobador, prog: Programa):
     # programa con clases) no: el código principal solo las inicia, y los objetos que el anfitrión crea después las
     # siguen usando. Salvo que el programa sea su propio anfitrión (crea él los objetos, con `Clase(yo)`): entonces
     # cuando acaba su código ya no queda nadie que las use.
+    anterior_s = -1
     para s en prog.sentencias:
+        anterior_s = valor_pisado(c, anterior_s, s)
         h = c_sentencia(c, s, amb)
         si h >= 0:
             agregar(cuerpo, h)
