@@ -1,6 +1,6 @@
 {
   "name": "tree-sitter-rau",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Gramática tree-sitter del lenguaje de programación Rau",
   "license": "MIT",
   "main": "bindings/node",

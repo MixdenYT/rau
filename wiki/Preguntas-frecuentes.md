@@ -55,7 +55,7 @@ Rau se parece a Python, pero no es Python en español: las palabras cambian (`pr
 
 ## ¿Es estable?
 
-Está en la versión 0.1.0. El lenguaje base no debería cambiar mucho, pero puede haber cambios hasta la 1.0; la [especificación](Especificacion) dice qué partes se consideran estables. El plan está en el [ROADMAP](https://github.com/MixdenYT/rau/blob/main/ROADMAP.md).
+Está en la versión 0.2.0. El lenguaje base no debería cambiar mucho, pero puede haber cambios hasta la 1.0; la [especificación](Especificacion) dice qué partes se consideran estables. El plan está en el [ROADMAP](https://github.com/MixdenYT/rau/blob/main/ROADMAP.md).
 
 ## ¿Qué licencia tiene?
 

@@ -1,6 +1,6 @@
 # Especificación del lenguaje Rau
 
-Versión de trabajo (borrador previo a la 1.0; implementación 0.1.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `pruebas/` (`casos.txt` y `diagnosticos.txt`) y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
+Versión de trabajo (borrador previo a la 1.0; implementación 0.2.0). Describe lo que hace la implementación actual y el §10 dice qué partes se consideran ya estables; las pruebas de `pruebas/` (`casos.txt` y `diagnosticos.txt`) y los programas de `ejemplos/` la acompañan. Para una introducción amable, véase [GUIA.md](GUIA.md).
 
 Notación: `A | B` alternativa, `[A]` opcional, `{A}` cero o más, `"x"` texto literal, `NL` salto de línea, `SANGRIA`/`DESANGRIA` inicio y fin de un bloque.
 

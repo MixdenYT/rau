@@ -9,5 +9,5 @@
       "highlights": "queries/highlights.scm"
     }
   ],
-  "metadata": { "version": "0.1.0", "license": "MIT", "description": "Gramática tree-sitter del lenguaje de programación Rau" }
+  "metadata": { "version": "0.2.0", "license": "MIT", "description": "Gramática tree-sitter del lenguaje de programación Rau" }
 }
