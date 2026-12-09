@@ -13954,3 +13954,15 @@ aviso: esta posición está siempre fuera de `t`
 2 | ultima = t[largo(t)]
   |            ^^^^^^^^ una más allá de la última
   = ayuda: se empieza a contar en 0, así que el último es `t[largo(t) - 1]`, o más corto `t[-1]`
+=== caso 912
+func doble(n: entero) -> entero:
+    imprimir(n * 2)
+x = doble(4)
+=== diagnostico
+error: la función `doble` puede terminar sin devolver un valor
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | func doble(n: entero) -> entero:
+  |      ^^^^^ debe devolver entero en todos los caminos
+  = ayuda: `imprimir` enseña el valor en pantalla, pero no lo devuelve a quien llama: cambia `imprimir(...)` por `devolver ...`; o, si la función solo tiene que imprimir, quita el `-> entero`
+1 error encontrado

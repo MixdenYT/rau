@@ -3073,6 +3073,9 @@ func c_funcion(c: Comprobador, i: entero, f: entero):
                     si no (aviso.ini == ar.ini[valor_suelto] y aviso.mensaje == "este valor se calcula y no se usa"):
                         agregar(quedan, aviso)
                 c.avisos = quedan
+            # Acaba imprimiendo el resultado en vez de devolverlo: la confusión de siempre entre las dos cosas.
+            si ar.tipo[ultima] == Nodo.n_expr y ar.tipo[ar.a[ultima]] == Nodo.n_llamada y texto_de_nodo(ar, ar.a[ar.a[ultima]]) == "imprimir":
+                nota_devolver = "`imprimir` enseña el valor en pantalla, pero no lo devuelve a quien llama: cambia `imprimir(...)` por `devolver ...`; o, si la función solo tiene que imprimir, quita el `-> {nombre_tipo(c, retorno)}`"
         informar_en(c, "la función `{nombre}` puede terminar sin devolver un valor", ar.a[f], "debe devolver {nombre_tipo(c, retorno)} en todos los caminos", nota_devolver)
     agregar(c.h.funciones, FuncionH(nombre, ar.ini[ar.a[f]], ar.fin[ar.a[f]], n, amb.tipos, retorno, cuerpo))
     c.juego.actual = ""
