@@ -13380,3 +13380,80 @@ error: la función `f` puede terminar sin devolver un valor
   |      ^ debe devolver texto en todos los caminos
   = ayuda: la última línea calcula un valor pero no lo devuelve: ponle `devolver` delante
 1 error encontrado
+=== caso 861
+x = 10
+si x no es 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `no`
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 | si x no es 5:
+  |      ^^ aquí se esperaba `:` antes del bloque
+  = ayuda: «distinto de» se escribe `!=`: `si x != 5:`
+=== caso 862
+x = 10
+si x distinto de 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `distinto`
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 | si x distinto de 5:
+  |      ^^^^^^^^ aquí se esperaba `:` antes del bloque
+  = ayuda: «distinto de» se escribe `!=`: `si x != 5:`
+=== caso 863
+x = 10
+si x mayor que 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `mayor`
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 | si x mayor que 5:
+  |      ^^^^^ aquí se esperaba `:` antes del bloque
+  = ayuda: «mayor que» se escribe `>` (y «mayor o igual», `>=`): `si x > 5:`
+=== caso 864
+x = 10
+mientras x menor que 5:
+    x += 1
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `menor`
+  --> target/pruebas_casos/caso.rau:2:12
+  |
+2 | mientras x menor que 5:
+  |            ^^^^^ aquí se esperaba `:` antes del bloque
+  = ayuda: «menor que» se escribe `<` (y «menor o igual», `<=`): `si x < 5:`
+=== caso 865
+x = 10
+si x igual a 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `igual`
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 | si x igual a 5:
+  |      ^^^^^ aquí se esperaba `:` antes del bloque
+  = ayuda: «igual a» se escribe `==`: `si x == 5:`
+=== caso 866
+x = 10
+si x => 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 | si x => 5:
+  |      ^ aquí se esperaba `:` antes del bloque
+  = ayuda: el `=` va detrás: «mayor o igual» es `>=` y «menor o igual» es `<=`
+=== caso 867
+x = 10
+si x =< 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 | si x =< 5:
+  |      ^ aquí se esperaba `:` antes del bloque
+  = ayuda: el `=` va detrás: «mayor o igual» es `>=` y «menor o igual» es `<=`

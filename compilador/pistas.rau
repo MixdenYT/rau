@@ -386,6 +386,17 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     si contiene(mensaje, "antes del bloque") y (trozo == "entonces" o trozo == "then" o trozo == "hacer" o trozo == "do"):
         devolver "sobra `{trozo}`: la condición termina directamente en `:`"
     si contiene(mensaje, "antes del bloque"):
+        # Comparaciones dichas con palabras (`si x no es 5:`, `si x mayor que 5:`) o con el signo al revés (`=>`).
+        si trozo == "=" y fin < largo(cs) y (cs[fin] == 62 o cs[fin] == 60):
+            devolver "el `=` va detrás: «mayor o igual» es `>=` y «menor o igual» es `<=`"
+        si trozo == "no" o trozo == "distinto" o trozo == "diferente":
+            devolver "«distinto de» se escribe `!=`: `si x != 5:`"
+        si trozo == "mayor":
+            devolver "«mayor que» se escribe `>` (y «mayor o igual», `>=`): `si x > 5:`"
+        si trozo == "menor":
+            devolver "«menor que» se escribe `<` (y «menor o igual», `<=`): `si x < 5:`"
+        si trozo == "igual":
+            devolver "«igual a» se escribe `==`: `si x == 5:`"
         si trozo == "=":
             devolver "para comparar dos valores se usa `==`; un solo `=` sirve para guardar un valor"
         si trozo == "{{":
