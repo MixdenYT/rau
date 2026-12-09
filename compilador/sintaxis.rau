@@ -724,7 +724,10 @@ func p_bloque(p: Analizador) -> entero:
     exigir(p, Tok.t_dos_puntos, "`:` antes del bloque")
     exigir(p, Tok.t_nueva_linea, "un salto de línea después de `:`")
     si no es(p, Tok.t_sangria):
-        error_esperado(p, "un bloque con sangría", "las líneas del bloque deben tener más sangría que la línea que termina en `:`")
+        nota_bloque = "las líneas del bloque deben tener más sangría que la línea que termina en `:`"
+        si es(p, Tok.t_fin):
+            nota_bloque = "el bloque está vacío: debajo de la línea que termina en `:` va al menos una instrucción con sangría (`pasar`, si todavía no hace nada)"
+        error_esperado(p, "un bloque con sangría", nota_bloque)
         devolver 0
     avanzar(p)
     cuerpo = sin_nodos()

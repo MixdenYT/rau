@@ -1081,6 +1081,7 @@ error: se esperaba un salto de línea después de `:`, pero se encontró `y2`
   |
 1 | si x: y2 = 1
   |       ^^ aquí se esperaba un salto de línea después de `:`
+  = ayuda: lo que va dentro del bloque se escribe en la línea de abajo, con sangría
 === caso 66
 si x:
     y2 = 1
@@ -13145,3 +13146,44 @@ error: no se puede indexar un valor de tipo P
   |          ^ esto no es una lista
   = ayuda: los campos de una estructura se leen con un punto: `valor.campo`
 1 error encontrado
+=== caso 840
+x = 5
+si x > 3: imprimir(1)
+=== diagnostico
+error: se esperaba un salto de línea después de `:`, pero se encontró `imprimir`
+  --> target/pruebas_casos/caso.rau:2:11
+  |
+2 | si x > 3: imprimir(1)
+  |           ^^^^^^^^ aquí se esperaba un salto de línea después de `:`
+  = ayuda: lo que va dentro del bloque se escribe en la línea de abajo, con sangría
+=== caso 841
+x = 5
+si x > 3::
+    imprimir(1)
+=== diagnostico
+error: se esperaba un salto de línea después de `:`, pero se encontró `:`
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | si x > 3::
+  |          ^ aquí se esperaba un salto de línea después de `:`
+  = ayuda: sobra un `:`: la línea acaba con uno solo
+=== caso 842
+x = 5
+si x > 3:
+    # nada
+=== diagnostico
+error: se esperaba un bloque con sangría, pero se encontró el final del archivo
+  --> target/pruebas_casos/caso.rau:3:11
+  |
+3 |     # nada
+  |           ^ aquí se esperaba un bloque con sangría
+  = ayuda: el bloque está vacío: debajo de la línea que termina en `:` va al menos una instrucción con sangría (`pasar`, si todavía no hace nada)
+=== caso 843
+func f():
+=== diagnostico
+error: se esperaba un bloque con sangría, pero se encontró el final del archivo
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | func f():
+  |          ^ aquí se esperaba un bloque con sangría
+  = ayuda: el bloque está vacío: debajo de la línea que termina en `:` va al menos una instrucción con sangría (`pasar`, si todavía no hace nada)

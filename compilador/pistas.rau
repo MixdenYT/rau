@@ -379,6 +379,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "el `para` va sin paréntesis: `para i en rango(10):`"
     si contiene(mensaje, "un salto de línea después de `:`") y primera == "func":
         devolver "el tipo que devuelve una función va con `->`: `func nombre() -> entero:`"
+    si empieza(mensaje, "se esperaba un salto de línea después de `:`"):
+        si ini < largo(cs) y cs[ini] == 58:
+            devolver "sobra un `:`: la línea acaba con uno solo"
+        devolver "lo que va dentro del bloque se escribe en la línea de abajo, con sangría"
     si contiene(mensaje, "antes del bloque") y (trozo == "entonces" o trozo == "then" o trozo == "hacer" o trozo == "do"):
         devolver "sobra `{trozo}`: la condición termina directamente en `:`"
     si contiene(mensaje, "antes del bloque"):
