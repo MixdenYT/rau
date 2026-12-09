@@ -1030,7 +1030,14 @@ func p_primaria(p: Analizador) -> entero:
         cierre = exigir(p, Tok.t_paren_der, "`)` o `,`")
         devolver nodo(p.ar, Nodo.n_llamada, ini, fin_de(p, cierre), nodo_nombre_con(p, nombre, ini, fin), lista_de(p.ar, args), 0, 0)
     si no p.err.hay:
-        error(p, "se esperaba una expresión, pero se encontró {describir(p.toks, i)}", ini, fin, "aquí falta un valor", nota_reservada(p, i, ""))
+        nota_falta = ""
+        # `edad > 18 y < 30`: a la segunda comparación le falta su primer lado.
+        si i > 0 y (p.toks.tipo[i - 1] == Tok.t_y o p.toks.tipo[i - 1] == Tok.t_o):
+            signo = simbolo_de(p.toks.tipo[i])
+            si signo == "<" o signo == ">" o signo == "<=" o signo == ">=" o signo == "==" o signo == "!=":
+                union = simbolo_de(p.toks.tipo[i - 1])
+                nota_falta = "a cada lado de `{union}` va una comparación completa: repite lo que se compara, por ejemplo `edad > 18 {union} edad < 30`"
+        error(p, "se esperaba una expresión, pero se encontró {describir(p.toks, i)}", ini, fin, "aquí falta un valor", nota_reservada(p, i, nota_falta))
     devolver 0
 
 # ---------- Entrada ----------
