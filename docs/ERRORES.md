@@ -113,6 +113,31 @@ Una trampa habitual: `/` da siempre un decimal. Para quedarte con un entero, la 
 
 `si x:` con un número o un texto no vale: la condición tiene que ser un booleano. Se escribe la comparación entera: `si x != 0:`, `si nombre != "":`, `si largo(lista) > 0:`.
 
+### Una función que no devuelve lo que calcula
+
+```
+error: la función `sumar` puede terminar sin devolver un valor
+  --> programa.rau:1:6
+  |
+1 | func sumar(a: entero, b: entero) -> entero:
+  |      ^^^^^ debe devolver entero en todos los caminos
+  = ayuda: la última línea calcula un valor pero no lo devuelve: ponle `devolver` delante
+```
+
+Una función entrega su resultado con `devolver`; un valor suelto en la última línea (`a + b`) se calcula y se pierde. Si el `devolver` está dentro de un `si`, hace falta otro para cuando la condición no se cumple.
+
+### Un menú que no acaba nunca
+
+```
+error en ejecución: la entrada se acabó y el programa sigue pidiendo datos: cuando no queda nada que leer, `leer` devuelve "" (sal del bucle con `romper` al recibirlo)
+```
+
+Pasa cuando un programa con un `mientras verdadero:` recibe la entrada de un archivo o de otro programa (`rau menu.rau < respuestas.txt`) y las respuestas se terminan sin la orden de salir. Añade esa orden al archivo, o sal del bucle cuando `leer` devuelva `""`.
+
+### Comparar con palabras
+
+`si x no es 5:`, `si x mayor que 5:` o `si x => 5:` no valen: las comparaciones se escriben con signos, `==`, `!=`, `<`, `>`, `<=` y `>=` (el `=` siempre detrás). Para unir dos, `y` y `o`, con la comparación entera a cada lado: `si x > 5 y x < 20:`.
+
 ### Palabras de otro lenguaje
 
 Si escribes `print`, `def`, `return`, `elif`, `while`, `True`, `&&`, `len(...)` o `lista.append(...)`, el error te dice cómo se escribe en Rau. Están todas juntas en [Si vienes de otro lenguaje](DESDE_OTROS.md).
