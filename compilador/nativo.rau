@@ -749,6 +749,8 @@ estructura Traduccion:
     sin_limite: booleano
     # Las variables que siempre tienen a cero los 32 bits de arriba (ver `variables_cortas`).
     corta: lista[booleano]
+    # Las que guardan la dirección entera de los datos de una lista (ver `variables_absolutas`).
+    absoluta: lista[booleano]
 
 # Dónde estaba cada cosa en un momento de la traducción.
 estructura Copia:
@@ -887,6 +889,26 @@ func x_lea32(c: lista[entero], r: entero, base: entero, indice: entero, escala: 
     sino si d >= -128 y d < 128:
         modo = 1
     c += [141, modo * 64 + r % 8 * 8 + 4, escala * 64 + idx % 8 * 8 + base % 8]
+    si modo == 1:
+        agregar(c, (d + 256) % 256)
+    sino si modo == 2:
+        n32(c, d)
+
+# `op r, [base + indice × 2^escala + d]` (con `indice` -1, sin índice), con la dirección entera en `base`: sin `r15`.
+func x_elemento(c: lista[entero], w: entero, op: entero, r: entero, base: entero, indice: entero, escala: entero, d: entero):
+    idx = indice
+    si idx < 0:
+        idx = 4
+    rex = 64 + w * 8 + r // 8 * 4 + idx // 8 * 2 + base // 8
+    si rex != 64:
+        agregar(c, rex)
+    x_op(c, op)
+    modo = 2
+    si d == 0 y base % 8 != 5:
+        modo = 0
+    sino si d >= -128 y d < 128:
+        modo = 1
+    c += [modo * 64 + r % 8 * 8 + 4, escala * 64 + idx % 8 * 8 + base % 8]
     si modo == 1:
         agregar(c, (d + 256) % 256)
     sino si modo == 2:
@@ -2201,6 +2223,8 @@ func cargar_en_fija(t: Traduccion, l: Lector, d: entero, w: entero) -> booleano:
     x = b[p0 + 1]
     k = largo(t.v_que) - 1
     si no es_fija(t, x) o t.copia_de[x] >= 0 o t.es_constante[x] o t.v_que[k] == EN_CONST o (w == 1 y d == 8 y es_contexto(t, k)):
+        si t.absoluta[x]:
+            agregar(t.nat.errores, "una dirección entera que no se lee a su registro")
         devolver falso
     # Como en `asignar_local`: lo que quede en la pila de x (o de otra con su registro) se lee antes de cambiarla.
     olvidar_envuelta(t, x)
@@ -2212,6 +2236,9 @@ func cargar_en_fija(t: Traduccion, l: Lector, d: entero, w: entero) -> booleano:
     ra = leer_registro(t, k, -1)
     p = t.local_reg[x]
     x_memoria(t.c, w, 139, p, ra, d)
+    si t.absoluta[x]:
+        # add p, r15
+        x_rr(t.c, 1, 3, p, 15)
     soltar(t)
     t.cc_reg = -1
     l.pos = p0 + 2
@@ -5561,6 +5588,66 @@ func variables_cortas(m: ModuloW, ini: entero, fin: entero, n: entero, np: enter
                 cambio = verdadero
     devolver corta
 
+# ¿Viene en `p` (detrás de `local.get datos`) el resto de la dirección de un elemento, usada en el sitio?
+#     local.get i; (i64.const 3; i64.shl;) i64.add; local.set d; local.get d; i32.wrap_i64
+# y enseguida una lectura de un entero.
+func direccion_directa(m: ModuloW, p: entero) -> booleano:
+    b = m.b
+    si b[p] != 32:
+        devolver falso
+    p = tras_numero(m, p + 1)
+    si b[p] == 66 y b[p + 1] == 3 y b[p + 2] == 134:
+        p += 3
+    si b[p] != 124 o b[p + 1] != 33:
+        devolver falso
+    q = tras_numero(m, p + 2)
+    si b[q] != 32:
+        devolver falso
+    r = tras_numero(m, q + 1)
+    si r - q != q - p - 1:
+        devolver falso
+    para k en rango(r - q - 1):
+        si b[p + 2 + k] != b[q + 1 + k]:
+            devolver falso
+    si b[r] != 167:
+        devolver falso
+    r += 1
+    # (Las lecturas sin signo de enteros; los decimales, `i64.load; f64.reinterpret_i64`, van por su camino.)
+    si b[r] != 40 y b[r] != 41 y b[r] != 45 y b[r] != 49 y b[r] != 53:
+        devolver falso
+    r = tras_numero(m, tras_numero(m, r + 1))
+    devolver b[r] != 191
+
+# Las variables que solo guardan dónde están los datos de una lista (se leen de la memoria con 32 bits) y solo se usan
+# para llegar a un elemento en el sitio (ver `direccion_directa`). Si además viven en un registro fijo, en él se guarda
+# la dirección entera (con `r15` ya sumado, al escribirlas: ver `cargar_en_fija`) y leer el elemento es una sola
+# instrucción, `mov r, [datos + i × 8]`, sin el `lea` de antes (ver `direccion_de_elemento`). La memoria de
+# WebAssembly no se mueve, y el índice ya está comprobado donde hace falta.
+func variables_absolutas(m: ModuloW, ini: entero, fin: entero, n: entero, np: entero) -> lista[booleano]:
+    absoluta: lista[booleano] = []
+    para k en rango(n):
+        # (Las de número de un solo byte: las que `cargar_en_fija` sabe leer a su registro.)
+        agregar(absoluta, k >= np y k < 128)
+    previo = 0
+    l = Lector(m.b, ini)
+    mientras l.pos < fin:
+        op = m.b[l.pos]
+        l.pos += 1
+        si op == 33 o op == 34:
+            i = l_u(l)
+            si op == 34 o (previo != 53 y previo != 173):
+                absoluta[i] = falso
+        sino si op == 32:
+            i = l_u(l)
+            si absoluta[i] y no direccion_directa(m, l.pos):
+                absoluta[i] = falso
+        sino si op == 2 o op == 3 o op == 4:
+            l.pos += 1
+        sino:
+            saltar_instruccion(l, op)
+        previo = op
+    devolver absoluta
+
 # De cada variable, dónde se escribe: -1 si en ningún sitio, la posición de la instrucción si en uno solo, o -2.
 # Y marca en `envueltas` las que se usan de dirección (`local.get x; i32.wrap_i64`).
 func variables_escritas(m: ModuloW, ini: entero, fin: entero, n: entero, envueltas: lista[booleano]) -> lista[entero]:
@@ -6001,7 +6088,10 @@ func direccion_de_elemento(t: Traduccion, l: Lector) -> booleano:
     si fin < 0:
         devolver falso
     d = vars[2]
+    entera = no datos_arriba y t.absoluta[vars[0]]
     si no t.temporal[d] o t.lecturas[d] != 1 o t.copia_de[d] >= 0 o t.es_constante[d]:
+        si entera:
+            agregar(t.nat.errores, "una dirección entera con un elemento que no se lee en el sitio")
         devolver falso
     primera = vars[0]
     si datos_arriba:
@@ -6017,6 +6107,37 @@ func direccion_de_elemento(t: Traduccion, l: Lector) -> booleano:
     empujar_variable(t, vars[1])
     arriba = largo(t.v_que) - 1
     ra = leer_registro(t, arriba - 1, -1)
+    si entera:
+        # Los datos llevan `r15` sumado: se lee el elemento aquí mismo, `mov r, [datos + i × 8 + d]`.
+        s = Lector(t.m.b, fin)
+        lectura = s.b[s.pos]
+        s.pos += 1
+        l_u(s)
+        dd = l_u(s)
+        w = entero(lectura == 41)
+        codigo = 139
+        si lectura == 45 o lectura == 49:
+            codigo = 4022
+        ri = -1
+        si t.v_que[arriba] == EN_CONST y t.v_dato[arriba] >= 0 y t.v_dato[arriba] < 16777216:
+            si escala == 3:
+                dd += t.v_dato[arriba] * 8
+            sino:
+                dd += t.v_dato[arriba]
+        sino:
+            ri = leer_registro(t, arriba, ra)
+        r = tomar(t, ra, ri)
+        si ri < 0:
+            escala = 0
+        x_elemento(t.c, w, codigo, r, ra, ri, escala, dd)
+        soltar(t)
+        soltar(t)
+        empujar(t, EN_REG, r)
+        si w == 0:
+            t.limpio_pos = largo(t.c)
+            t.limpio_reg = r
+        l.pos = s.pos
+        devolver verdadero
     si t.v_que[arriba] == EN_CONST y t.v_dato[arriba] >= 0 y t.v_dato[arriba] < 16777216:
         # Un índice que es una constante: `lea r32, [datos + i × 8]`, con la cuenta ya hecha.
         r = tomar(t, ra, -1)
@@ -9304,6 +9425,10 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             si fijos[k] == CONTEXTO:
                 fijos[k] = fijos[registro_fijo[0]]
         fijos[registro_fijo[0]] = CONTEXTO
+    absoluta = variables_absolutas(m, l.pos, fin, np + nl, np)
+    para k en rango(np + nl):
+        si registro_fijo[k] < 0 o es_constante[k] o copia_de[k] >= 0 o temporal[k]:
+            absoluta[k] = falso
     temporales = sin_bytes()
     # En las funciones del programa casi todas las llamadas llevan delante el contexto (en rsi): lo que se calcula
     # para pasarlo de argumento sale mejor en rdi, donde va el segundo. En las del runtime, en rsi, donde va el primero.
@@ -9317,7 +9442,7 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
     envueltas: lista[booleano] = []
     # Los registros para lo demás: los que no pueden ser fijos (una función no tiene por qué devolverlos como
     # estaban); rax, rcx y rdx, los últimos.
-    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1, m.numero * MODULO + largo(m.imp_tipo) + i, -1, -1, falso, variables_cortas(m, l.pos, fin, np + nl, np))
+    t = Traduccion(nat, m, c, np, nr, nl, [], [], [], [], temporales, 0, 0, -1, marco, [], es_constante, constante, copia_de, temporal, sucia, lecturas, conocida, valor_conocido, frios, [], [falso, falso, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero, verdadero], es_de_generar(m, l.pos, np), con_contexto, variables_escritas(m, l.pos, fin, np + nl, envueltas), [], [], [], [], [], decimales, [], [], [], [], [], -1, np_reg, [], -1, no_negativa, a_cero, -1, -1, -1, positiva, {}, {}, [], l.pos, fin, {}, {}, {}, {}, {}, [], {}, {}, -1, -1, -1, -1, -1, -1, m.numero * MODULO + largo(m.imp_tipo) + i, -1, -1, falso, variables_cortas(m, l.pos, fin, np + nl, np), absoluta)
     para k en rango(16):
         agregar(t.reg_de, LIBRE)
     para k en rango(np + nl):
@@ -9970,6 +10095,8 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
                 t.lecturas[indice] -= 1
                 empujar(t, EN_CONST, t.valor_conocido[indice])
             sino:
+                si t.absoluta[indice]:
+                    agregar(nat.errores, "una dirección entera leída fuera de su sitio")
                 t.lecturas[indice] -= 1
                 empujar(t, EN_LOCAL, sin_alias(t, indice))
         sino si op == 33 y m.b[l.pos] < 128 y (t.es_constante[m.b[l.pos]] o t.copia_de[m.b[l.pos]] >= 0):
@@ -9977,6 +10104,8 @@ func traducir_funcion(nat: Nativo, m: ModuloW, i: entero, en_linea: booleano):
             l.pos += 1
             soltar(t)
         sino si op == 33 o op == 34:
+            si t.absoluta[l_u(Lector(m.b, l.pos))]:
+                agregar(nat.errores, "una dirección entera escrita fuera de su sitio")
             asignar_local(t, l_u(l), op == 33)
         sino si op == 35:
             g = l_u(l)
