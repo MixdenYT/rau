@@ -13807,3 +13807,36 @@ aviso: las dos ramas hacen lo mismo
 6 |     r = 2
   |     ^^^^^ igual que la rama del `si`
   = ayuda: la condición no cambia nada: quita el `si`, o cambia una de las dos ramas
+=== caso 899
+x = 3
+si x == 1 y x == 2:
+    imprimir("a")
+=== diagnostico
+aviso: esta condición no se cumple nunca
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si x == 1 y x == 2:
+  |    ^^^^^^^^^^^^^^^ no puede ser las dos cosas a la vez
+  = ayuda: un valor no es igual a dos distintos al mismo tiempo: seguramente querías `o` en lugar de `y`
+=== caso 900
+x = 3
+si x != 1 o x != 2:
+    imprimir("a")
+=== diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si x != 1 o x != 2:
+  |    ^^^^^^^^^^^^^^^ siempre es distinto de uno de los dos
+  = ayuda: cualquier valor es distinto de uno de los dos: seguramente querías `y` en lugar de `o`
+=== caso 901
+t = "si"
+mientras t != "si" o t != "no":
+    t = leer()
+=== diagnostico
+aviso: esta condición se cumple siempre
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | mientras t != "si" o t != "no":
+  |          ^^^^^^^^^^^^^^^^^^^^^ siempre es distinto de uno de los dos
+  = ayuda: cualquier valor es distinto de uno de los dos: seguramente querías `y` en lugar de `o`

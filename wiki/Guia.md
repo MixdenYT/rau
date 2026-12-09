@@ -517,6 +517,7 @@ Además de los errores, `rau` y `rau comprobar` dan **avisos**: el programa comp
 | `x` se guarda en sí misma | La línea no cambia nada; en un método suele faltar `este.` | `x = x` |
 | este valor de `x` no se usa nunca | A una variable se le da un valor y la línea siguiente le da otro sin haberlo leído | `x = 0` y debajo `x = 5` |
 | las dos ramas hacen lo mismo | El `si` y su `sino` tienen la misma línea, así que la condición no cambia nada | `si x > 0: devolver 1` y `sino: devolver 1` |
+| esta condición no se cumple nunca / se cumple siempre | Lo mismo comparado con dos valores distintos: con `==` y `y` no puede ser, con `!=` y `o` es siempre cierto | `si x == 1 y x == 2:` · `mientras t != "si" o t != "no":` |
 | `x` se compara consigo misma | A los dos lados está la misma variable | `si x == x:` |
 | este valor se calcula y no se usa | Una cuenta o una comparación suelta; a menudo un `==` que quería ser `=` | `x == 4` |
 | esta clave está repetida en el diccionario | La misma clave aparece dos veces entre llaves: solo queda el último valor | `{"a": 1, "a": 2}` |

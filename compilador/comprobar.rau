@@ -1845,6 +1845,17 @@ func c_expr(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 # comparaciones que fabrica `segun` no empiezan donde su lado izquierdo, y tienen su propio error.)
                 si ar.tipo[iz] != Nodo.n_bool y (ar.tipo[de_] != Nodo.n_binaria o ar.ini[ar.b[de_]] == ar.ini[de_]) y misma_expresion(ar, iz, de_):
                     agregar(c.avisos, Diagnostico(verdadero, "a los dos lados de `{simbolo_op(op)}` está la misma condición", ar.ini[de_], ar.fin[de_], "repite la de la izquierda", "repetirla no cambia el resultado: bórrala o pon la condición que querías comprobar"))
+                # `x == 1 y x == 2` no se cumple nunca, y `x != 1 o x != 2` se cumple siempre: lo mismo comparado con
+                # dos valores distintos escritos tal cual.
+                si ar.tipo[iz] == Nodo.n_binaria y ar.tipo[de_] == Nodo.n_binaria y ar.a[iz] == ar.a[de_] y ar.ini[ar.b[de_]] == ar.ini[de_] y ar.ini[ar.b[iz]] == ar.ini[iz]:
+                    v1 = ar.c[iz]
+                    v2 = ar.c[de_]
+                    fijos = (ar.tipo[v1] == Nodo.n_entero o ar.tipo[v1] == Nodo.n_texto) y ar.tipo[v1] == ar.tipo[v2] y no misma_expresion(ar, v1, v2)
+                    si fijos y misma_expresion(ar, ar.b[iz], ar.b[de_]):
+                        si op == OP_Y y ar.a[iz] == OP_IGUAL:
+                            agregar(c.avisos, Diagnostico(verdadero, "esta condición no se cumple nunca", ar.ini[e], ar.fin[e], "no puede ser las dos cosas a la vez", "un valor no es igual a dos distintos al mismo tiempo: seguramente querías `o` en lugar de `y`"))
+                        si op == OP_O y ar.a[iz] == OP_DISTINTO:
+                            agregar(c.avisos, Diagnostico(verdadero, "esta condición se cumple siempre", ar.ini[e], ar.fin[e], "siempre es distinto de uno de los dos", "cualquier valor es distinto de uno de los dos: seguramente querías `y` en lugar de `o`"))
                 c.t = T_BOOLEANO
                 si op == OP_Y:
                     devolver hn(c.h, H.h_y, ha, hb, 0, 0)
