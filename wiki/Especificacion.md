@@ -288,7 +288,7 @@ Los errores de ejecución no se pueden capturar: Rau no tiene excepciones por ah
 
 Tabla completa con ejemplos en la [guía](Guia#funciones-integradas). Resumen por grupos:
 
-- **Entrada y salida:** `imprimir`, `leer`.
+- **Entrada y salida:** `imprimir`, `leer`. Con la entrada acabada, `leer` devuelve `""`; un programa que sigue pidiendo datos así (mil veces seguidas) se detiene con un error en vez de no acabar nunca.
 - **Conversión:** `texto`, `entero`, `decimal`.
 - **Números:** `abs`, `raiz`, `potencia`, `minimo`, `maximo`, `piso`, `techo`, `redondear` (con un segundo argumento entero, `redondear(x, n)` da un `decimal` con `n` cifras detrás del punto; `n` negativo es un error de ejecución); la trigonometría en radianes `sen`, `cos`, `tan`, `asen`, `acos`, `atan`, `atan2` (siempre `decimal`); y las constantes `PI` y `E`. La trigonometría y `potencia` con decimales no usan las funciones del sistema, sino las mismas cuentas (las de fdlibm) en todos los motores: dan el mismo resultado bit a bit con el JIT, en WebAssembly y en los ejecutables, en cualquier sistema.
 - **Colecciones:** `largo`, `agregar`, `ordenar`, `invertir`, `mezclar` (desordena la lista al azar, en el sitio), `elegir` (un elemento al azar, sin quitarlo; error si la lista está vacía), `sacar`, `insertar`, `sublista`, `suma`, `minimo`/`maximo` (de una lista), `contiene`, `claves`, `valores`, `tiene`, `quitar`, `obtener`.

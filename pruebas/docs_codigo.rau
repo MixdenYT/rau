@@ -31,6 +31,24 @@ para pagina en dividir(PAGINAS, " "):
         mal += 1
         imprimir("FALLA el código de docs/{pagina}.md:")
         imprimir(leer_archivo("{C}/{pagina}.txt"))
+# El tutorial son dos archivos (lo de antes y lo de después de la marca), y además de compilar tiene que funcionar.
+partes = dividir(leer_archivo("docs/TUTORIAL.md"), "<!-- agenda.rau -->")
+crear_carpeta("{C}/tutorial")
+escribir_archivo("{C}/tutorial/tareas.rau", codigo_de(partes[0]))
+escribir_archivo("{C}/tutorial/agenda.rau", codigo_de(partes[1]))
+escribir_archivo("{C}/tutorial/entrada.txt", "a\nComprar pan\na\nLlamar a Eva\nh\n1\nb\n7\nv\ns\n")
+rau_abs = rau
+si no empieza_con(rau, "/"):
+    rau_abs = "../../../{rau}"
+orden = "cd {C}/tutorial && {rau_abs} probar tareas.rau > salida.txt 2>&1 && {rau_abs} agenda.rau < entrada.txt >> salida.txt 2>&1"
+salida = ""
+si ejecutar_programa("sh", ["-c", orden]) == 0:
+    salida = leer_archivo("{C}/tutorial/salida.txt")
+bien = contiene(salida, "2 pruebas, y pasan todas") y contiene(salida, "1. [x] Comprar pan\n2. [ ] Llamar a Eva") y contiene(salida, "no hay ninguna tarea con ese número") y no contiene(salida, "aviso")
+si no bien o leer_archivo("{C}/tutorial/tareas.txt") != "x Comprar pan\n- Llamar a Eva\n":
+    mal += 1
+    imprimir("FALLA el programa de docs/TUTORIAL.md:")
+    imprimir(leer_archivo("{C}/tutorial/salida.txt"))
 si mal > 0:
     fallar("hay código en la documentación que no compila")
-imprimir("✔ el código de {largo(dividir(PAGINAS, " "))} páginas de la documentación compila")
+imprimir("✔ el código de {largo(dividir(PAGINAS, " "))} páginas de la documentación compila, y el tutorial funciona")

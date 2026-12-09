@@ -19,6 +19,7 @@ Si es tu primera vez, empieza por **[Empezar con Rau](Empezar)**.
 ## Para empezar
 
 - **[Empezar con Rau](Empezar)**: Instalar, el primer programa, probarlo y compilarlo.
+- **[Un programa completo, paso a paso](Tutorial)**: Una lista de tareas con menú, archivo y pruebas, hecha desde cero.
 - **[Entender los errores](Errores)**: Cómo se lee un error de Rau y los más frecuentes al empezar.
 - **[Si vienes de otro lenguaje](Desde-otros-lenguajes)**: Tablas de equivalencias con Python, JavaScript, Java y C.
 - **[Preguntas frecuentes](Preguntas-frecuentes)**: Qué es Rau, dónde funciona, qué tiene y qué no.

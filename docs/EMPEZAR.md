@@ -138,6 +138,7 @@ Con `--tiempo` delante del archivo, `rau` dice cuánto tardó en compilar y en e
 
 ## Y ahora
 
+- El [tutorial](TUTORIAL.md): un programa completo (una lista de tareas), paso a paso.
 - La [guía del lenguaje](GUIA.md): todo, por orden.
 - La [chuleta](CHULETA.md): lo esencial en una página.
 - Las [recetas](RECETAS.md): trozos cortos para las tareas de todos los días.

@@ -524,14 +524,23 @@ func argumentos_de_windows(l: entero, ini: entero, fin: entero):
         rau_lista_push(l, texto_de_tira(t))
 
 # `leer(mensaje)`: escribe el mensaje, lo consume y devuelve una línea de la entrada, sin su salto de línea. Al
-# llegar al final de la entrada devuelve el texto vacío.
+# llegar al final de la entrada devuelve el texto vacío. Un programa que sigue pidiendo datos cuando ya no queda
+# ninguno (un menú en un `mientras verdadero` con la entrada de un archivo o de otro programa) no acabaría nunca:
+# a las MIL_EN_BLANCO lecturas seguidas con la entrada acabada, falla y lo dice.
+global leidas_al_final = 0
+const MIL_EN_BLANCO = 1000
+
 func rau_leer(ctx: entero, mensaje: entero) -> entero:
     si mensaje != 0:
         anfitrion_escribir(mensaje + TX_BYTES, leer32(mensaje + TX_LARGO))
     rau_soltar(mensaje)
     r = pedir_al_sistema(4, 0, 0, 0, 0)
     si r == -1:
+        leidas_al_final += 1
+        si leidas_al_final >= MIL_EN_BLANCO:
+            tira_dato(fallo(ctx), dato("la entrada se acabó y el programa sigue pidiendo datos: cuando no queda nada que leer, `leer` devuelve \"\" (sal del bucle con `romper` al recibirlo)"))
         devolver 0
+    leidas_al_final = 0
     dir = bits_der(r, 32)
     n = bits_y(r, TROZO)
     t = 0
