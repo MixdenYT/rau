@@ -6420,10 +6420,19 @@ func instrucciones_de(b: lista[entero], ini: entero, fin: entero) -> lista[lista
             l.pos += 1
         sino:
             saltar_instruccion(l, op)
-        uno = sin_bytes()
-        para k en rango(desde, l.pos):
-            agregar(uno, b[k])
-        agregar(ins, uno)
+        # (Casi todas son de uno a tres bytes: la lista se hace de una vez, sin crecer byte a byte.)
+        n = l.pos - desde
+        si n == 1:
+            agregar(ins, [op])
+        sino si n == 2:
+            agregar(ins, [op, b[desde + 1]])
+        sino si n == 3:
+            agregar(ins, [op, b[desde + 1], b[desde + 2]])
+        sino:
+            uno = sin_bytes()
+            para k en rango(desde, l.pos):
+                agregar(uno, b[k])
+            agregar(ins, uno)
     devolver ins
 
 # El número (LEB128 sin signo) que empieza en el byte 1 de una instrucción.
@@ -7083,10 +7092,19 @@ func rangos_unidos(m: ModuloW, i: entero) -> ModuloW:
             l.pos += 1
         sino:
             saltar_ins(l, op)
-        uno = sin_bytes()
-        para k en rango(desde, l.pos):
-            agregar(uno, m.b[k])
-        agregar(ins, uno)
+        # (Como en `instrucciones_de`: las cortas, de una vez.)
+        n_bytes = l.pos - desde
+        si n_bytes == 1:
+            agregar(ins, [op])
+        sino si n_bytes == 2:
+            agregar(ins, [op, m.b[desde + 1]])
+        sino si n_bytes == 3:
+            agregar(ins, [op, m.b[desde + 1], m.b[desde + 2]])
+        sino:
+            uno = sin_bytes()
+            para k en rango(desde, l.pos):
+                agregar(uno, m.b[k])
+            agregar(ins, uno)
     unidos: lista[lista[entero]] = []
     si con_rango:
         unidos = unir_rangos(ins)
