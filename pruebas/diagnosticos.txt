@@ -11533,3 +11533,40 @@ error: no se puede guardar `nada` en una variable
   |     ^^^^ esta expresión no produce ningún valor
   = ayuda: `f` no devuelve nada: para que devuelva un valor, declara su tipo (`func f(...) -> entero:`) y usa `devolver`
 1 error encontrado
+=== caso 702
+estructura Punto:
+    x: entero
+func f(p: Punt, n: entro, t: txto, d: zzz) -> boleano:
+    devolver verdadero
+=== diagnostico
+error: tipo desconocido `Punt`
+  --> target/pruebas_casos/caso.rau:3:11
+  |
+3 | func f(p: Punt, n: entro, t: txto, d: zzz) -> boleano:
+  |           ^^^^ este tipo no existe
+  = ayuda: ¿quisiste decir `Punto`?
+error: tipo desconocido `entro`
+  --> target/pruebas_casos/caso.rau:3:20
+  |
+3 | func f(p: Punt, n: entro, t: txto, d: zzz) -> boleano:
+  |                    ^^^^^ este tipo no existe
+  = ayuda: ¿quisiste decir `entero`?
+error: tipo desconocido `txto`
+  --> target/pruebas_casos/caso.rau:3:30
+  |
+3 | func f(p: Punt, n: entro, t: txto, d: zzz) -> boleano:
+  |                              ^^^^ este tipo no existe
+  = ayuda: ¿quisiste decir `texto`?
+error: tipo desconocido `zzz`
+  --> target/pruebas_casos/caso.rau:3:39
+  |
+3 | func f(p: Punt, n: entro, t: txto, d: zzz) -> boleano:
+  |                                       ^^^ este tipo no existe
+  = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
+error: tipo desconocido `boleano`
+  --> target/pruebas_casos/caso.rau:3:47
+  |
+3 | func f(p: Punt, n: entro, t: txto, d: zzz) -> boleano:
+  |                                               ^^^^^^^ este tipo no existe
+  = ayuda: ¿quisiste decir `booleano`?
+5 errores encontrados

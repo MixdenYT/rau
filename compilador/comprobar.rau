@@ -243,6 +243,14 @@ func tipo_anot(c: Comprobador, n: entero) -> entero:
     sino si nombre == "diccionario":
         nota = "a `diccionario` le faltan los tipos de sus claves y valores: `diccionario[texto, entero]`"
     si nota == "":
+        # Una errata en el nombre de un tipo: se propone el que más se parece.
+        candidatos = ["entero", "decimal", "texto", "booleano", "lista", "diccionario"]
+        para e en c.estructuras:
+            agregar(candidatos, e.nombre)
+        para enu en c.enums:
+            agregar(candidatos, enu.nombre)
+        nota = nota_de_parecido(nombre, candidatos)
+    si nota == "":
         nota = "los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)"
     informar_en(c, "tipo desconocido `{nombre}`", n, "este tipo no existe", nota)
     devolver T_ERROR
