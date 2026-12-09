@@ -1084,7 +1084,7 @@ func c_llamada(c: Comprobador, e: entero, amb: Ambito) -> entero:
         para k en rango(args + 1, args + 1 + n_args):
             h = c_expr(c, ar.listas[k], amb)
             si c.t != T_ENTERO y c.t != T_ERROR:
-                informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`")
+                informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`")
             si hasta >= 0:
                 desde = hasta
             hasta = h
@@ -2003,7 +2003,7 @@ func c_paralelo(c: Comprobador, s: entero, amb: Ambito) -> entero:
     para k en rango(args + 1, args + 1 + limites):
         h = c_expr(c, ar.listas[k], amb)
         si c.t != T_ENTERO y c.t != T_ERROR:
-            informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`")
+            informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`")
         si hasta >= 0:
             desde = hasta
         hasta = h
@@ -2149,7 +2149,7 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
             para k en rango(args + 1, args + 1 + n):
                 h = c_expr(c, ar.listas[k], amb)
                 si c.t != T_ENTERO y c.t != T_ERROR:
-                    informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`")
+                    informar_en(c, "los límites de `rango` deben ser enteros", ar.listas[k], "esto es {nombre_tipo(c, c.t)}", "`rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`")
                 desde = hasta
                 hasta = h
             si n == 1:
@@ -2205,6 +2205,8 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
             # `para i en 5:` o `para i en n:`: se quería contar.
             si c.t == T_ENTERO y (ar.tipo[recorrido] == Nodo.n_entero o ar.tipo[recorrido] == Nodo.n_var):
                 nota_para = "para contar hasta un número se usa `rango`: `para {texto_de_nodo(ar, ar.a[s])} en rango({texto_del_numero(ar, recorrido)}):` (va de 0 al anterior a ese número)"
+            sino si c.t == T_ENTERO:
+                nota_para = "para contar hasta un número se usa `rango`: mete ese valor dentro, `para {texto_de_nodo(ar, ar.a[s])} en rango(...):` (va de 0 al anterior a ese número)"
             sino si c.tipos.estr[c.t] >= 0:
                 nota_para = "una estructura no se recorre: recorre uno de sus campos que sea una lista, `para x en valor.campo:`"
             informar_en(c, "`para` solo funciona con `rango(...)`, una lista, un texto o un diccionario", recorrido, "esto es {nombre_tipo(c, c.t)}", nota_para)

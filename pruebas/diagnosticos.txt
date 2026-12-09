@@ -4146,7 +4146,7 @@ error: los límites de `rango` deben ser enteros
   |
 1 | para i en rango(1.5):
   |                 ^^^ esto es decimal
-  = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`
+  = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`
 1 error encontrado
 === caso 332
 para i en rango(1, "a"):
@@ -4157,7 +4157,7 @@ error: los límites de `rango` deben ser enteros
   |
 1 | para i en rango(1, "a"):
   |                    ^^^ esto es texto
-  = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`
+  = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`
 1 error encontrado
 === caso 333
 para i en rango():
@@ -8440,13 +8440,13 @@ error: los límites de `rango` deben ser enteros
    |
 37 | paralelo para i en rango(1.5, "a"):
    |                          ^^^ esto es decimal
-   = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`
+   = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`
 error: los límites de `rango` deben ser enteros
   --> target/pruebas_casos/caso.rau:37:31
    |
 37 | paralelo para i en rango(1.5, "a"):
    |                               ^^^ esto es texto
-   = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal se convierte con `entero(...)`
+   = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`
 error: `paralelo para` solo recorre `rango(...)`
   --> target/pruebas_casos/caso.rau:39:20
    |
@@ -12927,4 +12927,39 @@ error: la función `leer_entero` no existe
 1 | x = leer_entero()
   |     ^^^^^^^^^^^ nombre desconocido
   = ayuda: Rau no tiene `leer_entero`: se escribe `entero(leer())`
+1 error encontrado
+=== caso 820
+x = [1,2,3]
+para i en largo(x):
+    imprimir(i)
+=== diagnostico
+error: `para` solo funciona con `rango(...)`, una lista, un texto o un diccionario
+  --> target/pruebas_casos/caso.rau:2:11
+  |
+2 | para i en largo(x):
+  |           ^^^^^^^^ esto es entero
+  = ayuda: para contar hasta un número se usa `rango`: mete ese valor dentro, `para i en rango(...):` (va de 0 al anterior a ese número)
+1 error encontrado
+=== caso 821
+x = [1,2,3]
+para i, v en enumerar(x):
+    imprimir(i)
+=== diagnostico
+error: la función `enumerar` no existe
+  --> target/pruebas_casos/caso.rau:2:14
+  |
+2 | para i, v en enumerar(x):
+  |              ^^^^^^^^ nombre desconocido
+  = ayuda: Rau no tiene `enumerar`: se escribe `para i en rango(largo(lista)):` y, dentro, `lista[i]`
+1 error encontrado
+=== caso 822
+para i en rango("3"):
+    imprimir(i)
+=== diagnostico
+error: los límites de `rango` deben ser enteros
+  --> target/pruebas_casos/caso.rau:1:17
+  |
+1 | para i en rango("3"):
+  |                 ^^^ esto es texto
+  = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`
 1 error encontrado
