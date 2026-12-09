@@ -1279,6 +1279,25 @@ func c_binaria(c: Comprobador, op: entero, a: entero, ta: entero, b: entero, tb:
         nota = "una lista no se compara con un solo valor: para saber si lo contiene, `contiene(lista, valor)`; para mirar un elemento, `lista[i]`"
     sino si op >= OP_IGUAL y es_lista(c.tipos, ta) != es_lista(c.tipos, tb):
         nota = "una lista no se compara con un solo valor: compara uno de sus elementos, `lista[i]`, o cuántos tiene, `largo(lista)`"
+    si nota == "":
+        # El lado que no es un valor simple, y qué hacer con él.
+        raro = ta
+        si enum_de(c, nombre_tipo(c, tb)) >= 0 o c.tipos.estr[tb] >= 0 o c.tipos.clave[tb] >= 0:
+            raro = tb
+        nr = nombre_tipo(c, raro)
+        de_orden = op > OP_DISTINTO
+        si enum_de(c, nr) >= 0:
+            nota = "una variante de `{nr}` solo se compara con otra variante de `{nr}`: `valor == {nr}.{c.enums[enum_de(c, nr)].variantes[0]}`"
+            si ta == tb:
+                nota = "las variantes no tienen orden: solo se comparan con `==` o `!=`"
+            sino si op < OP_IGUAL:
+                nota = "una variante de `{nr}` no es un número ni un texto: solo se compara con otra variante, con `==`"
+        sino si c.tipos.clave[raro] >= 0:
+            nota = "un diccionario no se compara ni se opera de una vez: trabaja con el valor de una clave, `diccionario[clave]`, o pregunta si la tiene con `tiene(diccionario, clave)`"
+        sino si c.tipos.estr[raro] >= 0 y ta == tb y de_orden:
+            nota = "las estructuras no tienen orden: compara uno de sus campos, `a.campo {simbolo_op(op)} b.campo`"
+        sino si c.tipos.estr[raro] >= 0:
+            nota = "una estructura no se compara con un valor suelto: compara uno de sus campos, `valor.campo`"
     informar(c, "no se puede usar `{simbolo_op(op)}` entre {nombre_tipo(c, ta)} y {nombre_tipo(c, tb)}", ini, fin, "tipos incompatibles", nota)
     devolver c_error(c)
 

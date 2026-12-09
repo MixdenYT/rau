@@ -5392,11 +5392,13 @@ error: no se puede usar `+` entre Color y entero
   |
 6 | c = Color.rojo + 1
   |     ^^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: una variante de `Color` no es un número ni un texto: solo se compara con otra variante, con `==`
 error: no se puede usar `<` entre Color y Color
   --> target/pruebas_casos/caso.rau:7:5
   |
 7 | d = Color.rojo < Color.azul
   |     ^^^^^^^^^^^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: las variantes no tienen orden: solo se comparan con `==` o `!=`
 2 errores encontrados
 === caso 437
 enumeracion Color:
@@ -5414,6 +5416,7 @@ error: no se puede usar `==` entre Color y Otro
   |
 9 | c = Color.rojo == Otro.a
   |     ^^^^^^^^^^^^^^^^^^^^ tipos incompatibles
+  = ayuda: una variante de `Otro` solo se compara con otra variante de `Otro`: `valor == Otro.a`
 1 error encontrado
 === caso 438
 enumeracion Color:
@@ -5581,6 +5584,7 @@ error: no se puede usar `==` entre Color y entero
   |
 8 |     caso 1:
   |          ^ tipos incompatibles
+  = ayuda: una variante de `Color` solo se compara con otra variante de `Color`: `valor == Color.rojo`
 error: la enumeración `Color` no tiene la variante `nada_`
   --> target/pruebas_casos/caso.rau:10:16
    |
@@ -6471,11 +6475,13 @@ error: no se puede usar `==` entre Punto y entero
    |
 14 | si p == 1:
    |    ^^^^^^ tipos incompatibles
+   = ayuda: una estructura no se compara con un valor suelto: compara uno de sus campos, `valor.campo`
 error: no se puede usar `<` entre Punto y Punto
   --> target/pruebas_casos/caso.rau:16:4
    |
 16 | si p < p:
    |    ^^^^^ tipos incompatibles
+   = ayuda: las estructuras no tienen orden: compara uno de sus campos, `a.campo < b.campo`
 3 errores encontrados
 === caso 478
 estructura A:
@@ -12253,3 +12259,58 @@ error: no se puede usar `>` entre lista[entero] y entero
   |    ^^^^^^ tipos incompatibles
   = ayuda: una lista no se compara con un solo valor: compara uno de sus elementos, `lista[i]`, o cuántos tiene, `largo(lista)`
 1 error encontrado
+=== caso 756
+d = {"a": 1}
+si d == 1:
+    pasar
+imprimir(d + 1)
+=== diagnostico
+error: no se puede usar `==` entre diccionario[texto, entero] y entero
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si d == 1:
+  |    ^^^^^^ tipos incompatibles
+  = ayuda: un diccionario no se compara ni se opera de una vez: trabaja con el valor de una clave, `diccionario[clave]`, o pregunta si la tiene con `tiene(diccionario, clave)`
+error: no se puede usar `+` entre diccionario[texto, entero] y entero
+  --> target/pruebas_casos/caso.rau:4:10
+  |
+4 | imprimir(d + 1)
+  |          ^^^^^ tipos incompatibles
+  = ayuda: un diccionario no se compara ni se opera de una vez: trabaja con el valor de una clave, `diccionario[clave]`, o pregunta si la tiene con `tiene(diccionario, clave)`
+2 errores encontrados
+=== caso 757
+estructura P:
+    x: entero
+p = P(1)
+si p == 1:
+    pasar
+=== diagnostico
+error: no se puede usar `==` entre P y entero
+  --> target/pruebas_casos/caso.rau:4:4
+  |
+4 | si p == 1:
+  |    ^^^^^^ tipos incompatibles
+  = ayuda: una estructura no se compara con un valor suelto: compara uno de sus campos, `valor.campo`
+1 error encontrado
+=== caso 758
+enumeracion C:
+    Rojo
+    Verde
+c = C.Rojo
+si c == "Rojo":
+    pasar
+imprimir(c + 1)
+=== diagnostico
+error: no se puede usar `==` entre C y texto
+  --> target/pruebas_casos/caso.rau:5:4
+  |
+5 | si c == "Rojo":
+  |    ^^^^^^^^^^^ tipos incompatibles
+  = ayuda: una variante de `C` solo se compara con otra variante de `C`: `valor == C.Rojo`
+error: no se puede usar `+` entre C y entero
+  --> target/pruebas_casos/caso.rau:7:10
+  |
+7 | imprimir(c + 1)
+  |          ^^^^^ tipos incompatibles
+  = ayuda: una variante de `C` no es un número ni un texto: solo se compara con otra variante, con `==`
+2 errores encontrados
