@@ -266,6 +266,9 @@ func cadena(lx: Lexico, ini: entero, hasta: entero, toks: Tokens) -> entero:
     primera = largo(toks.partes_expr)
     mientras verdadero:
         si i >= hasta o cs[i] == 10:
+            si ini >= 2 y cs[ini - 1] == comilla y cs[ini - 2] == comilla:
+                fallo_lexico(lx.err, "texto sin cerrar", ini - 2, minimo(i, hasta), "las tres comillas no abren un texto largo", "Rau no tiene textos de varias líneas: escribe el texto en una línea, con una sola comilla, y usa `\\n` donde quieras un salto")
+                devolver -1
             fallo_lexico(lx.err, "texto sin cerrar", ini, minimo(i, hasta), "falta la comilla de cierre " + texto_de_bytes([comilla], 0, 1), "un texto empieza y acaba con la misma comilla, en la misma línea")
             devolver -1
         ch = cs[i]

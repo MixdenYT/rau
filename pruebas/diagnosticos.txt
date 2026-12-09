@@ -12667,3 +12667,13 @@ error: se esperaba una expresión, pero se encontró `=`
 2 | si x !== 5:
   |        ^ aquí falta un valor
   = ayuda: en Rau, «distinto de» se escribe `!=`; `!==` no existe
+=== caso 794
+x = """hola
+mundo"""
+=== diagnostico
+error: texto sin cerrar
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = """hola
+  |     ^^^^^^^ las tres comillas no abren un texto largo
+  = ayuda: Rau no tiene textos de varias líneas: escribe el texto en una línea, con una sola comilla, y usa `\n` donde quieras un salto
