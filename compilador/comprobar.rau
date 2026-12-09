@@ -383,6 +383,8 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
         nota = "`{n}` es un módulo; para usar algo de él escribe `{n}.nombre`"
     sino si tiene(c.integradas, n):
         nota = "`{n}` es una función integrada; para llamarla escribe `{n}(...)`"
+    sino si n == "nada" o n == "ninguno":
+        nota = "Rau no tiene un valor nulo: una variable siempre tiene un valor de su tipo (por ejemplo `0`, `\"\"` o una lista vacía)"
     sino:
         nota = nota_de_traduccion(n)
         si nota == "":

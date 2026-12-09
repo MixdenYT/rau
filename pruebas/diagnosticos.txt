@@ -11408,3 +11408,13 @@ error: la variable `largo` no está definida
   |          ^^^^^ nombre desconocido
   = ayuda: `largo` es una función integrada; para llamarla escribe `largo(...)`
 1 error encontrado
+=== caso 694
+x = nada
+=== diagnostico
+error: la variable `nada` no está definida
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = nada
+  |     ^^^^ nombre desconocido
+  = ayuda: Rau no tiene un valor nulo: una variable siempre tiene un valor de su tipo (por ejemplo `0`, `""` o una lista vacía)
+1 error encontrado
