@@ -490,6 +490,8 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 nota = "las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`"
             sino:
                 nota = "a `{n}` le falta su primer valor: dáselo antes de usarla (por ejemplo `{n} = 0`); `{n} {signo_de_operador(cambiada)}= ...` cambia una variable que ya existe"
+    si nota == "":
+        nota = "dale un valor antes de usarla (por ejemplo `{n} = 0`) o revisa que el nombre esté bien escrito"
     informar_en(c, "la variable `{n}` no está definida", e, "nombre desconocido", nota)
     devolver c_error(c)
 
@@ -1136,6 +1138,8 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
             nota = "`{nombre}` es una variable de tipo {nombre_tipo(c, amb.tipos[amb.locales[nombre]])}, no una función: no se puede llamar con `(...)`"
         sino si tiene(c.globales, nombre):
             nota = "`{nombre}` es una variable de tipo {nombre_tipo(c, c.tipos_globales[c.globales[nombre]])}, no una función: no se puede llamar con `(...)`"
+        si nota == "":
+            nota = "ni Rau ni este programa tienen una función con ese nombre: revisa cómo está escrito, o créala con `func {nombre}(...):`"
         informar_en(c, "la función `{nombre}` no existe", ar.a[e], "nombre desconocido", nota)
         devolver c_error(c)
     firma = c.firmas[nombre]
