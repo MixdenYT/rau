@@ -11632,3 +11632,36 @@ error: tipo desconocido `dict`
 1 | d: dict[texto, entero] = {}
   |    ^^^^^ así no se escribe un tipo
   = ayuda: en Rau, un diccionario se escribe `diccionario[clave, valor]`, por ejemplo `diccionario[texto, entero]`
+=== caso 709
+estructura Punto:
+    x: entero
+p = punto(1)
+=== diagnostico
+error: la función `punto` no existe
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 | p = punto(1)
+  |     ^^^^^ nombre desconocido
+  = ayuda: la estructura se llama `Punto`: las mayúsculas cuentan
+1 error encontrado
+=== caso 710
+intentar:
+    x = 1
+capturar e:
+    imprimir(e)
+=== diagnostico
+error: se esperaba un tipo (entero, decimal, texto, booleano o lista[...]), pero se encontró un salto de línea
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | intentar:
+  |          ^ aquí se esperaba un tipo (entero, decimal, texto, booleano o lista[...])
+  = ayuda: Rau no tiene excepciones: comprueba antes lo que puede fallar (`existe_archivo`, `es_entero`, `tiene`, `obtener`...)
+=== caso 711
+lanzar "mal"
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró un texto
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | lanzar "mal"
+  |        ^^^^^ aquí se esperaba el final de la línea
+  = ayuda: para detener el programa con un error se usa `fallar(mensaje)`

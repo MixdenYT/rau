@@ -181,9 +181,9 @@ func empieza(t: texto, prefijo: texto) -> booleano:
 func sin_equivalente(palabra: texto) -> texto:
     si palabra == "var" o palabra == "let" o palabra == "val" o palabra == "auto":
         devolver "en Rau no hace falta `{palabra}`: una variable se crea al darle valor, `x = 5`"
-    si palabra == "try" o palabra == "except" o palabra == "catch" o palabra == "finally":
+    si palabra == "try" o palabra == "except" o palabra == "catch" o palabra == "finally" o palabra == "intentar" o palabra == "capturar" o palabra == "excepto" o palabra == "finalmente":
         devolver "Rau no tiene excepciones: comprueba antes lo que puede fallar (`existe_archivo`, `es_entero`, `tiene`, `obtener`...)"
-    si palabra == "raise" o palabra == "throw":
+    si palabra == "raise" o palabra == "throw" o palabra == "lanzar":
         devolver "para detener el programa con un error se usa `fallar(mensaje)`"
     si palabra == "with" o palabra == "using":
         devolver "Rau no tiene `{palabra}`: los archivos se leen y escriben de una vez, con `leer_archivo` y `escribir_archivo`"

@@ -1105,6 +1105,11 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
         si nota == "":
             nota = nota_de_funcion(nombre)
         si nota == "":
+            # Una estructura escrita con otras mayúsculas: `punto(1, 2)` por `Punto(1, 2)`.
+            para est en c.estructuras:
+                si nota == "" y minusculas(est.nombre) == minusculas(nombre):
+                    nota = "la estructura se llama `{est.nombre}`: las mayúsculas cuentan"
+        si nota == "":
             # Primero las funciones del programa: si una se parece, es más probable que una integrada.
             nota = nota_de_parecido(nombre, claves(c.firmas))
             si nota == "":
