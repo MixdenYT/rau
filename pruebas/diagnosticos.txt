@@ -11766,3 +11766,15 @@ error: se esperaba una expresión, pero se encontró `>`
 2 | si a <> 2:
   |       ^ aquí falta un valor
   = ayuda: en Rau, «distinto de» se escribe `!=`
+=== caso 721
+xs = [1, 2, 3]
+para i, x en xs:
+    imprimir(i, x)
+=== diagnostico
+error: `para` con dos variables recorre las claves y los valores de un diccionario
+  --> target/pruebas_casos/caso.rau:2:14
+  |
+2 | para i, x en xs:
+  |              ^^ esto es lista[entero]
+  = ayuda: con una lista: `para i en rango(largo(lista)):` y dentro `lista[i]`
+1 error encontrado

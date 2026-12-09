@@ -2171,6 +2171,9 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 informar_en(c, "la variable `{segunda}` es de tipo {nombre_tipo(c, t)}", segunda_n, "aquí debe ser {nombre_tipo(c, t_valor)}, como los valores del diccionario", "usa otro nombre para la variable del bucle: ese ya guarda un valor de otro tipo")
         sino:
             ranura_valor = declarar(amb, segunda, t_valor)
+    sino si segunda != "" y no tiene(amb.locales, segunda):
+        # El recorrido tiene un error (ya dicho): la segunda variable existe igualmente, para no dar otro al usarla.
+        declarar(amb, segunda, T_ERROR)
     amb.bucles += 1
     sentencias = c_sentencias(c, ar.c[s], amb)
     amb.bucles -= 1
