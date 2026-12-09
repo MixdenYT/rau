@@ -165,13 +165,66 @@ func se_puede_escribir(ruta: texto, que: texto) -> booleano:
     imprimir_error("error: no se puede escribir en `{ruta}`\n  nota: mira que tengas permiso para escribir ahí, o elige otra salida con `-o`")
     devolver falso
 
+# Los nombres de lo que hay en una carpeta (fuera de Windows: lo lista `ls`, que es lo que entiende también la rau
+# de partida).
+func archivos_de(carpeta: texto) -> lista[texto]:
+    temporal_dir = entorno("TMPDIR")
+    si temporal_dir == "":
+        temporal_dir = "/tmp"
+    listado = "{temporal_dir}/rau_ls_{entero(ahora() * 1000000.0)}_{aleatorio_entre(0, 999999999)}"
+    nombres: lista[texto] = []
+    si ejecutar_programa("sh", ["-c", "ls -- \"$1\" > \"$2\" 2>/dev/null", "sh", carpeta, listado]) == 0:
+        para linea en dividir(leer_archivo(listado), "\n"):
+            si linea != "":
+                agregar(nombres, linea)
+    si existe_archivo(listado):
+        borrar_archivo(listado)
+    devolver nombres
+
 func no_existe(ruta: texto):
     si parece_carpeta(ruta):
-        imprimir_error("error: `{ruta}` es una carpeta, no un programa\n  nota: indica el archivo `.rau` que hay dentro, por ejemplo `{ruta}/principal.rau`")
+        sin_barra = ruta
+        mientras largo(sin_barra) > 1 y termina_con(sin_barra, "/"):
+            sin_barra = subtexto(sin_barra, 0, largo(sin_barra) - 1)
+        ejemplo = "principal.rau"
+        para archivo en archivos_de(ruta):
+            si termina_con(archivo, ".rau") y (ejemplo == "principal.rau" o archivo == "principal.rau"):
+                ejemplo = archivo
+        imprimir_error("error: `{ruta}` es una carpeta, no un programa\n  nota: indica el archivo `.rau` que hay dentro, por ejemplo `{sin_barra}/{ejemplo}`")
         devolver
     si existe_archivo(ruta + ".rau"):
         imprimir_error("error: no existe el archivo `{ruta}`\n  nota: ¿quisiste decir `{ruta}.rau`?")
         devolver
+    # Un archivo de la misma carpeta que se llama casi igual (otra mayúscula, una letra cambiada).
+    corte = largo(ruta)
+    mientras corte > 0 y subtexto(ruta, corte - 1, corte) != "/":
+        corte -= 1
+    carpeta = subtexto(ruta, 0, corte)
+    donde = carpeta
+    si donde == "":
+        donde = "."
+    nombre = subtexto(ruta, corte, largo(ruta))
+    si parece_carpeta(donde):
+        programas: lista[texto] = []
+        para archivo en archivos_de(donde):
+            si termina_con(archivo, ".rau"):
+                si minusculas(archivo) == minusculas(nombre) o minusculas(archivo) == minusculas(nombre) + ".rau":
+                    imprimir_error("error: no existe el archivo `{ruta}`\n  nota: ¿quisiste decir `{carpeta}{archivo}`? (las mayúsculas cuentan)")
+                    devolver
+                agregar(programas, subtexto(archivo, 0, largo(archivo) - 4))
+        cercano = ""
+        si termina_con(nombre, ".rau"):
+            # Dos letras cambiadas de sitio cuentan como dos erratas: con los archivos se admite hasta ahí.
+            base = bytes(subtexto(nombre, 0, largo(nombre) - 4))
+            menor = 3
+            para programa en programas:
+                d = distancia(base, bytes(programa))
+                si d < menor y d < largo(base):
+                    menor = d
+                    cercano = programa
+        si cercano != "":
+            imprimir_error("error: no existe el archivo `{ruta}`\n  nota: ¿quisiste decir `{carpeta}{cercano}.rau`?")
+            devolver
     # Sin punto ni barra parece una orden mal escrita, no un archivo.
     si no ("." en ruta) y no ("/" en ruta) y no ("\\" en ruta):
         traducida = orden_traducida(ruta)
@@ -617,7 +670,7 @@ sino si orden == "ayuda" y largo(args) == 2:
             nota = "las órdenes son: {reemplazar(ORDENES, " ", ", ")}"
         imprimir_error("error: `{args[1]}` no es una orden de rau\n  nota: {nota}")
         salir(2)
-sino si largo(args) == 1 y (orden == "version" o orden == "--version" o orden == "-V"):
+sino si largo(args) == 1 y (orden == "version" o orden == "--version" o orden == "-V" o orden == "-v"):
     imprimir("rau {VERSION} (escrito en Rau)")
 sino si orden == "ejecutar" y largo(args) >= 2:
     salir(ejecutar_archivo(args[1], resto(args, 2), con_tiempo))
