@@ -10,6 +10,7 @@
 **Referencia**
 
 - [Guía del lenguaje](Guia)
+- [Chuleta](Chuleta)
 - [Recetas](Recetas)
 - [Especificación](Especificacion)
 - [Ejemplos](Ejemplos)

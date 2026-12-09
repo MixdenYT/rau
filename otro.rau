@@ -1,0 +1,2 @@
+func f() -> entero:
+    devolver 7
