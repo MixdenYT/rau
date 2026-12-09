@@ -2861,7 +2861,17 @@ func c_constante(c: Comprobador, k: entero):
         devolver
     variable = no_constante(c, ar.c[k])
     si variable >= 0:
-        informar_en(c, "el valor de una constante no puede depender de esto", variable, "no es un valor fijo", "usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`")
+        nota_const = "usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`"
+        tipo_malo = ar.tipo[variable]
+        si tipo_malo == Nodo.n_llamada o tipo_malo == Nodo.n_metodo:
+            nota_const = "una constante no puede llamar a funciones; un valor que se calcula al empezar el programa se guarda con `global`: `global {nombre} = ...`"
+        sino si tipo_malo == Nodo.n_lista o tipo_malo == Nodo.n_dic:
+            nota_const = "una constante es un número, un texto, un booleano o una variante; una lista o un diccionario para todo el programa se guardan con `global`: `global {nombre} = ...`"
+        sino si tipo_malo == Nodo.n_campo y ar.tipo[ar.a[variable]] == Nodo.n_var:
+            nota_const = "`{texto_de_nodo(ar, ar.a[variable])}` no es una enumeración de este programa: una constante solo puede usar literales, variantes de una enumeración y otras constantes"
+        sino si tipo_malo == Nodo.n_var:
+            nota_const = "`{texto_de_nodo(ar, variable)}` no es una constante definida antes: una constante solo puede usar literales y otras constantes; si su valor cambia o se calcula, usa `global {nombre} = ...`"
+        informar_en(c, "el valor de una constante no puede depender de esto", variable, "no es un valor fijo", nota_const)
         devolver
     h = c_expr(c, ar.c[k], ambito_nuevo(T_NADA, verdadero))
     t = c.t

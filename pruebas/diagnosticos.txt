@@ -4516,7 +4516,7 @@ error: el valor de una constante no puede depender de esto
   |
 1 | const B = abs(1)
   |           ^^^^^^ no es un valor fijo
-  = ayuda: usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`
+  = ayuda: una constante no puede llamar a funciones; un valor que se calcula al empezar el programa se guarda con `global`: `global B = ...`
 1 error encontrado
 === caso 361
 const B = "a{largo("b")}"
@@ -4526,7 +4526,7 @@ error: el valor de una constante no puede depender de esto
   |
 1 | const B = "a{largo("b")}"
   |              ^^^^^^^^^^ no es un valor fijo
-  = ayuda: usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`
+  = ayuda: una constante no puede llamar a funciones; un valor que se calcula al empezar el programa se guarda con `global`: `global B = ...`
 1 error encontrado
 === caso 362
 const B = C + 1
@@ -4537,7 +4537,7 @@ error: el valor de una constante no puede depender de esto
   |
 1 | const B = C + 1
   |           ^ no es un valor fijo
-  = ayuda: usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`
+  = ayuda: `C` no es una constante definida antes: una constante solo puede usar literales y otras constantes; si su valor cambia o se calcula, usa `global B = ...`
 1 error encontrado
 === caso 363
 const C: texto = 1
@@ -5204,7 +5204,7 @@ error: el valor de una constante no puede depender de esto
   |
 1 | const L = [1]
   |           ^^^ no es un valor fijo
-  = ayuda: usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`
+  = ayuda: una constante es un número, un texto, un booleano o una variante; una lista o un diccionario para todo el programa se guardan con `global`: `global L = ...`
 1 error encontrado
 === caso 422
 x = mayusculas(1)
@@ -5509,7 +5509,7 @@ error: el valor de una constante no puede depender de esto
   |
 7 | const B = Color.rojo + q
   |                        ^ no es un valor fijo
-  = ayuda: usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`
+  = ayuda: `q` no es una constante definida antes: una constante solo puede usar literales y otras constantes; si su valor cambia o se calcula, usa `global B = ...`
 2 errores encontrados
 === caso 443
 enumeracion Color:
@@ -9610,7 +9610,7 @@ error: el valor de una constante no puede depender de esto
   |
 1 | const A = z
   |           ^ no es un valor fijo
-  = ayuda: usa literales, operaciones entre ellos u otras constantes definidas antes; por ejemplo `const AREA = ANCHO * ALTO`
+  = ayuda: `z` no es una constante definida antes: una constante solo puede usar literales y otras constantes; si su valor cambia o se calcula, usa `global A = ...`
 error: tipo desconocido `cosa`
   --> target/pruebas_casos/caso.rau:3:11
   |
@@ -13646,4 +13646,55 @@ error: `P.mover` espera 2 argumentos (el objeto y los del método), pero recibe 
 5 | P.mover(2)
   | ^^^^^^^^^^ número de argumentos incorrecto
   = ayuda: con la estructura delante, el objeto va el primero: `P.mover(objeto, ...)`; lo habitual es `objeto.mover(...)`
+1 error encontrado
+=== caso 886
+const M = Modo.facil
+=== diagnostico
+error: el valor de una constante no puede depender de esto
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | const M = Modo.facil
+  |           ^^^^^^^^^^ no es un valor fijo
+  = ayuda: `Modo` no es una enumeración de este programa: una constante solo puede usar literales, variantes de una enumeración y otras constantes
+1 error encontrado
+=== caso 887
+const M = otro
+=== diagnostico
+error: el valor de una constante no puede depender de esto
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | const M = otro
+  |           ^^^^ no es un valor fijo
+  = ayuda: `otro` no es una constante definida antes: una constante solo puede usar literales y otras constantes; si su valor cambia o se calcula, usa `global M = ...`
+1 error encontrado
+=== caso 888
+x = 3
+const M = x * 2
+=== diagnostico
+error: el valor de una constante no puede depender de esto
+  --> target/pruebas_casos/caso.rau:2:11
+  |
+2 | const M = x * 2
+  |           ^ no es un valor fijo
+  = ayuda: `x` no es una constante definida antes: una constante solo puede usar literales y otras constantes; si su valor cambia o se calcula, usa `global M = ...`
+1 error encontrado
+=== caso 889
+const M = largo("abc")
+=== diagnostico
+error: el valor de una constante no puede depender de esto
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | const M = largo("abc")
+  |           ^^^^^^^^^^^^ no es un valor fijo
+  = ayuda: una constante no puede llamar a funciones; un valor que se calcula al empezar el programa se guarda con `global`: `global M = ...`
+1 error encontrado
+=== caso 890
+const L = [1, 2]
+=== diagnostico
+error: el valor de una constante no puede depender de esto
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | const L = [1, 2]
+  |           ^^^^^^ no es un valor fijo
+  = ayuda: una constante es un número, un texto, un booleano o una variante; una lista o un diccionario para todo el programa se guardan con `global`: `global L = ...`
 1 error encontrado
