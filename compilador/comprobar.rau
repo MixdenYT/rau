@@ -2794,6 +2794,11 @@ func c_funcion(c: Comprobador, i: entero, f: entero):
     cuerpo = c_bloque(c, ar.d[f], amb)
     si largo(c.errores) == errores_antes y c.juego.actual == "":
         avisar_de_variables_sin_usar(c, f, amb, n)
+    # Si devuelve un valor sin declararlo (ya se informó), quien la llame no recibe además un error por usar `nada`.
+    si retorno == T_NADA y tiene(c.firmas, nombre) y c.firmas[nombre].indice == i:
+        para k en rango(errores_antes, largo(c.errores)):
+            si c.errores[k].mensaje == "esta función no declara un valor de retorno":
+                c.firmas[nombre] = Firma(i, tipos_params, T_ERROR, c.firmas[nombre].nombres)
     si retorno != T_NADA y retorno != T_ERROR y no siempre_devuelve(c, ar.d[f]):
         informar_en(c, "la función `{nombre}` puede terminar sin devolver un valor", ar.a[f], "debe devolver {nombre_tipo(c, retorno)} en todos los caminos", "añade un `devolver ...` al final de la función")
     agregar(c.h.funciones, FuncionH(nombre, ar.ini[ar.a[f]], ar.fin[ar.a[f]], n, amb.tipos, retorno, cuerpo))

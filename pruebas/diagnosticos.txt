@@ -11505,3 +11505,17 @@ aviso: este bucle no termina nunca
 2 | mientras i < 3:
   |          ^^^^^ dentro del bucle esto no cambia
   = ayuda: la línea que cambia `i` está justo debajo, pero fuera del bucle: dale la misma sangría que al resto del bloque para que se repita en cada vuelta
+=== caso 700
+func f():
+    devolver 1
+imprimir(f())
+x = f() + 2
+imprimir(x)
+=== diagnostico
+error: esta función no declara un valor de retorno
+  --> target/pruebas_casos/caso.rau:2:14
+  |
+2 |     devolver 1
+  |              ^ valor inesperado
+  = ayuda: esto es entero: declara ese tipo de retorno, `func nombre(...) -> entero:`
+1 error encontrado
