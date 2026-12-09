@@ -13071,3 +13071,77 @@ error: se esperaba `)`, pero se encontró `<`
 1 | func f(xs: lista<entero>):
   |                 ^ aquí se esperaba `)`
   = ayuda: el tipo de los elementos va entre corchetes, no entre `<` y `>`: `lista[entero]`, `diccionario[texto, entero]`
+=== caso 834
+estructura P:
+    x: entero
+    func ver(este):
+        imprimir(este.x)
+p = P(1)
+p.ver
+=== diagnostico
+error: la estructura `P` no tiene el campo `ver`
+  --> target/pruebas_casos/caso.rau:6:3
+  |
+6 | p.ver
+  |   ^^^ campo desconocido
+  = ayuda: `ver` es un método de `P`: se llama con paréntesis, `.ver()`
+1 error encontrado
+=== caso 835
+estructura P:
+    x: entero
+estructura Q hereda P:
+    y2: entero
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `hereda`
+  --> target/pruebas_casos/caso.rau:3:14
+  |
+3 | estructura Q hereda P:
+  |              ^^^^^^ aquí se esperaba `:` antes del bloque
+  = ayuda: Rau no tiene herencia: una estructura no sale de otra; pon dentro un campo de ese tipo (`base: Otra`) o repite sus campos
+=== caso 836
+estructura P:
+    x: entero
+estructura Q(P):
+    y2: entero
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `(`
+  --> target/pruebas_casos/caso.rau:3:13
+  |
+3 | estructura Q(P):
+  |             ^ aquí se esperaba `:` antes del bloque
+  = ayuda: Rau no tiene herencia: una estructura no sale de otra; pon dentro un campo de ese tipo (`base: Otra`) o repite sus campos
+=== caso 837
+estructura P:
+    x: entero
+estructura Q extiende P:
+    y2: entero
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `extiende`
+  --> target/pruebas_casos/caso.rau:3:14
+  |
+3 | estructura Q extiende P:
+  |              ^^^^^^^^ aquí se esperaba `:` antes del bloque
+  = ayuda: Rau no tiene herencia: una estructura no sale de otra; pon dentro un campo de ese tipo (`base: Otra`) o repite sus campos
+=== caso 838
+estructura P:
+    pass
+=== diagnostico
+error: al campo `pass` le falta el tipo
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     pass
+  |     ^^^^ añade su tipo
+  = ayuda: una estructura lleva al menos un campo, uno por línea: `nombre: tipo`
+=== caso 839
+estructura P:
+    x: entero
+p = P(1)
+imprimir(p["x"])
+=== diagnostico
+error: no se puede indexar un valor de tipo P
+  --> target/pruebas_casos/caso.rau:4:10
+  |
+4 | imprimir(p["x"])
+  |          ^ esto no es una lista
+  = ayuda: los campos de una estructura se leen con un punto: `valor.campo`
+1 error encontrado

@@ -1535,7 +1535,10 @@ func c_campo(c: Comprobador, obj: entero, nombre_n: entero, amb: Ambito) -> ente
     nombre = texto_de_nodo(c.ar, nombre_n)
     i = posicion_de(est.campos, nombre)
     si i < 0:
-        informar_en(c, "la estructura `{est.nombre}` no tiene el campo `{nombre}`", nombre_n, "campo desconocido", lista_con_parecido("sus campos son", nombre, est.campos))
+        nota_campo = lista_con_parecido("sus campos son", nombre, est.campos)
+        si tiene(c.firmas, "{est.nombre}.{nombre}"):
+            nota_campo = "`{nombre}` es un método de `{est.nombre}`: se llama con paréntesis, `.{nombre}()`"
+        informar_en(c, "la estructura `{est.nombre}` no tiene el campo `{nombre}`", nombre_n, "campo desconocido", nota_campo)
         devolver -1
     c.aux = i
     c.contenedor = to
@@ -1736,7 +1739,10 @@ func c_indice(c: Comprobador, l: entero, i: entero, amb: Ambito) -> entero:
         c.t = T_TEXTO
         devolver hl
     si no es_lista(c.tipos, tl):
-        informar_en(c, "no se puede indexar un valor de tipo {nombre_tipo(c, tl)}", l, "esto no es una lista", "los corchetes sirven con listas, textos y diccionarios")
+        nota_indice = "los corchetes sirven con listas, textos y diccionarios"
+        si c.tipos.estr[tl] >= 0:
+            nota_indice = "los campos de una estructura se leen con un punto: `valor.campo`"
+        informar_en(c, "no se puede indexar un valor de tipo {nombre_tipo(c, tl)}", l, "esto no es una lista", nota_indice)
         devolver -1
     si ti != T_ENTERO:
         nota_indice = ""
