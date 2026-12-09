@@ -662,12 +662,12 @@ segun f(x):
     caso Forma.circulo(r):
         pasar
 === diagnostico
-error: se esperaba una expresión, pero se encontró `y`
+error: `y` no sirve como nombre de variable
   --> target/pruebas_casos/caso.rau:6:9
   |
 6 |         y = 1
-  |         ^ aquí falta un valor
-  = ayuda: `y` es una palabra reservada de Rau y no se puede usar como nombre; elige otra (por ejemplo `y_1` o un nombre más descriptivo)
+  |         ^ es una palabra reservada
+  = ayuda: `y` es una palabra de Rau; elige otro nombre (por ejemplo `y_1` o uno más descriptivo)
 === caso 50
 x = a o b y no c == d + e * -f // g % h - i / j
 x = no no a
@@ -1873,12 +1873,12 @@ error: se esperaba una expresión, pero se encontró `en`
 === caso 150
 y = 3
 === diagnostico
-error: se esperaba una expresión, pero se encontró `y`
+error: `y` no sirve como nombre de variable
   --> target/pruebas_casos/caso.rau:1:1
   |
 1 | y = 3
-  | ^ aquí falta un valor
-  = ayuda: `y` es una palabra reservada de Rau y no se puede usar como nombre; elige otra (por ejemplo `y_1` o un nombre más descriptivo)
+  | ^ es una palabra reservada
+  = ayuda: `y` es una palabra de Rau; elige otro nombre (por ejemplo `y_1` o uno más descriptivo)
 === caso 151
 o.x = 3
 === diagnostico
@@ -12314,3 +12314,31 @@ error: no se puede usar `+` entre C y entero
   |          ^^^^^ tipos incompatibles
   = ayuda: una variante de `C` no es un número ni un texto: solo se compara con otra variante, con `==`
 2 errores encontrados
+=== caso 759
+x = 1
+y = 2
+=== diagnostico
+error: `y` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | y = 2
+  | ^ es una palabra reservada
+  = ayuda: `y` es una palabra de Rau; elige otro nombre (por ejemplo `y_1` o uno más descriptivo)
+=== caso 760
+o: entero = 3
+=== diagnostico
+error: `o` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | o: entero = 3
+  | ^ es una palabra reservada
+  = ayuda: `o` es una palabra de Rau; elige otro nombre (por ejemplo `o_1` o uno más descriptivo)
+=== caso 761
+en += 1
+=== diagnostico
+error: `en` no sirve como nombre de variable
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | en += 1
+  | ^^ es una palabra reservada
+  = ayuda: `en` es una palabra de Rau; elige otro nombre (por ejemplo `en_1` o uno más descriptivo)

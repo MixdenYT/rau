@@ -798,6 +798,11 @@ func p_sentencia(p: Analizador) -> entero:
             n = nodo(p.ar, Nodo.n_continuar, 0, 0, 0, 0, 0, 0)
         sino:
             n = nodo(p.ar, Nodo.n_pasar, 0, 0, 0, 0, 0, 0)
+    sino si (t == Tok.t_y o t == Tok.t_o o t == Tok.t_en) y (ver_en(p, 1) == Tok.t_igual o ver_en(p, 1) == Tok.t_dos_puntos o op_de_asignacion(ver_en(p, 1)) >= 0):
+        # `y = 3`: una variable llamada como una palabra de Rau.
+        palabra = simbolo_de(t)
+        error_aqui(p, "`{palabra}` no sirve como nombre de variable", "es una palabra reservada", "`{palabra}` es una palabra de Rau; elige otro nombre (por ejemplo `{palabra}_1` o uno más descriptivo)")
+        devolver 0
     sino si t == Tok.t_ident y (ver_en(p, 1) == Tok.t_igual o ver_en(p, 1) == Tok.t_dos_puntos o op_de_asignacion(ver_en(p, 1)) >= 0):
         nombre = nodo_nombre(p, avanzar(p))
         tipo = -1
