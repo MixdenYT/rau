@@ -13457,3 +13457,64 @@ error: se esperaba `:` antes del bloque, pero se encontró `=`
 2 | si x =< 5:
   |      ^ aquí se esperaba `:` antes del bloque
   = ayuda: el `=` va detrás: «mayor o igual» es `>=` y «menor o igual» es `<=`
+=== caso 868
+lineas = leer_lineas("x.txt")
+=== diagnostico
+error: la función `leer_lineas` no existe
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | lineas = leer_lineas("x.txt")
+  |          ^^^^^^^^^^^ nombre desconocido
+  = ayuda: Rau no tiene `leer_lineas`: se escribe `dividir(leer_archivo(ruta), "\n")`
+1 error encontrado
+=== caso 869
+f = abrir("x.txt")
+=== diagnostico
+error: la función `abrir` no existe
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | f = abrir("x.txt")
+  |     ^^^^^ nombre desconocido
+  = ayuda: en Rau los archivos no se abren ni se cierran: `leer_archivo(ruta)` da todo su texto y `escribir_archivo(ruta, texto)` lo guarda
+1 error encontrado
+=== caso 870
+f = open("x.txt", "r")
+=== diagnostico
+error: la función `open` no existe
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | f = open("x.txt", "r")
+  |     ^^^^ nombre desconocido
+  = ayuda: en Rau los archivos no se abren ni se cierran: `leer_archivo(ruta)` da todo su texto y `escribir_archivo(ruta, texto)` lo guarda
+1 error encontrado
+=== caso 871
+guardar("x.txt", "hola")
+=== diagnostico
+error: la función `guardar` no existe
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | guardar("x.txt", "hola")
+  | ^^^^^^^ nombre desconocido
+  = ayuda: en Rau, `guardar` se escribe `escribir_archivo`
+1 error encontrado
+=== caso 872
+args = argumentos()
+=== diagnostico
+error: la función `argumentos` no existe
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | args = argumentos()
+  |        ^^^^^^^^^^ nombre desconocido
+  = ayuda: en Rau, `argumentos` se escribe `argumentos_del_programa`
+1 error encontrado
+=== caso 873
+si existe("x.txt"):
+    imprimir(1)
+=== diagnostico
+error: la función `existe` no existe
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | si existe("x.txt"):
+  |    ^^^^^^ nombre desconocido
+  = ayuda: en Rau, `existe` se escribe `existe_archivo`
+1 error encontrado

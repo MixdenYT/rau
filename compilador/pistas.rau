@@ -66,7 +66,10 @@ func nota_de_funcion(nombre: texto) -> texto:
         "preguntar": "leer", "pedir": "leer", "entrada": "leer", "leer_linea": "leer", "readline": "leer", "scan": "leer",
         "numero": "entero", "parse_int": "entero", "parseInt": "entero", "to_int": "entero", "a_numero": "entero",
         "texto_de": "texto", "to_string": "texto", "toString": "texto", "largo_de": "largo",
-        "readFile": "leer_archivo", "read_file": "leer_archivo", "writeFile": "escribir_archivo", "write_file": "escribir_archivo"
+        "readFile": "leer_archivo", "read_file": "leer_archivo", "writeFile": "escribir_archivo", "write_file": "escribir_archivo",
+        "guardar": "escribir_archivo", "guardar_archivo": "escribir_archivo", "save": "escribir_archivo",
+        "anexar": "agregar_archivo", "append_file": "agregar_archivo", "existe": "existe_archivo", "exists": "existe_archivo",
+        "argumentos": "argumentos_del_programa", "args": "argumentos_del_programa", "argv": "argumentos_del_programa"
     }
     # Lo que no es una función sino una cuenta corta.
     recetas = {
@@ -74,8 +77,12 @@ func nota_de_funcion(nombre: texto) -> texto:
         "primero": "`lista[0]`", "first": "`lista[0]`", "ultimo": "`lista[-1]`", "último": "`lista[-1]`", "last": "`lista[-1]`",
         "leer_entero": "`entero(leer())`", "leer_numero": "`entero(leer())`", "leer_decimal": "`decimal(leer())`", "nextInt": "`entero(leer())`",
         "enumerar": "`para i en rango(largo(lista)):` y, dentro, `lista[i]`", "enumerate": "`para i en rango(largo(lista)):` y, dentro, `lista[i]`",
-        "vacia": "`largo(lista) == 0`", "vacía": "`largo(lista) == 0`", "esta_vacia": "`largo(lista) == 0`", "empty": "`largo(lista) == 0`", "isEmpty": "`largo(lista) == 0`", "is_empty": "`largo(lista) == 0`"
+        "vacia": "`largo(lista) == 0`", "vacía": "`largo(lista) == 0`", "esta_vacia": "`largo(lista) == 0`", "empty": "`largo(lista) == 0`", "isEmpty": "`largo(lista) == 0`", "is_empty": "`largo(lista) == 0`",
+        "leer_lineas": "`dividir(leer_archivo(ruta), \"\\n\")`", "readlines": "`dividir(leer_archivo(ruta), \"\\n\")`", "lineas": "`dividir(texto, \"\\n\")`",
+        "lineas_de": "`dividir(leer_archivo(ruta), \"\\n\")`", "splitlines": "`dividir(texto, \"\\n\")`"
     }
+    si nombre == "abrir" o nombre == "open" o nombre == "fopen" o nombre == "abrir_archivo" o nombre == "cerrar" o nombre == "close" o nombre == "fclose":
+        devolver "en Rau los archivos no se abren ni se cierran: `leer_archivo(ruta)` da todo su texto y `escribir_archivo(ruta, texto)` lo guarda"
     si nombre == "tipo" o nombre == "type" o nombre == "typeof" o nombre == "tipo_de" o nombre == "isinstance":
         devolver "Rau no tiene `{nombre}`: el tipo de cada variable es fijo y se sabe al escribir el programa, no hace falta preguntarlo"
     si tiene(recetas, nombre):
