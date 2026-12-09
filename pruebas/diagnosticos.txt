@@ -12523,3 +12523,45 @@ error: la variable `salir` no está definida
   |     ^^^^^ nombre desconocido
   = ayuda: para salir de un bucle se usa `romper`; `salir(código)` termina el programa entero
 1 error encontrado
+=== caso 781
+x = "hola" . "x"
+=== diagnostico
+error: se esperaba el nombre de un campo o método, pero se encontró un texto
+  --> target/pruebas_casos/caso.rau:1:14
+  |
+1 | x = "hola" . "x"
+  |              ^^^ aquí se esperaba el nombre de un campo o método
+  = ayuda: los textos se unen con `+`: `"hola" + nombre`
+=== caso 782
+x = 5
+imprimir(x.texto())
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es entero
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(x.texto())
+  |          ^ no tiene métodos
+  = ayuda: en Rau se escribe `texto(x)` en vez de `x.texto`
+1 error encontrado
+=== caso 783
+x = 5
+imprimir(x.toString())
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es entero
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(x.toString())
+  |          ^ no tiene métodos
+  = ayuda: en Rau se escribe `texto(x)` en vez de `x.toString`
+1 error encontrado
+=== caso 784
+x = [1]
+x.imprimir()
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es lista[entero]
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | x.imprimir()
+  | ^ no tiene métodos
+  = ayuda: en Rau se escribe `imprimir(x)` en vez de `x.imprimir`
+1 error encontrado

@@ -294,6 +294,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "¿falta una coma? Los parámetros se separan con `,`"
     si empieza(mensaje, "se esperaba `)`, ") y trozo == ",":
         devolver "Rau no tiene tuplas: para varios valores juntos usa una lista `[1, 2]` o una estructura"
+    si contiene(mensaje, "el nombre de un campo o método") y contiene(mensaje, "se encontró un texto"):
+        devolver "los textos se unen con `+`: `\"hola\" + nombre`"
     si contiene(mensaje, "el nombre de un campo o método") y atras >= 2 y cs[atras - 1] == 46 y cs[atras - 2] >= 48 y cs[atras - 2] <= 57:
         devolver "un decimal lleva cifras a los dos lados del punto: `3.0`"
     si empieza(mensaje, "se esperaba una expresión") y ini + 1 < largo(cs) y cs[ini] == 46 y cs[ini + 1] >= 48 y cs[ini + 1] <= 57:
@@ -413,10 +415,14 @@ func funcion_de_miembro(nombre: texto) -> texto:
         "dividir": "dividir", "join": "unir", "unir": "unir", "sort": "ordenar", "ordenar": "ordenar",
         "reverse": "invertir", "invertir": "invertir", "keys": "claves", "claves": "claves", "values": "valores",
         "valores": "valores", "pop": "sacar", "sacar": "sacar", "contains": "contiene", "includes": "contiene",
-        "contiene": "contiene", "remove": "quitar", "quitar": "quitar"
+        "contiene": "contiene", "remove": "quitar", "quitar": "quitar", "toString": "texto", "to_string": "texto",
+        "str": "texto", "toInt": "entero", "to_i": "entero", "toFloat": "decimal", "to_f": "decimal"
     }
     si tiene(miembros, nombre):
         devolver miembros[nombre]
+    para f en funciones_comunes():
+        si f == nombre:
+            devolver f
     devolver ""
 
 # La nota para `valor.nombre` cuando el valor no es una estructura.
