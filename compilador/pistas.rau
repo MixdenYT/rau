@@ -187,6 +187,8 @@ func sin_equivalente(palabra: texto) -> texto:
         devolver "para detener el programa con un error se usa `fallar(mensaje)`"
     si palabra == "with" o palabra == "using":
         devolver "Rau no tiene `{palabra}`: los archivos se leen y escriben de una vez, con `leer_archivo` y `escribir_archivo`"
+    si palabra == "from" o palabra == "usar" o palabra == "use" o palabra == "include" o palabra == "incluir" o palabra == "require":
+        devolver "otro archivo de Rau se trae con `importar nombre` (el archivo `nombre.rau`, junto al programa); las funciones integradas no hay que importarlas"
     si palabra == "del" o palabra == "delete" o palabra == "borrar" o palabra == "eliminar":
         devolver "para quitar una clave de un diccionario se usa `quitar(diccionario, clave)`; para quitar un elemento de una lista, `sacar`"
     si palabra == "hacer" o palabra == "do" o palabra == "loop" o palabra == "bucle":
@@ -203,6 +205,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "en Rau, `||` se escribe `o`"
     si empieza(mensaje, "carácter inesperado `!`"):
         devolver "en Rau, `!` se escribe `no` (y «distinto de» es `!=`)"
+    si empieza(mensaje, "carácter inesperado `^`"):
+        devolver "para elevar a una potencia usa `potencia(base, exponente)`"
     si empieza(mensaje, "carácter inesperado `?`"):
         devolver "Rau no tiene `condición ? a : b`: usa un bloque `si condición:` y, debajo, `sino:`"
     si empieza(mensaje, "se esperaba `:` entre la clave y el valor"):
@@ -221,6 +225,9 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         # `lista[] = valor`
         si ini >= 1 y ini < largo(cs) y cs[ini - 1] == 91 y cs[ini] == 93:
             devolver "para añadir al final de una lista se usa `agregar(lista, valor)`"
+        si ini >= 1 y ini < largo(cs) y cs[ini - 1] == 61 y (cs[ini] == 43 o cs[ini] == 42 o cs[ini] == 47):
+            signo = texto_de_bytes(cs, ini, ini + 1)
+            devolver "el signo va delante del `=`: `x {signo}= 1`"
         si ini >= 1 y cs[ini - 1] == 43 y ini < largo(cs) y cs[ini] == 43:
             devolver "para sumar 1 a una variable se escribe `x += 1`"
         si ini >= 2 y cs[ini - 1] == 45 y cs[ini - 2] == 45:
@@ -356,6 +363,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         si contiene(mensaje, "un salto de línea"):
             devolver "falta `:` al final de la línea: lo que abre un bloque (`si`, `mientras`, `para`, `func`...) termina en `:`"
     si empieza(mensaje, "se esperaba el final de la línea"):
+        si trozo == "," y ini >= 1 y ini + 1 < largo(cs) y cs[ini - 1] >= 48 y cs[ini - 1] <= 57 y cs[ini + 1] >= 48 y cs[ini + 1] <= 57:
+            devolver "los decimales se escriben con punto, no con coma: `1.5`"
         si trozo == ",":
             devolver "cada línea guarda o devuelve un solo valor: `a = 1` y, debajo, `b = 2` (para varios valores juntos, una lista o una estructura)"
         si trozo == "si":

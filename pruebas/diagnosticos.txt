@@ -12741,3 +12741,68 @@ error: la función `eliminar` no existe
   | ^^^^^^^^ nombre desconocido
   = ayuda: en Rau, `eliminar` se escribe `sacar`
 1 error encontrado
+=== caso 801
+usar "noexiste.rau"
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró un texto
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | usar "noexiste.rau"
+  |      ^^^^^^^^^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: otro archivo de Rau se trae con `importar nombre` (el archivo `nombre.rau`, junto al programa); las funciones integradas no hay que importarlas
+=== caso 802
+from math import sqrt
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `math`
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | from math import sqrt
+  |      ^^^^ aquí se esperaba el final de la línea
+  = ayuda: otro archivo de Rau se trae con `importar nombre` (el archivo `nombre.rau`, junto al programa); las funciones integradas no hay que importarlas
+=== caso 803
+x = math.sqrt(4)
+=== diagnostico
+error: la variable `math` no está definida
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = math.sqrt(4)
+  |     ^^^^ nombre desconocido
+  = ayuda: en Rau las funciones de matemáticas van sueltas, sin `math.` delante: `raiz(x)`, `piso(x)`, `techo(x)`, `potencia(a, b)`, `abs(x)`...
+1 error encontrado
+=== caso 804
+x = 2 ^ 3
+=== diagnostico
+error: carácter inesperado `^`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | x = 2 ^ 3
+  |       ^ Rau no reconoce este símbolo
+  = ayuda: para elevar a una potencia usa `potencia(base, exponente)`
+=== caso 805
+x = 1,5
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `,`
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | x = 1,5
+  |      ^ aquí se esperaba el final de la línea
+  = ayuda: los decimales se escriben con punto, no con coma: `1.5`
+=== caso 806
+x = 5
+x =+ 1
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `+`
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | x =+ 1
+  |    ^ aquí falta un valor
+  = ayuda: el signo va delante del `=`: `x += 1`
+=== caso 807
+a = 1, b = 2
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `,`
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | a = 1, b = 2
+  |      ^ aquí se esperaba el final de la línea
+  = ayuda: cada línea guarda o devuelve un solo valor: `a = 1` y, debajo, `b = 2` (para varios valores juntos, una lista o una estructura)
