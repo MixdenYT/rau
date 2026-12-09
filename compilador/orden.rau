@@ -421,6 +421,34 @@ func pruebas_de(fuente: texto) -> lista[texto]:
                 agregar(nombres, subtexto(linea, 5, fin))
     devolver nombres
 
+# Las funciones `prueba_...` que no se ejecutan como prueba porque piden parámetros.
+func pruebas_con_parametros(fuente: texto) -> lista[texto]:
+    nombres: lista[texto] = []
+    para linea en dividir(fuente, "\n"):
+        si empieza_con(linea, "func prueba_"):
+            fin = posicion(linea, "(")
+            si fin > 0 y no empieza_con(subtexto(linea, fin, largo(linea)), "()"):
+                agregar(nombres, subtexto(linea, 5, fin))
+    devolver nombres
+
+# La primera línea (desde 1) con código suelto: ni una definición, ni un comentario, ni dentro de un bloque o de
+# unos paréntesis abiertos más arriba. 0 si no hay.
+func linea_de_codigo_suelto(fuente: texto) -> entero:
+    numero = 0
+    abiertos = 0
+    para linea en dividir(fuente, "\n"):
+        numero += 1
+        limpia = recortar(linea)
+        suelta = abiertos == 0 y limpia != "" y linea == limpia y no empieza_con(linea, "#")
+        para palabra en ["func ", "estructura ", "enumeracion ", "const ", "global ", "importar ", "externa ", "clase ", "exportar "]:
+            si empieza_con(linea, palabra):
+                suelta = falso
+        si suelta:
+            devolver numero
+        abiertos += largo(dividir(linea, "(")) + largo(dividir(linea, "[")) + largo(dividir(linea, "{{"))
+        abiertos -= largo(dividir(linea, ")")) + largo(dividir(linea, "]")) + largo(dividir(linea, "}}"))
+    devolver 0
+
 # `rau probar archivo.rau`: ejecuta cada prueba del programa, una a una (cada una en su propia ejecución, así que
 # un error en una no para las demás), y dice cuáles pasan. Devuelve con qué código hay que salir.
 func probar_archivo(ruta: texto, filtro: texto) -> entero:
@@ -432,7 +460,11 @@ func probar_archivo(ruta: texto, filtro: texto) -> entero:
         devolver 1
     si no es_texto(ruta):
         devolver 1
-    nombres = pruebas_de(leer_archivo(ruta))
+    fuente = leer_archivo(ruta)
+    nombres = pruebas_de(fuente)
+    para nombre en pruebas_con_parametros(fuente):
+        imprimir_error("aviso: `{nombre}` no se ejecuta como prueba porque tiene parámetros")
+        imprimir_error("  = ayuda: una prueba no recibe nada: `func {nombre}():`")
     si largo(nombres) == 0:
         imprimir_error("error: `{ruta}` no tiene pruebas")
         imprimir_error("  nota: una prueba es una función sin parámetros cuyo nombre empieza por `prueba_`:")
@@ -477,10 +509,18 @@ func probar_archivo(ruta: texto, filtro: texto) -> entero:
         sino:
             imprimir("\n{bien} pruebas, y pasan todas")
         devolver 0
-    si largo(fallan) == 1:
+    si bien == 0 y largo(fallan) == 1:
+        imprimir("\n1 prueba, y falla")
+    sino si largo(fallan) == 1:
         imprimir("\n{bien + 1} pruebas: falla 1 ({fallan[0]})")
+    sino si bien == 0:
+        imprimir("\n{largo(fallan)} pruebas, y fallan todas")
     sino:
         imprimir("\n{bien + largo(fallan)} pruebas: fallan {largo(fallan)} ({unir(fallan, ", ")})")
+    suelto = linea_de_codigo_suelto(fuente)
+    si bien == 0 y suelto > 0:
+        imprimir("  nota: el código suelto del archivo (desde la línea {suelto}) se ejecuta antes de cada prueba")
+        imprimir("  = ayuda: si el fallo está ahí, deja en este archivo las funciones y sus pruebas, y lleva el código suelto a otro que lo importe")
     devolver 1
 
 # Compila a WebAssembly: deja en `carpeta` el módulo del programa, el runtime y el cargador de JavaScript. Se
