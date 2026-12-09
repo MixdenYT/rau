@@ -4707,9 +4707,9 @@ func restos_positivos(m: ModuloW, ini: entero, fin: entero, np: entero, es_const
 # bloque de fuera).
 func guardas_no_negativas(t: Traduccion, ini: entero, fin: entero, n: entero):
     b = t.m.b
-    # Las instrucciones con su posición, y cuántas veces se escribe cada variable.
+    # Las instrucciones (su código y su posición; sin copiar sus bytes), y cuántas veces se escribe cada variable.
     pos = sin_bytes()
-    ins: lista[lista[entero]] = []
+    ops = sin_bytes()
     escrituras = sin_bytes()
     para k en rango(n):
         agregar(escrituras, 0)
@@ -4723,35 +4723,34 @@ func guardas_no_negativas(t: Traduccion, ini: entero, fin: entero, n: entero):
             l.pos += 1
         sino:
             saltar_instruccion(l, op)
-        uno = sin_bytes()
-        para q en rango(desde, l.pos):
-            agregar(uno, b[q])
-        agregar(ins, uno)
-        si (op == 33 o op == 34) y argumento_de(uno) < n:
-            escrituras[argumento_de(uno)] += 1
+        agregar(ops, op)
+        si op == 33 o op == 34:
+            escrita = argumento_en(b, desde)
+            si escrita < n:
+                escrituras[escrita] += 1
     agregar(pos, fin)
     abiertos = sin_bytes()
-    para j en rango(largo(ins)):
-        op = ins[j][0]
+    para j en rango(largo(ops)):
+        op = ops[j]
         si op == 2 o op == 3 o op == 4:
             agregar(abiertos, j)
         sino si op == 11 y largo(abiertos) > 0:
             sacar(abiertos)
-        si op != 4 o ins[j][1] != 64 o j < 5 o largo(abiertos) < 2:
+        si op != 4 o b[pos[j] + 1] != 64 o j < 5 o largo(abiertos) < 2:
             continuar
         # get x; (get K | i64.const K); i64.lt_s; [set c; get c;] if
         lt = j - 1
-        si ins[j - 1][0] == 32 y ins[j - 2][0] == 33 y argumento_de(ins[j - 1]) == argumento_de(ins[j - 2]):
+        si ops[j - 1] == 32 y ops[j - 2] == 33 y argumento_en(b, pos[j - 1]) == argumento_en(b, pos[j - 2]):
             lt = j - 3
-        si ins[lt] != [83] o ins[lt - 2][0] != 32:
+        si ops[lt] != 83 o ops[lt - 2] != 32:
             continuar
-        x = argumento_de(ins[lt - 2])
-        kk = ins[lt - 1]
+        x = argumento_en(b, pos[lt - 2])
+        kk = pos[lt - 1]
         cota_k = -1
-        si kk[0] == 66 y largo(kk) <= 10 y kk[largo(kk) - 1] < 64:
-            cota_k = l_u(Lector(kk, 1))
-        sino si kk[0] == 32 y t.es_constante[argumento_de(kk)] y t.constante[argumento_de(kk)] >= 0:
-            cota_k = t.constante[argumento_de(kk)]
+        si ops[lt - 1] == 66 y pos[lt] - kk <= 10 y b[pos[lt] - 1] < 64:
+            cota_k = argumento_en(b, kk)
+        sino si ops[lt - 1] == 32 y t.es_constante[argumento_en(b, kk)] y t.constante[argumento_en(b, kk)] >= 0:
+            cota_k = t.constante[argumento_en(b, kk)]
         si cota_k < 0 o x >= n:
             continuar
         si t.no_negativa[x]:
@@ -4765,30 +4764,49 @@ func guardas_no_negativas(t: Traduccion, ini: entero, fin: entero, n: entero):
             # (Su escritura, antes de la comprobación.)
             antes = falso
             para q en rango(j):
-                si ins[q][0] == 33 y argumento_de(ins[q]) == x:
+                si ops[q] == 33 y argumento_en(b, pos[q]) == x:
                     antes = verdadero
             si no antes:
                 continuar
-        fin_si = fin_de_bloque(ins, j)
-        ultima = ins[fin_si - 1]
-        sale = ultima == [15] o ultima == [0] o (ultima[0] == 12 y argumento_de(ultima) >= 1)
+        fin_si = fin_de_bloque_ops(ops, j)
+        ultima = ops[fin_si - 1]
+        sale = ultima == 15 o ultima == 0 o (ultima == 12 y argumento_en(b, pos[fin_si - 1]) >= 1)
         sin_sino = verdadero
         para q en rango(j + 1, fin_si):
-            si ins[q] == [5] y fin_de_bloque(ins, j) == fin_si:
+            si ops[q] == 5:
                 # (Un `sino` del propio `si`: con él, el cuerpo no es lo único que sale.)
                 prof = 0
                 para r en rango(j + 1, q):
-                    si ins[r][0] == 2 o ins[r][0] == 3 o ins[r][0] == 4:
+                    si ops[r] == 2 o ops[r] == 3 o ops[r] == 4:
                         prof += 1
-                    sino si ins[r][0] == 11:
+                    sino si ops[r] == 11:
                         prof -= 1
                 si prof == 0:
                     sin_sino = falso
         si no sale o no sin_sino:
             continuar
-        fuera = fin_de_bloque(ins, abiertos[largo(abiertos) - 2])
+        fuera = fin_de_bloque_ops(ops, abiertos[largo(abiertos) - 2])
         t.guardas[pos[fin_si + 1]] = x
         t.revocar[pos[fuera]] = x
+
+# El número (LEB128 sin signo) que sigue al código de la instrucción que empieza en `p`.
+func argumento_en(b: lista[entero], p: entero) -> entero:
+    devolver l_u(Lector(b, p + 1))
+
+# Como `fin_de_bloque`, con solo los códigos de las instrucciones.
+func fin_de_bloque_ops(ops: lista[entero], k: entero) -> entero:
+    abiertos = 0
+    j = k
+    mientras j < largo(ops):
+        op = ops[j]
+        si op == 2 o op == 3 o op == 4:
+            abiertos += 1
+        sino si op == 11:
+            abiertos -= 1
+            si abiertos == 0:
+                devolver j
+        j += 1
+    devolver largo(ops) - 1
 
 # Lo más que puede valer x (no negativa): su cota, o ella misma si es una constante que no es negativa; o -1.
 func cota_o_constante(cota: lista[entero], es_constante: lista[booleano], constante: lista[entero], x: entero) -> entero:
