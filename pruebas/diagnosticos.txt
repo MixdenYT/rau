@@ -4213,7 +4213,7 @@ error: esta función no declara un valor de retorno
   |
 2 |     devolver 1
   |              ^ valor inesperado
-  = ayuda: declara el tipo de retorno, por ejemplo: `func nombre(...) -> entero:`
+  = ayuda: esto es entero: declara ese tipo de retorno, `func nombre(...) -> entero:`
 1 error encontrado
 === caso 345
 func f() -> entero:
@@ -11443,3 +11443,15 @@ aviso: este valor se calcula y no se usa
 4 |         n + 1
   |         ^^^^^ no se guarda ni se imprime
   = ayuda: esta cuenta no cambia `n`: para cambiarla se escribe `n += ...`; si querías otra cosa, guarda el resultado o imprímelo
+=== caso 697
+func f():
+    devolver "hola"
+f()
+=== diagnostico
+error: esta función no declara un valor de retorno
+  --> target/pruebas_casos/caso.rau:2:14
+  |
+2 |     devolver "hola"
+  |              ^^^^^^ valor inesperado
+  = ayuda: esto es texto: declara ese tipo de retorno, `func nombre(...) -> texto:`
+1 error encontrado

@@ -2577,7 +2577,11 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
             h = c_expr_esperado(c, ar.a[s], amb, r)
             t = c.t
             si r == T_NADA:
-                informar_en(c, "esta función no declara un valor de retorno", ar.a[s], "valor inesperado", "declara el tipo de retorno, por ejemplo: `func nombre(...) -> entero:`")
+                # El tipo que hay que declarar es el de lo que se devuelve.
+                nota_retorno = "declara el tipo de retorno, por ejemplo: `func nombre(...) -> entero:`"
+                si t != T_ERROR y t != T_NADA:
+                    nota_retorno = "esto es {nombre_tipo(c, t)}: declara ese tipo de retorno, `func nombre(...) -> {nombre_tipo(c, t)}:`"
+                informar_en(c, "esta función no declara un valor de retorno", ar.a[s], "valor inesperado", nota_retorno)
             sino si no encaja(c.tipos, t, r):
                 tipos_incompatibles(c, t, r, ar.a[s], "la función devuelve {nombre_tipo(c, r)}")
             devolver hn(c.h, H.h_devolver, ajustar(c, h, t, r), 0, 0, 0)
