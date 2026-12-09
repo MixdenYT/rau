@@ -36,7 +36,7 @@ func mostrar_ayuda():
     imprimir("    rau <archivo.rau> [argumentos]           Ejecuta un programa (lo de detrás lo recibe con")
     imprimir("                                             `argumentos_del_programa()`)")
     imprimir("    rau ejecutar <archivo.rau> [argumentos]  Ejecuta un programa")
-    imprimir("    rau comprobar <archivo.rau>              Solo comprueba sintaxis y tipos")
+    imprimir("    rau comprobar <archivo.rau> [más]        Solo comprueba sintaxis y tipos")
     imprimir("    rau probar <archivo.rau> [texto]         Ejecuta sus pruebas: las funciones `prueba_...()`, que")
     imprimir("                                             comprueban con `afirmar(condición, mensaje)`; con un texto,")
     imprimir("                                             solo las que lo llevan en el nombre")
@@ -256,16 +256,30 @@ func motivo_de_mal_uso(orden: texto, args: lista[texto]) -> texto:
         devolver "`rau probar` solo admite un texto: sobra `{args[3]}`"
     si orden == "ayuda":
         devolver "`rau ayuda` solo admite una orden: sobra `{args[2]}`"
+    si orden == "formato" y largo(args) > 3 y args[largo(args) - 1] == "--stdout":
+        devolver "`rau formato --stdout` solo admite un archivo: sobra `{args[2]}`"
     si largo(args) > 2 y orden != "probar" y no empieza_con(args[2], "-"):
         devolver "`rau {orden}` solo admite un archivo: sobra `{args[2]}`"
     devolver "`rau {orden}` no se usa así"
+
+# ¿Son todos nombres de archivo (ninguna opción) los argumentos de `desde` a `hasta`?
+func solo_archivos(args: lista[texto], desde: entero, hasta: entero) -> booleano:
+    para i en rango(desde, hasta):
+        si empieza_con(args[i], "-"):
+            devolver falso
+    devolver hasta > desde
+
+func cuantos_archivos(n: entero) -> texto:
+    si n == 1:
+        devolver "1 archivo"
+    devolver "{n} archivos"
 
 # Cómo se usa una orden, para cuando se llama mal.
 func uso_de(orden: texto) -> texto:
     si orden == "ejecutar":
         devolver "rau ejecutar <archivo.rau> [argumentos]"
     si orden == "comprobar":
-        devolver "rau comprobar <archivo.rau>"
+        devolver "rau comprobar <archivo.rau> [más archivos]"
     si orden == "probar":
         devolver "rau probar <archivo.rau> [texto]"
     si orden == "compilar":
@@ -273,7 +287,7 @@ func uso_de(orden: texto) -> texto:
     si orden == "wasm":
         devolver "rau wasm <archivo.rau> [-o carpeta]"
     si orden == "formato":
-        devolver "rau formato <archivo.rau> [--comprobar | --stdout]"
+        devolver "rau formato <archivo.rau> [más archivos] [--comprobar | --stdout]"
     si orden == "ayuda":
         devolver "rau ayuda [orden]"
     devolver "rau {orden}"
@@ -283,7 +297,7 @@ func que_hace(orden: texto) -> texto:
     si orden == "ejecutar":
         devolver "Ejecuta un programa. Lo que va detrás del archivo lo recibe el programa con `argumentos_del_programa()`.\n  ejemplo: rau ejecutar hola.rau"
     si orden == "comprobar":
-        devolver "Busca errores de sintaxis y de tipos sin ejecutar el programa.\n  ejemplo: rau comprobar hola.rau"
+        devolver "Busca errores de sintaxis y de tipos sin ejecutar el programa. Admite varios archivos.\n  ejemplo: rau comprobar hola.rau"
     si orden == "probar":
         devolver "Ejecuta las funciones `prueba_...()` del archivo y dice cuáles pasan. Con un texto, solo las que lo llevan en el nombre.\n  ejemplo: rau probar mates.rau suma"
     si orden == "compilar":
@@ -291,7 +305,7 @@ func que_hace(orden: texto) -> texto:
     si orden == "wasm":
         devolver "Compila a WebAssembly, para el navegador, Node o Falcon Engine.\n  ejemplo: rau wasm juego.rau -o web"
     si orden == "formato":
-        devolver "Da formato al código. Con `--comprobar` solo avisa si hace falta; con `--stdout` lo muestra sin tocar el archivo.\n  ejemplo: rau formato hola.rau"
+        devolver "Da formato al código. Con `--comprobar` solo avisa si hace falta; con `--stdout` lo muestra sin tocar el archivo. Admite varios archivos.\n  ejemplo: rau formato hola.rau"
     si orden == "instalar":
         devolver "Descarga las dependencias por git que pide el `rau.toml` de esta carpeta (o de una superior)."
     si orden == "lsp":
@@ -680,6 +694,17 @@ sino si orden == "probar" y largo(args) == 2:
     salir(probar_archivo(args[1], ""))
 sino si orden == "probar" y largo(args) == 3:
     salir(probar_archivo(args[1], args[2]))
+sino si orden == "comprobar" y largo(args) > 2 y solo_archivos(args, 1, largo(args)):
+    # Varios archivos: se comprueban todos y se dice cuántos fallan.
+    malos = 0
+    para i en rango(1, largo(args)):
+        si comprobar_archivo(args[i]).bien:
+            imprimir("✔ `{args[i]}` no tiene errores")
+        sino:
+            malos += 1
+    si malos > 0:
+        imprimir_error("\n{cuantos_archivos(malos)} de {largo(args) - 1} con errores")
+        salir(1)
 sino si orden == "comprobar" y largo(args) == 2:
     si comprobar_archivo(args[1]).bien:
         imprimir("✔ `{args[1]}` no tiene errores")
@@ -699,6 +724,20 @@ sino si orden == "wasm" y largo(args) == 2:
         salir(1)
 sino si orden == "wasm" y largo(args) == 4 y args[2] == "-o":
     si no wasm_archivo(args[1], args[3]):
+        salir(1)
+sino si orden == "formato" y largo(args) > 3 y args[largo(args) - 1] == "--comprobar" y solo_archivos(args, 1, largo(args) - 1):
+    malos = 0
+    para i en rango(1, largo(args) - 1):
+        si no formato_archivo(args[i], "--comprobar"):
+            malos += 1
+    si malos > 0:
+        salir(1)
+sino si orden == "formato" y largo(args) > 2 y solo_archivos(args, 1, largo(args)):
+    malos = 0
+    para i en rango(1, largo(args)):
+        si no formato_archivo(args[i], ""):
+            malos += 1
+    si malos > 0:
         salir(1)
 sino si orden == "formato" y largo(args) == 2:
     si no formato_archivo(args[1], ""):
