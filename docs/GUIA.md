@@ -526,7 +526,7 @@ Además de los errores, `rau` y `rau comprobar` dan **avisos**: el programa comp
 | esta lista crece mientras se recorre | Dentro de `para x en lista:` se añade a esa misma lista: el bucle no acabaría | `para x en xs:` con `agregar(xs, x)` |
 | la variable `b` no se usa | En una función, una variable recibe un valor que luego nadie lee | `b = a * 2` y no volver a nombrar `b` |
 | el parámetro `alto` no se usa | Una función recibe un parámetro y no lo mira (no se avisa si la función solo tiene `pasar`) | `func area(ancho, alto)` que devuelve `ancho * ancho` |
-| cambiar `x` no cambia `xs` | El `para x en xs:` acaba dando otro valor a `x`: la lista sigue igual | `para x en xs:` con `x = x * 2` |
+| cambiar `x` no cambia `xs` | El `para x en xs:` acaba dando otro valor a `x`: la lista (o el texto, o el diccionario) sigue igual | `para x en xs:` con `x = x * 2` |
 | el resultado de `mayusculas` no se usa | Una integrada que solo calcula, llamada en su propia línea: no cambia lo que recibe | `mayusculas(nombre)` |
 | `largo` también es una función integrada | Defines una función con el nombre de una integrada: se usa la tuya | `func largo(x: entero)` |
 

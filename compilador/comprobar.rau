@@ -1991,27 +1991,40 @@ func avisar_de_lista_que_crece(c: Comprobador, s: entero):
         agregar(c.avisos, Diagnostico(verdadero, "esta lista crece mientras se recorre", ar.ini[crece], ar.fin[crece], "añade a `{nombre}` en cada vuelta", "el bucle recorre también lo que se va añadiendo, así que no acaba nunca: guarda los nuevos en otra lista, o recorre solo los que había con `para i en rango(largo({nombre})):`"))
 
 # `para x en lista:` cuyo cuerpo acaba dando otro valor a `x`: ese valor se pierde en la vuelta siguiente, y la
-# lista no cambia (es lo que suele creer quien lo escribe).
-func avisar_de_variable_de_bucle(c: Comprobador, s: entero):
+# lista no cambia (es lo que suele creer quien lo escribe). `t` es el tipo de lo que se recorre; con
+# `para clave, valor en d:`, `valor` es el nombre de la segunda variable y `dic_n` el nodo del diccionario.
+func avisar_de_variable_de_bucle(c: Comprobador, s: entero, t: entero, valor: texto, dic_n: entero):
     ar = c.ar
     l = ar.c[s]
-    si ar.tipo[ar.b[s]] != Nodo.n_var o ar.listas[l] < 1:
+    recorrido = ar.b[s]
+    si valor != "":
+        recorrido = dic_n
+    si ar.tipo[recorrido] != Nodo.n_var o ar.listas[l] < 1 o t == T_ERROR:
         devolver
     ultima = ar.listas[l + ar.listas[l]]
     si ar.tipo[ultima] != Nodo.n_asignar o ar.d[ultima] >= 0:
         devolver
     nombre = texto_de_nodo(ar, ar.a[s])
-    si texto_de_nodo(ar, ar.a[ultima]) != nombre:
+    asignada = texto_de_nodo(ar, ar.a[ultima])
+    lista = texto_de_nodo(ar, recorrido)
+    nota = ""
+    si valor != "" y asignada == valor:
+        nota = "`{valor}` es una copia de cada valor; para cambiar el del diccionario se usa su clave: `{lista}[{nombre}] = ...`"
+    sino si asignada != nombre:
         devolver
-    lista = texto_de_nodo(ar, ar.b[s])
-    agregar(c.avisos, Diagnostico(verdadero, "cambiar `{nombre}` no cambia `{lista}`", ar.ini[ar.a[ultima]], ar.fin[ar.a[ultima]], "este valor se pierde en la vuelta siguiente", "`{nombre}` es una copia de cada elemento; para cambiar el de la lista se usa su posición: `para i en rango(largo({lista})):` y dentro `{lista}[i] = ...`"))
+    sino si t == T_TEXTO:
+        nota = "`{nombre}` es una copia de cada letra, y un texto no se cambia letra a letra: forma uno nuevo, añadiéndole cada letra (`nuevo += ...`)"
+    sino si c.tipos.clave[t] >= 0:
+        nota = "`{nombre}` es una copia de cada clave; para cambiar un valor del diccionario: `{lista}[{nombre}] = ...`"
+    sino:
+        nota = "`{nombre}` es una copia de cada elemento; para cambiar el de la lista se usa su posición: `para i en rango(largo({lista})):` y dentro `{lista}[i] = ...`"
+    agregar(c.avisos, Diagnostico(verdadero, "cambiar `{asignada}` no cambia `{lista}`", ar.ini[ar.a[ultima]], ar.fin[ar.a[ultima]], "este valor se pierde en la vuelta siguiente", nota))
 
 func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
     ar = c.ar
     si ar.d[s] == 1:
         devolver c_paralelo(c, s, amb)
     avisar_de_lista_que_crece(c, s)
-    avisar_de_variable_de_bucle(c, s)
     recorrido = ar.b[s]
     desde = -1
     hasta = -1
@@ -2053,6 +2066,7 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
         dic = c_expr(c, dic_n, amb)
         t_dic = c.t
         segunda = texto_de_nodo(ar, segunda_n)
+        avisar_de_variable_de_bucle(c, s, t_dic, segunda, dic_n)
         si c.tipos.clave[t_dic] >= 0 y segunda == texto_de_nodo(ar, ar.a[s]):
             informar_en(c, "las dos variables de `para` deben tener nombres distintos", segunda_n, "`{segunda}` otra vez", "por ejemplo: `para clave, valor en diccionario:`")
         sino si c.tipos.clave[t_dic] >= 0:
@@ -2067,6 +2081,7 @@ func c_para(c: Comprobador, s: entero, amb: Ambito) -> entero:
             informar_en(c, "`para` con dos variables recorre las claves y los valores de un diccionario", dic_n, "esto es {nombre_tipo(c, t_dic)}", nota_de_pares)
     sino:
         h = c_expr(c, recorrido, amb)
+        avisar_de_variable_de_bucle(c, s, c.t, "", -1)
         si es_lista(c.tipos, c.t):
             lista = h
             t_lista = c.t

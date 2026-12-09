@@ -11455,3 +11455,41 @@ error: esta función no declara un valor de retorno
   |              ^^^^^^ valor inesperado
   = ayuda: esto es texto: declara ese tipo de retorno, `func nombre(...) -> texto:`
 1 error encontrado
+=== caso 698
+d = {"a": 1}
+para k, v en d:
+    v = v + 1
+para k en d:
+    k = "z"
+t = "ab"
+para c en t:
+    c = "z"
+xs = [1]
+para x en xs:
+    x = 2
+imprimir(d)
+=== diagnostico
+aviso: cambiar `v` no cambia `d`
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 |     v = v + 1
+  |     ^ este valor se pierde en la vuelta siguiente
+  = ayuda: `v` es una copia de cada valor; para cambiar el del diccionario se usa su clave: `d[k] = ...`
+aviso: cambiar `k` no cambia `d`
+  --> target/pruebas_casos/caso.rau:5:5
+  |
+5 |     k = "z"
+  |     ^ este valor se pierde en la vuelta siguiente
+  = ayuda: `k` es una copia de cada clave; para cambiar un valor del diccionario: `d[k] = ...`
+aviso: cambiar `c` no cambia `t`
+  --> target/pruebas_casos/caso.rau:8:5
+  |
+8 |     c = "z"
+  |     ^ este valor se pierde en la vuelta siguiente
+  = ayuda: `c` es una copia de cada letra, y un texto no se cambia letra a letra: forma uno nuevo, añadiéndole cada letra (`nuevo += ...`)
+aviso: cambiar `x` no cambia `xs`
+  --> target/pruebas_casos/caso.rau:11:5
+   |
+11 |     x = 2
+   |     ^ este valor se pierde en la vuelta siguiente
+   = ayuda: `x` es una copia de cada elemento; para cambiar el de la lista se usa su posición: `para i en rango(largo(xs)):` y dentro `xs[i] = ...`
