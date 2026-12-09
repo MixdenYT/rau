@@ -994,6 +994,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = 
   |     ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 57
 x = (1 + 
 === diagnostico
@@ -1002,6 +1003,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 2 | 
   | ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 58
 x = (1 + 2
 y2 = 3
@@ -1359,6 +1361,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | const A = 
   |           ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 94
 externa cosa X
 === diagnostico
@@ -1724,6 +1727,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | a += 
   |      ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 134
 a < b < c
 === diagnostico
@@ -1749,6 +1753,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = "{1 +}"
   |          ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 137
 x = "{si}"
 === diagnostico
@@ -1801,6 +1806,7 @@ error: se esperaba `}` o `,`, pero se encontró un salto de línea
   |
 2 | 
   | ^ aquí se esperaba `}` o `,`
+  = ayuda: revisa que cada `{` tenga su `}`
 === caso 143
 x = a[1
 === diagnostico
@@ -1843,6 +1849,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 2 | 
   | ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 148
 x = y2 z
 === diagnostico
@@ -1886,6 +1893,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = no
   |       ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 153
 x = -
 === diagnostico
@@ -1894,6 +1902,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = -
   |      ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 154
 x = 1 +
 === diagnostico
@@ -1902,6 +1911,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = 1 +
   |        ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 155
 x = 1 *
 === diagnostico
@@ -1910,6 +1920,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = 1 *
   |        ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 156
 x = a y
 === diagnostico
@@ -1918,6 +1929,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = a y
   |        ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 157
 x = a o
 === diagnostico
@@ -1926,6 +1938,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = a o
   |        ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 158
 x = a ==
 === diagnostico
@@ -1934,6 +1947,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = a ==
   |         ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 159
 para en rango(3):
     pasar
@@ -2057,6 +2071,7 @@ error: se esperaba una expresión, pero se encontró un salto de línea
   |
 1 | x = "{f("{1 +}")}"
   |              ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 173
 x = "{"{a b}"}"
 === diagnostico
@@ -11901,3 +11916,41 @@ error: la función `fff` no existe
   |     ^^^ nombre desconocido
   = ayuda: ni Rau ni este programa tienen una función con ese nombre: revisa cómo está escrito, o créala con `func fff(...):`
 1 error encontrado
+=== caso 724
+d = {"a": 1
+imprimir(d)
+=== diagnostico
+error: se esperaba `}` o `,`, pero se encontró `imprimir`
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | imprimir(d)
+  | ^^^^^^^^ aquí se esperaba `}` o `,`
+  = ayuda: revisa que cada `{` tenga su `}`
+=== caso 725
+x = 5 +
+imprimir(x)
+=== diagnostico
+error: se esperaba una expresión, pero se encontró un salto de línea
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | x = 5 +
+  |        ^ aquí falta un valor
+  = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
+=== caso 726
+x = (1 + 2))
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `)`
+  --> target/pruebas_casos/caso.rau:1:12
+  |
+1 | x = (1 + 2))
+  |            ^ aquí se esperaba el final de la línea
+  = ayuda: sobra este `)`: no hay ningún `(` abierto que cerrar
+=== caso 727
+xs = [1, 2]]
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `]`
+  --> target/pruebas_casos/caso.rau:1:12
+  |
+1 | xs = [1, 2]]
+  |            ^ aquí se esperaba el final de la línea
+  = ayuda: sobra este `]`: no hay ningún `[` abierto que cerrar

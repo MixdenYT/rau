@@ -337,6 +337,17 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "revisa que cada `(` tenga su `)`"
     si empieza(mensaje, "se esperaba `]`"):
         devolver "revisa que cada `[` tenga su `]`"
+    si empieza(mensaje, "se esperaba `}}` o `,`"):
+        devolver "revisa que cada `{{` tenga su `}}`"
+    si empieza(mensaje, "se esperaba el final de la línea"):
+        si trozo == ")":
+            devolver "sobra este `)`: no hay ningún `(` abierto que cerrar"
+        si trozo == "]":
+            devolver "sobra este `]`: no hay ningún `[` abierto que cerrar"
+        si trozo == "}}":
+            devolver "sobra esta `}}`: no hay ninguna `{{` abierta que cerrar"
+    si empieza(mensaje, "se esperaba una expresión") y contiene(mensaje, "un salto de línea"):
+        devolver "la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)"
     devolver ""
 
 # «1 argumento», «2 argumentos», «3 valores»: un número con su nombre, en singular o en plural.
