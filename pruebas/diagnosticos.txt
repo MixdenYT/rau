@@ -13187,3 +13187,47 @@ error: se esperaba un bloque con sangría, pero se encontró el final del archiv
 1 | func f():
   |          ^ aquí se esperaba un bloque con sangría
   = ayuda: el bloque está vacío: debajo de la línea que termina en `:` va al menos una instrucción con sangría (`pasar`, si todavía no hace nada)
+=== caso 844
+l = ["a", "b"]
+l.remove("a")
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es lista[texto]
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | l.remove("a")
+  | ^ no tiene métodos
+  = ayuda: para quitar un valor de una lista: `sacar(l, posicion(l, valor))`; `sacar(l, i)` quita el de la posición `i`
+1 error encontrado
+=== caso 845
+l = ["a", "b"]
+imprimir(l.indice("a"))
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es lista[texto]
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(l.indice("a"))
+  |          ^ no tiene métodos
+  = ayuda: en Rau se escribe `posicion(l, ...)` en vez de `l.indice`
+1 error encontrado
+=== caso 846
+l = ["a", "b"]
+l.insert(0, "c")
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es lista[texto]
+  --> target/pruebas_casos/caso.rau:2:1
+  |
+2 | l.insert(0, "c")
+  | ^ no tiene métodos
+  = ayuda: en Rau se escribe `insertar(l, ...)` en vez de `l.insert`
+1 error encontrado
+=== caso 847
+t = "ab"
+imprimir(t.startswith("a"))
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es texto
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(t.startswith("a"))
+  |          ^ no tiene métodos
+  = ayuda: en Rau se escribe `empieza_con(t, ...)` en vez de `t.startswith`
+1 error encontrado

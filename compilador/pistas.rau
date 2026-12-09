@@ -469,7 +469,10 @@ func funcion_de_miembro(nombre: texto) -> texto:
         "reverse": "invertir", "invertir": "invertir", "keys": "claves", "claves": "claves", "values": "valores",
         "valores": "valores", "pop": "sacar", "sacar": "sacar", "contains": "contiene", "includes": "contiene",
         "contiene": "contiene", "remove": "quitar", "quitar": "quitar", "toString": "texto", "to_string": "texto",
-        "str": "texto", "toInt": "entero", "to_i": "entero", "toFloat": "decimal", "to_f": "decimal"
+        "str": "texto", "toInt": "entero", "to_i": "entero", "toFloat": "decimal", "to_f": "decimal",
+        "index": "posicion", "indexOf": "posicion", "find": "posicion", "indice": "posicion", "buscar": "posicion",
+        "posicion": "posicion", "insert": "insertar", "insertar": "insertar", "startswith": "empieza_con",
+        "startsWith": "empieza_con", "endswith": "termina_con", "endsWith": "termina_con"
     }
     si tiene(miembros, nombre):
         devolver miembros[nombre]
@@ -488,9 +491,15 @@ func nota_de_miembro_de(valor: texto, nombre: texto) -> texto:
     si f == "":
         devolver "en Rau las funciones llevan el valor entre paréntesis: `largo(lista)`, `agregar(lista, valor)`, `mayusculas(texto)`"
     resto = ""
-    si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar" o f == "tiene" o f == "obtener":
+    si f == "agregar" o f == "reemplazar" o f == "dividir" o f == "unir" o f == "contiene" o f == "quitar" o f == "tiene" o f == "obtener" o f == "posicion" o f == "insertar" o f == "empieza_con" o f == "termina_con":
         resto = ", ..."
     devolver "en Rau se escribe `{f}({valor}{resto})` en vez de `{valor}.{nombre}`"
+
+# Lo mismo, sabiendo de qué tipo es el valor: de una lista no se quita con `quitar` (que es de diccionarios).
+func nota_de_miembro_de_tipo(valor: texto, nombre: texto, tipo: texto) -> texto:
+    si empieza_con(tipo, "lista[") y (nombre == "remove" o nombre == "quitar" o nombre == "eliminar" o nombre == "borrar"):
+        devolver "para quitar un valor de una lista: `sacar({valor}, posicion({valor}, valor))`; `sacar({valor}, i)` quita el de la posición `i`"
+    devolver nota_de_miembro_de(valor, nombre)
 
 # Qué conversión hace falta cuando se esperaba un tipo básico y llega otro; vacío si no hay una directa.
 # Los tipos van como números: 2 entero, 3 decimal, 4 texto, 5 booleano (los de `tipos.rau`).

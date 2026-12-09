@@ -1671,7 +1671,7 @@ func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
     si c.tipos.base[to] != -1:
         devolver metodo_externo(c, ho, to, e, amb)
     si c.tipos.estr[to] < 0:
-        informar_en(c, "solo las estructuras tienen métodos, y esto es {nombre_tipo(c, to)}", objeto, "no tiene métodos", nota_de_miembro_de(nombre_del_valor(ar, objeto), texto_de_nodo(ar, nombre_n)))
+        informar_en(c, "solo las estructuras tienen métodos, y esto es {nombre_tipo(c, to)}", objeto, "no tiene métodos", nota_de_miembro_de_tipo(nombre_del_valor(ar, objeto), texto_de_nodo(ar, nombre_n), nombre_tipo(c, to)))
         devolver c_error(c)
     est = c.estructuras[c.tipos.estr[to]]
     nombre = texto_de_nodo(ar, nombre_n)
