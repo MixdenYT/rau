@@ -8052,25 +8052,14 @@ func copia_de_paso(ops: lista[entero], var: lista[entero], que: lista[entero], l
 # otro), nada de ese bucle lee X y, al salir, lo primero que se hace con X es escribirla, también arriba del todo
 # (`para i en rango(…)` sin usar `i`, que más abajo vuelve a empezar: `i = 2`). Lo que hay tras el bloque del cuerpo
 # (a donde saltan los errores) tampoco puede leerla.
-func copia_sin_lector(ops: lista[entero], var: lista[entero], que: lista[entero], np: entero, j: entero) -> booleano:
+# `cuerpo`: el bloque del cuerpo (el último que abre a nivel 0 antes de `j`); `arriba`: dentro, lo de arriba del todo
+# (el último que abre a nivel 1); `hondo_j`: cuántos bloques hay abiertos en `j`. Los lleva quien llama, que recorre
+# las instrucciones en orden (contarlos aquí cada vez era cuadrático).
+func copia_sin_lector(ops: lista[entero], var: lista[entero], que: lista[entero], np: entero, j: entero, cuerpo: entero, arriba: entero, hondo_j: entero) -> booleano:
     x = var[j + 1]
     si x < np:
         devolver falso
-    # El bloque del cuerpo (el que abre a nivel 0 y contiene a `j`) y, dentro, lo de arriba del todo que contiene a `j`.
-    cuerpo = -1
-    arriba = -1
-    hondo = 0
-    para k en rango(j):
-        op = ops[k]
-        si op == 2 o op == 3 o op == 4:
-            si hondo == 0:
-                cuerpo = k
-            si hondo == 1:
-                arriba = k
-            hondo += 1
-        sino si op == 11:
-            hondo -= 1
-    si hondo < 2 o cuerpo < 0 o arriba < cuerpo:
+    si hondo_j < 2 o cuerpo < 0 o arriba < cuerpo:
         devolver falso
     # Dentro de eso (hasta su `end`): un bucle por lo menos, y ninguna lectura de X.
     hondo = 2
@@ -8178,7 +8167,21 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
     para k en rango(ni + 1):
         agregar(que, -1)
     hay = releer_cerca(ops, var, saltos, que, leidas, escritas, np)
+    # (Para `copia_sin_lector`: los bloques abiertos antes de `j`.)
+    b_cuerpo = -1
+    b_arriba = -1
+    b_hondo = 0
     para j en rango(ni):
+        si j > 0:
+            op = ops[j - 1]
+            si op == 2 o op == 3 o op == 4:
+                si b_hondo == 0:
+                    b_cuerpo = j - 1
+                si b_hondo == 1:
+                    b_arriba = j - 1
+                b_hondo += 1
+            sino si op == 11:
+                b_hondo -= 1
         op = ops[j]
         si op == 1:
             que[j] = -2
@@ -8187,7 +8190,7 @@ func quitar_escrituras_muertas(m: ModuloW, i: entero) -> ModuloW:
         si op == 32 y ops[j + 1] == 33 y que[j] == -1 y que[j + 1] == -1 y copia_de_paso(ops, var, que, leidas, escritas, np, j):
             hay = verdadero
             continuar
-        si op == 32 y ops[j + 1] == 33 y que[j] == -1 y que[j + 1] == -1 y copia_sin_lector(ops, var, que, np, j):
+        si op == 32 y ops[j + 1] == 33 y que[j] == -1 y que[j + 1] == -1 y copia_sin_lector(ops, var, que, np, j, b_cuerpo, b_arriba, b_hondo):
             hay = verdadero
             continuar
         si op == 26 y que[j] == -1:
