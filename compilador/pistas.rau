@@ -346,6 +346,20 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "sobra este `]`: no hay ningún `[` abierto que cerrar"
         si trozo == "}}":
             devolver "sobra esta `}}`: no hay ninguna `{{` abierta que cerrar"
+    si empieza(mensaje, "se esperaba el final de la línea"):
+        si trozo == "=":
+            devolver "una línea guarda un solo valor, con un solo `=`; para comparar dos valores se usa `==`"
+        # `mi variable = 3`: dos palabras al principio de la línea y luego un `=`.
+        despues = fin
+        mientras despues < largo(cs) y cs[despues] == 32:
+            despues += 1
+        si ini_anterior == linea y anterior != "" y es_nombre_simple(bytes(trozo)) y despues < largo(cs) y cs[despues] == 61 y (despues + 1 >= largo(cs) o cs[despues + 1] != 61):
+            devolver "un nombre no lleva espacios: une las palabras con `_`, `{anterior}_{trozo}`"
+        # `x = 1 2`: un número o un texto detrás de un valor ya completo (48-57 son las cifras y 34 la comilla).
+        si ini < largo(cs) y ((cs[ini] >= 48 y cs[ini] <= 57) o cs[ini] == 34):
+            devolver "sobra este valor, o falta delante un operador (`+`, `-`...) o una coma"
+    si empieza(mensaje, "se esperaba el nombre") y ini < largo(cs) y cs[ini] >= 48 y cs[ini] <= 57:
+        devolver "un nombre empieza por una letra o por `_`, nunca por un número"
     si empieza(mensaje, "se esperaba una expresión") y (trozo == ")" o trozo == "]" o trozo == ","):
         devolver "falta un valor justo antes de este `{trozo}` (o sobra lo que hay escrito delante)"
     si empieza(mensaje, "se esperaba una expresión") y contiene(mensaje, "un salto de línea"):

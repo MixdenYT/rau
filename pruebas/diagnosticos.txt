@@ -58,6 +58,7 @@ error: se esperaba el final de la línea, pero se encontró `0.025`
   |
 1 | 1e3 2.5E-2 4e+1 2e 1_000_000 1_0.5_0 0.5 10. 3.x 7e+ 9223372036854775807
   |     ^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: sobra este valor, o falta delante un operador (`+`, `-`...) o una coma
 === caso 8
 9223372036854775808
 === diagnostico
@@ -1833,6 +1834,7 @@ error: se esperaba el nombre de un campo o método, pero se encontró `1`
   |
 1 | x = a.1
   |       ^ aquí se esperaba el nombre de un campo o método
+  = ayuda: un nombre empieza por una letra o por `_`, nunca por un número
 === caso 146
 x = a.m(1
 === diagnostico
@@ -2003,6 +2005,7 @@ error: se esperaba el final de la línea, pero se encontró `2`
   |
 1 | devolver 1 2
   |            ^ aquí se esperaba el final de la línea
+  = ayuda: sobra este valor, o falta delante un operador (`+`, `-`...) o una coma
 === caso 165
 romper 1
 === diagnostico
@@ -2011,6 +2014,7 @@ error: se esperaba el final de la línea, pero se encontró `1`
   |
 1 | romper 1
   |        ^ aquí se esperaba el final de la línea
+  = ayuda: sobra este valor, o falta delante un operador (`+`, `-`...) o una coma
 === caso 166
 importar
 === diagnostico
@@ -11993,3 +11997,49 @@ error: se esperaba `]` o `,`, pero se encontró un salto de línea
 2 |     3
   |      ^ aquí se esperaba `]` o `,`
   = ayuda: revisa que cada `[` tenga su `]`
+=== caso 732
+x = 1 2
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `2`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | x = 1 2
+  |       ^ aquí se esperaba el final de la línea
+  = ayuda: sobra este valor, o falta delante un operador (`+`, `-`...) o una coma
+=== caso 733
+x = 3 = 4
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | x = 3 = 4
+  |       ^ aquí se esperaba el final de la línea
+  = ayuda: una línea guarda un solo valor, con un solo `=`; para comparar dos valores se usa `==`
+=== caso 734
+func 2f():
+    pasar
+=== diagnostico
+error: se esperaba el nombre de la función, pero se encontró `2`
+  --> target/pruebas_casos/caso.rau:1:6
+  |
+1 | func 2f():
+  |      ^ aquí se esperaba el nombre de la función
+  = ayuda: un nombre empieza por una letra o por `_`, nunca por un número
+=== caso 735
+mi variable = 3
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `variable`
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | mi variable = 3
+  |    ^^^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: un nombre no lleva espacios: une las palabras con `_`, `mi_variable`
+=== caso 736
+imprimir(1) "a"
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró un texto
+  --> target/pruebas_casos/caso.rau:1:13
+  |
+1 | imprimir(1) "a"
+  |             ^^^ aquí se esperaba el final de la línea
+  = ayuda: sobra este valor, o falta delante un operador (`+`, `-`...) o una coma
