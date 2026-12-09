@@ -237,11 +237,22 @@ func tipo_anot(c: Comprobador, n: entero) -> entero:
     t = buscar_tipo(c.tipos, nombre)
     si t >= 0:
         devolver t
+    # En `lista[entro]` lo que no existe es `entro`: se dice ese, no el tipo entero.
+    si contiene(nombre, "["):
+        para trozo en dividir(reemplazar(reemplazar(reemplazar(nombre, "[", " "), "]", " "), ",", " "), " "):
+            si trozo != "" y trozo != "lista" y trozo != "diccionario" y buscar_tipo(c.tipos, trozo) < 0:
+                nombre = trozo
+                romper
     nota = nota_de_traduccion(nombre)
     si nombre == "lista":
         nota = "a `lista` le falta el tipo de sus elementos: `lista[entero]`, `lista[texto]`..."
     sino si nombre == "diccionario":
         nota = "a `diccionario` le faltan los tipos de sus claves y valores: `diccionario[texto, entero]`"
+    # Todos los trozos existen: lo que no puede haber es esa combinación.
+    si nota == "" y contiene(nombre, "lista[diccionario["):
+        nota = "una lista no puede guardar diccionarios: guarda estructuras, o usa un diccionario de listas"
+    sino si nota == "" y contiene(nombre, "diccionario["):
+        nota = "las claves de un diccionario solo pueden ser de tipo entero o texto"
     si nota == "":
         # Una errata en el nombre de un tipo: se propone el que más se parece.
         candidatos = ["entero", "decimal", "texto", "booleano", "lista", "diccionario"]
@@ -1385,6 +1396,9 @@ func c_dic_literal(c: Comprobador, e: entero, amb: Ambito, esperado: entero) -> 
 # Como `c_expr`, pero una lista o un diccionario vacíos toman el tipo que se espera en ese sitio (`esperado`, o
 # -1 si no se sabe).
 func c_expr_esperado(c: Comprobador, e: entero, amb: Ambito, esperado: entero) -> entero:
+    # Vacíos y con un tipo declarado que no existe: de ese tipo ya se informa; no hace falta otro error aquí.
+    si esperado == T_ERROR y (c.ar.tipo[e] == Nodo.n_lista o c.ar.tipo[e] == Nodo.n_dic) y c.ar.listas[c.ar.a[e]] == 0:
+        devolver c_error(c)
     si c.ar.tipo[e] == Nodo.n_lista:
         devolver c_lista_literal(c, e, amb, esperado)
     si c.ar.tipo[e] == Nodo.n_dic:
@@ -1837,6 +1851,8 @@ func c_asignar(c: Comprobador, s: entero, amb: Ambito) -> entero:
         esperado = c.tipos_globales[c.globales[nombre]]
     sino si tipo >= 0:
         esperado = buscar_tipo(c.tipos, texto_de_nodo(ar, tipo))
+        si esperado < 0:
+            esperado = T_ERROR
     h = c_expr_esperado(c, valor, amb, esperado)
     t_valor = c.t
     # `a += b` entre listas no crea otra lista: añade a `a` los elementos de `b`.
@@ -2827,6 +2843,8 @@ func c_global(c: Comprobador, k: entero, amb: Ambito) -> entero:
     esperado = -1
     si ar.b[k] >= 0:
         esperado = buscar_tipo(c.tipos, texto_de_nodo(ar, ar.b[k]))
+        si esperado < 0:
+            esperado = T_ERROR
     h = c_expr_esperado(c, ar.c[k], amb, esperado)
     t = c.t
     si ar.b[k] >= 0:

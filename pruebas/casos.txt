@@ -275,8 +275,7 @@ imprimir(a)
 === caso 26
 a: lista[nada] = []
 === error
-no se puede saber el tipo de una lista vacía
-tipo desconocido `lista[nada]`
+tipo desconocido `nada`
 === caso 27
 agregar(5, 1)
 === error
@@ -1608,8 +1607,8 @@ no se puede saber el tipo de un diccionario vacío
 === caso 69
 d: diccionario[decimal, entero] = {}
 === error
-no se puede saber el tipo de un diccionario vacío
 tipo desconocido `diccionario[decimal, entero]`
+las claves de un diccionario solo pueden ser de tipo entero o texto
 === caso 70
 d: diccionario[texto, entero] = {}
 imprimir([d] == [d])
@@ -4940,8 +4939,7 @@ no se puede saber el tipo de una lista vacía
 === caso 356
 m: lista[lista[Nada]] = []
 === error
-no se puede saber el tipo de una lista vacía
-tipo desconocido `lista[lista[Nada]]`
+tipo desconocido `Nada`
 === caso 357
 m: lista[lista[entero] = []
 === error

@@ -378,7 +378,7 @@ estructura P:
     func libre(a: entero, este: P):
         pasar
 === diagnostico
-error: tipo desconocido `lista[mod.Tipo]`
+error: tipo desconocido `mod.Tipo`
   --> target/pruebas_casos/caso.rau:4:8
   |
 4 |     o: lista[mod.Tipo]
@@ -616,19 +616,13 @@ error: tipo desconocido `mod.T`
 5 | func h(x: mod.T,) -> diccionario[entero, mod.T]:
   |           ^^^^^ este tipo no existe
   = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
-error: tipo desconocido `diccionario[entero, mod.T]`
+error: tipo desconocido `mod.T`
   --> target/pruebas_casos/caso.rau:5:22
   |
 5 | func h(x: mod.T,) -> diccionario[entero, mod.T]:
   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^ este tipo no existe
   = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
-error: no se puede saber el tipo de un diccionario vacío
-  --> target/pruebas_casos/caso.rau:6:14
-  |
-6 |     devolver {}
-  |              ^^ falta el tipo de sus claves y valores
-  = ayuda: indícalo al guardarlo, por ejemplo: `edades: diccionario[texto, entero] = {}`
-3 errores encontrados
+2 errores encontrados
 === caso 49
 segun x:
     caso 1:
@@ -4630,23 +4624,17 @@ error: tipos incompatibles
 === caso 378
 x: lista[cosa] = []
 === diagnostico
-error: no se puede saber el tipo de una lista vacía
-  --> target/pruebas_casos/caso.rau:1:18
-  |
-1 | x: lista[cosa] = []
-  |                  ^^ falta el tipo de sus elementos
-  = ayuda: indícalo al guardarla, por ejemplo: `numeros: lista[entero] = []`
-error: tipo desconocido `lista[cosa]`
+error: tipo desconocido `cosa`
   --> target/pruebas_casos/caso.rau:1:4
   |
 1 | x: lista[cosa] = []
   |    ^^^^^^^^^^^ este tipo no existe
   = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
-2 errores encontrados
+1 error encontrado
 === caso 379
 x: lista[nada] = [1]
 === diagnostico
-error: tipo desconocido `lista[nada]`
+error: tipo desconocido `nada`
   --> target/pruebas_casos/caso.rau:1:4
   |
 1 | x: lista[nada] = [1]
@@ -6560,19 +6548,13 @@ error: tipos incompatibles
 1 | d: diccionario[texto, entero] = {1: 1}
   |                                  ^ se esperaba texto, pero esto es entero
   = ayuda: las claves de este diccionario son de tipo texto; para convertirlo en texto usa `texto(...)`, o insértalo en un texto: `"{valor}"`
-error: no se puede saber el tipo de un diccionario vacío
-  --> target/pruebas_casos/caso.rau:2:35
-  |
-2 | e: diccionario[decimal, entero] = {}
-  |                                   ^^ falta el tipo de sus claves y valores
-  = ayuda: indícalo al guardarlo, por ejemplo: `edades: diccionario[texto, entero] = {}`
 error: tipo desconocido `diccionario[decimal, entero]`
   --> target/pruebas_casos/caso.rau:2:4
   |
 2 | e: diccionario[decimal, entero] = {}
   |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ este tipo no existe
-  = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
-3 errores encontrados
+  = ayuda: las claves de un diccionario solo pueden ser de tipo entero o texto
+2 errores encontrados
 === caso 486
 d = {"a": 1}
 imprimir(d[1])
@@ -11570,3 +11552,46 @@ error: tipo desconocido `boleano`
   |                                               ^^^^^^^ este tipo no existe
   = ayuda: ¿quisiste decir `booleano`?
 5 errores encontrados
+=== caso 703
+xs: lista[entro] = []
+d: diccionario[texto, lista[Punt]] = {}
+func f(a: lista[int]):
+    pasar
+agregar(xs, 1)
+=== diagnostico
+error: tipo desconocido `int`
+  --> target/pruebas_casos/caso.rau:3:11
+  |
+3 | func f(a: lista[int]):
+  |           ^^^^^^^^^^ este tipo no existe
+  = ayuda: en Rau, `int` se escribe `entero`
+error: tipo desconocido `entro`
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | xs: lista[entro] = []
+  |     ^^^^^^^^^^^^ este tipo no existe
+  = ayuda: ¿quisiste decir `entero`?
+error: tipo desconocido `Punt`
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | d: diccionario[texto, lista[Punt]] = {}
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ este tipo no existe
+  = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
+3 errores encontrados
+=== caso 704
+a: lista[diccionario[texto, entero]] = []
+b: diccionario[booleano, entero] = {}
+=== diagnostico
+error: tipo desconocido `lista[diccionario[texto, entero]]`
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | a: lista[diccionario[texto, entero]] = []
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ este tipo no existe
+  = ayuda: una lista no puede guardar diccionarios: guarda estructuras, o usa un diccionario de listas
+error: tipo desconocido `diccionario[booleano, entero]`
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | b: diccionario[booleano, entero] = {}
+  |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ este tipo no existe
+  = ayuda: las claves de un diccionario solo pueden ser de tipo entero o texto
+2 errores encontrados
