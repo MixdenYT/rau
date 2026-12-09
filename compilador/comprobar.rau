@@ -2484,6 +2484,11 @@ func c_sentencia(c: Comprobador, s: entero, amb: Ambito) -> entero:
                 nota_suelta = "guárdalo en una variable (`resultado = ...`), imprímelo o borra la línea"
                 si tx == Nodo.n_binaria y ar.a[ex] == OP_IGUAL y ar.tipo[ar.b[ex]] == Nodo.n_var:
                     nota_suelta = "`==` compara; para guardar un valor se usa un solo `=`: `{texto_de_nodo(ar, ar.b[ex])} = ...`"
+                # `n + 1` suelto: quien lo escribe quería cambiar `n`.
+                si tx == Nodo.n_binaria y ar.a[ex] >= OP_SUMA y ar.a[ex] <= OP_MULT y ar.tipo[ar.b[ex]] == Nodo.n_var:
+                    signo_suelto = ["+", "-", "*"][ar.a[ex]]
+                    var_suelta = texto_de_nodo(ar, ar.b[ex])
+                    nota_suelta = "esta cuenta no cambia `{var_suelta}`: para cambiarla se escribe `{var_suelta} {signo_suelto}= ...`; si querías otra cosa, guarda el resultado o imprímelo"
                 agregar(c.avisos, Diagnostico(verdadero, "este valor se calcula y no se usa", ar.ini[ex], ar.fin[ex], "no se guarda ni se imprime", nota_suelta))
             # Una integrada que solo calcula, llamada en su propia línea: su resultado se pierde. Quien lo escribe suele
             # creer que cambia lo que se le pasa (`mayusculas(nombre)`).

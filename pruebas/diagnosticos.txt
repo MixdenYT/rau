@@ -10402,7 +10402,7 @@ aviso: este valor se calcula y no se usa
   |
 2 | x + 1
   | ^^^^^ no se guarda ni se imprime
-  = ayuda: guárdalo en una variable (`resultado = ...`), imprímelo o borra la línea
+  = ayuda: esta cuenta no cambia `x`: para cambiarla se escribe `x += ...`; si querías otra cosa, guarda el resultado o imprímelo
 aviso: este valor se calcula y no se usa
   --> target/pruebas_casos/caso.rau:3:1
   |
@@ -11429,3 +11429,17 @@ error: se esperaba una expresión, pero se encontró `<`
 2 | si edad > 18 y < 30:
   |                ^ aquí falta un valor
   = ayuda: a cada lado de `y` va una comparación completa: repite lo que se compara, por ejemplo `edad > 18 y edad < 30`
+=== caso 696
+func cuenta(xs: lista[entero]) -> entero:
+    n = 0
+    para x en xs:
+        n + 1
+    devolver n
+imprimir(cuenta([1,2]))
+=== diagnostico
+aviso: este valor se calcula y no se usa
+  --> target/pruebas_casos/caso.rau:4:9
+  |
+4 |         n + 1
+  |         ^^^^^ no se guarda ni se imprime
+  = ayuda: esta cuenta no cambia `n`: para cambiarla se escribe `n += ...`; si querías otra cosa, guarda el resultado o imprímelo
