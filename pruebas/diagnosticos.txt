@@ -13979,3 +13979,22 @@ aviso: la variable `contador` no se usa
 3 |     contador = 1
   |     ^^^^^^^^ recibe un valor que nadie lee
   = ayuda: esta `contador` es una variable nueva de la función, no la `contador` de fuera: las funciones no ven las variables del nivel superior. Para cambiar aquella, declárala arriba con `global`: `global contador = ...`
+=== caso 914
+func calcular():
+    total = 5 + 3
+calcular()
+imprimir(total)
+=== diagnostico
+aviso: la variable `total` no se usa
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     total = 5 + 3
+  |     ^^^^^ recibe un valor que nadie lee
+  = ayuda: si no hace falta, borra la línea; si debía usarse más abajo, revisa que el nombre esté bien escrito
+error: la variable `total` no está definida
+  --> target/pruebas_casos/caso.rau:4:10
+  |
+4 | imprimir(total)
+  |          ^^^^^ nombre desconocido
+  = ayuda: `total` es una variable de la función `calcular`: solo existe dentro de ella. Para usar su valor fuera, haz que la función lo devuelva (`devolver total`) y guárdalo: `total = calcular(...)`
+1 error encontrado

@@ -492,6 +492,18 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
                     # Solo se cambia (`i += 1`), nunca se crea: le falta su primer valor.
                     signo = signo_de_operador(c.ar.d[k])
                     nota = "a `{n}` le falta su primer valor: dáselo antes de usarla (por ejemplo `{n} = 0`); `{n} {signo}= ...` cambia una variable que ya existe"
+        # Se le dio valor dentro de una función y se usa fuera: allí dentro se quedó.
+        si nota == "" y amb.es_principal:
+            para k en rango(largo(c.ar.tipo)):
+                si c.ar.tipo[k] == Nodo.n_asignar y c.ar.d[k] < 0 y c.ar.ini[k] < c.ar.ini[e] y texto_de_nodo(c.ar, c.ar.a[k]) == n:
+                    # Los nodos de una función van seguidos y acaban en el suyo.
+                    f = k
+                    mientras f < largo(c.ar.tipo) y c.ar.tipo[f] != Nodo.n_func:
+                        f += 1
+                    si f < largo(c.ar.tipo) y c.ar.ini[c.ar.a[f]] < c.ar.ini[k]:
+                        de_func = texto_de_nodo(c.ar, c.ar.a[f])
+                        nota = "`{n}` es una variable de la función `{de_func}`: solo existe dentro de ella. Para usar su valor fuera, haz que la función lo devuelva (`devolver {n}`) y guárdalo: `{n} = {de_func}(...)`"
+                    romper
         si nota == "" y no amb.es_principal:
             # Dentro de una función: si en ningún sitio del programa se le da un valor y solo se cambia (`total += n`),
             # lo que falta es crearla; si existe fuera, la función no la ve.
