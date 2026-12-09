@@ -205,6 +205,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "entre llaves va un diccionario, `{{clave: valor}}`; Rau no tiene conjuntos: para varios valores usa una lista, `[1, 2]`"
     si empieza(mensaje, "se esperaba el nombre de la función") y ini < largo(cs) y cs[ini] == 40:
         devolver "una función siempre lleva nombre, `func nombre(a: entero):`; Rau no tiene funciones anónimas"
+    si empieza(mensaje, "se esperaba un tipo") y ini >= 1 y ini < largo(cs) y cs[ini] == 61 y cs[ini - 1] == 58:
+        devolver "en Rau se guarda un valor con `=`, sin los dos puntos: `nombre = valor`"
     si empieza(mensaje, "se esperaba un tipo"):
         antes = ini
         mientras antes > 0 y cs[antes - 1] == 32:
@@ -293,6 +295,16 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         j = fin_de_palabra(cs, linea)
         mientras j < largo(cs) y cs[j] == 32:
             j += 1
+        tipos_simples = ["entero", "decimal", "texto", "booleano"]
+        # Qué viene detrás de la segunda palabra: un `=` es una variable que se está creando.
+        detras = fin
+        mientras detras < largo(cs) y cs[detras] == 32:
+            detras += 1
+        crea = detras < largo(cs) y cs[detras] == 61 y (detras + 1 >= largo(cs) o cs[detras + 1] != 61)
+        si j == ini y crea y contiene(tipos_simples, primera) y es_nombre_simple(bytes(trozo)):
+            devolver "en Rau el nombre va primero y el tipo detrás: `{trozo}: {primera} = ...` (o simplemente `{trozo} = ...`)"
+        si j == ini y crea y contiene(tipos_simples, trozo):
+            devolver "entre el nombre y el tipo va `:`: `{primera}: {trozo} = ...`"
         si j == ini:
             para f en funciones_comunes():
                 si f == primera:

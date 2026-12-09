@@ -12436,3 +12436,39 @@ error: al parámetro `a` le falta el tipo
 1 | func f(a entero):
   |        ^ añade su tipo
   = ayuda: entre el nombre y el tipo va `:`: `a: entero`
+=== caso 772
+x entero = 3
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `entero`
+  --> target/pruebas_casos/caso.rau:1:3
+  |
+1 | x entero = 3
+  |   ^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: entre el nombre y el tipo va `:`: `x: entero = ...`
+=== caso 773
+entero x = 3
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `x`
+  --> target/pruebas_casos/caso.rau:1:8
+  |
+1 | entero x = 3
+  |        ^ aquí se esperaba el final de la línea
+  = ayuda: en Rau el nombre va primero y el tipo detrás: `x: entero = ...` (o simplemente `x = ...`)
+=== caso 774
+x := 3
+=== diagnostico
+error: se esperaba un tipo (entero, decimal, texto, booleano o lista[...]), pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | x := 3
+  |    ^ aquí se esperaba un tipo (entero, decimal, texto, booleano o lista[...])
+  = ayuda: en Rau se guarda un valor con `=`, sin los dos puntos: `nombre = valor`
+=== caso 775
+texto nombre = "Ana"
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `nombre`
+  --> target/pruebas_casos/caso.rau:1:7
+  |
+1 | texto nombre = "Ana"
+  |       ^^^^^^ aquí se esperaba el final de la línea
+  = ayuda: en Rau el nombre va primero y el tipo detrás: `nombre: texto = ...` (o simplemente `nombre = ...`)
