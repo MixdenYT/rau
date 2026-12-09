@@ -13933,3 +13933,24 @@ error: la condición debe ser booleano
   |    ^ esto es diccionario[texto, entero]
   = ayuda: Rau no convierte valores a verdadero/falso de forma implícita; compara explícitamente, por ejemplo `largo(d) > 0`
 1 error encontrado
+=== caso 910
+l = [1, 2]
+imprimir(l[largo(l)])
+=== diagnostico
+aviso: esta posición está siempre fuera de `l`
+  --> target/pruebas_casos/caso.rau:2:12
+  |
+2 | imprimir(l[largo(l)])
+  |            ^^^^^^^^ una más allá de la última
+  = ayuda: se empieza a contar en 0, así que el último es `l[largo(l) - 1]`, o más corto `l[-1]`
+=== caso 911
+t = "hola"
+ultima = t[largo(t)]
+imprimir(ultima)
+=== diagnostico
+aviso: esta posición está siempre fuera de `t`
+  --> target/pruebas_casos/caso.rau:2:12
+  |
+2 | ultima = t[largo(t)]
+  |            ^^^^^^^^ una más allá de la última
+  = ayuda: se empieza a contar en 0, así que el último es `t[largo(t) - 1]`, o más corto `t[-1]`

@@ -1762,6 +1762,14 @@ func c_indice(c: Comprobador, l: entero, i: entero, amb: Ambito) -> entero:
     ti = c.t
     si tl == T_ERROR o ti == T_ERROR:
         devolver -1
+    # `lista[largo(lista)]`: una posición más allá de la última, siempre. Lo que se buscaba es el último elemento.
+    # (En un diccionario de claves enteras sí puede ser una clave.)
+    ar = c.ar
+    si c.tipos.clave[tl] < 0 y ar.tipo[l] == Nodo.n_var y ar.tipo[i] == Nodo.n_llamada y texto_de_nodo(ar, ar.a[i]) == "largo" y no tiene(c.propias, "largo") y ar.listas[ar.b[i]] == 1:
+        medido = ar.listas[ar.b[i] + 1]
+        si ar.tipo[medido] == Nodo.n_var y texto_de_nodo(ar, medido) == texto_de_nodo(ar, l):
+            de_quien = texto_de_nodo(ar, l)
+            agregar(c.avisos, Diagnostico(verdadero, "esta posición está siempre fuera de `{de_quien}`", ar.ini[i], ar.fin[i], "una más allá de la última", "se empieza a contar en 0, así que el último es `{de_quien}[largo({de_quien}) - 1]`, o más corto `{de_quien}[-1]`"))
     tk = c.tipos.clave[tl]
     si tk >= 0:
         si no encaja(c.tipos, ti, tk):
