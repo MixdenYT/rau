@@ -8090,6 +8090,19 @@ func copia_sin_lector(ops: lista[entero], var: lista[entero], que: lista[entero]
         devolver falso
     si hondo_j < 2 o cuerpo < 0 o arriba < cuerpo:
         devolver falso
+    # (Lo normal es que X se lea poco después, dentro de eso mismo: se mira primero desde aquí, que es parte de lo
+    # que se recorre abajo, y así no hace falta recorrerlo entero.)
+    hondo = hondo_j
+    k = j + 2
+    mientras k < largo(ops) y hondo > 1:
+        op = ops[k]
+        si op == 2 o op == 3 o op == 4:
+            hondo += 1
+        sino si op == 11:
+            hondo -= 1
+        sino si op == 32 y var[k] == x:
+            devolver falso
+        k += 1
     # Dentro de eso (hasta su `end`): un bucle por lo menos, y ninguna lectura de X.
     hondo = 2
     con_bucle = ops[arriba] == 3
