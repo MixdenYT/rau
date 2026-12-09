@@ -1000,10 +1000,10 @@ error: se esperaba una expresión, pero se encontró un salto de línea
 x = (1 + 
 === diagnostico
 error: se esperaba una expresión, pero se encontró un salto de línea
-  --> target/pruebas_casos/caso.rau:2:1
+  --> target/pruebas_casos/caso.rau:1:9
   |
-2 | 
-  | ^ aquí falta un valor
+1 | x = (1 + 
+  |         ^ aquí falta un valor
   = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 58
 x = (1 + 2
@@ -1215,10 +1215,10 @@ error: al parámetro `a` le falta el tipo
 enumeracion E:
 === diagnostico
 error: se esperaba las variantes de la enumeración, con sangría, pero se encontró el final del archivo
-  --> target/pruebas_casos/caso.rau:2:1
+  --> target/pruebas_casos/caso.rau:1:15
   |
-2 | 
-  | ^ aquí se esperaba las variantes de la enumeración, con sangría
+1 | enumeracion E:
+  |               ^ aquí se esperaba las variantes de la enumeración, con sangría
   = ayuda: ejemplo:
     enumeracion Color:
         rojo
@@ -1776,10 +1776,10 @@ error: se esperaba `}`, pero se encontró `c`
 x = [1, 2
 === diagnostico
 error: se esperaba `]` o `,`, pero se encontró un salto de línea
-  --> target/pruebas_casos/caso.rau:2:1
+  --> target/pruebas_casos/caso.rau:1:10
   |
-2 | 
-  | ^ aquí se esperaba `]` o `,`
+1 | x = [1, 2
+  |          ^ aquí se esperaba `]` o `,`
   = ayuda: revisa que cada `[` tenga su `]`
 === caso 140
 x = {1: 2, 3}
@@ -1803,19 +1803,19 @@ error: se esperaba `:` entre la clave y el valor, pero se encontró `2`
 x = {1: 2
 === diagnostico
 error: se esperaba `}` o `,`, pero se encontró un salto de línea
-  --> target/pruebas_casos/caso.rau:2:1
+  --> target/pruebas_casos/caso.rau:1:10
   |
-2 | 
-  | ^ aquí se esperaba `}` o `,`
+1 | x = {1: 2
+  |          ^ aquí se esperaba `}` o `,`
   = ayuda: revisa que cada `{` tenga su `}`
 === caso 143
 x = a[1
 === diagnostico
 error: se esperaba `]`, pero se encontró un salto de línea
-  --> target/pruebas_casos/caso.rau:2:1
+  --> target/pruebas_casos/caso.rau:1:8
   |
-2 | 
-  | ^ aquí se esperaba `]`
+1 | x = a[1
+  |        ^ aquí se esperaba `]`
   = ayuda: revisa que cada `[` tenga su `]`
 === caso 144
 x = a.
@@ -1837,19 +1837,19 @@ error: se esperaba el nombre de un campo o método, pero se encontró `1`
 x = a.m(1
 === diagnostico
 error: se esperaba `)` o `,`, pero se encontró un salto de línea
-  --> target/pruebas_casos/caso.rau:2:1
+  --> target/pruebas_casos/caso.rau:1:10
   |
-2 | 
-  | ^ aquí se esperaba `)` o `,`
+1 | x = a.m(1
+  |          ^ aquí se esperaba `)` o `,`
   = ayuda: revisa que cada `(` tenga su `)`
 === caso 147
 x = f(1,
 === diagnostico
 error: se esperaba una expresión, pero se encontró un salto de línea
-  --> target/pruebas_casos/caso.rau:2:1
+  --> target/pruebas_casos/caso.rau:1:9
   |
-2 | 
-  | ^ aquí falta un valor
+1 | x = f(1,
+  |         ^ aquí falta un valor
   = ayuda: la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)
 === caso 148
 x = y2 z
@@ -11973,3 +11973,23 @@ error: se esperaba una expresión, pero se encontró `,`
 1 | xs = [1, , 2]
   |          ^ aquí falta un valor
   = ayuda: falta un valor justo antes de este `,` (o sobra lo que hay escrito delante)
+=== caso 730
+imprimir("hola"
+=== diagnostico
+error: se esperaba `)` o `,`, pero se encontró un salto de línea
+  --> target/pruebas_casos/caso.rau:1:16
+  |
+1 | imprimir("hola"
+  |                ^ aquí se esperaba `)` o `,`
+  = ayuda: revisa que cada `(` tenga su `)`
+=== caso 731
+xs = [1, 2,
+    3
+
+=== diagnostico
+error: se esperaba `]` o `,`, pero se encontró un salto de línea
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 |     3
+  |      ^ aquí se esperaba `]` o `,`
+  = ayuda: revisa que cada `[` tenga su `]`

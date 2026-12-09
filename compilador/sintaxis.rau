@@ -1093,5 +1093,15 @@ func analizar_desde(fuente: texto, base: entero, ar: Arbol, err: Diagnostico) ->
 
 # Un error sin nota se lleva la pista que le corresponda (una palabra de otro lenguaje, un `=` por `==`…).
 func con_pista(err: Diagnostico, cs: lista[entero], base: entero, ya_habia: booleano):
+    # Un error al principio de una línea vacía (o al final del archivo) porque algo quedó sin cerrar más arriba:
+    # se señala el final de la última línea escrita, que es donde falta.
+    si err.hay y no ya_habia y (contiene(err.mensaje, "se encontró un salto de línea") o contiene(err.mensaje, "se encontró el final")):
+        i = err.ini - base
+        vacia = i > 0 y i <= largo(cs) y cs[i - 1] == 10 y (i == largo(cs) o cs[i] == 10)
+        si vacia:
+            mientras i > 0 y (cs[i - 1] == 10 o cs[i - 1] == 13 o cs[i - 1] == 32 o cs[i - 1] == 9):
+                i -= 1
+            err.ini = i + base
+            err.fin = i + base
     si err.hay y no ya_habia y err.nota == "":
         err.nota = pista_de_sintaxis(cs, err.ini - base, err.fin - base, err.mensaje)
