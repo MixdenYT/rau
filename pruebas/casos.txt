@@ -6681,3 +6681,15 @@ para i en rango(6):
 4 5
 5 6
 6 7
+=== caso 508
+estructura P:
+    x: entero
+    func mover(este, dx: entero):
+        este.x += dx
+    func doble(este) -> entero:
+        devolver este.x * 2
+p = P(1)
+P.mover(p, 2)
+imprimir(p.x, P.doble(p))
+=== salida
+3 6

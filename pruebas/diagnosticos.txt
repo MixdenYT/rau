@@ -13633,3 +13633,17 @@ error: la función `mover` no existe
   | ^^^^^ nombre desconocido
   = ayuda: `mover` es un método de `P`: se llama con el objeto delante, `objeto.mover(...)`
 1 error encontrado
+=== caso 885
+estructura P:
+    x: entero
+    func mover(este, dx: entero):
+        este.x += dx
+P.mover(2)
+=== diagnostico
+error: `P.mover` espera 2 argumentos (el objeto y los del método), pero recibe 1
+  --> target/pruebas_casos/caso.rau:5:1
+  |
+5 | P.mover(2)
+  | ^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: con la estructura delante, el objeto va el primero: `P.mover(objeto, ...)`; lo habitual es `objeto.mover(...)`
+1 error encontrado

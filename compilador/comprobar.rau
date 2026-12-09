@@ -1672,6 +1672,19 @@ func c_metodo(c: Comprobador, e: entero, amb: Ambito) -> entero:
     i_estr = es_enum_datos(c, objeto, amb)
     si i_estr >= 0:
         devolver c_variante(c, i_estr, nombre_n, args, e, amb)
+    # `Nombre.metodo(objeto, args)`: el método, con la estructura delante y el objeto como primer argumento.
+    si ar.tipo[objeto] == Nodo.n_var y no tiene(amb.locales, texto_de_nodo(ar, objeto)) y no tiene(c.globales, texto_de_nodo(ar, objeto)):
+        con_tipo = "{texto_de_nodo(ar, objeto)}.{texto_de_nodo(ar, nombre_n)}"
+        si tiene(c.firmas, con_tipo):
+            firma_t = c.firmas[con_tipo]
+            si ar.listas[args] != largo(firma_t.params):
+                c_descartar(c, args, amb)
+                informar_en(c, "`{con_tipo}` espera {cuantos_de(largo(firma_t.params), "argumento")} (el objeto y los del método), pero recibe {ar.listas[args]}", e, "número de argumentos incorrecto", "con la estructura delante, el objeto va el primero: `{con_tipo}(objeto, ...)`; lo habitual es `objeto.{texto_de_nodo(ar, nombre_n)}(...)`")
+                devolver c_error(c)
+            hs_t: lista[entero] = []
+            c_argumentos(c, con_tipo, args, firma_t.params, 0, hs_t, amb)
+            c.t = firma_t.retorno
+            devolver hn(c.h, H.h_llamar, firma_t.indice, h_lista(c.h, hs_t), 0, 0)
     ho = c_expr(c, objeto, amb)
     to = c.t
     si to == T_ERROR:
