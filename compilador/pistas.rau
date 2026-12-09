@@ -241,6 +241,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "en Rau, `{primera}` se escribe `{t}`"
     si sin_equivalente(primera) != "":
         devolver sin_equivalente(primera)
+    si contiene(mensaje, "no empieza ningún bloque"):
+        devolver "un bloque empieza con `si`, `sino`, `mientras`, `para`, `func`, `segun`, `estructura` o `enumeracion`; para guardar un valor con su tipo se escribe `nombre: entero = 0`"
     trozo = texto_de_bytes(cs, ini, fin)
     si trozo == "is":
         devolver "en Rau se compara con `==` (y «distinto de» es `!=`)"

@@ -790,6 +790,13 @@ func p_sentencia(p: Analizador) -> entero:
         tipo = -1
         si es(p, Tok.t_dos_puntos):
             avanzar(p)
+            # `palabra:` y nada más en la línea: se quiso abrir un bloque con una palabra que Rau no tiene.
+            si es(p, Tok.t_nueva_linea):
+                n_ini = p.ar.ini[nombre]
+                n_fin = p.ar.fin[nombre]
+                si no p.err.hay:
+                    error(p, "`{texto_de_nodo(p.ar, nombre)}` no empieza ningún bloque", n_ini, n_fin, "Rau no conoce esta palabra", "")
+                devolver 0
             tipo = p_tipo(p)
         op = op_de_asignacion(ver(p))
         # Con tipo (`x: decimal = 1`) solo vale `=`.

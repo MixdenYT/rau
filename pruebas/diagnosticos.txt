@@ -10187,11 +10187,11 @@ error: se esperaba el final de la línea, pero se encontró `a`
 try:
     x = 1
 === diagnostico
-error: se esperaba un tipo (entero, decimal, texto, booleano o lista[...]), pero se encontró un salto de línea
-  --> target/pruebas_casos/caso.rau:1:5
+error: `try` no empieza ningún bloque
+  --> target/pruebas_casos/caso.rau:1:1
   |
 1 | try:
-  |     ^ aquí se esperaba un tipo (entero, decimal, texto, booleano o lista[...])
+  | ^^^ Rau no conoce esta palabra
   = ayuda: Rau no tiene excepciones: comprueba antes lo que puede fallar (`existe_archivo`, `es_entero`, `tiene`, `obtener`...)
 === caso 601
 var x = 5
@@ -11650,11 +11650,11 @@ intentar:
 capturar e:
     imprimir(e)
 === diagnostico
-error: se esperaba un tipo (entero, decimal, texto, booleano o lista[...]), pero se encontró un salto de línea
-  --> target/pruebas_casos/caso.rau:1:10
+error: `intentar` no empieza ningún bloque
+  --> target/pruebas_casos/caso.rau:1:1
   |
 1 | intentar:
-  |          ^ aquí se esperaba un tipo (entero, decimal, texto, booleano o lista[...])
+  | ^^^^^^^^ Rau no conoce esta palabra
   = ayuda: Rau no tiene excepciones: comprueba antes lo que puede fallar (`existe_archivo`, `es_entero`, `tiene`, `obtener`...)
 === caso 711
 lanzar "mal"
@@ -11665,3 +11665,44 @@ error: se esperaba el final de la línea, pero se encontró un texto
 1 | lanzar "mal"
   |        ^^^^^ aquí se esperaba el final de la línea
   = ayuda: para detener el programa con un error se usa `fallar(mensaje)`
+=== caso 712
+else:
+    x = 1
+=== diagnostico
+error: `else` no empieza ningún bloque
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | else:
+  | ^^^^ Rau no conoce esta palabra
+  = ayuda: en Rau, `else` se escribe `sino`
+=== caso 713
+bucle:
+    x = 1
+=== diagnostico
+error: `bucle` no empieza ningún bloque
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | bucle:
+  | ^^^^^ Rau no conoce esta palabra
+  = ayuda: un bloque empieza con `si`, `sino`, `mientras`, `para`, `func`, `segun`, `estructura` o `enumeracion`; para guardar un valor con su tipo se escribe `nombre: entero = 0`
+=== caso 714
+try:
+    x = 1
+=== diagnostico
+error: `try` no empieza ningún bloque
+  --> target/pruebas_casos/caso.rau:1:1
+  |
+1 | try:
+  | ^^^ Rau no conoce esta palabra
+  = ayuda: Rau no tiene excepciones: comprueba antes lo que puede fallar (`existe_archivo`, `es_entero`, `tiene`, `obtener`...)
+=== caso 715
+si verdadero:
+    repetir:
+        x = 1
+=== diagnostico
+error: `repetir` no empieza ningún bloque
+  --> target/pruebas_casos/caso.rau:2:5
+  |
+2 |     repetir:
+  |     ^^^^^^^ Rau no conoce esta palabra
+  = ayuda: un bloque empieza con `si`, `sino`, `mientras`, `para`, `func`, `segun`, `estructura` o `enumeracion`; para guardar un valor con su tipo se escribe `nombre: entero = 0`
