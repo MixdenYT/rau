@@ -1179,6 +1179,10 @@ func c_llamar_propia(c: Comprobador, e: entero, hs: lista[entero], amb: Ambito) 
         i_enum = enum_de(c, nombre)
         si i_enum >= 0 y largo(c.enums[i_enum].variantes) > 0:
             nota = "`{nombre}` es una enumeración: no se llama con `(...)`; una variante se escribe `{nombre}.{c.enums[i_enum].variantes[0]}`"
+        # Un método de una estructura, llamado como una función suelta: `mover(p, 2)`.
+        para firma_nombre en claves(c.firmas):
+            si termina_con(firma_nombre, ".{nombre}"):
+                nota = "`{nombre}` es un método de `{antes_del_punto(firma_nombre)}`: se llama con el objeto delante, `objeto.{nombre}(...)`"
         si nombre == "lista":
             nota = "una lista vacía se crea con `[]`, diciendo su tipo: `numeros: lista[entero] = []`"
         si nombre == "diccionario":

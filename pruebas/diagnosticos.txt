@@ -9466,7 +9466,7 @@ error: la función `f` no existe
    |
 33 |     f(1)
    |     ^ nombre desconocido
-   = ayuda: ni Rau ni este programa tienen una función con ese nombre: revisa cómo está escrito, o créala con `func f(...):`
+   = ayuda: `f` es un método de `A`: se llama con el objeto delante, `objeto.f(...)`
 6 errores encontrados
 === caso 546
 externa tipo Nodo
@@ -13606,4 +13606,30 @@ error: la variable `hola` no está definida
 1 | nombre = hola
   |          ^^^^ nombre desconocido
   = ayuda: dale un valor antes de usarla (por ejemplo `hola = 0`) o revisa que el nombre esté bien escrito; si es un texto, ponlo entre comillas: `"hola"`
+1 error encontrado
+=== caso 883
+x = 1
+hasta x > 3:
+    x += 1
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `x`
+  --> target/pruebas_casos/caso.rau:2:7
+  |
+2 | hasta x > 3:
+  |       ^ aquí se esperaba el final de la línea
+  = ayuda: Rau no tiene `hasta`: se escribe con `no`, `mientras no (condición):` o `si no (condición):`
+=== caso 884
+estructura P:
+    x: entero
+    func mover(este, dx: entero):
+        este.x += dx
+p = P(1)
+mover(p, 2)
+=== diagnostico
+error: la función `mover` no existe
+  --> target/pruebas_casos/caso.rau:6:1
+  |
+6 | mover(p, 2)
+  | ^^^^^ nombre desconocido
+  = ayuda: `mover` es un método de `P`: se llama con el objeto delante, `objeto.mover(...)`
 1 error encontrado

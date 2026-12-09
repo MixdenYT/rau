@@ -200,6 +200,8 @@ func sin_equivalente(palabra: texto) -> texto:
         devolver "otro archivo de Rau se trae con `importar nombre` (el archivo `nombre.rau`, junto al programa); las funciones integradas no hay que importarlas"
     si palabra == "del" o palabra == "delete" o palabra == "borrar" o palabra == "eliminar":
         devolver "para quitar una clave de un diccionario se usa `quitar(diccionario, clave)`; para quitar un elemento de una lista, `sacar`"
+    si palabra == "hasta" o palabra == "until" o palabra == "unless" o palabra == "salvo":
+        devolver "Rau no tiene `{palabra}`: se escribe con `no`, `mientras no (condición):` o `si no (condición):`"
     si palabra == "hacer" o palabra == "do" o palabra == "loop" o palabra == "bucle":
         devolver "Rau no tiene `{palabra}`: un bucle sin condición es `mientras verdadero:`, y se sale de él con `romper`"
     devolver ""
