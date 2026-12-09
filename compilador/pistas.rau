@@ -472,7 +472,9 @@ func funcion_de_miembro(nombre: texto) -> texto:
         "str": "texto", "toInt": "entero", "to_i": "entero", "toFloat": "decimal", "to_f": "decimal",
         "index": "posicion", "indexOf": "posicion", "find": "posicion", "indice": "posicion", "buscar": "posicion",
         "posicion": "posicion", "insert": "insertar", "insertar": "insertar", "startswith": "empieza_con",
-        "startsWith": "empieza_con", "endswith": "termina_con", "endsWith": "termina_con"
+        "startsWith": "empieza_con", "endswith": "termina_con", "endsWith": "termina_con",
+        "has": "tiene", "has_key": "tiene", "containsKey": "tiene", "hasOwnProperty": "tiene", "tiene": "tiene",
+        "get": "obtener", "getOrDefault": "obtener", "obtener": "obtener"
     }
     si tiene(miembros, nombre):
         devolver miembros[nombre]
@@ -499,6 +501,10 @@ func nota_de_miembro_de(valor: texto, nombre: texto) -> texto:
 func nota_de_miembro_de_tipo(valor: texto, nombre: texto, tipo: texto) -> texto:
     si empieza_con(tipo, "lista[") y (nombre == "remove" o nombre == "quitar" o nombre == "eliminar" o nombre == "borrar"):
         devolver "para quitar un valor de una lista: `sacar({valor}, posicion({valor}, valor))`; `sacar({valor}, i)` quita el de la posición `i`"
+    si empieza_con(tipo, "diccionario[") y (nombre == "items" o nombre == "entries" o nombre == "elementos"):
+        devolver "un diccionario se recorre con sus dos nombres: `para clave, valor en {valor}:`"
+    si empieza_con(tipo, "diccionario[") y (nombre == "get" o nombre == "getOrDefault" o nombre == "obtener"):
+        devolver "en Rau se escribe `obtener({valor}, clave, por_defecto)` en vez de `{valor}.{nombre}`; si la clave está seguro, `{valor}[clave]`"
     devolver nota_de_miembro_de(valor, nombre)
 
 # Qué conversión hace falta cuando se esperaba un tipo básico y llega otro; vacío si no hay una directa.

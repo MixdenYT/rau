@@ -13231,3 +13231,49 @@ error: solo las estructuras tienen métodos, y esto es texto
   |          ^ no tiene métodos
   = ayuda: en Rau se escribe `empieza_con(t, ...)` en vez de `t.startswith`
 1 error encontrado
+=== caso 848
+d = {"a": 1}
+si d.has("a"):
+    imprimir(1)
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es diccionario[texto, entero]
+  --> target/pruebas_casos/caso.rau:2:4
+  |
+2 | si d.has("a"):
+  |    ^ no tiene métodos
+  = ayuda: en Rau se escribe `tiene(d, ...)` en vez de `d.has`
+1 error encontrado
+=== caso 849
+d = {"a": 1}
+imprimir(d.items())
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es diccionario[texto, entero]
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(d.items())
+  |          ^ no tiene métodos
+  = ayuda: un diccionario se recorre con sus dos nombres: `para clave, valor en d:`
+1 error encontrado
+=== caso 850
+d = {"a": 1}
+imprimir(d.get("a"))
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es diccionario[texto, entero]
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | imprimir(d.get("a"))
+  |          ^ no tiene métodos
+  = ayuda: en Rau se escribe `obtener(d, clave, por_defecto)` en vez de `d.get`; si la clave está seguro, `d[clave]`
+1 error encontrado
+=== caso 851
+d = {"a": 1}
+para k, v en d.items():
+    imprimir(k)
+=== diagnostico
+error: solo las estructuras tienen métodos, y esto es diccionario[texto, entero]
+  --> target/pruebas_casos/caso.rau:2:14
+  |
+2 | para k, v en d.items():
+  |              ^ no tiene métodos
+  = ayuda: un diccionario se recorre con sus dos nombres: `para clave, valor en d:`
+1 error encontrado
