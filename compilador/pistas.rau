@@ -225,6 +225,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "para restar 1 a una variable se escribe `x -= 1`"
         si ini >= 1 y ini < largo(cs) y cs[ini - 1] == 42 y cs[ini] == 42:
             devolver "Rau no tiene `**`: para elevar a una potencia usa `potencia(base, exponente)`"
+        si ini >= 2 y ini < largo(cs) y cs[ini] == 61 y cs[ini - 1] == 61 y cs[ini - 2] == 33:
+            devolver "en Rau, «distinto de» se escribe `!=`; `!==` no existe"
+        si ini >= 2 y ini < largo(cs) y cs[ini] == 61 y cs[ini - 1] == 61 y cs[ini - 2] == 61:
+            devolver "en Rau se compara con `==`, con dos signos; `===` no existe"
         # `a <> b`: «distinto de» en otros lenguajes (60 es `<` y 62 es `>`).
         si ini >= 1 y ini < largo(cs) y cs[ini - 1] == 60 y cs[ini] == 62:
             devolver "en Rau, «distinto de» se escribe `!=`"
@@ -251,7 +255,7 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     si contiene(mensaje, "no empieza ningún bloque"):
         devolver "un bloque empieza con `si`, `sino`, `mientras`, `para`, `func`, `segun`, `estructura` o `enumeracion`; para guardar un valor con su tipo se escribe `nombre: entero = 0`"
     trozo = texto_de_bytes(cs, ini, fin)
-    si trozo == "is":
+    si trozo == "is" o (trozo == "es" y contiene(mensaje, "antes del bloque")):
         devolver "en Rau se compara con `==` (y «distinto de» es `!=`)"
     # La palabra que hay justo antes del error, y si entre ella y el error hay un salto de línea.
     atras = ini

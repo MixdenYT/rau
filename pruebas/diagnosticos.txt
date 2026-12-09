@@ -12623,3 +12623,47 @@ error: se esperaba `:` antes del bloque, pero se encontró `,`
 1 | func f(a: entero) -> entero, texto:
   |                            ^ aquí se esperaba `:` antes del bloque
   = ayuda: una función devuelve un solo valor: para devolver varios, júntalos en una lista o en una estructura
+=== caso 790
+x = 5
+si x === 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 | si x === 5:
+  |        ^ aquí falta un valor
+  = ayuda: en Rau se compara con `==`, con dos signos; `===` no existe
+=== caso 791
+x = 5
+si x es 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `es`
+  --> target/pruebas_casos/caso.rau:2:6
+  |
+2 | si x es 5:
+  |      ^^ aquí se esperaba `:` antes del bloque
+  = ayuda: en Rau se compara con `==` (y «distinto de» es `!=`)
+=== caso 792
+x = 5
+si x !== 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 | si x !== 5:
+  |        ^ aquí falta un valor
+  = ayuda: en Rau, «distinto de» se escribe `!=`; `!==` no existe
+=== caso 793
+x = 5
+si x !== 5:
+    imprimir(1)
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `=`
+  --> target/pruebas_casos/caso.rau:2:8
+  |
+2 | si x !== 5:
+  |        ^ aquí falta un valor
+  = ayuda: en Rau, «distinto de» se escribe `!=`; `!==` no existe
