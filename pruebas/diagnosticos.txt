@@ -12581,3 +12581,25 @@ error: `romper` fuera de un bucle
   |         ^^^^^^ aquí sobra
   = ayuda: en un `segun` no hace falta `romper`: cada `caso` termina solo, sin pasar al siguiente
 1 error encontrado
+=== caso 786
+estructura Punto:
+    x: entero
+p = Punto{x: 1}
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `{`
+  --> target/pruebas_casos/caso.rau:3:10
+  |
+3 | p = Punto{x: 1}
+  |          ^ aquí se esperaba el final de la línea
+  = ayuda: una estructura se crea con paréntesis y los valores en orden: `Punto(1, 2)`
+=== caso 787
+estructura Punto:
+    x: entero
+p = nuevo Punto(1)
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `Punto`
+  --> target/pruebas_casos/caso.rau:3:11
+  |
+3 | p = nuevo Punto(1)
+  |           ^^^^^ aquí se esperaba el final de la línea
+  = ayuda: en Rau no hace falta `nuevo`: una estructura se crea con su nombre, `Punto(1, 2)`

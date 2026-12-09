@@ -271,8 +271,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "en Rau no hace falta la `f` delante: cualquier texto admite valores entre llaves, `\"hola {{nombre}}\"`"
         si trozo == "como" o trozo == "as":
             devolver "para convertir un valor se usan `entero(x)`, `decimal(x)` o `texto(x)`"
-        si anterior == "new":
-            devolver "en Rau no hace falta `new`: una estructura se crea con su nombre, `Punto(1, 2)`"
+        si trozo == "{{" y misma_linea y ini_anterior < atras y cs[ini_anterior] >= 65 y cs[ini_anterior] <= 90:
+            devolver "una estructura se crea con paréntesis y los valores en orden: `{anterior}(1, 2)`"
+        si anterior == "new" o anterior == "nuevo" o anterior == "nueva":
+            devolver "en Rau no hace falta `{anterior}`: una estructura se crea con su nombre, `Punto(1, 2)`"
         si anterior == "lambda":
             devolver "Rau no tiene funciones anónimas: define una función con nombre, con `func`"
         si anterior == "0" y ini < largo(cs) y (cs[ini] == 120 o cs[ini] == 98):
