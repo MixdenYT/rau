@@ -139,5 +139,6 @@ Con `--tiempo` delante del archivo, `rau` dice cuánto tardó en compilar y en e
 ## Y ahora
 
 - La [guía del lenguaje](GUIA.md): todo, por orden.
+- Las [recetas](RECETAS.md): trozos cortos para las tareas de todos los días.
 - [Si vienes de otro lenguaje](DESDE_OTROS.md): tablas de equivalencias con Python, JavaScript, Java y C.
 - Los [ejemplos](../ejemplos/) del repositorio: un archivo corto por tema.

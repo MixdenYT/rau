@@ -6,11 +6,11 @@ const REPO = "https://github.com/MixdenYT/rau"
 const CRUDO = "https://raw.githubusercontent.com/MixdenYT/rau/main"
 
 # Cada documento de `docs/`, el nombre de su página, el grupo del índice en el que sale y cómo se presenta.
-const ARCHIVOS = "EMPEZAR.md ERRORES.md DESDE_OTROS.md FAQ.md GUIA.md ESPECIFICACION.md WASM.md NATIVO.md JUEGOS.md INVESTIGACION.md"
-const PAGINAS = "Empezar Errores Desde-otros-lenguajes Preguntas-frecuentes Guia Especificacion WebAssembly Nativo Juegos Investigacion"
-const GRUPOS = "Para empezar|Para empezar|Para empezar|Para empezar|Referencia|Referencia|Dónde se ejecuta|Dónde se ejecuta|Dónde se ejecuta|El proyecto"
-const TITULOS = "Empezar con Rau|Entender los errores|Si vienes de otro lenguaje|Preguntas frecuentes|Guía del lenguaje|Especificación|Rau en WebAssembly|Bibliotecas del sistema|Rau para juegos|Investigación"
-const RESUMENES = "Instalar, el primer programa, probarlo y compilarlo.|Cómo se lee un error de Rau y los más frecuentes al empezar.|Tablas de equivalencias con Python, JavaScript, Java y C.|Qué es Rau, dónde funciona, qué tiene y qué no.|Todo el lenguaje, por orden: variables, funciones, estructuras, la biblioteca, los avisos y las herramientas.|Lo que hace el lenguaje, con precisión: sintaxis, tipos, integradas y qué partes son estables.|Cómo compilar a WebAssembly y ejecutar en el navegador o en Node.|Llamar a las DLL de Windows desde un ejecutable de Rau.|Clases de script, señales y la conexión con Falcon Engine.|La investigación que guió el diseño (nota histórica)."
+const ARCHIVOS = "EMPEZAR.md ERRORES.md DESDE_OTROS.md FAQ.md GUIA.md RECETAS.md ESPECIFICACION.md WASM.md NATIVO.md JUEGOS.md INVESTIGACION.md"
+const PAGINAS = "Empezar Errores Desde-otros-lenguajes Preguntas-frecuentes Guia Recetas Especificacion WebAssembly Nativo Juegos Investigacion"
+const GRUPOS = "Para empezar|Para empezar|Para empezar|Para empezar|Referencia|Referencia|Referencia|Dónde se ejecuta|Dónde se ejecuta|Dónde se ejecuta|El proyecto"
+const TITULOS = "Empezar con Rau|Entender los errores|Si vienes de otro lenguaje|Preguntas frecuentes|Guía del lenguaje|Recetas|Especificación|Rau en WebAssembly|Bibliotecas del sistema|Rau para juegos|Investigación"
+const RESUMENES = "Instalar, el primer programa, probarlo y compilarlo.|Cómo se lee un error de Rau y los más frecuentes al empezar.|Tablas de equivalencias con Python, JavaScript, Java y C.|Qué es Rau, dónde funciona, qué tiene y qué no.|Todo el lenguaje, por orden: variables, funciones, estructuras, la biblioteca, los avisos y las herramientas.|Trozos cortos para lo de todos los días: leer números, contar palabras, archivos, textos, listas.|Lo que hace el lenguaje, con precisión: sintaxis, tipos, integradas y qué partes son estables.|Cómo compilar a WebAssembly y ejecutar en el navegador o en Node.|Llamar a las DLL de Windows desde un ejecutable de Rau.|Clases de script, señales y la conexión con Falcon Engine.|La investigación que guió el diseño (nota histórica)."
 # La página de ejemplos no sale de `docs/`: se hace con el primer comentario de cada archivo de `ejemplos/`.
 const PAGINA_EJEMPLOS = "Ejemplos"
 

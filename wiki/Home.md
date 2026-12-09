@@ -26,6 +26,7 @@ Si es tu primera vez, empieza por **[Empezar con Rau](Empezar)**.
 ## Referencia
 
 - **[Guía del lenguaje](Guia)**: Todo el lenguaje, por orden: variables, funciones, estructuras, la biblioteca, los avisos y las herramientas.
+- **[Recetas](Recetas)**: Trozos cortos para lo de todos los días: leer números, contar palabras, archivos, textos, listas.
 - **[Especificación](Especificacion)**: Lo que hace el lenguaje, con precisión: sintaxis, tipos, integradas y qué partes son estables.
 - **[Ejemplos](Ejemplos)**: Un archivo corto por tema, listo para ejecutar.
 

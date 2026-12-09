@@ -139,5 +139,6 @@ Con `--tiempo` delante del archivo, `rau` dice cuánto tardó en compilar y en e
 ## Y ahora
 
 - La [guía del lenguaje](Guia): todo, por orden.
+- Las [recetas](Recetas): trozos cortos para las tareas de todos los días.
 - [Si vienes de otro lenguaje](Desde-otros-lenguajes): tablas de equivalencias con Python, JavaScript, Java y C.
 - Los [ejemplos](Ejemplos) del repositorio: un archivo corto por tema.

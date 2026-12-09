@@ -10,6 +10,7 @@
 **Referencia**
 
 - [Guía del lenguaje](Guia)
+- [Recetas](Recetas)
 - [Especificación](Especificacion)
 - [Ejemplos](Ejemplos)
 
