@@ -1857,6 +1857,8 @@ func c_asignar(c: Comprobador, s: entero, amb: Ambito) -> entero:
         h = ajustar(c, h, t_valor, t)
     si t == T_NADA:
         informar_en(c, "no se puede guardar `nada` en una variable", valor, "esta expresión no produce ningún valor", nota_de_nada(c, valor))
+        # Con el error dicho una vez basta: usar luego la variable no da otro.
+        t = T_ERROR
     devolver hn(c.h, H.h_asignar, declarar(amb, nombre, t), h, 0, 0)
 
 # El nombre de cada ranura de la función, para los mensajes.

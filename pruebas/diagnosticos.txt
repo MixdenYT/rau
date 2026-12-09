@@ -11519,3 +11519,17 @@ error: esta función no declara un valor de retorno
   |              ^ valor inesperado
   = ayuda: esto es entero: declara ese tipo de retorno, `func nombre(...) -> entero:`
 1 error encontrado
+=== caso 701
+func f(n: entero):
+    imprimir(n)
+x = f(2)
+imprimir(x)
+imprimir(x + 1)
+=== diagnostico
+error: no se puede guardar `nada` en una variable
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 | x = f(2)
+  |     ^^^^ esta expresión no produce ningún valor
+  = ayuda: `f` no devuelve nada: para que devuelva un valor, declara su tipo (`func f(...) -> entero:`) y usa `devolver`
+1 error encontrado
