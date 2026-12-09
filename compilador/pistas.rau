@@ -451,7 +451,16 @@ func uso_de_integrada(nombre: texto) -> texto:
         "insertar": "insertar(lista, posicion, valor)", "tiene": "tiene(diccionario, clave)",
         "quitar": "quitar(diccionario, clave)", "leer": "leer()` o `leer(\"mensaje: \")",
         "claves": "claves(diccionario)", "valores": "valores(diccionario)", "ordenar": "ordenar(lista)",
-        "invertir": "invertir(lista)", "sumar": "sumar(lista)", "sacar": "sacar(lista)` o `sacar(lista, posicion)"
+        "invertir": "invertir(lista)", "sumar": "sumar(lista)", "sacar": "sacar(lista)` o `sacar(lista, posicion)",
+        "dividir": "dividir(texto, separador)", "unir": "unir(lista, separador)",
+        "subtexto": "subtexto(texto, desde, hasta)", "reemplazar": "reemplazar(texto, viejo, nuevo)",
+        "repetir": "repetir(texto, veces)", "posicion": "posicion(texto, buscado)",
+        "empieza_con": "empieza_con(texto, principio)", "termina_con": "termina_con(texto, final)",
+        "aleatorio_entre": "aleatorio_entre(minimo, maximo)", "leer_archivo": "leer_archivo(ruta)",
+        "escribir_archivo": "escribir_archivo(ruta, contenido)", "agregar_archivo": "agregar_archivo(ruta, contenido)",
+        "existe_archivo": "existe_archivo(ruta)", "fallar": "fallar(mensaje)", "afirmar": "afirmar(condicion, mensaje)",
+        "mayusculas": "mayusculas(texto)", "minusculas": "minusculas(texto)", "recortar": "recortar(texto)",
+        "letras": "letras(texto)"
     }
     si tiene(usos, nombre):
         devolver "se llama así: `{usos[nombre]}`"

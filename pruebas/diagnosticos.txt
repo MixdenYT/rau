@@ -5220,7 +5220,7 @@ error: `dividir` espera 2 argumentos, pero recibe 1
   |
 1 | x = dividir("a")
   |     ^^^^^^^^^^^^ número de argumentos incorrecto
-  = ayuda: se llama así: `dividir(texto, texto)`
+  = ayuda: se llama así: `dividir(texto, separador)`
 1 error encontrado
 === caso 424
 x = unir([[1]], ",")
@@ -9824,7 +9824,7 @@ error: `afirmar` espera 2 argumentos, pero recibe 1
   |
 1 | afirmar(verdadero)
   | ^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
-  = ayuda: se llama así: `afirmar(booleano, texto)`
+  = ayuda: se llama así: `afirmar(condicion, mensaje)`
 1 error encontrado
 === caso 554
 d = {"a": 1}
@@ -12152,3 +12152,23 @@ error: se esperaba una expresión, pero se encontró `:`
 2 | segun :
   |       ^ aquí falta un valor
   = ayuda: falta un valor justo antes de este `:`
+=== caso 747
+imprimir(aleatorio(1, 10))
+=== diagnostico
+error: `aleatorio` espera 0 argumentos, pero recibe 2
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | imprimir(aleatorio(1, 10))
+  |          ^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: `aleatorio()` da un decimal entre 0 y 1; para un entero entre dos valores usa `aleatorio_entre(minimo, maximo)`
+1 error encontrado
+=== caso 748
+imprimir(subtexto("hola", 1))
+=== diagnostico
+error: `subtexto` espera 3 argumentos, pero recibe 2
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | imprimir(subtexto("hola", 1))
+  |          ^^^^^^^^^^^^^^^^^^^ número de argumentos incorrecto
+  = ayuda: se llama así: `subtexto(texto, desde, hasta)`
+1 error encontrado
