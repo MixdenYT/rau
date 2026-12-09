@@ -11755,3 +11755,14 @@ error: la variable `Verdadero` no está definida
   |     ^^^^^^^^^ nombre desconocido
   = ayuda: ¿quisiste decir `verdadero`?
 1 error encontrado
+=== caso 720
+a = 1
+si a <> 2:
+    imprimir(a)
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `>`
+  --> target/pruebas_casos/caso.rau:2:7
+  |
+2 | si a <> 2:
+  |       ^ aquí falta un valor
+  = ayuda: en Rau, «distinto de» se escribe `!=`
