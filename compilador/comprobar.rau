@@ -128,6 +128,8 @@ estructura Comprobador:
     # Lo que va pasando que puede cambiar una condición o cortar un bucle, en orden: el nombre de cada variable
     # que se asigna, y "!" por cada `romper`, `devolver` o llamada que no sea de las que no cambian nada.
     movido: lista[texto]
+    # Las variables que crea el código suelto del programa (el de fuera de las funciones).
+    de_arriba: lista[texto]
 
 # Las integradas que son parte del lenguaje: un programa no puede definir una función con su nombre. Con el de
 # cualquier otra sí: se usa la del programa, con un aviso (así añadir una integrada no rompe los programas que ya
@@ -138,7 +140,7 @@ const INTEGRADAS_FIJAS = " imprimir texto entero decimal rango retrollamada avis
 const NOMBRES_INTEGRADAS = "imprimir texto entero decimal rango largo agregar leer abs raiz potencia minimo maximo piso techo redondear sen cos tan asen acos atan atan2 leer_archivo escribir_archivo agregar_archivo existe_archivo mayusculas minusculas recortar contiene reemplazar dividir unir ordenar invertir mezclar elegir sacar claves valores tiene quitar insertar sublista suma aleatorio aleatorio_entre semilla ahora esperar tcp_escuchar tcp_puerto tcp_aceptar tcp_leer tcp_enviar tcp_enviar_archivo tcp_cerrar entorno tamano_archivo modificado_archivo http_obtener crear_fecha formatear_fecha tcp_enviar_archivo_gzip http_pedir formatear_fecha_en tcp_esperar bytes texto_de_bytes leer_bytes escribir_bytes es_letra es_alfanumerico es_entero es_decimal retrollamada avisar argumentos_del_programa salir ejecutar_programa crear_carpeta borrar_archivo listar_carpeta es_carpeta leer_entrada imprimir_error liberar_ciclos letras empieza_con termina_con posicion subtexto repetir fallar afirmar obtener"
 
 func comprobador_nuevo(ar: Arbol) -> Comprobador:
-    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "", {}, [], [])
+    c = Comprobador(ar, hir_nueva(), tipos_nuevos(), {}, {}, {}, {}, biblioteca(), [], [], {}, [], {}, {}, [], [], [], juego_nuevo(), [], T_ERROR, 0, T_ERROR, -1, "", {}, [], [], [])
     para n en dividir(NOMBRES_INTEGRADAS, " "):
         c.integradas[n] = verdadero
     devolver c
@@ -2997,6 +2999,9 @@ func avisar_de_variables_sin_usar(c: Comprobador, f: entero, amb: Ambito, n: ent
     # De cada nombre, la primera vez que se le da un valor (el nodo de su nombre).
     primera: diccionario[texto, entero] = {}
     para k en rango(desde + 1, f):
+        # Entre la función anterior y esta puede haber código suelto: no es de esta función.
+        si ar.ini[k] < ar.ini[ar.a[f]]:
+            continuar
         si ar.tipo[k] == Nodo.n_var:
             leidas[texto_de_nodo(ar, k)] = verdadero
         sino si ar.tipo[k] == Nodo.n_asignar:
@@ -3023,6 +3028,9 @@ func avisar_de_variables_sin_usar(c: Comprobador, f: entero, amb: Ambito, n: ent
             t_este = amb.tipos[amb.locales["este"]]
             si c.tipos.estr[t_este] >= 0 y contiene(c.estructuras[c.tipos.estr[t_este]].campos, nombre):
                 nota = "`{nombre}` es también un campo: para cambiar el del objeto se escribe `este.{nombre} = ...`; así, sin `este.`, es una variable nueva que se pierde al acabar el método"
+        # Con el nombre de una variable de fuera: se quería cambiar aquella, y esta es otra distinta.
+        si contiene(c.de_arriba, nombre):
+            nota = "esta `{nombre}` es una variable nueva de la función, no la `{nombre}` de fuera: las funciones no ven las variables del nivel superior. Para cambiar aquella, declárala arriba con `global`: `global {nombre} = ...`"
         agregar(c.avisos, Diagnostico(verdadero, "la variable `{nombre}` no se usa", ar.ini[donde], ar.fin[donde], "recibe un valor que nadie lee", nota))
 
 func c_funcion(c: Comprobador, i: entero, f: entero):
@@ -3275,6 +3283,9 @@ func comprobar(c: Comprobador, prog: Programa):
     # de qué estructura es.
     todas = sin_nodos()
     duenos: lista[texto] = []
+    para s en prog.sentencias:
+        si c.ar.tipo[s] == Nodo.n_asignar y c.ar.d[s] < 0:
+            agregar(c.de_arriba, texto_de_nodo(c.ar, c.ar.a[s]))
     para f en prog.funciones:
         agregar(todas, f)
         agregar(duenos, "")

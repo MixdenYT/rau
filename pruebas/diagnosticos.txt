@@ -13966,3 +13966,16 @@ error: la función `doble` puede terminar sin devolver un valor
   |      ^^^^^ debe devolver entero en todos los caminos
   = ayuda: `imprimir` enseña el valor en pantalla, pero no lo devuelve a quien llama: cambia `imprimir(...)` por `devolver ...`; o, si la función solo tiene que imprimir, quita el `-> entero`
 1 error encontrado
+=== caso 913
+contador = 0
+func sube():
+    contador = 1
+sube()
+imprimir(contador)
+=== diagnostico
+aviso: la variable `contador` no se usa
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 |     contador = 1
+  |     ^^^^^^^^ recibe un valor que nadie lee
+  = ayuda: esta `contador` es una variable nueva de la función, no la `contador` de fuera: las funciones no ven las variables del nivel superior. Para cambiar aquella, declárala arriba con `global`: `global contador = ...`
