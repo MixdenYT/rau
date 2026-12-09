@@ -78,4 +78,19 @@ escribir_archivo("{destino}/{PAGINA_EJEMPLOS}.md", pagina_de_ejemplos())
 escribir_archivo("{destino}/Home.md", inicio)
 escribir_archivo("{destino}/_Sidebar.md", lateral)
 escribir_archivo("{destino}/_Footer.md", "Estas páginas salen de la carpeta [`docs/`]({REPO}/tree/main/docs) del repositorio: los cambios se proponen allí. Rau es software libre (MIT).\n")
+
+# Cada enlace entre páginas tiene que llevar a una que exista: uno roto en la wiki no avisa a nadie.
+todas = paginas + [PAGINA_EJEMPLOS, "Home"]
+rotos = 0
+para pagina en todas:
+    trozos = dividir(leer_archivo("{destino}/{pagina}.md"), "](")
+    para k en rango(1, largo(trozos)):
+        enlace = dividir(dividir(trozos[k], ")")[0], "#")[0]
+        si enlace == "" o empieza_con(enlace, "http") o contiene(enlace, " "):
+            continuar
+        si no contiene(todas, enlace):
+            imprimir("✘ {pagina}: el enlace `{enlace}` no lleva a ninguna página de la wiki")
+            rotos += 1
+si rotos > 0:
+    fallar("hay enlaces rotos en la wiki")
 imprimir("✔ {largo(archivos) + 4} páginas en {destino}")
