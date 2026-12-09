@@ -11706,3 +11706,52 @@ error: `repetir` no empieza ningún bloque
 2 |     repetir:
   |     ^^^^^^^ Rau no conoce esta palabra
   = ayuda: un bloque empieza con `si`, `sino`, `mientras`, `para`, `func`, `segun`, `estructura` o `enumeracion`; para guardar un valor con su tipo se escribe `nombre: entero = 0`
+=== caso 716
+estructura Punto:
+    x: entero
+    y: entero
+p = Punto(1, 2)
+imprimir(p.X)
+=== diagnostico
+error: la estructura `Punto` no tiene el campo `X`
+  --> target/pruebas_casos/caso.rau:5:12
+  |
+5 | imprimir(p.X)
+  |            ^ campo desconocido
+  = ayuda: ¿quisiste decir `x`? (sus campos son: x, y)
+1 error encontrado
+=== caso 717
+enumeracion Color:
+    Rojo
+    Verde
+c = Color.rojo
+=== diagnostico
+error: la enumeración `Color` no tiene la variante `rojo`
+  --> target/pruebas_casos/caso.rau:4:11
+  |
+4 | c = Color.rojo
+  |           ^^^^ variante desconocida
+  = ayuda: ¿quisiste decir `Rojo`? (sus variantes son: Rojo, Verde)
+1 error encontrado
+=== caso 718
+enumeracion Color:
+    Rojo
+c = color.Rojo
+=== diagnostico
+error: la variable `color` no está definida
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 | c = color.Rojo
+  |     ^^^^^ nombre desconocido
+  = ayuda: ¿quisiste decir `Color`?
+1 error encontrado
+=== caso 719
+x = Verdadero
+=== diagnostico
+error: la variable `Verdadero` no está definida
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = Verdadero
+  |     ^^^^^^^^^ nombre desconocido
+  = ayuda: ¿quisiste decir `verdadero`?
+1 error encontrado

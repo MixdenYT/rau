@@ -226,6 +226,17 @@ func c_pendiente(c: Comprobador, que: texto) -> entero:
         c.pendiente = que
     devolver c_error(c)
 
+# «sus campos son: x, y», con el que más se parece a lo escrito por delante si hay alguno.
+func lista_con_parecido(que: texto, escrito: texto, todos: lista[texto]) -> texto:
+    nota = nota_de_parecido(escrito, todos)
+    # Solo cambian las mayúsculas (`p.X` por `p.x`).
+    para uno en todos:
+        si nota == "" y minusculas(uno) == minusculas(escrito):
+            nota = "¿quisiste decir `{uno}`?"
+    si nota == "":
+        devolver "{que}: {unir(todos, ", ")}"
+    devolver "{nota} ({que}: {unir(todos, ", ")})"
+
 func nombre_tipo(c: Comprobador, t: entero) -> texto:
     devolver c.tipos.nombre[t]
 
@@ -414,6 +425,12 @@ func c_var(c: Comprobador, e: entero, amb: Ambito) -> entero:
                 agregar(candidatos, nombre)
             agregar(candidatos, "PI")
             agregar(candidatos, "E")
+            agregar(candidatos, "verdadero")
+            agregar(candidatos, "falso")
+            para enu en c.enums:
+                agregar(candidatos, enu.nombre)
+            para est en c.estructuras:
+                agregar(candidatos, est.nombre)
             nota = nota_de_parecido(n, candidatos)
         # Un campo dentro de un método, o la variante de una enumeración sin su nombre delante.
         si tiene(amb.locales, "este"):
@@ -1451,7 +1468,7 @@ func c_campo(c: Comprobador, obj: entero, nombre_n: entero, amb: Ambito) -> ente
     nombre = texto_de_nodo(c.ar, nombre_n)
     i = posicion_de(est.campos, nombre)
     si i < 0:
-        informar_en(c, "la estructura `{est.nombre}` no tiene el campo `{nombre}`", nombre_n, "campo desconocido", "sus campos son: {unir(est.campos, ", ")}")
+        informar_en(c, "la estructura `{est.nombre}` no tiene el campo `{nombre}`", nombre_n, "campo desconocido", lista_con_parecido("sus campos son", nombre, est.campos))
         devolver -1
     c.aux = i
     c.contenedor = to
@@ -1473,7 +1490,7 @@ func c_variante(c: Comprobador, i_estr: entero, v_n: entero, args: entero, e: en
     i = posicion_de(est.variantes, v)
     si i < 0:
         c_descartar(c, args, amb)
-        informar_en(c, "la enumeración `{est.nombre}` no tiene la variante `{v}`", v_n, "variante desconocida", "sus variantes son: {unir(est.variantes, ", ")}")
+        informar_en(c, "la enumeración `{est.nombre}` no tiene la variante `{v}`", v_n, "variante desconocida", lista_con_parecido("sus variantes son", v, est.variantes))
         devolver c_error(c)
     usados = est.usados[i]
     n_args = 0
@@ -1552,7 +1569,7 @@ func c_leer_campo(c: Comprobador, e: entero, amb: Ambito) -> entero:
         nombre = texto_de_nodo(ar, nombre_n)
         i = posicion_de(enu.variantes, nombre)
         si i < 0:
-            informar_en(c, "la enumeración `{enu.nombre}` no tiene la variante `{nombre}`", nombre_n, "variante desconocida", "sus variantes son: {unir(enu.variantes, ", ")}")
+            informar_en(c, "la enumeración `{enu.nombre}` no tiene la variante `{nombre}`", nombre_n, "variante desconocida", lista_con_parecido("sus variantes son", nombre, enu.variantes))
             devolver c_error(c)
         c.t = enu.tipo
         devolver hn(c.h, H.h_entero, i, 0, 0, 0)
@@ -2357,7 +2374,7 @@ func c_segun_datos(c: Comprobador, s: entero, i_estr: entero, ranura: entero, am
                 continuar
             i = posicion_de(est.variantes, v)
             si i < 0:
-                informar_en(c, "la enumeración `{est.nombre}` no tiene la variante `{v}`", v_n, "variante desconocida", "sus variantes son: {unir(est.variantes, ", ")}")
+                informar_en(c, "la enumeración `{est.nombre}` no tiene la variante `{v}`", v_n, "variante desconocida", lista_con_parecido("sus variantes son", v, est.variantes))
                 continuar
             si cubiertas[i]:
                 informar_en(c, "la variante `{est.nombre}.{v}` ya tiene un caso", p, "caso repetido", "cada variante va en un solo `caso`: borra el repetido o júntalos con una coma")
