@@ -12918,4 +12918,3 @@ error: se esperaba el final de la línea, pero se encontró `veces`
   |
 1 | x = 3 veces(2)
   |       ^^^^^ aquí se esperaba el final de la línea
-  = ayuda: cada instrucción va en su propia línea: pasa `veces...` a la línea de abajo

@@ -347,7 +347,7 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             para f en funciones_comunes():
                 si f == primera:
                     devolver "las funciones se llaman con paréntesis: `{primera}(...)`"
-        si j != ini y es_nombre_simple(bytes(trozo)) y (crea o (detras < largo(cs) y cs[detras] == 40)):
+        si j != ini y es_nombre_simple(bytes(trozo)) y (crea o (detras < largo(cs) y cs[detras] == 40 y contiene(funciones_comunes(), trozo))):
             devolver "cada instrucción va en su propia línea: pasa `{trozo}...` a la línea de abajo"
     trozo = texto_de_bytes(cs, ini, fin)
     nota = nota_de_traduccion(trozo)
