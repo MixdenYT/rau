@@ -72,6 +72,7 @@ func nota_de_funcion(nombre: texto) -> texto:
     recetas = {
         "promedio": "`suma(lista) / largo(lista)`", "media": "`suma(lista) / largo(lista)`", "average": "`suma(lista) / largo(lista)`", "mean": "`suma(lista) / largo(lista)`",
         "primero": "`lista[0]`", "first": "`lista[0]`", "ultimo": "`lista[-1]`", "último": "`lista[-1]`", "last": "`lista[-1]`",
+        "leer_entero": "`entero(leer())`", "leer_numero": "`entero(leer())`", "leer_decimal": "`decimal(leer())`", "nextInt": "`entero(leer())`",
         "vacia": "`largo(lista) == 0`", "vacía": "`largo(lista) == 0`", "esta_vacia": "`largo(lista) == 0`", "empty": "`largo(lista) == 0`", "isEmpty": "`largo(lista) == 0`", "is_empty": "`largo(lista) == 0`"
     }
     si nombre == "tipo" o nombre == "type" o nombre == "typeof" o nombre == "tipo_de" o nombre == "isinstance":

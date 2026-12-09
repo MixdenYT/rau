@@ -5278,7 +5278,7 @@ error: `aleatorio` espera 0 argumentos, pero recibe 1
   |
 1 | x = aleatorio(1)
   |     ^^^^^^^^^^^^ número de argumentos incorrecto
-  = ayuda: `aleatorio` no recibe nada: se llama `aleatorio()`
+  = ayuda: `aleatorio()` da un decimal entre 0 y 1; para un entero entre dos valores usa `aleatorio_entre(minimo, maximo)`, por ejemplo `aleatorio_entre(1, 10)`
 1 error encontrado
 === caso 429
 x = reemplazar(q, 1, "a")
@@ -12918,3 +12918,13 @@ error: se esperaba el final de la línea, pero se encontró `veces`
   |
 1 | x = 3 veces(2)
   |       ^^^^^ aquí se esperaba el final de la línea
+=== caso 819
+x = leer_entero()
+=== diagnostico
+error: la función `leer_entero` no existe
+  --> target/pruebas_casos/caso.rau:1:5
+  |
+1 | x = leer_entero()
+  |     ^^^^^^^^^^^ nombre desconocido
+  = ayuda: Rau no tiene `leer_entero`: se escribe `entero(leer())`
+1 error encontrado
