@@ -779,7 +779,10 @@ func p_sentencia(p: Analizador) -> entero:
                 romper
         n = nodo(p.ar, Nodo.n_si, 0, 0, lista_de(p.ar, ramas), bloque_sino, 0, 0)
     sino si t == Tok.t_importar o t == Tok.t_const o t == Tok.t_global:
-        error_aqui(p, "{describir(p.toks, p.pos)} solo puede ir en el nivel superior del archivo", "no dentro de funciones ni bloques", "ponlo al principio del archivo, sin sangría")
+        nota_nivel = "ponlo al principio del archivo, sin sangría"
+        si t == Tok.t_global:
+            nota_nivel = "una variable global se declara una sola vez, al principio del archivo y sin sangría (`global total = 0`); dentro de las funciones se usa sin más, con su nombre"
+        error_aqui(p, "{describir(p.toks, p.pos)} solo puede ir en el nivel superior del archivo", "no dentro de funciones ni bloques", nota_nivel)
         devolver 0
     sino si t == Tok.t_segun:
         n = p_segun(p)

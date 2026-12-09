@@ -467,7 +467,7 @@ error: la variable `vida` no está definida
    |
 11 |         vida += n
    |         ^^^^ nombre desconocido
-   = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+   = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala arriba con `global`: `global vida = 0`
 4 errores encontrados
 === caso 46
 x = 1
@@ -1609,7 +1609,7 @@ error: `global` solo puede ir en el nivel superior del archivo
   |
 2 |     global A = 1
   |     ^^^^^^ no dentro de funciones ni bloques
-  = ayuda: ponlo al principio del archivo, sin sangría
+  = ayuda: una variable global se declara una sola vez, al principio del archivo y sin sangría (`global total = 0`); dentro de las funciones se usa sin más, con su nombre
 === caso 120
 x = 1
     y2 = 2
@@ -3420,7 +3420,7 @@ error: la variable `x` no está definida
   |
 2 |     imprimir(x)
   |              ^ nombre desconocido
-  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala arriba con `global`: `global x = 0`
 1 error encontrado
 === caso 272
 func f():
@@ -9457,7 +9457,7 @@ error: la variable `v` no está definida
    |
 32 |     imprimir(v)
    |              ^ nombre desconocido
-   = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+   = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala arriba con `global`: `global v = 0`
 error: la función `f` no existe
   --> target/pruebas_casos/caso.rau:33:5
    |
@@ -11178,7 +11178,7 @@ error: la variable `total` no está definida
   |
 3 |     total += n
   |     ^^^^^ nombre desconocido
-  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala arriba con `global`: `global total = 0`
 1 error encontrado
 === caso 669
 func f(n: entero) -> entero:
@@ -11204,7 +11204,7 @@ error: la variable `contador` no está definida
   |
 4 |     imprimir(contador)
   |              ^^^^^^^^ nombre desconocido
-  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala con `global`
+  = ayuda: las funciones no ven las variables del nivel superior; pásala como parámetro o declárala arriba con `global`: `global contador = 0`
 1 error encontrado
 === caso 671
 notas = [7, 9]
@@ -12830,3 +12830,15 @@ error: la función `Color` no existe
   |     ^^^^^ nombre desconocido
   = ayuda: `Color` es una enumeración: no se llama con `(...)`; una variante se escribe `Color.Rojo`
 1 error encontrado
+=== caso 810
+global total = 0
+func f():
+    global total
+    total += 1
+=== diagnostico
+error: `global` solo puede ir en el nivel superior del archivo
+  --> target/pruebas_casos/caso.rau:3:5
+  |
+3 |     global total
+  |     ^^^^^^ no dentro de funciones ni bloques
+  = ayuda: una variable global se declara una sola vez, al principio del archivo y sin sangría (`global total = 0`); dentro de las funciones se usa sin más, con su nombre
