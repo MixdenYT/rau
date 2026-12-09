@@ -82,6 +82,10 @@ func cargar_archivo(cg: Cargador, ruta: texto, fuente: texto, principal: boolean
             donde = resolver_modulo(cg.manifiesto, importado)
             si donde == "" o no existe_archivo(donde):
                 nota = pista_de_modulo(ar.textos[ar.a[imp]])
+                pedido = ar.textos[ar.a[imp]]
+                si nota == "" y termina_con(pedido, ".rau") y existe_archivo(cg.carpeta + pedido):
+                    sin_rau = subtexto(pedido, 0, largo(pedido) - 4)
+                    nota = "el nombre del módulo va sin `.rau`: `importar {sin_rau}`"
                 si nota == "":
                     nota = "se busca el archivo `{importado}` junto al programa principal"
                 fallo_lexico(cg.err, "no se encontró el módulo `{ar.textos[ar.a[imp]]}`", ar.ini[imp], ar.fin[imp], "no existe", nota)

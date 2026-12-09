@@ -302,6 +302,13 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     mientras ini_anterior > 0 y es_nombre_simple([cs[ini_anterior - 1]]):
         ini_anterior -= 1
     anterior = texto_de_bytes(cs, ini_anterior, atras)
+    si primera == "importar":
+        si contiene(mensaje, "el nombre del módulo") y ini < largo(cs) y (cs[ini] == 34 o cs[ini] == 39):
+            devolver "el nombre del módulo va sin comillas y sin `.rau`: `importar mates` trae el archivo `mates.rau`"
+        si trozo == ",":
+            devolver "cada módulo se importa en su línea: `importar uno` y, debajo, `importar otro`"
+        si trozo == "como" o trozo == "as":
+            devolver "Rau no tiene alias para los módulos: el prefijo es el nombre del archivo, `mates.doble(...)`, y sus funciones también valen sin prefijo"
     si empieza(mensaje, "se esperaba el final de la línea"):
         # `x = 1 // un comentario`: un `//` antes, en la misma línea, y detrás palabras sueltas.
         para k en rango(linea, ini - 1):

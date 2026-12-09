@@ -13698,3 +13698,30 @@ error: el valor de una constante no puede depender de esto
   |           ^^^^^^ no es un valor fijo
   = ayuda: una constante es un número, un texto, un booleano o una variante; una lista o un diccionario para todo el programa se guardan con `global`: `global L = ...`
 1 error encontrado
+=== caso 891
+importar "mates"
+=== diagnostico
+error: se esperaba el nombre del módulo, pero se encontró un texto
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | importar "mates"
+  |          ^^^^^^^ aquí se esperaba el nombre del módulo
+  = ayuda: el nombre del módulo va sin comillas y sin `.rau`: `importar mates` trae el archivo `mates.rau`
+=== caso 892
+importar mates, otro
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `,`
+  --> target/pruebas_casos/caso.rau:1:15
+  |
+1 | importar mates, otro
+  |               ^ aquí se esperaba el final de la línea
+  = ayuda: cada módulo se importa en su línea: `importar uno` y, debajo, `importar otro`
+=== caso 893
+importar mates como m
+=== diagnostico
+error: se esperaba el final de la línea, pero se encontró `como`
+  --> target/pruebas_casos/caso.rau:1:16
+  |
+1 | importar mates como m
+  |                ^^^^ aquí se esperaba el final de la línea
+  = ayuda: Rau no tiene alias para los módulos: el prefijo es el nombre del archivo, `mates.doble(...)`, y sus funciones también valen sin prefijo
