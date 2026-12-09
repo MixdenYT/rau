@@ -289,6 +289,7 @@ error: se esperaba una expresión, pero se encontró `)`
   |
 4 | b = )]}
   |     ^ aquí falta un valor
+  = ayuda: falta un valor justo antes de este `)` (o sobra lo que hay escrito delante)
 === caso 33
 importar const global func estructura enumeracion externa clase extiende cuando exportar segun caso devolver si sino mientras para en romper continuar pasar verdadero falso y o no paralelo
 === diagnostico
@@ -11954,3 +11955,21 @@ error: se esperaba el final de la línea, pero se encontró `]`
 1 | xs = [1, 2]]
   |            ^ aquí se esperaba el final de la línea
   = ayuda: sobra este `]`: no hay ningún `[` abierto que cerrar
+=== caso 728
+imprimir("a" + )
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `)`
+  --> target/pruebas_casos/caso.rau:1:16
+  |
+1 | imprimir("a" + )
+  |                ^ aquí falta un valor
+  = ayuda: falta un valor justo antes de este `)` (o sobra lo que hay escrito delante)
+=== caso 729
+xs = [1, , 2]
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `,`
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | xs = [1, , 2]
+  |          ^ aquí falta un valor
+  = ayuda: falta un valor justo antes de este `,` (o sobra lo que hay escrito delante)

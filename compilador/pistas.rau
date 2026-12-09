@@ -346,6 +346,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "sobra este `]`: no hay ningún `[` abierto que cerrar"
         si trozo == "}}":
             devolver "sobra esta `}}`: no hay ninguna `{{` abierta que cerrar"
+    si empieza(mensaje, "se esperaba una expresión") y (trozo == ")" o trozo == "]" o trozo == ","):
+        devolver "falta un valor justo antes de este `{trozo}` (o sobra lo que hay escrito delante)"
     si empieza(mensaje, "se esperaba una expresión") y contiene(mensaje, "un salto de línea"):
         devolver "la línea se queda a medias: falta el valor que va después (o sobra lo último que hay escrito)"
     devolver ""
