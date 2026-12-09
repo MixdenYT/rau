@@ -257,6 +257,14 @@ func tipo_anot(c: Comprobador, n: entero) -> entero:
                 nombre = trozo
                 romper
     nota = nota_de_traduccion(nombre)
+    si nombre == "numero" o nombre == "número" o nombre == "number" o nombre == "num":
+        nota = "en Rau hay dos tipos de número: `entero` (sin decimales) y `decimal`"
+    sino si nombre == "cadena" o nombre == "caracter" o nombre == "carácter" o nombre == "char" o nombre == "letra" o nombre == "palabra":
+        nota = "en Rau, `{nombre}` se escribe `texto` (una sola letra también es un texto)"
+    sino si nombre == "real" o nombre == "flotante" o nombre == "doble":
+        nota = "en Rau, `{nombre}` se escribe `decimal`"
+    sino si nombre == "nada" o nombre == "void" o nombre == "None" o nombre == "vacio" o nombre == "vacío" o nombre == "ninguno":
+        nota = "`{nombre}` no es un tipo: una variable siempre guarda un valor, y si una función no devuelve nada se quita el `-> {nombre}`"
     si nombre == "lista":
         nota = "a `lista` le falta el tipo de sus elementos: `lista[entero]`, `lista[texto]`..."
     sino si nombre == "diccionario":

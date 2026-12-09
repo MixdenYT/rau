@@ -203,6 +203,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
     fin = minimo(maximo(fin_error, ini), largo(cs))
     si empieza(mensaje, "carácter inesperado `&`"):
         devolver "en Rau, `&&` se escribe `y`"
+    si empieza(mensaje, "carácter inesperado `|`") y ini + 1 < largo(cs) y cs[ini + 1] != 124 y ini >= 1 y cs[ini - 1] != 124:
+        devolver "una variable tiene un solo tipo, no se pueden juntar dos con `|`; y «o» entre condiciones se escribe `o`"
     si empieza(mensaje, "carácter inesperado `|`"):
         devolver "en Rau, `||` se escribe `o`"
     si empieza(mensaje, "carácter inesperado `!`"):
@@ -213,6 +215,12 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "Rau no tiene decoradores ni usa `@`: quita esa línea"
     si empieza(mensaje, "carácter inesperado `^`"):
         devolver "para elevar a una potencia usa `potencia(base, exponente)`"
+    si empieza(mensaje, "carácter inesperado `?`") y ini >= 1 y ((cs[ini - 1] >= 97 y cs[ini - 1] <= 122) o cs[ini - 1] == 93):
+        k = ini
+        mientras k > 0 y cs[k - 1] != 10 y cs[k - 1] != 58 y cs[k - 1] != 61:
+            k -= 1
+        si k > 0 y cs[k - 1] == 58:
+            devolver "Rau no tiene tipos opcionales: una variable siempre tiene un valor de su tipo; quita el `?`"
     si empieza(mensaje, "carácter inesperado `?`"):
         devolver "Rau no tiene `condición ? a : b`: usa un bloque `si condición:` y, debajo, `sino:`"
     si empieza(mensaje, "se esperaba `:` entre la clave y el valor"):
@@ -221,6 +229,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "una función siempre lleva nombre, `func nombre(a: entero):`; Rau no tiene funciones anónimas"
     si empieza(mensaje, "se esperaba un tipo") y ini >= 1 y ini < largo(cs) y cs[ini] == 61 y cs[ini - 1] == 58:
         devolver "en Rau se guarda un valor con `=`, sin los dos puntos: `nombre = valor`"
+    si empieza(mensaje, "se esperaba un tipo") y ini < largo(cs) y cs[ini] == 91:
+        devolver "el tipo de una lista se escribe con la palabra `lista`: `lista[entero]`"
+    si empieza(mensaje, "se esperaba `,` entre el tipo de la clave"):
+        devolver "un diccionario lleva dos tipos, el de las claves y el de los valores: `diccionario[texto, entero]`"
     si empieza(mensaje, "se esperaba un tipo"):
         antes = ini
         mientras antes > 0 y cs[antes - 1] == 32:
@@ -306,6 +318,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "Rau no tiene parámetros variables: para pasar varios valores usa una lista, `func f(valores: lista[entero]):`"
     si contiene(mensaje, "antes del bloque") y trozo == "," y primera == "func":
         devolver "una función devuelve un solo valor: para devolver varios, júntalos en una lista o en una estructura"
+    si trozo == "<" y (anterior == "lista" o anterior == "diccionario" o anterior == "list" o anterior == "List" o anterior == "Array"):
+        devolver "el tipo de los elementos va entre corchetes, no entre `<` y `>`: `lista[entero]`, `diccionario[texto, entero]`"
     si empieza(mensaje, "se esperaba `en`") y primera == "para":
         si anterior == "cada" o anterior == "each":
             devolver "sobra `{anterior}`: se escribe `para {trozo} en lista:`"

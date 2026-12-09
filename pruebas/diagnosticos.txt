@@ -1662,6 +1662,7 @@ error: se esperaba `,` entre el tipo de la clave y el del valor, pero se encontr
   |
 1 | x: diccionario[texto = 1
   |                      ^ aquí se esperaba `,` entre el tipo de la clave y el del valor
+  = ayuda: un diccionario lleva dos tipos, el de las claves y el de los valores: `diccionario[texto, entero]`
 === caso 126
 x: diccionario[texto, = 1
 === diagnostico
@@ -4122,7 +4123,7 @@ error: tipo desconocido `nada`
   |
 1 | x: nada = 1
   |    ^^^^ este tipo no existe
-  = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
+  = ayuda: `nada` no es un tipo: una variable siempre guarda un valor, y si una función no devuelve nada se quita el `-> nada`
 1 error encontrado
 === caso 330
 func f():
@@ -4736,7 +4737,7 @@ error: tipo desconocido `nada`
   |
 1 | x: lista[nada] = [1]
   |    ^^^^^^^^^^^ este tipo no existe
-  = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
+  = ayuda: `nada` no es un tipo: una variable siempre guarda un valor, y si una función no devuelve nada se quita el `-> nada`
 1 error encontrado
 === caso 380
 x: entero = []
@@ -6097,7 +6098,7 @@ error: tipo desconocido `nada`
   |
 4 |     w(m: nada)
   |          ^^^^ este tipo no existe
-  = ayuda: los tipos disponibles son: entero, decimal, texto, booleano, las estructuras y enumeraciones que definas y lista[tipo] (por ejemplo `lista[entero]`)
+  = ayuda: `nada` no es un tipo: una variable siempre guarda un valor, y si una función no devuelve nada se quita el `-> nada`
 3 errores encontrados
 === caso 467
 enumeracion A:
@@ -12963,3 +12964,110 @@ error: los límites de `rango` deben ser enteros
   |                 ^^^ esto es texto
   = ayuda: `rango` cuenta con números enteros, como `rango(10)`; un decimal o un texto se convierte con `entero(...)`
 1 error encontrado
+=== caso 823
+x: numero = 5
+=== diagnostico
+error: tipo desconocido `numero`
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | x: numero = 5
+  |    ^^^^^^ este tipo no existe
+  = ayuda: en Rau hay dos tipos de número: `entero` (sin decimales) y `decimal`
+1 error encontrado
+=== caso 824
+x: cadena = "a"
+=== diagnostico
+error: tipo desconocido `cadena`
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | x: cadena = "a"
+  |    ^^^^^^ este tipo no existe
+  = ayuda: en Rau, `cadena` se escribe `texto` (una sola letra también es un texto)
+1 error encontrado
+=== caso 825
+x: real = 1.5
+=== diagnostico
+error: tipo desconocido `real`
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | x: real = 1.5
+  |    ^^^^ este tipo no existe
+  = ayuda: en Rau, `real` se escribe `decimal`
+1 error encontrado
+=== caso 826
+func f() -> void:
+    imprimir(1)
+=== diagnostico
+error: tipo desconocido `void`
+  --> target/pruebas_casos/caso.rau:1:13
+  |
+1 | func f() -> void:
+  |             ^^^^ este tipo no existe
+  = ayuda: `void` no es un tipo: una variable siempre guarda un valor, y si una función no devuelve nada se quita el `-> void`
+1 error encontrado
+=== caso 827
+x: lista<entero> = [1]
+=== diagnostico
+error: se esperaba `=`, pero se encontró `<`
+  --> target/pruebas_casos/caso.rau:1:9
+  |
+1 | x: lista<entero> = [1]
+  |         ^ aquí se esperaba `=`
+  = ayuda: el tipo de los elementos va entre corchetes, no entre `<` y `>`: `lista[entero]`, `diccionario[texto, entero]`
+=== caso 828
+x: [entero] = [1]
+=== diagnostico
+error: se esperaba un tipo (entero, decimal, texto, booleano o lista[...]), pero se encontró `[`
+  --> target/pruebas_casos/caso.rau:1:4
+  |
+1 | x: [entero] = [1]
+  |    ^ aquí se esperaba un tipo (entero, decimal, texto, booleano o lista[...])
+  = ayuda: el tipo de una lista se escribe con la palabra `lista`: `lista[entero]`
+=== caso 829
+x: diccionario[texto] = {"a": 1}
+=== diagnostico
+error: se esperaba `,` entre el tipo de la clave y el del valor, pero se encontró `]`
+  --> target/pruebas_casos/caso.rau:1:21
+  |
+1 | x: diccionario[texto] = {"a": 1}
+  |                     ^ aquí se esperaba `,` entre el tipo de la clave y el del valor
+  = ayuda: un diccionario lleva dos tipos, el de las claves y el de los valores: `diccionario[texto, entero]`
+=== caso 830
+x: entero? = 5
+=== diagnostico
+error: carácter inesperado `?`
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | x: entero? = 5
+  |          ^ Rau no reconoce este símbolo
+  = ayuda: Rau no tiene tipos opcionales: una variable siempre tiene un valor de su tipo; quita el `?`
+=== caso 831
+x: entero | texto = 5
+=== diagnostico
+error: carácter inesperado `|`
+  --> target/pruebas_casos/caso.rau:1:11
+  |
+1 | x: entero | texto = 5
+  |           ^ Rau no reconoce este símbolo
+  = ayuda: una variable tiene un solo tipo, no se pueden juntar dos con `|`; y «o» entre condiciones se escribe `o`
+=== caso 832
+x = 5
+si x > 3 | x < 1:
+    imprimir(1)
+=== diagnostico
+error: carácter inesperado `|`
+  --> target/pruebas_casos/caso.rau:2:10
+  |
+2 | si x > 3 | x < 1:
+  |          ^ Rau no reconoce este símbolo
+  = ayuda: una variable tiene un solo tipo, no se pueden juntar dos con `|`; y «o» entre condiciones se escribe `o`
+=== caso 833
+func f(xs: lista<entero>):
+    imprimir(1)
+=== diagnostico
+error: se esperaba `)`, pero se encontró `<`
+  --> target/pruebas_casos/caso.rau:1:17
+  |
+1 | func f(xs: lista<entero>):
+  |                 ^ aquí se esperaba `)`
+  = ayuda: el tipo de los elementos va entre corchetes, no entre `<` y `>`: `lista[entero]`, `diccionario[texto, entero]`
