@@ -1979,6 +1979,7 @@ error: se esperaba una expresión, pero se encontró `:`
   |
 1 | para i en:
   |          ^ aquí falta un valor
+  = ayuda: falta un valor justo antes de este `:`
 === caso 162
 paralelo para:
     pasar
@@ -1997,6 +1998,7 @@ error: se esperaba una expresión, pero se encontró `:`
   |
 1 | mientras:
   |         ^ aquí falta un valor
+  = ayuda: falta la condición entre `mientras` y `:`, por ejemplo `mientras x > 0:`
 === caso 164
 devolver 1 2
 === diagnostico
@@ -12104,3 +12106,49 @@ error: al campo `x` le falta el tipo
 2 |     x, y: entero
   |     ^ añade su tipo
   = ayuda: cada campo va en su línea y con su tipo: `x: entero`
+=== caso 743
+si verdadero:
+    pasar
+sino si:
+    pasar
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `:`
+  --> target/pruebas_casos/caso.rau:3:8
+  |
+3 | sino si:
+  |        ^ aquí falta un valor
+  = ayuda: falta la condición entre `si` y `:`, por ejemplo `si x > 0:`
+=== caso 744
+si verdadero:
+    pasar
+sino falso:
+    pasar
+=== diagnostico
+error: se esperaba `:` antes del bloque, pero se encontró `falso`
+  --> target/pruebas_casos/caso.rau:3:6
+  |
+3 | sino falso:
+  |      ^^^^^ aquí se esperaba `:` antes del bloque
+  = ayuda: `sino` no lleva condición; para probar otra se escribe `sino si condición:`
+=== caso 745
+mientras :
+    pasar
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `:`
+  --> target/pruebas_casos/caso.rau:1:10
+  |
+1 | mientras :
+  |          ^ aquí falta un valor
+  = ayuda: falta la condición entre `mientras` y `:`, por ejemplo `mientras x > 0:`
+=== caso 746
+x = 3
+segun :
+    caso 1:
+        pasar
+=== diagnostico
+error: se esperaba una expresión, pero se encontró `:`
+  --> target/pruebas_casos/caso.rau:2:7
+  |
+2 | segun :
+  |       ^ aquí falta un valor
+  = ayuda: falta un valor justo antes de este `:`

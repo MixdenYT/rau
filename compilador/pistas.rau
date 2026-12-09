@@ -360,6 +360,12 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             devolver "sobra este valor, o falta delante un operador (`+`, `-`...) o una coma"
     si empieza(mensaje, "se esperaba el nombre") y ini < largo(cs) y cs[ini] >= 48 y cs[ini] <= 57:
         devolver "un nombre empieza por una letra o por `_`, nunca por un número"
+    si empieza(mensaje, "se esperaba una expresión") y trozo == ":":
+        si anterior == "si" o anterior == "mientras":
+            devolver "falta la condición entre `{anterior}` y `:`, por ejemplo `{anterior} x > 0:`"
+        devolver "falta un valor justo antes de este `:`"
+    si empieza(mensaje, "se esperaba `:` antes del bloque") y anterior == "sino" y misma_linea:
+        devolver "`sino` no lleva condición; para probar otra se escribe `sino si condición:`"
     si empieza(mensaje, "se esperaba una expresión") y (trozo == ")" o trozo == "]" o trozo == ","):
         devolver "falta un valor justo antes de este `{trozo}` (o sobra lo que hay escrito delante)"
     si empieza(mensaje, "se esperaba una expresión") y contiene(mensaje, "un salto de línea"):
