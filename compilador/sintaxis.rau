@@ -1148,5 +1148,19 @@ func con_pista(err: Diagnostico, cs: lista[entero], base: entero, ya_habia: bool
                 i -= 1
             err.ini = i + base
             err.fin = i + base
+    si err.hay y no ya_habia y empieza(err.mensaje, "sangría"):
+        # ¿Hay líneas con tabuladores al principio y otras con espacios?
+        con_tab = falso
+        con_espacio = falso
+        k = 0
+        mientras k < largo(cs):
+            si k == 0 o cs[k - 1] == 10:
+                si cs[k] == 9:
+                    con_tab = verdadero
+                si cs[k] == 32:
+                    con_espacio = verdadero
+            k += 1
+        si con_tab y con_espacio:
+            err.nota = "en este archivo unas líneas empiezan con tabuladores y otras con espacios, y no cuentan igual: usa solo espacios (4 por nivel)"
     si err.hay y no ya_habia y err.nota == "":
         err.nota = pista_de_sintaxis(cs, err.ini - base, err.fin - base, err.mensaje)

@@ -205,6 +205,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
         devolver "en Rau, `||` se escribe `o`"
     si empieza(mensaje, "carácter inesperado `!`"):
         devolver "en Rau, `!` se escribe `no` (y «distinto de» es `!=`)"
+    si empieza(mensaje, "carácter inesperado `$`"):
+        devolver "en Rau los nombres de las variables van sin `$`; dentro de un texto, un valor se inserta con llaves: `\"hola {{nombre}}\"`"
+    si empieza(mensaje, "carácter inesperado `@`"):
+        devolver "Rau no tiene decoradores ni usa `@`: quita esa línea"
     si empieza(mensaje, "carácter inesperado `^`"):
         devolver "para elevar a una potencia usa `potencia(base, exponente)`"
     si empieza(mensaje, "carácter inesperado `?`"):
@@ -282,6 +286,10 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
                 devolver "en Rau `//` es la división entera; si querías un comentario, empiezan con `#`"
         si anterior == "f" y ini < largo(cs) y cs[ini] == 34:
             devolver "en Rau no hace falta la `f` delante: cualquier texto admite valores entre llaves, `\"hola {{nombre}}\"`"
+        si trozo == "mod":
+            devolver "el resto de una división se calcula con `%`: `5 % 2`"
+        si trozo == "div":
+            devolver "la división entera se escribe `//`: `5 // 2`"
         si trozo == "como" o trozo == "as":
             devolver "para convertir un valor se usan `entero(x)`, `decimal(x)` o `texto(x)`"
         si trozo == "{{" y misma_linea y ini_anterior < atras y cs[ini_anterior] >= 65 y cs[ini_anterior] <= 90:
@@ -339,6 +347,8 @@ func pista_de_sintaxis(cs: lista[entero], ini_error: entero, fin_error: entero, 
             para f en funciones_comunes():
                 si f == primera:
                     devolver "las funciones se llaman con paréntesis: `{primera}(...)`"
+        si j != ini y es_nombre_simple(bytes(trozo)) y (crea o (detras < largo(cs) y cs[detras] == 40)):
+            devolver "cada instrucción va en su propia línea: pasa `{trozo}...` a la línea de abajo"
     trozo = texto_de_bytes(cs, ini, fin)
     nota = nota_de_traduccion(trozo)
     si nota != "":
